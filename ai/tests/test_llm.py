@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
+import hashlib
 import httpx
 import pytest
 from cloudpilot_ai import analyze_repository
@@ -339,15 +340,35 @@ def test_llm_resolves_an_ambiguous_service_with_cited_evidence() -> None:
     }
     provider = FakeProvider("anthropic", [json.dumps(answer)])
     report, run = analyze_with(gateway(provider))
+
     assert report.services[0].service_type.value == "worker"
     assert report.missing_info == []
     assert report.meta.model == "anthropic/model-new"
     assert run.usage is not None
     assert run.usage.calls == 1
+
     prompt = provider.prompts[0]
     assert "untrusted DATA" in prompt
     assert '<repository_file path="Dockerfile">' in prompt
 
+    # LLM-derived service classification must retain its provenance.
+    llm_evidence = [
+        item
+        for item in report.services[0].evidence
+        if item.detector == "llm:anthropic/model-new"
+    ]
+
+    assert len(llm_evidence) == 1
+    assert llm_evidence[0].file_path == "Dockerfile"
+    assert llm_evidence[0].content_sha256 == hashlib.sha256(
+        AMBIGUOUS["Dockerfile"].encode("utf-8")
+    ).hexdigest()
+
+    # Existing deterministic evidence must remain intact.
+    assert any(
+        item.file_path == "Dockerfile" and item.detector == "dockerfile"
+        for item in report.services[0].evidence
+    )
 
 def test_llm_answers_without_valid_evidence_are_ignored() -> None:
     answer = {

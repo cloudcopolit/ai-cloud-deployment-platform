@@ -138,18 +138,26 @@ def resolve_with_llm(facts: Facts, llm: LLMGateway) -> dict[str, object]:
         svc = by_root.get(item.path)
         if svc is None or not item.evidence_file or item.evidence_file not in shown:
             continue  # answers must be about an asked service and cite a file it was shown
+
+        answer_applied = False
         if svc.service_type is None and item.kind == "worker":
             svc.service_type = ServiceType.WORKER
             applied += 1
+            answer_applied = True
         elif svc.service_type is None and item.kind == "http":
             svc.service_type = ServiceType.API
             applied += 1
+            answer_applied = True
+
         if (
             item.port
             and svc.port is None
             and svc.service_type in {ServiceType.API, ServiceType.WEB}
         ):
             svc.set_port(item.port, 0.5, f"suggested by {label} from {item.evidence_file}")
-            svc.add_evidence(facts.evidence(item.evidence_file, f"llm:{label}"[:255]))
             applied += 1
+            answer_applied = True
+
+        if answer_applied:
+            svc.add_evidence(facts.evidence(item.evidence_file, f"llm:{label}"[:255]))
     return {"services_asked": len(services), "answers_applied": applied, "model": label}
