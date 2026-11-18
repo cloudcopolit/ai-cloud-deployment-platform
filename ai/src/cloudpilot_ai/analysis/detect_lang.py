@@ -539,6 +539,5 @@ def detect_other(facts: Facts) -> None:
         svc = facts.service(directory_of(path))
         svc.language = svc.language or "csharp"
         svc.framework = svc.framework or ".NET"
-        svc.service_type = svc.service_type or ServiceType.API
         svc.confidence = max(svc.confidence, 0.6)
         svc.add_evidence(facts.evidence(path, "csproj"))

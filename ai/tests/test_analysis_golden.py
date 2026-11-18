@@ -351,3 +351,55 @@ def test_app_port_in_env_example_beats_code_fallback() -> None:
     }
     report = analyze(files)
     assert [(s.path, s.port) for s in report.services] == [(".", 3001)]
+def test_generic_dotnet_executable_is_not_assumed_to_be_api() -> None:
+    files = {
+        "Worker/Worker.csproj": (
+            '<Project Sdk="Microsoft.NET.Sdk">'
+            "<PropertyGroup>"
+            "<OutputType>Exe</OutputType>"
+            "<TargetFramework>net7.0</TargetFramework>"
+            "</PropertyGroup>"
+            "</Project>"
+        ),
+        "Worker/Dockerfile": (
+            "FROM mcr.microsoft.com/dotnet/sdk:7.0 AS build\n"
+            "WORKDIR /app\n"
+            "COPY Worker.csproj .\n"
+            "RUN dotnet build\n"
+            'ENTRYPOINT ["dotnet", "Worker.dll"]\n'
+        ),
+    }
+
+    report = analyze(files)
+    svc = service(report)
+
+    assert svc.language == "csharp"
+    assert svc.framework == ".NET"
+    assert svc.service_type.value == "other"
+    assert svc.port is None
+
+
+def test_dotnet_dockerfile_expose_still_identifies_api() -> None:
+    files = {
+        "Api/Api.csproj": (
+            '<Project Sdk="Microsoft.NET.Sdk">'
+            "<PropertyGroup>"
+            "<TargetFramework>net7.0</TargetFramework>"
+            "</PropertyGroup>"
+            "</Project>"
+        ),
+        "Api/Dockerfile": (
+            "FROM mcr.microsoft.com/dotnet/aspnet:7.0\n"
+            "WORKDIR /app\n"
+            "COPY . .\n"
+            "EXPOSE 8080\n"
+            'ENTRYPOINT ["dotnet", "Api.dll"]\n'
+        ),
+    }
+
+    report = analyze(files)
+    svc = service(report)
+
+    assert svc.language == "csharp"
+    assert svc.service_type.value == "api"
+    assert svc.port == 8080
