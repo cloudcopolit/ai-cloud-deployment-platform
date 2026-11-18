@@ -19,7 +19,7 @@ from cloudpilot_ai.analysis.files import Kind
 from cloudpilot_ai.contracts import ServiceType, Severity
 from cloudpilot_ai.errors import AgentError
 from cloudpilot_ai.ports import LLMGateway
-
+from cloudpilot_ai.analysis.candidate_selection import reportable_service_candidates
 EXCERPT_CHARS = 3_000
 MAX_FILES_PER_SERVICE = 4
 
@@ -52,15 +52,19 @@ class AmbiguityAnswer(BaseModel):
 
 def ambiguous_services(facts: Facts) -> list[ServiceCandidate]:
     out = []
-    for svc in facts.services.values():
+
+    for svc in reportable_service_candidates(facts):
         if svc.static_site:
             continue
+
         unknown_kind = svc.service_type is None
         http_without_port = (
             svc.service_type in {ServiceType.API, ServiceType.WEB} and svc.port is None
         )
+
         if unknown_kind or http_without_port:
             out.append(svc)
+
     return out[:20]
 
 

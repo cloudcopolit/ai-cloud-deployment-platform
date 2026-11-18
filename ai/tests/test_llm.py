@@ -27,6 +27,7 @@ from cloudpilot_ai.trace import Tracer
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from tests.fakes import MemoryRepo, RecordingSink, request
+from tests import fixture_repos as repos
 
 
 class Answer(BaseModel):
@@ -326,6 +327,18 @@ def analyze_with(llm: MultiProviderGateway | None, files: dict[str, str] = AMBIG
         )
     return report, run
 
+def test_shared_root_dockerfile_does_not_trigger_llm_resolution() -> None:
+    answer = {"services": []}
+    provider = FakeProvider("anthropic", [json.dumps(answer)])
+
+    report, run = analyze_with(
+        gateway(provider),
+        repos.MONOREPO_SHARED_DOCKERFILE,
+    )
+
+    assert {s.name for s in report.services} == {"auth-service", "order-service"}
+    assert provider.prompts == []
+    assert run.usage is None
 
 def test_llm_resolves_an_ambiguous_service_with_cited_evidence() -> None:
     answer = {

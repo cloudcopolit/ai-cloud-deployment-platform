@@ -6,6 +6,7 @@ from __future__ import annotations
 import posixpath
 from collections import Counter
 
+from cloudpilot_ai.analysis.candidate_selection import reportable_service_candidates
 from cloudpilot_ai.analysis.facts import Facts, ServiceCandidate
 from cloudpilot_ai.analysis.files import LANGUAGE_BY_EXT, in_non_service_dir
 from cloudpilot_ai.contracts import (
@@ -58,33 +59,16 @@ DISPLAY = {
 
 
 def _resolve_services(facts: Facts) -> list[ServiceCandidate]:
-    kept: list[ServiceCandidate] = []
-    for root, svc in sorted(facts.services.items()):
-        if (
-            root in facts.workspace_roots
-            and svc.framework is None
-            and (svc.dockerfile is None or svc.dockerfile in facts.shared_dockerfiles)
-        ):
-            continue  # a monorepo root: its package.json only holds workspaces and its
-            # Dockerfile (if any) is the shared one each service builds
-        if svc.service_type is None and svc.dockerfile is None and not svc.static_site:
-            continue
-        if (
-            root != "."
-            and in_non_service_dir(root + "/x")
-            and svc.compose_name is None
-            and svc.dockerfile is None
-        ):
-            continue
-        kept.append(svc)
-    # A root Dockerfile next to sub-services usually builds one of them; keep it only if it
-    # is the only thing at the root and nothing else claims it.
+    kept = reportable_service_candidates(facts)
+
+    # Keep duplicate display-name handling in assembly only.
     names: Counter[str] = Counter()
     for svc in kept:
         base = svc.name or "app"
         names[base] += 1
         if names[base] > 1:
             svc.name = f"{base}-{names[base]}"[:255]
+
     return kept
 
 
