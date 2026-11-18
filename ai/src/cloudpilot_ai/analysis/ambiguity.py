@@ -113,7 +113,9 @@ def resolve_with_llm(facts: Facts, llm: LLMGateway) -> dict[str, object]:
     services = ambiguous_services(facts)
     if not services:
         return {"skipped": True, "reason": "nothing ambiguous enough to need a model"}
+
     prompt, shown = build_prompt(facts, services)
+
     try:
         response = llm.complete_json(
             task="resolve_service_ambiguity",
@@ -128,22 +130,41 @@ def resolve_with_llm(facts: Facts, llm: LLMGateway) -> dict[str, object]:
             "A language model could not be consulted; the open questions are left for you.",
         )
         return {"error": exc.info.code.value, "services_asked": len(services)}
+
     answer = response.data
-    if not isinstance(answer, AmbiguityAnswer):  # pragma: no cover - the gateway validated it
+    if not isinstance(answer, AmbiguityAnswer):  # pragma: no cover
         return {"error": "unexpected_schema"}
+
     by_root = {svc.root: svc for svc in services}
     applied = 0
     label = f"{response.usage.provider}/{response.usage.model}"
+
     for item in answer.services:
         svc = by_root.get(item.path)
+
         if svc is None or not item.evidence_file or item.evidence_file not in shown:
-            continue  # answers must be about an asked service and cite a file it was shown
+            continue
+
+        # A contradictory LLM classification invalidates the entire answer
+        # for this service, including any proposed port.
+        contradictory_kind = (
+            item.kind == "worker"
+            and svc.service_type in {ServiceType.API, ServiceType.WEB}
+        ) or (
+            item.kind == "http"
+            and svc.service_type == ServiceType.WORKER
+        )
+
+        if contradictory_kind:
+            continue
 
         answer_applied = False
+
         if svc.service_type is None and item.kind == "worker":
             svc.service_type = ServiceType.WORKER
             applied += 1
             answer_applied = True
+
         elif svc.service_type is None and item.kind == "http":
             svc.service_type = ServiceType.API
             applied += 1
@@ -154,10 +175,19 @@ def resolve_with_llm(facts: Facts, llm: LLMGateway) -> dict[str, object]:
             and svc.port is None
             and svc.service_type in {ServiceType.API, ServiceType.WEB}
         ):
-            svc.set_port(item.port, 0.5, f"suggested by {label} from {item.evidence_file}")
+            svc.set_port(
+                item.port,
+                0.5,
+                f"suggested by {label} from {item.evidence_file}",
+            )
             applied += 1
             answer_applied = True
 
         if answer_applied:
             svc.add_evidence(facts.evidence(item.evidence_file, f"llm:{label}"[:255]))
-    return {"services_asked": len(services), "answers_applied": applied, "model": label}
+
+    return {
+        "services_asked": len(services),
+        "answers_applied": applied,
+        "model": label,
+    }

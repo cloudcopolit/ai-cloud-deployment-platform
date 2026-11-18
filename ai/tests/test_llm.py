@@ -1,13 +1,14 @@
+
 """LLM gateway and the analysis agent's LLM step, against fake providers (no network)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
-import hashlib
 import httpx
 import pytest
 from cloudpilot_ai import analyze_repository
@@ -370,6 +371,43 @@ def test_llm_resolves_an_ambiguous_service_with_cited_evidence() -> None:
         for item in report.services[0].evidence
     )
 
+
+def test_llm_worker_answer_cannot_assign_port_to_deterministic_api() -> None:
+    files = {
+        "Dockerfile": (
+            "FROM golang:1.24\n"
+            "WORKDIR /app\n"
+            "COPY . .\n"
+            'CMD ["go", "run", "."]\n'
+        ),
+        "go.mod": "module example.com/server\n\ngo 1.24\n",
+        "main.go": "package main\n\nfunc main() {}\n",
+    }
+
+    answer = {
+        "services": [
+            {
+                "path": ".",
+                "kind": "worker",
+                "port": 8080,
+                "evidence_file": "main.go",
+                "reason": "background worker",
+            }
+        ]
+    }
+
+    provider = FakeProvider("anthropic", [json.dumps(answer)])
+    report, _ = analyze_with(gateway(provider), files)
+
+    assert report.services[0].service_type.value == "api"
+    assert report.services[0].port is None
+    assert [item.key for item in report.missing_info] == ["port:shop"]
+    assert not any(
+        item.detector == "llm:anthropic/model-new"
+        for item in report.services[0].evidence
+    )
+
+
 def test_llm_answers_without_valid_evidence_are_ignored() -> None:
     answer = {
         "services": [
@@ -404,4 +442,6 @@ def test_no_provider_means_the_step_is_skipped_honestly() -> None:
 
 def test_schema_rejects_out_of_range_ports() -> None:
     with pytest.raises(ValidationError, match="less than or equal to 65535"):
-        AmbiguityAnswer.model_validate({"services": [{"path": ".", "kind": "http", "port": 70000}]})
+        AmbiguityAnswer.model_validate(
+            {"services": [{"path": ".", "kind": "http", "port": 70000}]}
+        )
