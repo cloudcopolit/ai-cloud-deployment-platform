@@ -144,7 +144,7 @@ async function VersionContent({ params, searchParams }: { params: Params; search
       <InteractiveArchitectureWorkspace
         projectId={projectId}
         architectureId={architectureId}
-        versionNumber={versionNumber}
+        versionNumber={v.data.version_number}
         plan={plan}
       />
 
