@@ -12,22 +12,453 @@
           "micro_recall": 0.96,
           "micro_f1": 0.9796,
           "macro_f1": 0.98,
-          "task_accuracy": 0.9333,
+          "task_accuracy": 0.9667,
           "task_accuracy_cluster_95ci": [
-            0.8333,
+            0.9,
             1.0
           ],
           "c1_false_positive_rate": 0.0,
-          "c8_rescue_accuracy": 0.3333,
+          "c8_rescue_accuracy": 0.6667,
           "c9_abstention_accuracy": 1.0,
           "unsupported_finding_rate": 0.0,
-          "llm_calls": 561,
-          "llm_call_rate": 3.1167,
-          "total_input_tokens": 152559,
-          "total_output_tokens": 50222,
-          "median_latency_ms": 9.0,
-          "p95_latency_ms": 47.0,
-          "trial": 1
+          "llm_calls": 20,
+          "llm_call_rate": 0.1111,
+          "total_input_tokens": 5288,
+          "total_output_tokens": 1691,
+          "median_latency_ms": 7.0,
+          "p95_latency_ms": 998.1,
+          "trial": 1,
+          "c8_details": [
+            {
+              "case_id": "C8-012",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-013",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-014",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-015",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-016",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-017",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-018",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-019",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-020",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-021",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-022",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-023",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-030",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-031",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-032",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-033",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-034",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-035",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            }
+          ]
+        },
+        {
+          "n": 180,
+          "micro_precision": 1.0,
+          "micro_recall": 0.96,
+          "micro_f1": 0.9796,
+          "macro_f1": 0.98,
+          "task_accuracy": 0.9111,
+          "task_accuracy_cluster_95ci": [
+            0.7944,
+            1.0
+          ],
+          "c1_false_positive_rate": 0.0,
+          "c8_rescue_accuracy": 0.1111,
+          "c9_abstention_accuracy": 1.0,
+          "unsupported_finding_rate": 0.0,
+          "llm_calls": 6,
+          "llm_call_rate": 0.0333,
+          "total_input_tokens": 1582,
+          "total_output_tokens": 518,
+          "median_latency_ms": 7.0,
+          "p95_latency_ms": 1139.0,
+          "trial": 2,
+          "c8_details": [
+            {
+              "case_id": "C8-012",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-013",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-014",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-015",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-016",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-017",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-018",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-019",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-020",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-021",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-022",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-023",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-030",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-031",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-032",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-033",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-034",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-035",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            }
+          ]
         },
         {
           "n": 180,
@@ -37,65 +468,258 @@
           "macro_f1": 0.98,
           "task_accuracy": 0.9,
           "task_accuracy_cluster_95ci": [
-            0.7667,
-            1.0
+            0.7833,
+            0.9944
           ],
           "c1_false_positive_rate": 0.0,
-          "c8_rescue_accuracy": 0.0,
-          "c9_abstention_accuracy": 1.0,
+          "c8_rescue_accuracy": 0.0556,
+          "c9_abstention_accuracy": 0.9444,
           "unsupported_finding_rate": 0.0,
-          "llm_calls": 1080,
-          "llm_call_rate": 6.0,
-          "total_input_tokens": 293760,
-          "total_output_tokens": 96660,
-          "median_latency_ms": 26.0,
-          "p95_latency_ms": 45.05,
-          "trial": 2
-        },
-        {
-          "n": 180,
-          "micro_precision": 1.0,
-          "micro_recall": 0.96,
-          "micro_f1": 0.9796,
-          "macro_f1": 0.98,
-          "task_accuracy": 0.9,
-          "task_accuracy_cluster_95ci": [
-            0.7667,
-            1.0
-          ],
-          "c1_false_positive_rate": 0.0,
-          "c8_rescue_accuracy": 0.0,
-          "c9_abstention_accuracy": 1.0,
-          "unsupported_finding_rate": 0.0,
-          "llm_calls": 1080,
-          "llm_call_rate": 6.0,
-          "total_input_tokens": 293760,
-          "total_output_tokens": 96660,
-          "median_latency_ms": 27.5,
-          "p95_latency_ms": 43.1,
-          "trial": 3
+          "llm_calls": 5,
+          "llm_call_rate": 0.0278,
+          "total_input_tokens": 1277,
+          "total_output_tokens": 416,
+          "median_latency_ms": 7.0,
+          "p95_latency_ms": 616.95,
+          "trial": 3,
+          "c8_details": [
+            {
+              "case_id": "C8-012",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-013",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-014",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-015",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-016",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-017",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-018",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-019",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-020",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-021",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-022",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-023",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-030",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-031",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-032",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-033",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-034",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-035",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            }
+          ]
         }
       ],
       "micro_f1_mean": 0.9796,
       "micro_f1_std": 0.0,
       "macro_f1_mean": 0.98,
       "macro_f1_std": 0.0,
-      "task_accuracy_mean": 0.9111,
-      "task_accuracy_std": 0.0192,
-      "c8_rescue_accuracy_mean": 0.1111,
-      "c8_rescue_accuracy_std": 0.1924,
-      "c9_abstention_accuracy_mean": 1.0,
-      "c9_abstention_accuracy_std": 0.0,
+      "task_accuracy_mean": 0.9259,
+      "task_accuracy_std": 0.0357,
+      "c8_rescue_accuracy_mean": 0.2778,
+      "c8_rescue_accuracy_std": 0.3379,
+      "c9_abstention_accuracy_mean": 0.9815,
+      "c9_abstention_accuracy_std": 0.0321,
       "unsupported_finding_rate_mean": 0.0,
       "unsupported_finding_rate_std": 0.0,
-      "llm_calls_mean": 907.0,
-      "llm_calls_std": 299.6448,
-      "total_input_tokens_mean": 246693.0,
-      "total_input_tokens_std": 81522.4354,
-      "total_output_tokens_mean": 81180.6667,
-      "total_output_tokens_std": 26810.9918,
-      "p95_latency_ms_mean": 45.05,
-      "p95_latency_ms_std": 1.95
+      "llm_calls_mean": 10.3333,
+      "llm_calls_std": 8.3865,
+      "total_input_tokens_mean": 2715.6667,
+      "total_input_tokens_std": 2232.9197,
+      "total_output_tokens_mean": 875.0,
+      "total_output_tokens_std": 708.5146,
+      "p95_latency_ms_mean": 918.0167,
+      "p95_latency_ms_std": 270.0816
     },
     "openai/gpt-oss-120b": {
       "family": "OpenAI-GPT-OSS-120B",
@@ -107,22 +731,204 @@
           "micro_recall": 0.96,
           "micro_f1": 0.9796,
           "macro_f1": 0.98,
-          "task_accuracy": 0.9278,
+          "task_accuracy": 0.9611,
           "task_accuracy_cluster_95ci": [
-            0.8332,
-            1.0
+            0.9165,
+            0.9944
           ],
           "c1_false_positive_rate": 0.0,
-          "c8_rescue_accuracy": 0.2778,
-          "c9_abstention_accuracy": 1.0,
+          "c8_rescue_accuracy": 0.7222,
+          "c9_abstention_accuracy": 0.8889,
           "unsupported_finding_rate": 0.0,
-          "llm_calls": 561,
-          "llm_call_rate": 3.1167,
-          "total_input_tokens": 194361,
-          "total_output_tokens": 128881,
-          "median_latency_ms": 9.0,
-          "p95_latency_ms": 46.05,
-          "trial": 1
+          "llm_calls": 36,
+          "llm_call_rate": 0.2,
+          "total_input_tokens": 12222,
+          "total_output_tokens": 8815,
+          "median_latency_ms": 7.0,
+          "p95_latency_ms": 1700.3,
+          "trial": 1,
+          "c8_details": [
+            {
+              "case_id": "C8-012",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-013",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-014",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-015",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-016",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-017",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-018",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-019",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-020",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-021",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-022",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-023",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-030",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-031",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-032",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-033",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-034",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-035",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            }
+          ]
         },
         {
           "n": 180,
@@ -130,22 +936,212 @@
           "micro_recall": 0.96,
           "micro_f1": 0.9796,
           "macro_f1": 0.98,
-          "task_accuracy": 0.9,
+          "task_accuracy": 0.9389,
           "task_accuracy_cluster_95ci": [
-            0.7667,
-            1.0
+            0.8778,
+            0.9889
           ],
           "c1_false_positive_rate": 0.0,
-          "c8_rescue_accuracy": 0.0,
-          "c9_abstention_accuracy": 1.0,
+          "c8_rescue_accuracy": 0.5,
+          "c9_abstention_accuracy": 0.8889,
           "unsupported_finding_rate": 0.0,
-          "llm_calls": 1080,
-          "llm_call_rate": 6.0,
-          "total_input_tokens": 374220,
-          "total_output_tokens": 248220,
-          "median_latency_ms": 25.0,
-          "p95_latency_ms": 40.05,
-          "trial": 2
+          "llm_calls": 21,
+          "llm_call_rate": 0.1167,
+          "total_input_tokens": 7174,
+          "total_output_tokens": 5053,
+          "median_latency_ms": 6.0,
+          "p95_latency_ms": 1145.95,
+          "trial": 2,
+          "c8_details": [
+            {
+              "case_id": "C8-012",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-013",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-014",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-015",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-016",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-017",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-018",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-019",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-020",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-021",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-022",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-023",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-030",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-031",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-032",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-033",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-034",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-035",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            }
+          ]
         },
         {
           "n": 180,
@@ -153,44 +1149,250 @@
           "micro_recall": 0.96,
           "micro_f1": 0.9796,
           "macro_f1": 0.98,
-          "task_accuracy": 0.9,
+          "task_accuracy": 0.9333,
           "task_accuracy_cluster_95ci": [
-            0.7667,
+            0.85,
             1.0
           ],
           "c1_false_positive_rate": 0.0,
-          "c8_rescue_accuracy": 0.0,
+          "c8_rescue_accuracy": 0.3333,
           "c9_abstention_accuracy": 1.0,
           "unsupported_finding_rate": 0.0,
-          "llm_calls": 1080,
-          "llm_call_rate": 6.0,
-          "total_input_tokens": 374220,
-          "total_output_tokens": 248220,
-          "median_latency_ms": 22.0,
-          "p95_latency_ms": 39.05,
-          "trial": 3
+          "llm_calls": 11,
+          "llm_call_rate": 0.0611,
+          "total_input_tokens": 3724,
+          "total_output_tokens": 2851,
+          "median_latency_ms": 7.0,
+          "p95_latency_ms": 927.45,
+          "trial": 3,
+          "c8_details": [
+            {
+              "case_id": "C8-012",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-013",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-014",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-015",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-016",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-017",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-018",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-019",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-020",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-021",
+              "expected_service_type": "http",
+              "predicted_service_type": "http",
+              "expected_port": 8081,
+              "predicted_port": 8081,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-022",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-023",
+              "expected_service_type": "http",
+              "predicted_service_type": "other",
+              "expected_port": 8081,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-030",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-031",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-032",
+              "expected_service_type": "worker",
+              "predicted_service_type": "worker",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": false,
+              "llm_calls": 1,
+              "errors": []
+            },
+            {
+              "case_id": "C8-033",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-034",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            },
+            {
+              "case_id": "C8-035",
+              "expected_service_type": "worker",
+              "predicted_service_type": "other",
+              "expected_port": null,
+              "predicted_port": null,
+              "abstained": true,
+              "llm_calls": 0,
+              "errors": [
+                "ambiguity_resolver:LLM_UNAVAILABLE"
+              ]
+            }
+          ]
         }
       ],
       "micro_f1_mean": 0.9796,
       "micro_f1_std": 0.0,
       "macro_f1_mean": 0.98,
       "macro_f1_std": 0.0,
-      "task_accuracy_mean": 0.9093,
-      "task_accuracy_std": 0.0161,
-      "c8_rescue_accuracy_mean": 0.0926,
-      "c8_rescue_accuracy_std": 0.1604,
-      "c9_abstention_accuracy_mean": 1.0,
-      "c9_abstention_accuracy_std": 0.0,
+      "task_accuracy_mean": 0.9444,
+      "task_accuracy_std": 0.0147,
+      "c8_rescue_accuracy_mean": 0.5185,
+      "c8_rescue_accuracy_std": 0.1951,
+      "c9_abstention_accuracy_mean": 0.9259,
+      "c9_abstention_accuracy_std": 0.0641,
       "unsupported_finding_rate_mean": 0.0,
       "unsupported_finding_rate_std": 0.0,
-      "llm_calls_mean": 907.0,
-      "llm_calls_std": 299.6448,
-      "total_input_tokens_mean": 314267.0,
-      "total_input_tokens_std": 103841.6421,
-      "total_output_tokens_mean": 208440.3333,
-      "total_output_tokens_std": 68900.4038,
-      "p95_latency_ms_mean": 41.7167,
-      "p95_latency_ms_std": 3.7859
+      "llm_calls_mean": 22.6667,
+      "llm_calls_std": 12.5831,
+      "total_input_tokens_mean": 7706.6667,
+      "total_input_tokens_std": 4273.9679,
+      "total_output_tokens_mean": 5573.0,
+      "total_output_tokens_std": 3015.8123,
+      "p95_latency_ms_mean": 1257.9,
+      "p95_latency_ms_std": 398.4017
     }
   }
 }

@@ -27,6 +27,22 @@ MODELS = [
 ]
 
 
+def _load_dotenv_if_needed() -> None:
+    if os.getenv("GROQ_API_KEY"):
+        return
+    for env_path in (ROOT / ".env", ROOT.parent / ".env"):
+        if not env_path.is_file():
+            continue
+        for raw in env_path.read_text().splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+        if os.getenv("GROQ_API_KEY"):
+            return
+
+
 def _groq_gateway(model_id: str) -> MultiProviderGateway:
     return MultiProviderGateway(
         GatewayConfig(
@@ -38,6 +54,9 @@ def _groq_gateway(model_id: str) -> MultiProviderGateway:
 
 
 def main() -> int:
+    _load_dotenv_if_needed()
+    if not os.getenv("GROQ_API_KEY"):
+        raise RuntimeError("GROQ_API_KEY is required for live multi-model evaluation")
     cases_path = ROOT / "eval" / "benchmark_240" / "cases_360.jsonl"
     cases = [json.loads(line) for line in cases_path.read_text().splitlines() if line.strip()]
     test_cases = [c for c in cases if c["split"] == "test"]
@@ -45,12 +64,13 @@ def main() -> int:
 
     all_summaries: dict[str, Any] = {}
     for model_id, family_label in MODELS:
-        gw = _groq_gateway(model_id)
         trial_metrics: list[dict[str, Any]] = []
         for trial_idx in range(1, trials + 1):
             cache = ArtifactCache()
             records: list[dict[str, Any]] = []
+            c8_details: list[dict[str, Any]] = []
             for case in test_cases:
+                gw = _groq_gateway(model_id)
                 repo = MemoryRepo(case["files"])
                 res = run_arm(
                     "B5_proposed_conditional_graph",
@@ -60,6 +80,19 @@ def main() -> int:
                     llm=gw,
                     cache=cache,
                 )
+                if case["category"] == "C8":
+                    c8_details.append(
+                        {
+                            "case_id": case["case_id"],
+                            "expected_service_type": case["expected_service_type"],
+                            "predicted_service_type": res.predicted_service_type,
+                            "expected_port": case["expected_port"],
+                            "predicted_port": res.predicted_port,
+                            "abstained": res.abstained,
+                            "llm_calls": res.llm_calls,
+                            "errors": res.errors,
+                        }
+                    )
                 records.append(
                     {
                         "case_id": case["case_id"],
@@ -88,6 +121,7 @@ def main() -> int:
                 "B5_proposed_conditional_graph"
             ]
             scored["trial"] = trial_idx
+            scored["c8_details"] = c8_details
             trial_metrics.append(scored)
 
         agg: dict[str, Any] = {"family": family_label, "model": model_id, "trials": trial_metrics}
