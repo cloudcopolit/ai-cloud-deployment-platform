@@ -92,11 +92,13 @@ def generate_architecture_proposal(
         else None
     )
     if settings.architect_automated_archetypes or wp is not None:
+        gw = build_gateway()
         plan = recommend_architecture(
             report,
             source_analysis_id=analysis.id,
-            region=request.region,
+            region=wp.region if wp is not None else request.region,
             workload_profile=wp,
+            llm=gw if gw.available else None,
         )
     else:
         plan = run_architecture_agent(

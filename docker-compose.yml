@@ -35,8 +35,8 @@ x-backend-environment: &backend-environment
   FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
   # Dev only: owner cloudpilot-examples is served by github-dev-mirror (examples/); empty = off.
   GITHUB_DEV_MIRROR_URL: ${GITHUB_DEV_MIRROR_URL:-}
-  # Priced, deployable architecture patterns (ADR-023); off by default (prototype only).
-  ARCHITECT_AUTOMATED_ARCHETYPES: ${ARCHITECT_AUTOMATED_ARCHETYPES:-false}
+  # Priced, deployable architecture patterns (ADR-023); enabled by default.
+  ARCHITECT_AUTOMATED_ARCHETYPES: ${ARCHITECT_AUTOMATED_ARCHETYPES:-true}
   # CloudPilot's own AWS identity (ADR-028), never the LocalStack values below. Empty =
   # deployments are disabled.
   CLOUDPILOT_AWS_ACCESS_KEY_ID: ${CLOUDPILOT_AWS_ACCESS_KEY_ID:-}
