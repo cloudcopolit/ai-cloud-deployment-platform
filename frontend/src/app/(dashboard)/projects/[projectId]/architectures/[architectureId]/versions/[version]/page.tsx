@@ -95,12 +95,8 @@ async function VersionContent({ params, searchParams }: { params: Params; search
             href: analysis?.ok ? `${basePath}/analyses/${analysis.data.id}` : undefined
           },
           { id: 'architecture', label: 'Architecture', state: 'current' },
-          plan.automated
-            ? { id: 'aws', label: 'AWS account', state: 'todo', href: '/aws' }
-            : { id: 'aws', label: 'AWS account', state: 'locked', reason: 'Plan is not automated' },
-          plan.automated
-            ? { id: 'deploy', label: 'Plan & deploy', state: 'todo', href: deployHref }
-            : { id: 'deploy', label: 'Plan & deploy', state: 'locked', reason: 'Plan is not automated' }
+          { id: 'aws', label: 'AWS account', state: 'todo', href: '/aws' },
+          { id: 'deploy', label: 'Plan & deploy', state: 'todo', href: deployHref }
         ]}
       />
 
@@ -336,7 +332,12 @@ function CostCard({ plan }: { plan: ArchitecturePlan }) {
         {plan.cost.lines.map((l) => (
           <li key={l.component_id} className="flex justify-between gap-3 py-1.5">
             <span className="min-w-0">
-              <span className="block font-mono text-xs">{l.component_id}</span>
+              <span className="block font-mono text-xs">
+                {l.component_id}{' '}
+                <span className="rounded border px-1 text-[10px] text-muted-foreground">
+                  {l.pricing_source}
+                </span>
+              </span>
               <span className="block text-xs text-muted-foreground">{l.basis}</span>
             </span>
             <span className="shrink-0 font-mono">{formatUsd(l.monthly_usd)}</span>
