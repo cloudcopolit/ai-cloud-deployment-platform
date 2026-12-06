@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -21,8 +23,8 @@ from cloudpilot_ai.baselines import ArmName, run_arm  # noqa: E402
 from cloudpilot_ai.baselines.arms import _SingleLLMFinding, _SingleLLMResponse  # noqa: E402
 from cloudpilot_ai.contracts import Usage  # noqa: E402
 from cloudpilot_ai.intelligence import ArtifactCache  # noqa: E402
+from cloudpilot_ai.llm.gateway import GatewayConfig, MultiProviderGateway  # noqa: E402
 from cloudpilot_ai.ports import LLMResponse  # noqa: E402
-from eval.run_selective_experiment import gateway_from_env  # noqa: E402
 from eval.score_benchmark_240 import score_records  # noqa: E402
 from tests.fakes import SHA, MemoryRepo  # noqa: E402
 
@@ -122,6 +124,38 @@ class _OfflineReplayLLM:
         return LLMResponse(data=schema.model_validate({}), usage=self.usage())
 
 
+def _live_gateway_from_env() -> MultiProviderGateway:
+    """Build a MultiProviderGateway honoring both CLOUDPILOT_* and LLM_* env vars."""
+    env_names = {
+        "groq": ["GROQ_API_KEY"],
+        "anthropic": ["ANTHROPIC_API_KEY"],
+        "openai": ["OPENAI_API_KEY"],
+        "gemini": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+        "xai": ["XAI_API_KEY"],
+    }
+    keys = {
+        provider: next((os.getenv(n) for n in names if os.getenv(n)), None)
+        for provider, names in env_names.items()
+    }
+    priority_raw = (
+        os.getenv("CLOUDPILOT_LLM_PRIORITY") or os.getenv("LLM_PROVIDER_PRIORITY") or "groq,gemini"
+    )
+    model_overrides = {
+        "groq": os.getenv("GROQ_MODEL") or os.getenv("LLM_MODEL_GROQ"),
+        "anthropic": os.getenv("ANTHROPIC_MODEL") or os.getenv("LLM_MODEL_ANTHROPIC"),
+        "openai": os.getenv("OPENAI_MODEL") or os.getenv("LLM_MODEL_OPENAI"),
+        "gemini": os.getenv("GEMINI_MODEL") or os.getenv("LLM_MODEL_GEMINI"),
+        "xai": os.getenv("XAI_MODEL") or os.getenv("LLM_MODEL_XAI"),
+    }
+    return MultiProviderGateway(
+        GatewayConfig(
+            priority=GatewayConfig.parse_priority(priority_raw),
+            keys=keys,
+            model_overrides=model_overrides,
+        )
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument(
@@ -131,6 +165,9 @@ def main() -> int:
     )
     ap.add_argument("--split", default="test", choices=["development", "validation", "test", "all"])
     ap.add_argument("--mode", default="offline_replay", choices=["offline_replay", "live"])
+    ap.add_argument("--limit-per-category", type=int, default=0)
+    ap.add_argument("--sleep", type=float, default=0.0)
+    ap.add_argument("--arms", nargs="+", default=list(ARMS))
     ap.add_argument(
         "--out",
         type=Path,
@@ -141,18 +178,28 @@ def main() -> int:
     cases = [json.loads(line) for line in args.benchmark.read_text().splitlines() if line.strip()]
     if args.split != "all":
         cases = [c for c in cases if c["split"] == args.split]
+    if args.limit_per_category > 0:
+        selected: list[dict[str, Any]] = []
+        counts: dict[str, int] = {}
+        for c in cases:
+            cat = c["category"]
+            if counts.get(cat, 0) < args.limit_per_category:
+                selected.append(c)
+                counts[cat] = counts.get(cat, 0) + 1
+        cases = selected
+
+    selected_arms: list[ArmName] = args.arms
+    live_gw = _live_gateway_from_env() if args.mode == "live" else None
 
     records: list[dict[str, Any]] = []
     cache = ArtifactCache()
     for case in cases:
         repo = MemoryRepo(case["files"])
-        for arm in ARMS:
+        for arm in selected_arms:
             llm: Any = (
                 None
                 if arm == "B1_deterministic_only"
-                else (
-                    _OfflineReplayLLM(case) if args.mode == "offline_replay" else gateway_from_env()
-                )
+                else (_OfflineReplayLLM(case) if args.mode == "offline_replay" else live_gw)
             )
             res = run_arm(
                 arm,
@@ -184,6 +231,8 @@ def main() -> int:
                     "latency_ms": res.latency_ms,
                 }
             )
+            if args.sleep > 0 and args.mode == "live" and arm != "B1_deterministic_only":
+                time.sleep(args.sleep)
 
     summary = score_records(records)
     payload = {

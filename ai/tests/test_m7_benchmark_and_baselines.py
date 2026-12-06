@@ -20,6 +20,14 @@ def test_benchmark_240_has_240_cases_and_zero_family_leakage() -> None:
     assert validate_cases(records) == []
 
 
+def test_benchmark_360_has_360_cases_and_zero_family_leakage() -> None:
+    path = Path(__file__).parents[1] / "eval" / "benchmark_240" / "cases_360.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    assert len(records) == 360
+    assert len({r["family_id"] for r in records}) == 70
+    assert validate_cases(records) == []
+
+
 def test_compose_image_host_port_collision_detected() -> None:
     repo = MemoryRepo(
         {
