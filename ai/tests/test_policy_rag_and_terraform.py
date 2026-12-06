@@ -4,23 +4,33 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from cloudpilot_ai.architecture import edit_architecture_turn, recommend_architecture
+from cloudpilot_ai.architecture import (
+    edit_architecture_turn,
+    recommend_architecture,
+    recommend_compute_options,
+)
 from cloudpilot_ai.aws.policy_rag import retrieve_policies
 from cloudpilot_ai.contracts import (
     AnalysisMeta,
     AnalysisReport,
+    Assumption,
     DataStore,
     DeploymentRecommendation,
     DetectedService,
+    Impact,
     RepositoryRef,
     ServiceType,
     WorkloadProfile,
 )
 from cloudpilot_ai.deployment import (
+    build_ansible_artifact,
+    build_deployment_artifact,
     build_terraform_artifact,
     generate_tf_template,
+    validate_ansible_playbook,
     validate_tf_template,
 )
+from cloudpilot_ai.verification.architecture_guardrails import verify_architecture_guardrails
 
 
 def _report(method: str = "container", stores: list[str] | None = None) -> AnalysisReport:
@@ -108,3 +118,48 @@ def test_terraform_hcl_generation_and_validation_across_archetypes() -> None:
     bad = validate_tf_template('resource "aws_s3_bucket" "b" {')
     assert not bad.valid
     assert any(i.code in {"TF_MISSING_PROVIDER", "TF_UNBALANCED_BRACES"} for i in bad.issues)
+
+
+def test_ansible_playbook_compute_comparison_and_guardrails() -> None:
+    # 1. Serverless vs Container advisor
+    low_wp = WorkloadProfile(expected_users=400, region="us-east-1")
+    low_cmp = recommend_compute_options(_report(stores=[]), workload_profile=low_wp)
+    assert low_cmp.recommended_service == "aws_lambda"
+    assert "[WAF-COST-01]" in low_cmp.why_better
+
+    high_wp = WorkloadProfile(expected_users=15_000, region="eu-west-1", availability_target=99.99)
+    high_cmp = recommend_compute_options(_report(stores=["postgresql"]), workload_profile=high_wp)
+    assert high_cmp.recommended_service == "aws_ecs_fargate"
+    assert "[SLS-CMP-01]" in high_cmp.why_better
+
+    # 2. Ansible playbook generation + validation
+    plan = recommend_architecture(_report(), source_analysis_id=uuid4(), workload_profile=high_wp)
+    ans_art = build_ansible_artifact(plan)
+    assert ans_art.format == "ansible"
+    assert ans_art.validation.valid
+    assert "ansible.builtin.apt" in ans_art.template_yaml
+    assert "community.general.ufw" in ans_art.template_yaml
+    assert not validate_ansible_playbook("not: a_list").valid
+
+    # 3. Anti-hallucination guardrails pass on valid CFN + TF + Ansible
+    cfn_art = build_deployment_artifact(plan)
+    guard = verify_architecture_guardrails(plan, artifact=cfn_art)
+    assert guard.passed
+    assert guard.verified_policy_citations
+
+    # 4. Hallucinated policy citation & secret leak blocked
+    bad_plan = plan.model_copy(
+        update={
+            "assumptions": [
+                *plan.assumptions,
+                Assumption(statement="[FAKE-999-01] Invented policy", impact=Impact.LOW),
+            ]
+        }
+    )
+    leaked_art = cfn_art.model_copy(
+        update={"template_yaml": cfn_art.template_yaml + "\n# AKIA1234567890ABCDEF\n"}
+    )
+    bad_guard = verify_architecture_guardrails(bad_plan, artifact=leaked_art)
+    assert not bad_guard.passed
+    assert any("Hallucinated policy citation" in v for v in bad_guard.violations)
+    assert any("hardcoded secret" in v for v in bad_guard.violations)

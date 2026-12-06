@@ -8,7 +8,11 @@ from cloudpilot_ai.architecture import (
     recommend_architecture,
 )
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, WorkloadProfile
-from cloudpilot_ai.deployment import build_deployment_artifact, build_terraform_artifact
+from cloudpilot_ai.deployment import (
+    build_ansible_artifact,
+    build_deployment_artifact,
+    build_terraform_artifact,
+)
 from cloudpilot_ai.prototype.architect import run_architecture_agent
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -293,6 +297,8 @@ def edit_architecture_version(
         artifact = build_terraform_artifact(
             turn.plan, stack_name=stack_name, network_mode=request.network_mode
         )
+    elif eff_format == "ansible":
+        artifact = build_ansible_artifact(turn.plan, stack_name=stack_name)
     else:
         artifact = build_deployment_artifact(
             turn.plan,
@@ -362,6 +368,8 @@ def get_architecture_template(
             stack_name="cloudpilot-app",
             network_mode=mode,  # type: ignore[arg-type]
         )
+    elif eff_format == "ansible":
+        artifact = build_ansible_artifact(plan, stack_name="cloudpilot-app")
     else:
         artifact = build_deployment_artifact(
             plan,

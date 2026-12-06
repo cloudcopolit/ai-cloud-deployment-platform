@@ -1,5 +1,10 @@
-"""Phase 4 deployment artifact generation and validation (CloudFormation, SAM, Terraform)."""
+"""Phase 4 deployment artifact generation & validation (CFN, SAM, Terraform, Ansible)."""
 
+from cloudpilot_ai.deployment.ansible_generator import (
+    build_ansible_artifact,
+    generate_ansible_playbook,
+    validate_ansible_playbook,
+)
 from cloudpilot_ai.deployment.cfn_generator import (
     DeploymentArtifact,
     TemplateValidationIssue,
@@ -18,10 +23,13 @@ __all__ = [
     "DeploymentArtifact",
     "TemplateValidationIssue",
     "TemplateValidationResult",
+    "build_ansible_artifact",
     "build_deployment_artifact",
     "build_terraform_artifact",
+    "generate_ansible_playbook",
     "generate_cfn_template",
     "generate_tf_template",
+    "validate_ansible_playbook",
     "validate_cfn_template",
     "validate_tf_template",
 ]

@@ -36,7 +36,7 @@ class ArchitectureEditRequest(BaseModel):
     chat_message: str | None = None
     canvas_events: list[dict[str, Any]] = Field(default_factory=list)
     use_sam: bool = False
-    format: Literal["cloudformation", "sam", "terraform"] = "cloudformation"
+    format: Literal["cloudformation", "sam", "terraform", "ansible"] = "cloudformation"
     network_mode: Literal["managed", "external"] = "managed"
 
 

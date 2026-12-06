@@ -81,7 +81,9 @@ def get_architecture_template_endpoint(
     db: DbSession,
     user: CurrentUser,
     use_sam: bool = Query(default=False),
-    format: Literal["cloudformation", "sam", "terraform"] = Query(default="cloudformation"),
+    format: Literal["cloudformation", "sam", "terraform", "ansible"] = Query(
+        default="cloudformation"
+    ),
     network_mode: Literal["managed", "external"] = Query(default="managed"),
 ) -> ArchitectureTemplateResponse:
     return service.get_architecture_template(

@@ -1,4 +1,4 @@
-"""Lightweight deterministic Policy & AWS Well-Architected Docs RAG retriever."""
+"""Lightweight deterministic Policy, Framework, Serverless & Terraform Docs RAG retriever."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from cloudpilot_ai.contracts import Component, Strict, WorkloadProfile
 
 
 class PolicyDoc(Strict):
-    """A grounded AWS Well-Architected or Terraform best-practice policy card."""
+    """A grounded AWS Well-Architected, Framework, Serverless, or Terraform policy card."""
 
     policy_id: str
     pillar: str
@@ -40,8 +40,8 @@ POLICY_CORPUS: tuple[PolicyDoc, ...] = (
         title="Runtime secrets via AWS Secrets Manager",
         tags=["secrets_manager", "ecs_service", "lambda", "rds", "secrets"],
         guidance=(
-            "Never hardcode credentials in IaC or container images; inject DB passwords and API "
-            "keys at runtime from Secrets Manager with KMS encryption."
+            "Never hardcode credentials in IaC, Ansible, or container images; inject DB passwords "
+            "and API keys at runtime from Secrets Manager with KMS encryption."
         ),
         source_ref="AWS Well-Architected Security Pillar (SEC02-BP03)",
     ),
@@ -71,7 +71,7 @@ POLICY_CORPUS: tuple[PolicyDoc, ...] = (
         policy_id="WAF-COST-01",
         pillar="Cost Optimization",
         title="Serverless-first for low-volume (<1K users) workloads",
-        tags=["lambda", "dynamodb", "serverless", "aurora", "cost"],
+        tags=["lambda", "dynamodb", "serverless", "aurora", "cost", "fargate", "apprunner"],
         guidance=(
             "Prefer pay-per-request Lambda + DynamoDB or Aurora Serverless v2 for spiky or "
             "<1K user workloads to avoid idle 24/7 compute charges."
@@ -106,12 +106,69 @@ POLICY_CORPUS: tuple[PolicyDoc, ...] = (
         title="Parameterized Terraform modules with remote state & encryption",
         tags=["terraform", "hcl", "vpc", "rds", "ecs_service"],
         guidance=(
-            "Parameterize region, instance_class, and capacity bounds via variables.tf, enable "
+            "Parameterize region, instance_class, and capacity bounds via variables, enable "
             "storage_encrypted=true on RDS, and avoid hardcoded secrets in .tf files."
         ),
         source_ref="HashiCorp AWS Terraform Best Practices",
     ),
+    PolicyDoc(
+        policy_id="FW-PY-01",
+        pillar="Framework Deployment",
+        title="FastAPI / Django ASGI-WSGI worker sizing on ECS & Lambda",
+        tags=["python", "fastapi", "django", "flask", "uvicorn", "gunicorn", "ecs_service"],
+        guidance=(
+            "Run FastAPI with Uvicorn/Gunicorn behind ALB health checks (/health) on ECS Fargate "
+            "for persistent DB pools, or Mangum on AWS Lambda for bursty <1K user APIs."
+        ),
+        source_ref="AWS Containers & Python Framework Deployment Guide",
+    ),
+    PolicyDoc(
+        policy_id="FW-JS-01",
+        pillar="Framework Deployment",
+        title="Node.js / Next.js / NestJS container & edge split",
+        tags=["node", "nodejs", "nextjs", "nestjs", "express", "cloudfront", "s3"],
+        guidance=(
+            "Serve static Next.js/React assets via S3 + CloudFront OAC, and run stateful "
+            "NestJS/Express APIs on ECS Fargate or App Runner with graceful SIGTERM handling."
+        ),
+        source_ref="AWS Amplify & ECS Node.js Deployment Best Practices",
+    ),
+    PolicyDoc(
+        policy_id="FW-JVM-01",
+        pillar="Framework Deployment",
+        title="Spring Boot / Go container memory & cold-start guidance",
+        tags=["java", "spring", "go", "gin", "ecs_service", "fargate"],
+        guidance=(
+            "Avoid cold-start penalties for JVM/Spring Boot APIs by preferring ECS Fargate or "
+            "App Runner over Lambda unless SnapStart is explicitly configured."
+        ),
+        source_ref="AWS Java & Go Microservices Deployment Guide",
+    ),
+    PolicyDoc(
+        policy_id="SLS-CMP-01",
+        pillar="Serverless Selection",
+        title="Lambda vs. ECS Fargate vs. App Runner decision matrix",
+        tags=["lambda", "fargate", "apprunner", "serverless", "ecs_service"],
+        guidance=(
+            "Choose AWS Lambda for event-driven/low-RPS (<1K users) APIs, AWS App Runner for "
+            "simple stateless HTTP containers, and ECS Fargate for multi-service VPC/RDS stacks."
+        ),
+        source_ref="AWS Serverless vs. Containers Decision Guide",
+    ),
+    PolicyDoc(
+        policy_id="ANS-OPS-01",
+        pillar="Configuration Management",
+        title="Idempotent Ansible host hardening for EC2 targets",
+        tags=["ansible", "ec2", "other", "docker", "systemd", "firewall"],
+        guidance=(
+            "When deploying to EC2 VMs, use idempotent Ansible playbooks with UFW least-privilege "
+            "ports, Docker daemon setup, and non-root systemd service units."
+        ),
+        source_ref="Ansible AWS EC2 & CIS Hardening Guidelines",
+    ),
 )
+
+VALID_POLICY_IDS: frozenset[str] = frozenset(p.policy_id for p in POLICY_CORPUS)
 
 
 def _tokens(text: str) -> list[str]:
@@ -125,7 +182,7 @@ def retrieve_policies(
     query: str | None = None,
     top_k: int = 4,
 ) -> list[PolicyDoc]:
-    """Retrieve the top-k relevant AWS Well-Architected & Terraform policy cards using BM25+tags."""
+    """Retrieve the top-k relevant AWS WAF, Framework, Serverless, and Terraform policy cards."""
     query_terms: list[str] = [c.type.value for c in components]
     for c in components:
         query_terms.extend(_tokens(c.id))

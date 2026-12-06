@@ -49,6 +49,102 @@ class ArchitectureRefinement(Strict):
     rationale_overrides: dict[str, str] = Field(default_factory=dict)
 
 
+class ComputeOption(Strict):
+    """Evaluated AWS compute option (Lambda, App Runner, ECS Fargate, or EC2+Ansible)."""
+
+    service: Literal["aws_lambda", "aws_app_runner", "aws_ecs_fargate", "aws_ec2_ansible"]
+    estimated_monthly_usd: float
+    fit_score: float = Field(ge=0.0, le=1.0)
+    pros: list[str]
+    cons: list[str]
+
+
+class ComputeComparison(Strict):
+    """Serverless vs. Container vs. VM trade-off analysis with explicit winner rationale."""
+
+    recommended_service: Literal[
+        "aws_lambda", "aws_app_runner", "aws_ecs_fargate", "aws_ec2_ansible"
+    ]
+    why_better: str
+    policy_citations: list[str]
+    options: list[ComputeOption]
+
+
+def recommend_compute_options(
+    report: AnalysisReport,
+    *,
+    workload_profile: WorkloadProfile | None = None,
+) -> ComputeComparison:
+    """Compare AWS Lambda, App Runner, ECS Fargate, and EC2+Ansible and explain which is best."""
+    users = workload_profile.expected_users if workload_profile else 1000
+    peak_ratio = workload_profile.peak_to_avg_ratio if workload_profile else 3.0
+    has_rds = any(d.engine in {"postgresql", "mysql", "mariadb"} for d in report.data_stores)
+    langs = {lang.name.lower() for lang in report.languages}
+    has_jvm = any(lang in langs for lang in ("java", "kotlin", "scala"))
+    method = report.recommendation.method if report.recommendation else "container"
+
+    lambda_score = 0.92 if (users < 1000 and not has_jvm and method != "static_site") else 0.55
+    if has_rds and users >= 1000:
+        lambda_score -= 0.15
+    apprunner_score = 0.78 if (not has_rds and users <= 25_000) else 0.62
+    fargate_score = 0.90 if (users >= 1000 or has_rds or has_jvm) else 0.68
+    ec2_score = 0.45
+
+    options = [
+        ComputeOption(
+            service="aws_lambda",
+            estimated_monthly_usd=round(max(0.5, users * 0.002), 2),
+            fit_score=round(lambda_score, 2),
+            pros=["Zero idle cost ($0 when unused)", "Instant event/HTTP scaling"],
+            cons=["Cold starts for JVM/large containers", "RDS connection pooling overhead"],
+        ),
+        ComputeOption(
+            service="aws_app_runner",
+            estimated_monthly_usd=round(18.0 + (users / 5000) * 5.0, 2),
+            fit_score=round(apprunner_score, 2),
+            pros=["Managed container HTTPS endpoint with zero ALB/ECS boilerplate"],
+            cons=["Less flexible private-subnet VPC & multi-service orchestration than ECS"],
+        ),
+        ComputeOption(
+            service="aws_ecs_fargate",
+            estimated_monthly_usd=round(27.0 + max(1, users // 10_000) * 9.0, 2),
+            fit_score=round(fargate_score, 2),
+            pros=["Full VPC/ALB/RDS private networking", "No cold starts", "Auto-scaling"],
+            cons=["Continuous baseline task cost even at 0 traffic"],
+        ),
+        ComputeOption(
+            service="aws_ec2_ansible",
+            estimated_monthly_usd=7.59,
+            fit_score=round(ec2_score, 2),
+            pros=["Full OS control via idempotent Ansible playbooks"],
+            cons=["Requires OS patching and manual HA management"],
+        ),
+    ]
+    best = max(options, key=lambda o: o.fit_score)
+    if best.service == "aws_lambda":
+        why = (
+            f"AWS Lambda is best for {users:,} users ({peak_ratio}x peak) because pay-per-request "
+            "execution avoids idle 24/7 Fargate/EC2 costs [WAF-COST-01] [SLS-CMP-01]."
+        )
+    elif best.service == "aws_app_runner":
+        why = (
+            f"AWS App Runner is best for {users:,} stateless container users because it eliminates "
+            "ALB/VPC boilerplate while avoiding Lambda cold starts [SLS-CMP-01]."
+        )
+    else:
+        why = (
+            f"AWS ECS Fargate is best for {users:,} users with persistent RDS/VPC dependencies "
+            "because it avoids cold starts and supports least-privilege private subnets "
+            "[WAF-SEC-01] [SLS-CMP-01]."
+        )
+    return ComputeComparison(
+        recommended_service=best.service,
+        why_better=why,
+        policy_citations=["SLS-CMP-01", "WAF-COST-01", "WAF-SEC-01"],
+        options=options,
+    )
+
+
 def _slug(name: str, used: set[str]) -> str:
     base = re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-")[:40] or "app"
     if not base[0].isalpha():

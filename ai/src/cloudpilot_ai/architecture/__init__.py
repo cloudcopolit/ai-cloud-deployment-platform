@@ -22,7 +22,11 @@ from cloudpilot_ai.architecture.editor import (
     parse_chat_edits,
 )
 from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_price_table, load_prices
-from cloudpilot_ai.architecture.recommender import recommend_architecture
+from cloudpilot_ai.architecture.recommender import (
+    ComputeComparison,
+    recommend_architecture,
+    recommend_compute_options,
+)
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, Finding, Severity
 from cloudpilot_ai.prototype.architect import run_architecture_agent
 
@@ -30,6 +34,7 @@ __all__ = [
     "CanvasEvent",
     "ChatEditIntent",
     "ClarificationNeeded",
+    "ComputeComparison",
     "EditOperation",
     "EditSessionResult",
     "apply_edits_and_merge",
@@ -39,6 +44,7 @@ __all__ = [
     "load_price_table",
     "parse_chat_edits",
     "recommend_architecture",
+    "recommend_compute_options",
 ]
 
 

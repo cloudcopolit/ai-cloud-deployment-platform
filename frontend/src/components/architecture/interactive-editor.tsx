@@ -40,7 +40,7 @@ export function InteractiveArchitectureWorkspace({
   const [error, setError] = useState<string | null>(null)
   const [diffSummary, setDiffSummary] = useState<string[]>([])
   const [conflicts, setConflicts] = useState<string[]>([])
-  const [format, setFormat] = useState<'cloudformation' | 'sam' | 'terraform'>('cloudformation')
+  const [format, setFormat] = useState<'cloudformation' | 'sam' | 'terraform' | 'ansible'>('cloudformation')
   const [networkMode, setNetworkMode] = useState<'managed' | 'external'>('managed')
   const [template, setTemplate] = useState<ArchitectureTemplate | null>(null)
 
@@ -271,6 +271,14 @@ export function InteractiveArchitectureWorkspace({
                 onClick={() => setFormat('terraform')}
               >
                 Terraform
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={format === 'ansible' ? 'default' : 'outline'}
+                onClick={() => setFormat('ansible')}
+              >
+                Ansible
               </Button>
               <Button
                 type="button"
