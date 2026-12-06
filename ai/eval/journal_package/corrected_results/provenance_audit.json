@@ -1,0 +1,26 @@
+{
+  "total_cases": 360,
+  "split_counts": {
+    "development": 90,
+    "validation": 90,
+    "test": 180
+  },
+  "dev_family_count": 40,
+  "test_family_count": 30,
+  "family_overlap_count": 0,
+  "family_overlap": [],
+  "checksums": {
+    "eval/benchmark_240/cases_360.jsonl": "c39abf77ee9122a88ef9d9685c879d82d8935c90026367f1bc0a4dae76900073",
+    "eval/benchmark_240/results_360_test_offline.json": "318c9a8f88e1ea00b880f9a36f6a3a769b78ad5f272b5fef8065b9175fb2fce8",
+    "eval/benchmark_240/results_360_live_30.json": "a3daea761fb90f77e6f7e6af2a926ce15755524fc6d7d655f2c2ea91d2817c57",
+    "eval/benchmark_240/results_360_live_multimodel_r3.json": "7b098b7fe7c877924874d0bc082249186f82671a1c35a7b213838eaffb6fe1f8",
+    "eval/benchmark_real_v4/manifest.json": "7f2997d43c2f2118490b79e68067cc1f05fdb32616d789967bcdf64a1ddb1783",
+    "eval/benchmark_real_v4/labels_real_v4.json": "ff80ebfae382563b25abd61d57fb07824faf9f1f3866715fe8a57140e70f1e75",
+    "eval/benchmark_real_v4/results_real_v4_live.json": "80b5aa1c4f3952825adf894a4aed854aaa4021b6244002d07b38830936e86f2c",
+    "eval/benchmark_real_v4/trivy_vs_cloudpilot_v4.json": "eb3d59ca7e4dfa4c96e0ba1d40b0c0bc14533abee2e62f5f9464fc1fe3df785b",
+    "eval/research_audit/grounding_gate_adversarial.json": "ce3c435939a6ece976c91d0c1f3cc7eb026f52c5494c3a0a8d06bb4e5d736269",
+    "eval/research_audit/PUBLICATION_TABLES.md": "7b218c503d42f8c87ef27dd320a1a501ac3c2574df0f4107850abb591745170d",
+    "eval/research_audit/ERROR_ANALYSIS.md": "aa66a9ab72f6a2e0bc8f09af067c35bb5a1daad842f60e80ffa16d2844793c95",
+    "eval/research_audit/MASTER_EXECUTION_LOG.md": "7883ce8247e3c4ca3ed1f74259d8e20132b123a2b6ea0c6b0d094d50b1b5b02d"
+  }
+}

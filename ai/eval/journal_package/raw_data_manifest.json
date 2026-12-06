@@ -1,0 +1,79 @@
+{
+  "package_version": "1.0.0",
+  "generated_at": "2026-12-06T21:50:00+02:00",
+  "git_commit": "c901cc4",
+  "branch": "research/ai-subsystem-v2",
+  "tables": {
+    "Table_1_dataset_composition": {
+      "source_files": ["eval/benchmark_240/cases_360.jsonl", "eval/benchmark_real_v4/manifest.json"],
+      "provenance_file": "eval/journal_package/corrected_results/provenance_audit.json",
+      "command": "PYTHONPATH=src:. python3 eval/journal_package/run_missing_journal_analyses.py"
+    },
+    "Table_2_controlled_offline_ablation": {
+      "execution_mode": "offline_replay",
+      "source_files": ["eval/benchmark_240/results_360_test_offline.json"],
+      "json_path": "arms.{B1,B2,B3,B4,A3,B5}",
+      "command": "PYTHONPATH=src:. python3 eval/run_benchmark_240.py --split test --mode offline"
+    },
+    "Table_3_live_30_pilot": {
+      "execution_mode": "live_stratified_pilot",
+      "source_files": ["eval/benchmark_240/results_360_live_30.json"],
+      "json_path": "arms.{B1,B2,B4,B5,A3}",
+      "command": "PYTHONPATH=src:. python3 eval/benchmark_240/run_live_30.py"
+    },
+    "Table_4_live_180_multimodel_r3": {
+      "execution_mode": "live_multimodel_r3",
+      "source_files": ["eval/benchmark_240/results_360_live_multimodel_r3.json"],
+      "json_path": "models.{qwen/qwen3.8-27b,openai/gpt-oss-120b}",
+      "command": "PYTHONPATH=src:. python3 eval/run_bench360_multimodel.py"
+    },
+    "Table_5_c8_and_throttling_breakdown": {
+      "execution_mode": "live_multimodel_r3",
+      "source_files": [
+        "eval/benchmark_240/results_360_live_multimodel_r3.json",
+        "eval/journal_package/corrected_results/c8_detailed_analysis.json"
+      ],
+      "json_path": "models.*.trials[*].c8_details"
+    },
+    "Table_6_grounding_gate_adversarial": {
+      "execution_mode": "deterministic_adversarial_stress_test",
+      "source_files": [
+        "eval/research_audit/grounding_gate_adversarial.json",
+        "eval/journal_package/corrected_results/grounding_gate_32_adversarial.json"
+      ],
+      "command": "PYTHONPATH=src:. python3 eval/journal_package/run_missing_journal_analyses.py"
+    },
+    "Table_7_real_v4_by_stratum": {
+      "execution_mode": "live_real_v4",
+      "source_files": [
+        "eval/benchmark_real_v4/results_real_v4_live.json",
+        "eval/benchmark_real_v4/labels_real_v4.json",
+        "eval/benchmark_real_v4/trivy_vs_cloudpilot_v4.json"
+      ],
+      "command": "PYTHONPATH=src:. python3 eval/benchmark_real_v4/run_real_v4.py"
+    },
+    "Table_8_real_v4_manual_audit": {
+      "execution_mode": "manual_audit_plus_wilson_ci",
+      "source_files": [
+        "eval/benchmark_real_v4/labels_real_v4.json",
+        "eval/journal_package/corrected_results/real_v4_cost_and_audit.json"
+      ]
+    },
+    "Table_9_trivy_complementarity": {
+      "execution_mode": "static_scanner_comparison",
+      "source_files": ["eval/benchmark_real_v4/trivy_vs_cloudpilot_v4.json"],
+      "tool_version": "trivy 0.77.0",
+      "command": "PYTHONPATH=src:. python3 eval/benchmark_real_v4/compare_trivy.py"
+    },
+    "Table_10_cost_tokens_latency": {
+      "execution_mode": "live_real_v4_plus_price_tables",
+      "source_files": [
+        "eval/benchmark_real_v4/results_real_v4_live.json",
+        "eval/journal_package/corrected_results/real_v4_cost_and_audit.json"
+      ]
+    },
+    "Table_11_threats_to_validity": {
+      "source_files": ["eval/research_audit/PUBLICATION_TABLES.md", "eval/research_audit/ERROR_ANALYSIS.md"]
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "real_v4_repos": 20,
+  "real_v4_joint_accuracy": 1.0,
+  "real_v4_joint_accuracy_ci95": [
+    0.8389,
+    1.0
+  ],
+  "real_v4_rules_triggered": 22,
+  "real_v4_repos_with_rules": 14,
+  "manual_audit_precision": 1.0,
+  "manual_audit_precision_ci95": [
+    0.8513,
+    1.0
+  ],
+  "b4_vs_b5_cost_usd_20repos": {
+    "b4_estimated_usd": 0.02907,
+    "b5_estimated_usd": 0.01279,
+    "input_token_reduction_pct": 76.5,
+    "call_reduction_pct": 78.9
+  },
+  "label_count": 20
+}
