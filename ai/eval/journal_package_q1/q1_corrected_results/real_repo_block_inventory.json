@@ -1,0 +1,182 @@
+[
+  {
+    "slug": "benavlabs_FastAPI-boilerplate",
+    "stratum": "compose_fullstack",
+    "dockerfiles": 1,
+    "compose_files": 0,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 1
+  },
+  {
+    "slug": "benavlabs_SQLModel-boilerplate",
+    "stratum": "compose_fullstack",
+    "dockerfiles": 1,
+    "compose_files": 1,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 1
+  },
+  {
+    "slug": "nickjj_docker-django-example",
+    "stratum": "compose_fullstack",
+    "dockerfiles": 1,
+    "compose_files": 1,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 1
+  },
+  {
+    "slug": "nickjj_docker-flask-example",
+    "stratum": "compose_fullstack",
+    "dockerfiles": 1,
+    "compose_files": 1,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 1
+  },
+  {
+    "slug": "thetechnocrat-dev_GoDoRP",
+    "stratum": "compose_fullstack",
+    "dockerfiles": 3,
+    "compose_files": 1,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 0
+  },
+  {
+    "slug": "amerkurev_django-docker-template",
+    "stratum": "compose_fullstack",
+    "dockerfiles": 1,
+    "compose_files": 4,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 1
+  },
+  {
+    "slug": "GregaVrbancic_fastapi-celery",
+    "stratum": "worker_compose",
+    "dockerfiles": 1,
+    "compose_files": 2,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 0
+  },
+  {
+    "slug": "mattkohl_docker-flask-celery-redis",
+    "stratum": "worker_compose",
+    "dockerfiles": 4,
+    "compose_files": 2,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 0
+  },
+  {
+    "slug": "chrisk314_django-celery-docker-example",
+    "stratum": "worker_compose",
+    "dockerfiles": 1,
+    "compose_files": 3,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 0
+  },
+  {
+    "slug": "arminc_terraform-ecs",
+    "stratum": "terraform_aws",
+    "dockerfiles": 0,
+    "compose_files": 0,
+    "terraform_files": 32,
+    "terraform_blocks": 154,
+    "k8s_or_cfn_yaml_files": 0
+  },
+  {
+    "slug": "terraform-aws-modules_terraform-aws-ecs",
+    "stratum": "terraform_aws",
+    "dockerfiles": 0,
+    "compose_files": 0,
+    "terraform_files": 64,
+    "terraform_blocks": 697,
+    "k8s_or_cfn_yaml_files": 1
+  },
+  {
+    "slug": "brikis98_infrastructure-as-code-talk",
+    "stratum": "terraform_aws",
+    "dockerfiles": 2,
+    "compose_files": 1,
+    "terraform_files": 15,
+    "terraform_blocks": 82,
+    "k8s_or_cfn_yaml_files": 3
+  },
+  {
+    "slug": "turnerlabs_terraform-ecs-fargate",
+    "stratum": "terraform_aws",
+    "dockerfiles": 0,
+    "compose_files": 0,
+    "terraform_files": 21,
+    "terraform_blocks": 138,
+    "k8s_or_cfn_yaml_files": 1
+  },
+  {
+    "slug": "maddevsio_aws-eks-base",
+    "stratum": "terraform_aws",
+    "dockerfiles": 6,
+    "compose_files": 0,
+    "terraform_files": 63,
+    "terraform_blocks": 205,
+    "k8s_or_cfn_yaml_files": 26
+  },
+  {
+    "slug": "omerbsezer_Fast-Kubernetes",
+    "stratum": "kubernetes",
+    "dockerfiles": 0,
+    "compose_files": 0,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 25
+  },
+  {
+    "slug": "Manoj-engineer_k8squest",
+    "stratum": "kubernetes",
+    "dockerfiles": 1,
+    "compose_files": 0,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 151
+  },
+  {
+    "slug": "retracedhq_retraced",
+    "stratum": "kubernetes",
+    "dockerfiles": 1,
+    "compose_files": 3,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 45
+  },
+  {
+    "slug": "nathanpeck_ecs-cloudformation",
+    "stratum": "cloudformation_aws",
+    "dockerfiles": 0,
+    "compose_files": 0,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 14
+  },
+  {
+    "slug": "aws-samples_aws-ecs-devops-using-aws-cdk",
+    "stratum": "cdk_aws",
+    "dockerfiles": 3,
+    "compose_files": 0,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 0
+  },
+  {
+    "slug": "dwchiang_laravel-on-aws-ecs-workshops",
+    "stratum": "ecs_app",
+    "dockerfiles": 7,
+    "compose_files": 0,
+    "terraform_files": 0,
+    "terraform_blocks": 0,
+    "k8s_or_cfn_yaml_files": 1
+  }
+]

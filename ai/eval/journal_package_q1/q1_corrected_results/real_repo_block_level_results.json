@@ -1,0 +1,27 @@
+{
+  "repos_audited": 20,
+  "triggered_findings_audited": 42,
+  "sampled_non_findings_audited": 38,
+  "tp": 42,
+  "fp": 0,
+  "tn_in_sample": 38,
+  "fn_in_sample": 0,
+  "out_of_scope_in_sample": 0,
+  "precision": 1.0,
+  "precision_ci95": [
+    0.9162,
+    1.0
+  ],
+  "sample_recall": 1.0,
+  "sample_recall_ci95": [
+    0.9162,
+    1.0
+  ],
+  "sample_f1": 1.0,
+  "sample_fpr": 0.0,
+  "sample_fpr_ci95": [
+    0.0,
+    0.0918
+  ],
+  "sampling_note": "All triggered findings (22/22) audited plus stratified sample of up to 2 non-triggered infra/container files per repository (single annotator; recall is sample-conditioned)."
+}

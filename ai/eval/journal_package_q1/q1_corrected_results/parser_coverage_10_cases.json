@@ -1,0 +1,94 @@
+[
+  {
+    "case": "literal_for_each_toset",
+    "supported_static_expansion": true,
+    "resources_parsed": 1,
+    "extracted_for_each_keys": [
+      "a"
+    ],
+    "extracted_count": null,
+    "status": "supported",
+    "note": "Static _for_each_keys extracted"
+  },
+  {
+    "case": "literal_count",
+    "supported_static_expansion": true,
+    "resources_parsed": 1,
+    "extracted_for_each_keys": null,
+    "extracted_count": 2,
+    "status": "supported",
+    "note": "Static _count=2 extracted"
+  },
+  {
+    "case": "variable_for_each",
+    "supported_static_expansion": false,
+    "resources_parsed": 1,
+    "extracted_for_each_keys": null,
+    "extracted_count": null,
+    "status": "unresolved_indirection",
+    "note": "Dynamic variable indirection; no static key expansion"
+  },
+  {
+    "case": "dynamic_block_expr",
+    "supported_static_expansion": false,
+    "resources_parsed": 1,
+    "extracted_for_each_keys": null,
+    "extracted_count": null,
+    "status": "unresolved_indirection",
+    "note": "Dynamic block/local; requires runtime/plan"
+  },
+  {
+    "case": "remote_registry_module",
+    "supported_static_expansion": false,
+    "resources_parsed": 1,
+    "extracted_for_each_keys": null,
+    "extracted_count": null,
+    "status": "unresolved_indirection",
+    "note": "Remote registry module not fetched offline"
+  },
+  {
+    "case": "module_outputs_ref",
+    "supported_static_expansion": false,
+    "resources_parsed": 1,
+    "extracted_for_each_keys": null,
+    "extracted_count": null,
+    "status": "unresolved_indirection",
+    "note": "Cross-module output reference unresolved statically"
+  },
+  {
+    "case": "interpolation_expr",
+    "supported_static_expansion": false,
+    "resources_parsed": 1,
+    "extracted_for_each_keys": null,
+    "extracted_count": null,
+    "status": "unresolved_indirection",
+    "note": "String interpolation retained symbolically"
+  },
+  {
+    "case": "unknown_tf_var",
+    "supported_static_expansion": false,
+    "resources_parsed": 1,
+    "extracted_for_each_keys": null,
+    "extracted_count": null,
+    "status": "unresolved_indirection",
+    "note": "Unbound variable retained as unresolved"
+  },
+  {
+    "case": "kubernetes_helm_templating",
+    "supported_static_expansion": false,
+    "resources_parsed": 0,
+    "extracted_for_each_keys": null,
+    "extracted_count": null,
+    "status": "unresolved_indirection",
+    "note": "Go-template {{ .Values.* }} requires helm template rendering"
+  },
+  {
+    "case": "cdk_synth_indirection",
+    "supported_static_expansion": false,
+    "resources_parsed": 0,
+    "extracted_for_each_keys": null,
+    "extracted_count": null,
+    "status": "unresolved_indirection",
+    "note": "Imperative CDK constructs require cdk synth CloudFormation output"
+  }
+]

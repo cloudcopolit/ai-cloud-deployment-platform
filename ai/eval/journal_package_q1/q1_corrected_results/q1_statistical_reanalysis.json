@@ -1,0 +1,167 @@
+{
+  "seed": 20261206,
+  "bootstrap_replicates": 2000,
+  "permutation_replicates": 2000,
+  "offline_n180_paired_tests": {
+    "B5_vs_A3_no_grounding_gate": {
+      "task_accuracy_diff": 0.0,
+      "permutation_p_value": 1.0
+    },
+    "B5_vs_B1_deterministic_only": {
+      "task_accuracy_diff": 0.1,
+      "permutation_p_value": 0.001
+    },
+    "B5_vs_B2_single_llm": {
+      "task_accuracy_diff": 0.0667,
+      "permutation_p_value": 0.002
+    },
+    "B5_vs_B3_det_plus_single_llm": {
+      "task_accuracy_diff": 0.0,
+      "permutation_p_value": 1.0
+    },
+    "B5_vs_B4_fixed_multi_agent": {
+      "task_accuracy_diff": 0.0,
+      "permutation_p_value": 1.0
+    }
+  },
+  "offline_b5_vs_b1_arr": 0.1,
+  "offline_nni_cases": 10.0,
+  "live_n180_comparisons": {
+    "B5_vs_B1_deterministic_only_task_acc": {
+      "arm_a_val": 0.8444,
+      "arm_b_val": 0.8,
+      "abs_diff": 0.0444,
+      "cluster_95ci": [
+        0.0,
+        0.1
+      ],
+      "paired_perm_p": 0.2524,
+      "n_families": 30
+    },
+    "B5_vs_B1_deterministic_only_calls_per_case": {
+      "arm_a_val": 0.1111,
+      "arm_b_val": 0.0,
+      "abs_diff": 0.1111,
+      "cluster_95ci": [
+        0.0333,
+        0.2
+      ],
+      "paired_perm_p": 0.035,
+      "n_families": 30
+    },
+    "B5_vs_A3_no_grounding_gate_task_acc": {
+      "arm_a_val": 0.8444,
+      "arm_b_val": 0.8444,
+      "abs_diff": 0.0,
+      "cluster_95ci": [
+        -0.0167,
+        0.0167
+      ],
+      "paired_perm_p": 1.0,
+      "n_families": 30
+    },
+    "B5_vs_A3_no_grounding_gate_calls_per_case": {
+      "arm_a_val": 0.1111,
+      "arm_b_val": 0.1056,
+      "abs_diff": 0.0056,
+      "cluster_95ci": [
+        -0.0333,
+        0.05
+      ],
+      "paired_perm_p": 1.0,
+      "n_families": 30
+    }
+  },
+  "live_n180_b5_vs_b1_arr": 0.0444,
+  "live_n180_nni_cases": 22.5,
+  "live_n30_comparisons": {
+    "B5_vs_B1_deterministic_only_task_acc": {
+      "arm_a_val": 0.8667,
+      "arm_b_val": 0.8,
+      "abs_diff": 0.0667,
+      "cluster_95ci": [
+        0.0,
+        0.2
+      ],
+      "paired_perm_p": 1.0,
+      "n_families": 10
+    },
+    "B5_vs_B1_deterministic_only_calls_per_case": {
+      "arm_a_val": 0.1,
+      "arm_b_val": 0.0,
+      "abs_diff": 0.1,
+      "cluster_95ci": [
+        0.0,
+        0.2333
+      ],
+      "paired_perm_p": 0.5177,
+      "n_families": 10
+    },
+    "B5_vs_B2_single_llm_task_acc": {
+      "arm_a_val": 0.8667,
+      "arm_b_val": 0.1,
+      "abs_diff": 0.7667,
+      "cluster_95ci": [
+        0.3667,
+        1.0
+      ],
+      "paired_perm_p": 0.0225,
+      "n_families": 10
+    },
+    "B5_vs_B2_single_llm_calls_per_case": {
+      "arm_a_val": 0.1,
+      "arm_b_val": 0.1667,
+      "abs_diff": -0.0667,
+      "cluster_95ci": [
+        -0.3,
+        0.1667
+      ],
+      "paired_perm_p": 0.7896,
+      "n_families": 10
+    },
+    "B5_vs_B4_fixed_multi_agent_task_acc": {
+      "arm_a_val": 0.8667,
+      "arm_b_val": 0.8,
+      "abs_diff": 0.0667,
+      "cluster_95ci": [
+        0.0,
+        0.1667
+      ],
+      "paired_perm_p": 0.4998,
+      "n_families": 10
+    },
+    "B5_vs_B4_fixed_multi_agent_calls_per_case": {
+      "arm_a_val": 0.1,
+      "arm_b_val": 0.3667,
+      "abs_diff": -0.2667,
+      "cluster_95ci": [
+        -0.4333,
+        -0.0667
+      ],
+      "paired_perm_p": 0.047,
+      "n_families": 10
+    },
+    "B5_vs_A3_no_grounding_gate_task_acc": {
+      "arm_a_val": 0.8667,
+      "arm_b_val": 0.8333,
+      "abs_diff": 0.0333,
+      "cluster_95ci": [
+        0.0,
+        0.1
+      ],
+      "paired_perm_p": 1.0,
+      "n_families": 10
+    },
+    "B5_vs_A3_no_grounding_gate_calls_per_case": {
+      "arm_a_val": 0.1,
+      "arm_b_val": 0.0333,
+      "abs_diff": 0.0667,
+      "cluster_95ci": [
+        0.0,
+        0.1667
+      ],
+      "paired_perm_p": 0.5177,
+      "n_families": 10
+    }
+  }
+}

@@ -1,0 +1,254 @@
+[
+  {
+    "slug": "benavlabs_SQLModel-boilerplate",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "thetechnocrat-dev_GoDoRP",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "api/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "amerkurev_django-docker-template",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "amerkurev_django-docker-template",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "amerkurev_django-docker-template",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "GregaVrbancic_fastapi-celery",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "GregaVrbancic_fastapi-celery",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "GregaVrbancic_fastapi-celery",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "GregaVrbancic_fastapi-celery",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "GregaVrbancic_fastapi-celery",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "GregaVrbancic_fastapi-celery",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "GregaVrbancic_fastapi-celery",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "mattkohl_docker-flask-celery-redis",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "mattkohl_docker-flask-celery-redis",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "mattkohl_docker-flask-celery-redis",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "mattkohl_docker-flask-celery-redis",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "api/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "mattkohl_docker-flask-celery-redis",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "celery-queue/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "chrisk314_django-celery-docker-example",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "arminc_terraform-ecs",
+    "rule_id": "CP-AWS-ARCH-001",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "terraform-aws-modules_terraform-aws-ecs",
+    "rule_id": "CP-AWS-ARCH-001",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "terraform-aws-modules_terraform-aws-ecs",
+    "rule_id": "CP-AWS-ARCH-001",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "brikis98_infrastructure-as-code-talk",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "rails-frontend/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "brikis98_infrastructure-as-code-talk",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "sinatra-backend/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "brikis98_infrastructure-as-code-talk",
+    "rule_id": "CP-AWS-SEC-008",
+    "file_path": "terraform-tutorial/main.tf",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "maddevsio_aws-eks-base",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "docker/aws-eks-utils/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "maddevsio_aws-eks-base",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "docker/terraform-utils/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "maddevsio_aws-eks-base",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "docker/wordpress/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "maddevsio_aws-eks-base",
+    "rule_id": "CP-AWS-ARCH-001",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "maddevsio_aws-eks-base",
+    "rule_id": "CP-AWS-ARCH-001",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "maddevsio_aws-eks-base",
+    "rule_id": "CP-AWS-ARCH-001",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "maddevsio_aws-eks-base",
+    "rule_id": "CP-AWS-ARCH-002",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "maddevsio_aws-eks-base",
+    "rule_id": "CP-AWS-ARCH-002",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "Manoj-engineer_k8squest",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "retracedhq_retraced",
+    "rule_id": "CP-XLAYER-006",
+    "file_path": "(repo)",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "retracedhq_retraced",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "deploy/Dockerfile-slim",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "retracedhq_retraced",
+    "rule_id": "CP-AWS-REL-006",
+    "file_path": "helm/source/retraced-dep.yaml",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "retracedhq_retraced",
+    "rule_id": "CP-AWS-REL-006",
+    "file_path": "helm/source/retraced-dep.yaml",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "retracedhq_retraced",
+    "rule_id": "CP-AWS-REL-006",
+    "file_path": "helm/source/retraced-dep.yaml",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "aws-samples_aws-ecs-devops-using-aws-cdk",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "codes/load-tester-script/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "aws-samples_aws-ecs-devops-using-aws-cdk",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "codes/sample-backend-fastapi/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "aws-samples_aws-ecs-devops-using-aws-cdk",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": "codes/sample-frontend-flask/Dockerfile",
+    "ground_truth": "TP"
+  },
+  {
+    "slug": "dwchiang_laravel-on-aws-ecs-workshops",
+    "rule_id": "CP-XLAYER-007",
+    "file_path": ".gitpod.Dockerfile",
+    "ground_truth": "TP"
+  }
+]

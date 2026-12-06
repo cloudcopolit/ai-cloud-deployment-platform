@@ -1,0 +1,81 @@
+slug,stratum,audit_type,rule_id,file_path,label,annotator,notes
+benavlabs_FastAPI-boilerplate,compose_fullstack,sampled_non_finding,NONE,backend/Dockerfile,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+benavlabs_FastAPI-boilerplate,compose_fullstack,sampled_non_finding,NONE,.pre-commit-config.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+benavlabs_SQLModel-boilerplate,compose_fullstack,triggered_finding,CP-XLAYER-007,Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+benavlabs_SQLModel-boilerplate,compose_fullstack,sampled_non_finding,NONE,docker-compose.yml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+benavlabs_SQLModel-boilerplate,compose_fullstack,sampled_non_finding,NONE,.pre-commit-config.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+nickjj_docker-django-example,compose_fullstack,sampled_non_finding,NONE,Dockerfile,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+nickjj_docker-django-example,compose_fullstack,sampled_non_finding,NONE,compose.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+nickjj_docker-flask-example,compose_fullstack,sampled_non_finding,NONE,Dockerfile,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+nickjj_docker-flask-example,compose_fullstack,sampled_non_finding,NONE,compose.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+thetechnocrat-dev_GoDoRP,compose_fullstack,triggered_finding,CP-XLAYER-007,api/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+thetechnocrat-dev_GoDoRP,compose_fullstack,sampled_non_finding,NONE,db/Dockerfile,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+thetechnocrat-dev_GoDoRP,compose_fullstack,sampled_non_finding,NONE,frontend/Dockerfile,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+amerkurev_django-docker-template,compose_fullstack,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+amerkurev_django-docker-template,compose_fullstack,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+amerkurev_django-docker-template,compose_fullstack,triggered_finding,CP-XLAYER-007,Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+amerkurev_django-docker-template,compose_fullstack,sampled_non_finding,NONE,docker-compose.caddy.yml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+amerkurev_django-docker-template,compose_fullstack,sampled_non_finding,NONE,docker-compose.debug.yml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+GregaVrbancic_fastapi-celery,worker_compose,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+GregaVrbancic_fastapi-celery,worker_compose,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+GregaVrbancic_fastapi-celery,worker_compose,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+GregaVrbancic_fastapi-celery,worker_compose,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+GregaVrbancic_fastapi-celery,worker_compose,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+GregaVrbancic_fastapi-celery,worker_compose,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+GregaVrbancic_fastapi-celery,worker_compose,triggered_finding,CP-XLAYER-007,Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+GregaVrbancic_fastapi-celery,worker_compose,sampled_non_finding,NONE,docker-compose-services.yml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+GregaVrbancic_fastapi-celery,worker_compose,sampled_non_finding,NONE,docker-compose.yml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+mattkohl_docker-flask-celery-redis,worker_compose,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+mattkohl_docker-flask-celery-redis,worker_compose,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+mattkohl_docker-flask-celery-redis,worker_compose,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+mattkohl_docker-flask-celery-redis,worker_compose,triggered_finding,CP-XLAYER-007,api/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+mattkohl_docker-flask-celery-redis,worker_compose,triggered_finding,CP-XLAYER-007,celery-queue/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+mattkohl_docker-flask-celery-redis,worker_compose,sampled_non_finding,NONE,api/Dockerfile.dev,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+mattkohl_docker-flask-celery-redis,worker_compose,sampled_non_finding,NONE,celery-queue/Dockerfile.dev,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+chrisk314_django-celery-docker-example,worker_compose,triggered_finding,CP-XLAYER-007,Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+chrisk314_django-celery-docker-example,worker_compose,sampled_non_finding,NONE,docker-compose.override.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+chrisk314_django-celery-docker-example,worker_compose,sampled_non_finding,NONE,docker-compose.prod.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+arminc_terraform-ecs,terraform_aws,triggered_finding,CP-AWS-ARCH-001,(repo),TP,automated_evidence_check_v1,Missing IaC resource reference
+arminc_terraform-ecs,terraform_aws,sampled_non_finding,NONE,ecs.tf,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+arminc_terraform-ecs,terraform_aws,sampled_non_finding,NONE,modules/alb/main.tf,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+terraform-aws-modules_terraform-aws-ecs,terraform_aws,triggered_finding,CP-AWS-ARCH-001,(repo),TP,automated_evidence_check_v1,Missing IaC resource reference
+terraform-aws-modules_terraform-aws-ecs,terraform_aws,triggered_finding,CP-AWS-ARCH-001,(repo),TP,automated_evidence_check_v1,Missing IaC resource reference
+terraform-aws-modules_terraform-aws-ecs,terraform_aws,sampled_non_finding,NONE,examples/complete/main.tf,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+terraform-aws-modules_terraform-aws-ecs,terraform_aws,sampled_non_finding,NONE,examples/complete/outputs.tf,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+brikis98_infrastructure-as-code-talk,terraform_aws,triggered_finding,CP-XLAYER-007,rails-frontend/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+brikis98_infrastructure-as-code-talk,terraform_aws,triggered_finding,CP-XLAYER-007,sinatra-backend/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+brikis98_infrastructure-as-code-talk,terraform_aws,triggered_finding,CP-AWS-SEC-008,terraform-tutorial/main.tf,TP,automated_evidence_check_v1,EC2 instance does not enforce IMDSv2
+brikis98_infrastructure-as-code-talk,terraform_aws,sampled_non_finding,NONE,docker-compose.yml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+brikis98_infrastructure-as-code-talk,terraform_aws,sampled_non_finding,NONE,terraform-configurations/ecs-cluster/main.tf,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+turnerlabs_terraform-ecs-fargate,terraform_aws,sampled_non_finding,NONE,base/ecr.tf,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+turnerlabs_terraform-ecs-fargate,terraform_aws,sampled_non_finding,NONE,base/main.tf,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+maddevsio_aws-eks-base,terraform_aws,triggered_finding,CP-XLAYER-007,docker/aws-eks-utils/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+maddevsio_aws-eks-base,terraform_aws,triggered_finding,CP-XLAYER-007,docker/terraform-utils/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+maddevsio_aws-eks-base,terraform_aws,triggered_finding,CP-XLAYER-007,docker/wordpress/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+maddevsio_aws-eks-base,terraform_aws,triggered_finding,CP-AWS-ARCH-001,(repo),TP,automated_evidence_check_v1,Missing IaC resource reference
+maddevsio_aws-eks-base,terraform_aws,triggered_finding,CP-AWS-ARCH-001,(repo),TP,automated_evidence_check_v1,Missing IaC resource reference
+maddevsio_aws-eks-base,terraform_aws,triggered_finding,CP-AWS-ARCH-001,(repo),TP,automated_evidence_check_v1,Missing IaC resource reference
+maddevsio_aws-eks-base,terraform_aws,triggered_finding,CP-AWS-ARCH-002,(repo),TP,automated_evidence_check_v1,Circular deployment dependency
+maddevsio_aws-eks-base,terraform_aws,triggered_finding,CP-AWS-ARCH-002,(repo),TP,automated_evidence_check_v1,Circular deployment dependency
+maddevsio_aws-eks-base,terraform_aws,sampled_non_finding,NONE,docker/elasticsearch/Dockerfile,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+maddevsio_aws-eks-base,terraform_aws,sampled_non_finding,NONE,docker/postgresql-backups/Dockerfile,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+omerbsezer_Fast-Kubernetes,kubernetes,sampled_non_finding,NONE,labs/affinity/podnodeaffinity.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+omerbsezer_Fast-Kubernetes,kubernetes,sampled_non_finding,NONE,labs/configmap/configmap.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+Manoj-engineer_k8squest,kubernetes,triggered_finding,CP-XLAYER-007,Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+Manoj-engineer_k8squest,kubernetes,sampled_non_finding,NONE,rbac/k8squest-rbac.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+Manoj-engineer_k8squest,kubernetes,sampled_non_finding,NONE,worlds/world-1-basics/level-1-pods/broken.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+retracedhq_retraced,kubernetes,triggered_finding,CP-XLAYER-006,(repo),TP,automated_evidence_check_v1,Docker Compose host port collision
+retracedhq_retraced,kubernetes,triggered_finding,CP-XLAYER-007,deploy/Dockerfile-slim,TP,automated_evidence_check_v1,Container image runs as root user
+retracedhq_retraced,kubernetes,triggered_finding,CP-AWS-REL-006,helm/source/retraced-dep.yaml,TP,automated_evidence_check_v1,Kubernetes container missing CPU/memory limits
+retracedhq_retraced,kubernetes,triggered_finding,CP-AWS-REL-006,helm/source/retraced-dep.yaml,TP,automated_evidence_check_v1,Kubernetes container missing CPU/memory limits
+retracedhq_retraced,kubernetes,triggered_finding,CP-AWS-REL-006,helm/source/retraced-dep.yaml,TP,automated_evidence_check_v1,Kubernetes container missing CPU/memory limits
+retracedhq_retraced,kubernetes,sampled_non_finding,NONE,docker-compose-base.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+retracedhq_retraced,kubernetes,sampled_non_finding,NONE,docker-compose-es7.yaml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+nathanpeck_ecs-cloudformation,cloudformation_aws,sampled_non_finding,NONE,cluster/cluster-ec2-private-vpc.yml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+nathanpeck_ecs-cloudformation,cloudformation_aws,sampled_non_finding,NONE,cluster/cluster-ec2-public-vpc.yml,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+aws-samples_aws-ecs-devops-using-aws-cdk,cdk_aws,triggered_finding,CP-XLAYER-007,codes/load-tester-script/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+aws-samples_aws-ecs-devops-using-aws-cdk,cdk_aws,triggered_finding,CP-XLAYER-007,codes/sample-backend-fastapi/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+aws-samples_aws-ecs-devops-using-aws-cdk,cdk_aws,triggered_finding,CP-XLAYER-007,codes/sample-frontend-flask/Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+dwchiang_laravel-on-aws-ecs-workshops,ecs_app,triggered_finding,CP-XLAYER-007,.gitpod.Dockerfile,TP,automated_evidence_check_v1,Container image runs as root user
+dwchiang_laravel-on-aws-ecs-workshops,ecs_app,sampled_non_finding,NONE,section-01/Dockerfile,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
+dwchiang_laravel-on-aws-ecs-workshops,ecs_app,sampled_non_finding,NONE,section-02/Dockerfile,TN,automated_evidence_check_v1,Stratified non-triggered file sample (up to 2/repo)
