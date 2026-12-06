@@ -54,7 +54,21 @@ SELECTORS: dict[str, tuple[str, bool, dict[str, str]]] = {
     "mq_rabbitmq_storage_gb_month": ("AmazonMQ", True, {"usagetype": "{P}TimedStorage-RabbitMQ-ByteHrs"}),
     "opensearch_t3_small_hour": ("AmazonES", True, {"usagetype": "{P}ESInstance:t3.small"}),
     "s3_standard_gb_month": ("AmazonS3", True, {"usagetype": "{P}TimedStorage-ByteHrs", "volumeType": "Standard"}),
-    "secretsmanager_secret_month": ("AWSSecretsManager", True, {"usagetype": "{P}AWSSecretsManager-Secrets"}),
+    "secretsmanager_secret_month": (
+        "AWSSecretsManager",
+        True,
+        {"usagetype": "{P}AWSSecretsManager-Secrets|{P}AWSSecretsManager-Secret"},
+    ),
+    "dynamodb_write_request_unit": (
+        "AmazonDynamoDB",
+        True,
+        {"usagetype": "{P}WriteRequestUnits"},
+    ),
+    "dynamodb_storage_gb_month": (
+        "AmazonDynamoDB",
+        True,
+        {"usagetype": "{P}TimedStorage-ByteHrs"},
+    ),
     # CloudWatch lists a "Legacy" and a "Current" SKU for the same usage; price the current one.
     "cloudwatch_logs_ingest_gb": (
         "AmazonCloudWatch",

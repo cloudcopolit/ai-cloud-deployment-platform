@@ -59,6 +59,22 @@
       "description": "$0.03 per GB-mo of log storage - US East (Northern Virginia)",
       "published": "2026-11-25"
     },
+    "dynamodb_storage_gb_month": {
+      "usd": 0.0,
+      "unit": "GB-Mo",
+      "sku": "F3E2EDSYC6ZNW7XP",
+      "offer": "AmazonDynamoDB",
+      "description": "$0.00 per GB-Month of storage for first 25 free GB-Months",
+      "published": "2026-11-25"
+    },
+    "dynamodb_write_request_unit": {
+      "usd": 6.25e-07,
+      "unit": "WriteRequestUnits",
+      "sku": "FGXVD96DKJMUASY3",
+      "offer": "AmazonDynamoDB",
+      "description": "$0.625 per million write request units (N. Virginia)",
+      "published": "2026-11-25"
+    },
     "ecr_storage_gb_month": {
       "usd": 0.1,
       "unit": "GB-Mo",

@@ -59,6 +59,22 @@
       "description": "$0.03 per GB-mo of log storage - EU (Ireland)",
       "published": "2026-11-25"
     },
+    "dynamodb_storage_gb_month": {
+      "usd": 0.0,
+      "unit": "GB-Mo",
+      "sku": "E6MS5SS3AMMHBJC6",
+      "offer": "AmazonDynamoDB",
+      "description": "$0.00 per GB-Month of storage for first 25 free GB-Months",
+      "published": "2026-11-25"
+    },
+    "dynamodb_write_request_unit": {
+      "usd": 7.05e-07,
+      "unit": "WriteRequestUnits",
+      "sku": "F4EZE5SAMS3D49NJ",
+      "offer": "AmazonDynamoDB",
+      "description": "$0.705 per million write request units (EU (Ireland))",
+      "published": "2026-11-25"
+    },
     "ecr_storage_gb_month": {
       "usd": 0.1,
       "unit": "GB-Mo",

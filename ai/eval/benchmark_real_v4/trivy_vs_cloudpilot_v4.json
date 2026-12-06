@@ -1,0 +1,320 @@
+{
+  "summary": {
+    "repos": 20,
+    "trivy_repos_with_findings": 20,
+    "trivy_total_misconfigs": 3632,
+    "trivy_cross_layer_port_or_service_detections": 0,
+    "cloudpilot_b5_repos_with_findings": 14,
+    "cloudpilot_b5_cross_layer_rules": 16,
+    "cloudpilot_b5_aws_rules": 6,
+    "cloudpilot_b5_task_accuracy": 1.0
+  },
+  "repos": [
+    {
+      "slug": "benavlabs_FastAPI-boilerplate",
+      "stratum": "compose_fullstack",
+      "trivy_findings": 1,
+      "trivy_sample_ids": [
+        "DS-0026"
+      ],
+      "cloudpilot_rules": [],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 8000
+    },
+    {
+      "slug": "benavlabs_SQLModel-boilerplate",
+      "stratum": "compose_fullstack",
+      "trivy_findings": 2,
+      "trivy_sample_ids": [
+        "DS-0002",
+        "DS-0026"
+      ],
+      "cloudpilot_rules": [
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 8000
+    },
+    {
+      "slug": "nickjj_docker-django-example",
+      "stratum": "compose_fullstack",
+      "trivy_findings": 1,
+      "trivy_sample_ids": [
+        "DS-0026"
+      ],
+      "cloudpilot_rules": [],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 8000
+    },
+    {
+      "slug": "nickjj_docker-flask-example",
+      "stratum": "compose_fullstack",
+      "trivy_findings": 1,
+      "trivy_sample_ids": [
+        "DS-0026"
+      ],
+      "cloudpilot_rules": [],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 8000
+    },
+    {
+      "slug": "thetechnocrat-dev_GoDoRP",
+      "stratum": "compose_fullstack",
+      "trivy_findings": 8,
+      "trivy_sample_ids": [
+        "DS-0001",
+        "DS-0002",
+        "DS-0026"
+      ],
+      "cloudpilot_rules": [
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 8080
+    },
+    {
+      "slug": "amerkurev_django-docker-template",
+      "stratum": "compose_fullstack",
+      "trivy_findings": 4,
+      "trivy_sample_ids": [
+        "DS-0002",
+        "DS-0026",
+        "DS-0031"
+      ],
+      "cloudpilot_rules": [
+        "CP-XLAYER-006",
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 8000
+    },
+    {
+      "slug": "GregaVrbancic_fastapi-celery",
+      "stratum": "worker_compose",
+      "trivy_findings": 3,
+      "trivy_sample_ids": [
+        "DS-0001",
+        "DS-0002",
+        "DS-0026"
+      ],
+      "cloudpilot_rules": [
+        "CP-XLAYER-006",
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 8000
+    },
+    {
+      "slug": "mattkohl_docker-flask-celery-redis",
+      "stratum": "worker_compose",
+      "trivy_findings": 8,
+      "trivy_sample_ids": [
+        "DS-0002",
+        "DS-0026"
+      ],
+      "cloudpilot_rules": [
+        "CP-XLAYER-006",
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 5001
+    },
+    {
+      "slug": "chrisk314_django-celery-docker-example",
+      "stratum": "worker_compose",
+      "trivy_findings": 4,
+      "trivy_sample_ids": [
+        "DS-0002",
+        "DS-0025",
+        "DS-0026"
+      ],
+      "cloudpilot_rules": [
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 8000
+    },
+    {
+      "slug": "arminc_terraform-ecs",
+      "stratum": "terraform_aws",
+      "trivy_findings": 22,
+      "trivy_sample_ids": [
+        "AWS-0052",
+        "AWS-0053",
+        "AWS-0054",
+        "AWS-0099",
+        "AWS-0104"
+      ],
+      "cloudpilot_rules": [
+        "CP-AWS-ARCH-001"
+      ],
+      "cloudpilot_service_type": null,
+      "cloudpilot_port": null
+    },
+    {
+      "slug": "terraform-aws-modules_terraform-aws-ecs",
+      "stratum": "terraform_aws",
+      "trivy_findings": 21,
+      "trivy_sample_ids": [
+        "AWS-0104",
+        "AWS-0342",
+        "AWS-0053",
+        "AWS-0054",
+        "AWS-0178"
+      ],
+      "cloudpilot_rules": [
+        "CP-AWS-ARCH-001"
+      ],
+      "cloudpilot_service_type": null,
+      "cloudpilot_port": null
+    },
+    {
+      "slug": "brikis98_infrastructure-as-code-talk",
+      "stratum": "terraform_aws",
+      "trivy_findings": 21,
+      "trivy_sample_ids": [
+        "DS-0002",
+        "DS-0026",
+        "AWS-0008",
+        "AWS-0034",
+        "AWS-0104"
+      ],
+      "cloudpilot_rules": [
+        "CP-AWS-SEC-008",
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 3000
+    },
+    {
+      "slug": "turnerlabs_terraform-ecs-fargate",
+      "stratum": "terraform_aws",
+      "trivy_findings": 20,
+      "trivy_sample_ids": [
+        "AWS-0030",
+        "AWS-0033",
+        "AWS-0143",
+        "AWS-0066",
+        "AWS-0017"
+      ],
+      "cloudpilot_rules": [],
+      "cloudpilot_service_type": null,
+      "cloudpilot_port": null
+    },
+    {
+      "slug": "maddevsio_aws-eks-base",
+      "stratum": "terraform_aws",
+      "trivy_findings": 95,
+      "trivy_sample_ids": [
+        "DS-0002",
+        "DS-0014",
+        "DS-0025",
+        "DS-0026",
+        "KSV-0001"
+      ],
+      "cloudpilot_rules": [
+        "CP-AWS-ARCH-001",
+        "CP-AWS-ARCH-002",
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "other",
+      "cloudpilot_port": null
+    },
+    {
+      "slug": "omerbsezer_Fast-Kubernetes",
+      "stratum": "kubernetes",
+      "trivy_findings": 504,
+      "trivy_sample_ids": [
+        "KSV-0001",
+        "KSV-0003",
+        "KSV-0004",
+        "KSV-0011",
+        "KSV-0012"
+      ],
+      "cloudpilot_rules": [],
+      "cloudpilot_service_type": "static_site",
+      "cloudpilot_port": null
+    },
+    {
+      "slug": "Manoj-engineer_k8squest",
+      "stratum": "kubernetes",
+      "trivy_findings": 2180,
+      "trivy_sample_ids": [
+        "DS-0002",
+        "DS-0026",
+        "KSV-0042",
+        "KSV-0045",
+        "KSV-0048"
+      ],
+      "cloudpilot_rules": [
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "other",
+      "cloudpilot_port": null
+    },
+    {
+      "slug": "retracedhq_retraced",
+      "stratum": "kubernetes",
+      "trivy_findings": 695,
+      "trivy_sample_ids": [
+        "KSV-0001",
+        "KSV-0003",
+        "KSV-0004",
+        "KSV-0011",
+        "KSV-0012"
+      ],
+      "cloudpilot_rules": [
+        "CP-AWS-REL-006",
+        "CP-XLAYER-006",
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "http",
+      "cloudpilot_port": 3000
+    },
+    {
+      "slug": "nathanpeck_ecs-cloudformation",
+      "stratum": "cloudformation_aws",
+      "trivy_findings": 22,
+      "trivy_sample_ids": [
+        "AWS-0034",
+        "AWS-0164",
+        "AWS-0178",
+        "AWS-0052",
+        "AWS-0053"
+      ],
+      "cloudpilot_rules": [],
+      "cloudpilot_service_type": null,
+      "cloudpilot_port": null
+    },
+    {
+      "slug": "aws-samples_aws-ecs-devops-using-aws-cdk",
+      "stratum": "cdk_aws",
+      "trivy_findings": 7,
+      "trivy_sample_ids": [
+        "DS-0002",
+        "DS-0026",
+        "DS-0025"
+      ],
+      "cloudpilot_rules": [
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "other",
+      "cloudpilot_port": null
+    },
+    {
+      "slug": "dwchiang_laravel-on-aws-ecs-workshops",
+      "stratum": "ecs_app",
+      "trivy_findings": 13,
+      "trivy_sample_ids": [
+        "DS-0001",
+        "DS-0002",
+        "DS-0026"
+      ],
+      "cloudpilot_rules": [
+        "CP-XLAYER-007"
+      ],
+      "cloudpilot_service_type": "other",
+      "cloudpilot_port": null
+    }
+  ]
+}

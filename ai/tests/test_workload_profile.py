@@ -63,11 +63,16 @@ def test_regional_price_table_and_missing_region_fallback() -> None:
     base_plan = recommend_architecture(_report(), source_analysis_id=uuid4())
     assert all(line.pricing_source == "fallback_baseline" for line in base_plan.cost.lines)
 
-    # Unfetched region (ap-southeast-1) -> transparent fallback + Assumption
+    # ap-southeast-1 now has a real price table
     ap_wp = WorkloadProfile(expected_users=5000, region="ap-southeast-1")
     ap_plan = recommend_architecture(_report(), source_analysis_id=uuid4(), workload_profile=ap_wp)
-    assert all(line.pricing_source == "fallback" for line in ap_plan.cost.lines)
-    assert any("ap-southeast-1" in a.statement for a in ap_plan.assumptions)
+    assert any(line.pricing_source == "price_table" for line in ap_plan.cost.lines)
+
+    # Unfetched region (sa-east-1) -> transparent fallback + Assumption
+    sa_wp = WorkloadProfile(expected_users=5000, region="sa-east-1")
+    sa_plan = recommend_architecture(_report(), source_analysis_id=uuid4(), workload_profile=sa_wp)
+    assert all(line.pricing_source == "fallback" for line in sa_plan.cost.lines)
+    assert any("sa-east-1" in a.statement for a in sa_plan.assumptions)
 
 
 def test_workload_parameterized_instance_selection_and_cfn_params() -> None:

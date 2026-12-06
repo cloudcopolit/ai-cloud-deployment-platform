@@ -312,6 +312,14 @@ def parse_terraform_file(path: str, text: str) -> list[IaCResource]:
             res_type, logical = arg1, arg2
             res_id = f"tf:{res_type}.{logical}"
             provider = "aws" if res_type.startswith("aws_") else "other"
+            # Expand static literal for_each keys or count when present
+            fe = attrs.get("for_each")
+            if isinstance(fe, str) and "toset(" in fe:
+                attrs["_for_each_keys"] = re.findall(r'"([^"]+)"', fe)
+            elif isinstance(fe, dict):
+                attrs["_for_each_keys"] = list(fe.keys())
+            elif isinstance(attrs.get("count"), int) and attrs["count"] > 0:
+                attrs["_count"] = attrs["count"]
         elif kind == "data" and arg1 and arg2:
             res_type, logical = f"data.{arg1}", arg2
             res_id = f"tf:data.{arg1}.{logical}"

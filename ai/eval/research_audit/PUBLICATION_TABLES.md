@@ -37,6 +37,17 @@ Source: `ai/eval/benchmark_240/results_360_live_30.json` (`3` test cases per cat
 
 ---
 
+## Table 2B: Full `n = 180` Live Multi-Model Evaluation (`CloudPilot-Bench-360`, `R = 3` Trials)
+
+Source: `ai/eval/benchmark_240/results_360_live_multimodel_r3.json` (`B5_proposed_conditional_graph` across `2` distinct LLM families, `R = 3` trials per model, `180` locked test cases).
+
+| Model (Family) | Micro-F1 (mean±std) | Macro-F1 (mean±std) | Task Acc (mean±std) | C9 Abstain | Unsupported Rate | p95 Latency (ms) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `qwen/qwen3.8-27b` (`Alibaba-Qwen3.8-27B`) | 0.9796 ± 0.0000 | 0.9800 ± 0.0000 | 0.9111 ± 0.0192 | 1.0000 ± 0.0000 | 0.0000 ± 0.0000 | 45.05 ± 1.95 |
+| `openai/gpt-oss-120b` (`OpenAI-GPT-OSS-120B`) | 0.9796 ± 0.0000 | 0.9800 ± 0.0000 | 0.9093 ± 0.0161 | 1.0000 ± 0.0000 | 0.0000 ± 0.0000 | 41.72 ± 3.79 |
+
+---
+
 ## Table 3: Real-World Held-Out OSS Repositories (`benchmark_real_v4`, `n = 20`, Live Groq `qwen/qwen3.8-27b`)
 
 Source: `ai/eval/benchmark_real_v4/results_real_v4_live.json` & `ai/eval/benchmark_real_v4/labels_real_v4.json` (`20` newly cloned, commit-pinned GitHub repositories across Compose, Celery workers, Terraform AWS, Kubernetes, CloudFormation, and CDK).
@@ -50,11 +61,22 @@ Source: `ai/eval/benchmark_real_v4/results_real_v4_live.json` & `ai/eval/benchma
 
 - On real-world multi-file repositories, `B5` matches `B4`'s `1.0000` joint task accuracy while cutting LLM calls by **78.9%** (`23` vs. `109`) and input tokens by **76.5%** (`28,404` vs. `120,979`).
 
+### Table 3B: Baseline IaC Scanner Comparison (`Trivy v0.77.0` vs. `CloudPilot B5`, `benchmark_real_v4`, `n = 20`)
+
+Source: `ai/eval/benchmark_real_v4/trivy_vs_cloudpilot_v4.json` (`trivy config --format json` across all `20` cloned V4 OSS repositories).
+
+| Tool | Repos with Findings | Total Config Findings | Cross-Layer Port / Service Detections | CloudPilot AWS Rules | Joint Task Accuracy |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `Trivy v0.77.0` (`trivy config`) | 20 / 20 | 3,632 | 0 | — | — |
+| **`CloudPilot B5`** | **14 / 20** | **22** (`16` cross-layer + `6` AWS) | **16** (`CP-XLAYER-*`) | **6** (`CP-AWS-*`) | **1.0000** |
+
+- `Trivy` flags `3,632` single-layer Dockerfile/IaC misconfigurations across all `20` repositories, but detects **0** cross-layer application-to-container-to-IaC port mismatches or service-type conflicts, underscoring that `CloudPilot`'s cross-layer `CIR` reasoning is orthogonal and complementary to single-file IaC scanners.
+
 ---
 
 ## Threats to Validity
 
 1. **Construct Validity:** `CloudPilot-Bench-360` measures rule-ID precision/recall, port/service-type accuracy, and abstention correctness on controlled defect templates; `benchmark_real_v4` scores service type, port, and abstention against manually verified repository evidence, while full rule-level precision/recall on arbitrary real-world repos requires exhaustive manual audit of every IaC block.
-2. **Internal Validity:** All `CloudPilot` arms share the same deterministic `CIR`, graph builders, and `GroundingGate` implementation, eliminating implementation bias across `B1`, `B3`, `B4`, `B5`, and `A3`. Live stochastic runs used `qwen/qwen3.8-27b` (`temperature=0` / structured output) in `R = 1` trial per setting; multi-seed / multi-provider variance remains a future extension.
-3. **External Validity:** Combining `15` frozen V1 OSS repositories with `20` held-out V4 OSS repositories (`35` real repos total) plus `360` controlled cases across `70` disjoint families mitigates overfitting, though Terraform dynamic `for_each`/`count` expressions and remote registry modules are flagged as `unresolved_indirections` rather than evaluated statically.
+2. **Internal Validity:** All `CloudPilot` arms share the same deterministic `CIR`, graph builders, and `GroundingGate` implementation, eliminating implementation bias across `B1`, `B3`, `B4`, `B5`, and `A3`. Live multi-model generalization on `n = 180` was evaluated across `R = 3` trials on two distinct LLM families (`qwen/qwen3.8-27b` and `openai/gpt-oss-120b`), while full `5`-arm ablation on `n = 30` and `benchmark_real_v4` (`n = 20`) used `R = 1` per arm.
+3. **External Validity:** Combining `15` frozen V1 OSS repositories with `20` held-out V4 OSS repositories (`35` real repos total) plus `360` controlled cases across `70` disjoint families mitigates overfitting. Static literal `for_each`/`count` expansions in Terraform are resolved statically, while dynamic expressions and remote registry modules are flagged as `unresolved_indirections`.
 4. **Conclusion Validity:** Statistical significance on `CloudPilot-Bench-360` is established via family-clustered bootstrap `95%` confidence intervals and paired permutation tests (`p = 0.001`–`0.006`).

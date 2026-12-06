@@ -357,6 +357,24 @@ def price_component(
                 basis="1M API Gateway HTTP API requests/mo",
                 pricing_source="price_table",
             )
+        if (
+            comp.type == ComponentType.OTHER
+            and comp.config.get("kind") == "dynamodb"
+            and "dynamodb_storage_gb_month" in items
+        ):
+            gb = float(comp.config.get("storage_gb") or 5)
+            wru_usd = (
+                monthly(prices["dynamodb_write_request_unit"], 1_000_000, hourly=False)
+                if "dynamodb_write_request_unit" in items
+                else 0.0
+            )
+            usd = round(wru_usd + monthly(prices["dynamodb_storage_gb_month"], gb, hourly=False), 2)
+            return CostLine(
+                component_id=comp.id,
+                monthly_usd=usd,
+                basis=f"DynamoDB on-demand (1M WRU + {int(gb)} GB storage)",
+                pricing_source="price_table",
+            )
 
     base_usd, basis = _FALLBACK_UNIT_PRICES.get(
         comp.type, (0.0, "Unpriced custom AWS resource (fallback)")
