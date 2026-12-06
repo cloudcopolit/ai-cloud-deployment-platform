@@ -4,7 +4,8 @@
     "supported_static_expansion": true,
     "resources_parsed": 1,
     "extracted_for_each_keys": [
-      "a"
+      "a",
+      "b"
     ],
     "extracted_count": null,
     "status": "supported",

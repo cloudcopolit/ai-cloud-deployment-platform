@@ -13,10 +13,10 @@
 | Complete 29-section Q1 manuscript & Claim Matrix | **Completed** | `COMPLETE_Q1_MANUSCRIPT.md` + `Q1_CLAIM_EVIDENCE_MATRIX.csv` |
 
 ## 2. Remaining Issues by Category
-- **Implementation Bug (Minor):** `ISS-03` — `terraform.py` multi-element `toset(["us-east-1a", "us-east-1b"])` extracted 1st key (`["us-east-1a"]`) in `parser_indirection_stress.json`.
+- **Implementation Bug:** `ISS-03` — **Fixed** (multi-element `toset` paren/bracket depth fixed in `parsers/terraform.py` + regression test).
 - **Measurement Bugs:** `ISS-01` & `ISS-02` — **Fixed** (per-case gateway accounting active across `r3`, `n=30`, and `n=180`).
 - **Evaluation-Design Limitations:** `ISS-04` (Groq free-tier quota prevented live `n=180` `B4`); `ISS-05` (single annotator for block-level audit).
-- **Reporting Issues:** All resolved in `q1_publication_tables/` and `COMPLETE_Q1_MANUSCRIPT.md`.
+- **Reporting & Artifact Issues:** All resolved (`Q1_CLAIM_EVIDENCE_MATRIX.csv` expanded to 13 claims, manuscript wording tightened, and `q1_artifact_package/` self-contained with `cloudpilot_q1_artifact.tar.gz` + `SHA256SUMS.txt`).
 
 ## 3. Verdict
 **`Q1-ready only with limitations` (and fully `Q2-ready` for *JSS* / *IST* / *ICSME 2027* right now).**

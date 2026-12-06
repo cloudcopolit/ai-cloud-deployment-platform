@@ -23,5 +23,5 @@
     0.0,
     0.0918
   ],
-  "sampling_note": "All triggered findings (22/22) audited plus stratified sample of up to 2 non-triggered infra/container files per repository (single annotator; recall is sample-conditioned)."
+  "sampling_note": "All 42 triggered findings audited plus stratified sample of up to 2 non-triggered infra/container files per repository (single annotator; recall is sample-conditioned)."
 }

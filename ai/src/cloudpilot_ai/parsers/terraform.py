@@ -241,6 +241,7 @@ def _parse_block(body: str) -> dict[str, Any]:
                 j = i
                 in_s = False
                 esc = False
+                pdepth = 0
                 while j < n:
                     c = body[j]
                     if in_s:
@@ -253,7 +254,11 @@ def _parse_block(body: str) -> dict[str, Any]:
                     else:
                         if c == '"':
                             in_s = True
-                        elif c in "\n,":
+                        elif c in "([":
+                            pdepth += 1
+                        elif c in ")]" and pdepth > 0:
+                            pdepth -= 1
+                        elif c in "\n," and pdepth == 0:
                             break
                     j += 1
                 attrs[key] = _parse_value(body[i:j])

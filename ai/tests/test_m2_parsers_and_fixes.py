@@ -203,3 +203,20 @@ def test_controlled_tool_adapter_allowlist_and_unavailable() -> None:
     )
     assert rec.tool_name == "cfn-lint"
     assert rec.validation_status in {"unavailable", "validated", "failed"}
+
+
+def test_terraform_static_for_each_and_count_expansion() -> None:
+    tf_text = """
+resource "aws_subnet" "pub" {
+  for_each = toset(["us-east-1a", "us-east-1b"])
+  availability_zone = each.key
+}
+
+resource "aws_nat_gateway" "gw" {
+  count = 2
+}
+"""
+    res = parse_terraform_file("net.tf", tf_text)
+    assert len(res) == 2
+    assert res[0].attributes.get("_for_each_keys") == ["us-east-1a", "us-east-1b"]
+    assert res[1].attributes.get("_count") == 2
