@@ -10,11 +10,31 @@ from __future__ import annotations
 from uuid import UUID
 
 from cloudpilot_ai.architecture import container_postgres
+from cloudpilot_ai.architecture.editor import (
+    CanvasEvent,
+    ChatEditIntent,
+    EditOperation,
+    EditSessionResult,
+    apply_edits_and_merge,
+    edit_architecture_turn,
+    parse_chat_edits,
+)
 from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
+from cloudpilot_ai.architecture.recommender import recommend_architecture
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, Finding, Severity
 from cloudpilot_ai.prototype.architect import run_architecture_agent
 
-__all__ = ["design_architecture"]
+__all__ = [
+    "CanvasEvent",
+    "ChatEditIntent",
+    "EditOperation",
+    "EditSessionResult",
+    "apply_edits_and_merge",
+    "design_architecture",
+    "edit_architecture_turn",
+    "parse_chat_edits",
+    "recommend_architecture",
+]
 
 
 def design_architecture(
