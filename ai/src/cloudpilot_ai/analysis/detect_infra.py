@@ -425,7 +425,10 @@ def detect_code_signals(facts: Facts) -> None:
         name = path.rsplit("/", 1)[-1]
         if name.startswith("application.") or name.startswith("bootstrap."):
             port = re.search(r"server\.port\s*[=:]\s*(\d{2,5})", text) or re.search(
-                r"^server:\s*\n(?:\s+.*\n)*?\s+port:\s*\$?\{?(?:[A-Z_]+:)?(\d{2,5})", text, re.M
+                r"^server:[ \t]*\r?\n(?:[ \t]+[^\n]*\n)*?"
+                r"[ \t]+port:[ \t]*\$?\{?(?:[A-Z_]+:)?(\d{2,5})",
+                text,
+                re.M,
             )
             if port:
                 svc.set_port(int(port.group(1)), 0.9, f"server.port in {path}")
