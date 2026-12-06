@@ -144,3 +144,48 @@ def port_kinds_are_comparable(a: PortKind, b: PortKind) -> bool:
     because the quantities differ, not because one is wrong.
     """
     return a is b and a is not PortKind.UNKNOWN
+
+
+# ───────────────────────── epistemic provenance & protocol ontology ─────────────────────────
+class EpistemicStatus(StrEnum):
+    """Distinguishes verified facts from inferences, conflicts, and runtime unknowns."""
+
+    FACT_DIRECT = "fact_direct"
+    FACT_STATIC_INFERRED = "fact_static_inferred"
+    TOOL_VALIDATED = "tool_validated"
+    EVIDENCE_SUPPORTED_UNVERIFIED = "evidence_supported_unverified"
+    LLM_INFERRED = "llm_inferred"
+    CONFLICTING = "conflicting"
+    REQUIRES_RUNTIME_VALIDATION = "requires_runtime_validation"
+    REQUIRES_CLOUD_ACCESS = "requires_cloud_access"
+    UNCERTAIN = "uncertain"
+    UNSUPPORTED = "unsupported"
+
+
+class ProtocolKind(StrEnum):
+    HTTP = "http"
+    HTTPS = "https"
+    GRPC = "grpc"
+    WS = "ws"
+    WSS = "wss"
+    TCP = "tcp"
+    UDP = "udp"
+    POSTGRES = "postgres"
+    MYSQL = "mysql"
+    REDIS = "redis"
+    MONGODB = "mongodb"
+    AMQP = "amqp"
+    KAFKA = "kafka"
+    UNKNOWN = "unknown"
+
+
+class PortCategory(StrEnum):
+    APP_LISTENER = "app_listener"
+    CONTAINER_TARGET = "container_target"
+    HOST_PUBLISHED = "host_published"
+    SERVICE_PORT = "service_port"
+    TARGET_PORT = "target_port"
+    LB_LISTENER = "lb_listener"
+    DOCKERFILE_EXPOSE = "dockerfile_expose"
+    OUTBOUND_CLIENT = "outbound_client"
+    UNKNOWN = "unknown"

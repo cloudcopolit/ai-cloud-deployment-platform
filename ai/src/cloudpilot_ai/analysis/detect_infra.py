@@ -11,6 +11,7 @@ import yaml
 
 from cloudpilot_ai.analysis.facts import ConfigKind, Facts, directory_of, line_of
 from cloudpilot_ai.analysis.files import Kind, in_non_service_dir, is_tooling_dockerfile
+from cloudpilot_ai.analysis.secrets import redact
 from cloudpilot_ai.contracts import ServiceType, Severity
 
 # image name fragment -> data store engine (compose "image:" services are infrastructure)
@@ -167,7 +168,7 @@ def detect_dockerfiles(facts: Facts) -> None:
             svc.add_evidence(facts.evidence(path, "dockerfile_expose", line))
         cmd = re.findall(r"^\s*(CMD|ENTRYPOINT)\s+(.+)$", text, re.M | re.I)
         if cmd:
-            command = cmd[-1][1].strip()
+            command = redact(cmd[-1][1].strip())
             facts.entry(path, command, 0.9, "dockerfile_cmd")
             svc.entry_command = svc.entry_command or command[:255]
             port = re.search(
@@ -421,8 +422,9 @@ def detect_code_signals(facts: Facts) -> None:
         if name == "Procfile":
             web = re.search(r"^web:\s*(.+)$", text, re.M)
             if web:
-                facts.entry(path, web.group(1).strip(), 0.9, "procfile")
-                svc.entry_command = svc.entry_command or web.group(1).strip()[:255]
+                web_cmd = redact(web.group(1).strip())
+                facts.entry(path, web_cmd, 0.9, "procfile")
+                svc.entry_command = svc.entry_command or web_cmd[:255]
             continue
         for pattern in PORT_IN_CODE:
             m = pattern.search(text)
