@@ -10,7 +10,7 @@ from cloudpilot_ai.aws.policy_rag import VALID_POLICY_IDS
 from cloudpilot_ai.contracts import ArchitecturePlan, Strict
 from cloudpilot_ai.deployment.cfn_generator import DeploymentArtifact
 
-_CITATION_RE = re.compile(r"\[([A-Z]{2,5}-[A-Z0-9]{2,5}-\d{2})\]")
+_CITATION_RE = re.compile(r"\[([A-Z]{2,10}-[A-Z0-9]{2,10}-\d{2})\]")
 _SECRET_LEAK_RE = re.compile(
     r"(?:AKIA[0-9A-Z]{16}|gsk_[A-Za-z0-9]{20,}|"
     r"MasterUserPassword:\s*['\"]?[A-Za-z0-9_@#$%^&*!]{6,}['\"]?)"

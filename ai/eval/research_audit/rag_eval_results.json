@@ -1,0 +1,17 @@
+{
+  "scenarios": 10,
+  "k": 4,
+  "retrieval": {
+    "recall@4": 0.9167,
+    "precision@4": 0.475,
+    "mrr": 0.7,
+    "ndcg@4": 0.7291
+  },
+  "generation_and_grounding": {
+    "citation_grounding_rate": 1.0,
+    "compute_choice_accuracy": 1.0,
+    "iac_validity_rate_cfn_tf_ansible": 1.0,
+    "guardrail_pass_rate": 1.0,
+    "adversarial_hallucination_block_rate": 1.0
+  }
+}

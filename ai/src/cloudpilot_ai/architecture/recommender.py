@@ -86,8 +86,10 @@ def recommend_compute_options(
     lambda_score = 0.92 if (users < 1000 and not has_jvm and method != "static_site") else 0.55
     if has_rds and users >= 1000:
         lambda_score -= 0.15
-    apprunner_score = 0.78 if (not has_rds and users <= 25_000) else 0.62
-    fargate_score = 0.90 if (users >= 1000 or has_rds or has_jvm) else 0.68
+    apprunner_score = 0.91 if (not has_rds and not has_jvm and 1000 <= users <= 25_000) else 0.62
+    fargate_score = (
+        0.90 if (has_rds or has_jvm or users > 25_000) else (0.82 if users >= 1000 else 0.68)
+    )
     ec2_score = 0.45
 
     options = [

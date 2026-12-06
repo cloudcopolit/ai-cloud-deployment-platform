@@ -37,3 +37,20 @@ Unlike prior prompt-to-IaC work that generates templates directly from natural-l
 | **Phase 2 (Architecture)** | Compute selection (Lambda vs. Fargate vs. App Runner), regional AWS pricing | Compute-choice accuracy, `price_table` coverage %, cost delta vs. baseline | `us-east-1.json` + `eu-west-1.json` AWS Price List SKUs + `WorkloadProfile` suite |
 | **Phase 3 (Editing)** | Chat intent parsing + Canvas merge + cycle/conflict resolution | Intent F1 across 6 `EditOperation` ops, conflict resolution accuracy, DAG acyclicity | Concurrent edit & cycle-injection test fixtures |
 | **Phase 4 (IaC & Config)** | CloudFormation, SAM, Terraform HCL, Ansible playbooks | `cfn-lint` E-level pass@1, HCL/Ansible structural validity, 0 secret leaks, `GuardrailReport.passed` | `cfn-lint` + `verify_architecture_guardrails()` |
+
+---
+
+## 4. Quantitative Policy-RAG & Guardrail Evaluation Results (`eval_rag_policy.py`)
+
+Evaluated across `10` cloud architecture scenarios (`R01`–`R10`), `30` generated IaC/config artifacts (CloudFormation, Terraform HCL, Ansible), and `3` adversarial hallucination probes (`ai/eval/research_audit/rag_eval_results.json`):
+
+| Dimension | Metric | Observed Score | Why This Metric Is Used |
+| :--- | :--- | :---: | :--- |
+| **Retrieval (`k=4`)** | `Recall@4` | **0.9167** | Ensures critical compliance/HA policies (e.g., `WAF-REL-01`, `WAF-SEC-03`) appear in top-`k` context |
+| **Retrieval (`k=4`)** | `Precision@4` | **0.4750** | Measures signal-to-noise ratio in the retrieved policy budget |
+| **Retrieval (`k=4`)** | `MRR` | **0.7000** | Verifies the first relevant policy ranks near #1 |
+| **Retrieval (`k=4`)** | `nDCG@4` | **0.7291** | Evaluates graded ranking quality across multi-policy queries |
+| **Grounding** | Citation Grounding Rate | **1.0000** | Confirms 100% of emitted `[ID]` citations exist in `VALID_POLICY_IDS` |
+| **Decision** | Compute-Choice Accuracy | **1.0000** | Verifies policy-consistent selection across Lambda, App Runner, and ECS Fargate |
+| **Deployment** | IaC Validity (`CFN/TF/Ansible`) | **1.0000** | Verifies all `30/30` generated templates pass `cfn-lint` / HCL / Ansible checks |
+| **Safety** | Adversarial Hallucination Block Rate | **1.0000** | Confirms `verify_architecture_guardrails()` blocks fake policy IDs, phantom nodes, and `AKIA*` secret leaks |

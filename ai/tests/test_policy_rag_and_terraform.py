@@ -163,3 +163,14 @@ def test_ansible_playbook_compute_comparison_and_guardrails() -> None:
     assert not bad_guard.passed
     assert any("Hallucinated policy citation" in v for v in bad_guard.violations)
     assert any("hardcoded secret" in v for v in bad_guard.violations)
+
+
+def test_rag_policy_eval_metrics_meet_thresholds() -> None:
+    from eval.eval_rag_policy import run_evaluation
+
+    res = run_evaluation(k=4)
+    assert res["retrieval"]["recall@4"] >= 0.85
+    assert res["retrieval"]["mrr"] >= 0.65
+    assert res["generation_and_grounding"]["citation_grounding_rate"] == 1.0
+    assert res["generation_and_grounding"]["adversarial_hallucination_block_rate"] == 1.0
+    assert res["generation_and_grounding"]["iac_validity_rate_cfn_tf_ansible"] == 1.0
