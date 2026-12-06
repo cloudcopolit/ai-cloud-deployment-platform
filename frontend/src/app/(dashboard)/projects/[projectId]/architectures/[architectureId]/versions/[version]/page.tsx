@@ -4,6 +4,7 @@ import { Lock, Rocket, ShieldCheck } from 'lucide-react'
 
 import { AgentAvatar } from '@/components/agents/agent-avatar'
 import { ArchitectureStudio } from '@/components/architecture/studio'
+import { InteractiveArchitectureWorkspace } from '@/components/architecture/interactive-editor'
 import { describe } from '@/components/architecture/catalog'
 import { PageHeader } from '@/components/app/page-header'
 import { CapabilityBadge, ErrorState, Notice } from '@/components/app/states'
@@ -139,6 +140,13 @@ async function VersionContent({ params, searchParams }: { params: Params; search
         </h2>
         <ArchitectureStudio plan={plan} context={context} autoplay={build === '1'} />
       </section>
+
+      <InteractiveArchitectureWorkspace
+        projectId={projectId}
+        architectureId={architectureId}
+        versionNumber={versionNumber}
+        plan={plan}
+      />
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <ComponentsTable plan={plan} />

@@ -252,12 +252,27 @@ export const PlanComponentSchema = z.object({
 })
 export type PlanComponent = z.infer<typeof PlanComponentSchema>
 
-const CostLineSchema = z.object({ component_id: z.string(), monthly_usd: z.number(), basis: z.string() })
+const CostLineSchema = z.object({
+  component_id: z.string(),
+  monthly_usd: z.number(),
+  basis: z.string(),
+  pricing_source: z.enum(['price_table', 'fallback', 'fallback_baseline']).default('price_table')
+})
+
+export const WorkloadProfileSchema = z.object({
+  expected_users: z.number(),
+  peak_to_avg_ratio: z.number(),
+  region: z.string(),
+  monthly_data_growth_gb: z.number(),
+  availability_target: z.number(),
+  avg_requests_per_user_per_day: z.number().default(10)
+})
 
 export const ArchitecturePlanSchema = z.object({
   schema_version: z.string(),
   source_analysis_id: z.string(),
   region: z.string(),
+  workload_profile: WorkloadProfileSchema.nullable().optional(),
   archetype: z.string().nullable().optional(),
   automated: z.boolean().default(false),
   components: z.array(PlanComponentSchema),
@@ -307,6 +322,45 @@ export const ArchitectureSchema = z.object({
   latest_version: ArchitectureVersionSchema.nullable()
 })
 export type Architecture = z.infer<typeof ArchitectureSchema>
+
+export const TemplateValidationSchema = z.object({
+  valid: z.boolean(),
+  format: z.string(),
+  validator: z.enum(['cfn-lint', 'builtin']).default('builtin'),
+  issues: z
+    .array(
+      z.object({
+        severity: z.string(),
+        code: z.string(),
+        resource_id: z.string().nullable().optional(),
+        message: z.string()
+      })
+    )
+    .default([]),
+  cfn_lint_ran: z.boolean().default(false)
+})
+
+export const ArchitectureTemplateSchema = z.object({
+  format: z.string(),
+  stack_name: z.string(),
+  region: z.string(),
+  network_mode: z.string(),
+  template_yaml: z.string(),
+  validation: TemplateValidationSchema,
+  deploy_commands: z.array(z.string()).default([])
+})
+export type ArchitectureTemplate = z.infer<typeof ArchitectureTemplateSchema>
+
+export const ArchitectureEditResponseSchema = z.object({
+  version: ArchitectureVersionSchema,
+  applied_ops: z.array(z.record(z.string(), z.unknown())).default([]),
+  conflicts: z.array(z.string()).default([]),
+  diff_summary: z.array(z.string()).default([]),
+  template_yaml: z.string(),
+  validation: TemplateValidationSchema,
+  deploy_commands: z.array(z.string()).default([])
+})
+export type ArchitectureEditResponse = z.infer<typeof ArchitectureEditResponseSchema>
 
 export const LlmProviderSchema = z.object({
   provider: z.string(),
