@@ -103,7 +103,9 @@ PORT_IN_CODE = [
     re.compile(r"""(?:environ\.get|getenv|Getenv)\(\s*["']PORT["']\s*,\s*["']?(\d{2,5})"""),
     re.compile(r"""\.listen\(\s*(?:process\.env\.PORT\s*(?:\|\||\?\?)\s*)?(\d{2,5})"""),
     re.compile(r"""PORT\s*(?:\|\||\?\?|or)\s*["']?(\d{2,5})"""),
-    re.compile(r"""\bport\s*=\s*(\d{2,5})\b"""),
+    re.compile(
+        r"""\b(?:uvicorn\.run|app\.run|runserver|serve|createServer|HTTPServer)\b[^\n]*\bport\s*=\s*(\d{2,5})\b"""
+    ),
     re.compile(r"""(?:--port|-p)\s+(\d{2,5})\b"""),
     re.compile(r"""ListenAndServe\(\s*":(\d{2,5})\""""),
     re.compile(r"""\.Run\(\s*":(\d{2,5})\""""),
@@ -161,9 +163,19 @@ def detect_dockerfiles(facts: Facts) -> None:
             if any(s in last for s in ("nginx", "httpd", "caddy")) and svc.service_type is None:
                 svc.service_type = ServiceType.WEB
                 svc.static_site = True
-        exposed = re.findall(r"^\s*EXPOSE\s+(\d{2,5})", text, re.M | re.I)
-        if exposed:
-            line = line_of(text, text.upper().find("EXPOSE"))
+        # Parse EXPOSE from the final stage in multi-stage Dockerfiles (fallback to all stages).
+        stage_chunks = re.split(r"(?mi)^\s*FROM\s+", text)
+        final_stage_text = stage_chunks[-1] if len(stage_chunks) > 1 else text
+        expose_re = re.compile(r"^\s*EXPOSE\s+(\d{2,5})", re.M | re.I)
+        exposed_match = expose_re.search(final_stage_text) or expose_re.search(text)
+        exposed = [exposed_match.group(1)] if exposed_match else []
+        if exposed_match:
+            offset = (
+                text.rfind(final_stage_text) + exposed_match.start()
+                if exposed_match.re.search(final_stage_text)
+                else exposed_match.start()
+            )
+            line = line_of(text, offset)
             svc.set_port(int(exposed[0]), 0.9, f"EXPOSE in {path}")
             svc.add_evidence(facts.evidence(path, "dockerfile_expose", line))
         cmd = re.findall(r"^\s*(CMD|ENTRYPOINT)\s+(.+)$", text, re.M | re.I)
