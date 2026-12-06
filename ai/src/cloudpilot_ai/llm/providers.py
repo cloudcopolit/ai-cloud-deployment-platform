@@ -339,10 +339,14 @@ class GeminiProvider:
         self, model: str, *, system: str, user: str, schema: type[BaseModel]
     ) -> Completion:
         started = time.monotonic()
+        gen_config: dict[str, Any] = {"responseMimeType": "application/json"}
+        raw_schema = schema.model_json_schema()
+        if isinstance(raw_schema, dict) and "properties" in raw_schema:
+            gen_config["responseSchema"] = _gemini_schema(raw_schema)
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "generationConfig": {"responseMimeType": "application/json"},
+            "generationConfig": gen_config,
         }
         data = self._request("POST", f"/models/{model}:generateContent", json=body).json()
         candidates = data.get("candidates") or []
@@ -398,3 +402,64 @@ def groq_provider(
         model_prefix="",
         transport=transport,
     )
+
+
+def openrouter_provider(
+    api_key: str,
+    transport: httpx.BaseTransport | None = None,
+) -> OpenAICompatibleProvider:
+    return OpenAICompatibleProvider(
+        "openrouter",
+        api_key,
+        "https://openrouter.ai/api/v1",
+        prefer=["llama", "qwen", "deepseek", "gemini", "claude"],
+        avoid=["vision", "image", "audio", "free"],
+        model_prefix="",
+        transport=transport,
+    )
+
+
+def ollama_provider(
+    base_url: str = "http://localhost:11434/v1",
+    transport: httpx.BaseTransport | None = None,
+) -> OpenAICompatibleProvider:
+    """Local OpenAI-compatible inference (Ollama / vLLM) for air-gapped analysis."""
+    return OpenAICompatibleProvider(
+        "ollama",
+        "local",
+        base_url.rstrip("/"),
+        prefer=["qwen", "llama", "mistral", "codellama"],
+        avoid=["embed"],
+        model_prefix="",
+        transport=transport,
+    )
+
+
+def _gemini_schema(node: Any, defs: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Convert Pydantic JSON schema into the subset accepted by Gemini responseSchema."""
+    if not isinstance(node, dict):
+        return {"type": "STRING"}
+    if defs is None:
+        defs = node.get("$defs") or {}
+    if "$ref" in node:
+        ref_name = str(node["$ref"]).rsplit("/", 1)[-1]
+        return _gemini_schema(defs.get(ref_name, {}), defs)
+    if "anyOf" in node:
+        non_null = [x for x in node["anyOf"] if isinstance(x, dict) and x.get("type") != "null"]
+        return _gemini_schema(non_null[0], defs) if non_null else {"type": "STRING"}
+    t = node.get("type", "string")
+    if t == "object":
+        props = {k: _gemini_schema(v, defs) for k, v in (node.get("properties") or {}).items()}
+        out: dict[str, Any] = {"type": "OBJECT", "properties": props}
+        if node.get("required"):
+            out["required"] = list(node["required"])
+        return out
+    if t == "array":
+        return {"type": "ARRAY", "items": _gemini_schema(node.get("items") or {}, defs)}
+    if t == "integer":
+        return {"type": "INTEGER"}
+    if t == "number":
+        return {"type": "NUMBER"}
+    if t == "boolean":
+        return {"type": "BOOLEAN"}
+    return {"type": "STRING"}

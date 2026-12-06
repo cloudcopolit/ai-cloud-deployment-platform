@@ -123,12 +123,15 @@ _PORT_TOKEN = "__PORT__"  # noqa: S105 - a regex placeholder, not a credential
 # Recognizable listening-port / configuration directives. Bare numbers never count.
 _PORT_TEMPLATES = (
     rf"^\s*EXPOSE\s+{_PORT_TOKEN}(?:/tcp|/udp)?\s*(?:#.*)?$",
-    rf"^\s*ENV\s+(?:PORT|APP_PORT|HTTP_PORT|SERVER_PORT)\s*=\s*{_PORT_TOKEN}\b",
+    rf"^\s*ENV\s+(?:PORT|APP_PORT|HTTP_PORT|SERVER_PORT)(?:\s*=\s*|\s+){_PORT_TOKEN}\b",
     rf"^\s*(?-i:PORT|APP_PORT|HTTP_PORT|SERVER_PORT)\s*=\s*{_PORT_TOKEN}\b",
     rf"^\s*(?:port|targetPort|containerPort)\s*:\s*{_PORT_TOKEN}\b",
+    rf"^\s*server\.port\s*[:=]\s*{_PORT_TOKEN}\b",
     rf"\b--port(?:=|\s+){_PORT_TOKEN}\b",
-    rf"\b(?:app\.)?listen\s*\(\s*{_PORT_TOKEN}\s*(?:[,)]|$)",
+    rf"\b(?:app\.)?listen\s*\(\s*(?:process\.env\.PORT\s*(?:\|\||\?\?)\s*)?{_PORT_TOKEN}\s*(?:[,)]|$)",
+    rf"\b(?:ListenAndServe|\.Run)\(\s*\"?:{_PORT_TOKEN}\"?",
     rf"\b(?:uvicorn\.run|runserver|app\.run)\s*\([^\n)]*\bport\s*=\s*{_PORT_TOKEN}\b",
+    rf"(?:os\.getenv|os\.environ\.get)\(\s*[\"']PORT[\"']\s*,\s*[\"']?{_PORT_TOKEN}[\"']?\s*\)",
 )
 
 
