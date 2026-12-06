@@ -1,3 +1,11 @@
-from cloudpilot_ai.analysis.agent import analyze_repository
+from cloudpilot_ai.analysis.agent import (
+    AnalysisOutcome,
+    analyze_repository,
+    analyze_repository_with_trace,
+)
 
-__all__ = ["analyze_repository"]
+__all__ = [
+    "AnalysisOutcome",
+    "analyze_repository",
+    "analyze_repository_with_trace",
+]

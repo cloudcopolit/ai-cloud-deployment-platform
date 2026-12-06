@@ -81,8 +81,7 @@ def gateway(
 
 def test_priority_parsing_ignores_unknown_and_defaults() -> None:
     assert GatewayConfig.parse_priority("openai, bogus ,anthropic") == ["openai", "anthropic"]
-    assert GatewayConfig.parse_priority("") == ["anthropic", "openai", "gemini", "xai"]
-
+    assert GatewayConfig.parse_priority("") == ["groq", "anthropic", "openai", "gemini", "xai"]
 
 def test_falls_back_to_the_next_provider_on_errors() -> None:
     first = FakeProvider("anthropic", [ProviderError("rate_limit", "slow down")])

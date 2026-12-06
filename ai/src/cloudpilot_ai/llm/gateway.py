@@ -25,17 +25,19 @@ from cloudpilot_ai.llm.providers import (
     GeminiProvider,
     Provider,
     ProviderError,
+    groq_provider,
     openai_provider,
     parse_json,
     xai_provider,
 )
 from cloudpilot_ai.ports import LLMResponse
 
-KNOWN_PROVIDERS = ("anthropic", "openai", "gemini", "xai")
+KNOWN_PROVIDERS = ("groq", "anthropic", "openai", "gemini", "xai")
 MAX_PROMPT_CHARS = 24_000
 MODEL_CACHE_S = 600
 
 FACTORIES: dict[str, Callable[[str], Provider]] = {
+    "groq": lambda key: groq_provider(key),
     "anthropic": lambda key: AnthropicProvider(key),
     "openai": lambda key: openai_provider(key),
     "gemini": lambda key: GeminiProvider(key),
@@ -162,6 +164,7 @@ class MultiProviderGateway:
             )
 
     # ───────────────────────── completion ─────────────────────────
+
     def complete_json(
         self, *, task: str, system: str, user: str, schema: type[BaseModel]
     ) -> LLMResponse:
@@ -169,34 +172,56 @@ class MultiProviderGateway:
             raise AgentError.of(
                 ErrorCode.LLM_UNAVAILABLE, "No language-model provider is configured."
             )
+
         system_text = redact(system)
         user_text = redact(user)[:MAX_PROMPT_CHARS]
         failures: list[str] = []
+        retryable_failures: list[bool] = []
+
+        def record_failure(name: str, exc: ProviderError) -> None:
+            detail = f"{name}:{exc.kind}"
+            if exc.status_code is not None:
+                detail += f":http={exc.status_code}"
+            if exc.request_bytes is not None:
+                detail += f":bytes={exc.request_bytes}"
+            failures.append(detail)
+            retryable_failures.append(
+                exc.kind in {"timeout", "unavailable", "rate_limit"}
+            )
+
         for name in self.configured:
             try:
                 model = self._model(name)
             except ProviderError as exc:
-                failures.append(f"{name}:{exc.kind}")
+                record_failure(name, exc)
                 continue
+
             prompt = user_text
-            for attempt in (1, 2):  # second attempt = the one repair (06 §3.5)
+
+            for attempt in (1, 2):  # second attempt = one repair
                 self._check_budget()
+
                 try:
                     completion = self._provider(name).complete(
                         model, system=system_text, user=prompt, schema=schema
                     )
                 except ProviderError as exc:
-                    failures.append(f"{name}:{exc.kind}")
+                    record_failure(name, exc)
+
                     if exc.kind == "invalid_output" and attempt == 1:
                         prompt = user_text + REPAIR_NOTE
                         continue
+
                     if exc.kind == "invalid_output":
                         raise AgentError.of(
                             ErrorCode.LLM_INVALID_OUTPUT,
-                            f"{name} output failed validation after one repair attempt.",
+                            f"{name} output failed validation after one repair attempt: "
+                            f"{exc}",
                             stage=Stage.VALIDATE_REPORT,
                         ) from None
-                    break  # next provider
+
+                    break  # try the next provider
+
                 self._record(
                     name,
                     model,
@@ -204,26 +229,53 @@ class MultiProviderGateway:
                     completion.output_tokens,
                     completion.latency_ms,
                 )
+
                 try:
                     data = completion.parsed or parse_json(completion.text, schema)
                     data = schema.model_validate(data.model_dump())
-                except (ProviderError, ValidationError):
+
+                except ProviderError as exc:
                     failures.append(f"{name}:invalid_output")
+
                     if attempt == 1:
                         prompt = user_text + REPAIR_NOTE
                         continue
+
                     raise AgentError.of(
                         ErrorCode.LLM_INVALID_OUTPUT,
-                        f"{name} output failed validation after one repair attempt.",
+                        f"{name} output failed validation after one repair attempt: "
+                        f"{exc}",
                         stage=Stage.VALIDATE_REPORT,
                     ) from None
+
+                except ValidationError as exc:
+                    failures.append(f"{name}:schema_validation")
+
+                    if attempt == 1:
+                        prompt = user_text + REPAIR_NOTE
+                        continue
+
+                    error_summary = "; ".join(
+                        f"location={'.'.join(str(part) for part in error['loc'])}, "
+                        f"type={error['type']}"
+                        for error in exc.errors(include_input=False)
+                    )
+
+                    raise AgentError.of(
+                        ErrorCode.LLM_INVALID_OUTPUT,
+                        f"{name} output failed schema validation after one repair "
+                        f"attempt: {error_summary[:300]}",
+                        stage=Stage.VALIDATE_REPORT,
+                    ) from None
+
                 self.last_provider = name
                 return LLMResponse(data=data, usage=self.usage())
+
         raise AgentError.of(
             ErrorCode.LLM_UNAVAILABLE,
             "Every configured language-model provider failed.",
             stage=Stage.ANALYZE,
-            retryable=True,
+            retryable=any(retryable_failures),
             attempts=";".join(failures)[:255],
         )
 

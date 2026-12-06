@@ -1,3 +1,4 @@
+
 """LLM provider adapters. Each adapter discovers its models from the provider's list-models
 endpoint and picks one by policy; no model name is hardcoded. An optional override
 (LLM_MODEL_<PROVIDER>) is honored only if the provider actually lists that model.
@@ -26,15 +27,24 @@ TIMEOUT_S = 60.0
 
 
 class ProviderError(Exception):
-    def __init__(self, kind: ErrorKind, message: str) -> None:
+    def __init__(
+        self,
+        kind: ErrorKind,
+        message: str,
+        *,
+        status_code: int | None = None,
+        request_bytes: int | None = None,
+    ) -> None:
         super().__init__(message)
         self.kind = kind
+        self.status_code = status_code
+        self.request_bytes = request_bytes
 
 
 @dataclass(frozen=True)
 class Completion:
-    text: str | None  # raw JSON text (REST providers)
-    parsed: BaseModel | None  # already validated (Anthropic structured output)
+    text: str | None
+    parsed: BaseModel | None
     input_tokens: int
     output_tokens: int
     latency_ms: int
@@ -93,8 +103,7 @@ class AnthropicProvider:
         try:
             listed = [
                 m
-                for m in self._client.models.list()  # auto-paginates
-                # typed in the installed SDK: ModelCapabilities.structured_outputs.supported
+                for m in self._client.models.list()
                 if m.capabilities is not None and m.capabilities.structured_outputs.supported
             ]
         except anthropic.AuthenticationError as exc:
@@ -109,7 +118,6 @@ class AnthropicProvider:
         return [m.id for m in listed]
 
     def choose_model(self, models: list[str], override: str | None) -> str | None:
-        # Most capable current family first (Opus), as Anthropic recommends for general use.
         return _pick(models, override, prefer=["opus", "sonnet"], avoid=[])
 
     def complete(
@@ -136,7 +144,7 @@ class AnthropicProvider:
             raise ProviderError(
                 _status_kind(exc.status_code), f"Anthropic returned HTTP {exc.status_code}."
             ) from exc
-        except ValueError as exc:  # structured output that does not match the schema
+        except ValueError as exc:
             raise ProviderError(
                 "invalid_output", "Anthropic output did not match the schema."
             ) from exc
@@ -178,6 +186,16 @@ class OpenAICompatibleProvider:
         )
 
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        payload = kwargs.get("json")
+        request_bytes = (
+            len(
+                json.dumps(
+                    payload, ensure_ascii=False, separators=(",", ":")
+                ).encode("utf-8")
+            )
+            if payload is not None
+            else None
+        )
         try:
             response = self._http.request(method, path, **kwargs)
         except httpx.TimeoutException as exc:
@@ -188,6 +206,8 @@ class OpenAICompatibleProvider:
             raise ProviderError(
                 _status_kind(response.status_code),
                 f"{self.name} returned HTTP {response.status_code}.",
+                status_code=response.status_code,
+                request_bytes=request_bytes,
             )
         return response
 
@@ -305,7 +325,6 @@ class GeminiProvider:
 
         def version(name: str) -> tuple[float, int]:
             match = re.search(r"gemini-(\d+(?:\.\d+)?)", name)
-            # stable before preview/experimental at the same version
             return (
                 float(match.group(1)) if match else 0.0,
                 0 if re.search(r"preview|exp", name) else 1,
@@ -357,6 +376,30 @@ def parse_json(text: str | None, schema: type[BaseModel]) -> BaseModel:
     try:
         return schema.model_validate(json.loads(candidate))
     except (ValueError, TypeError) as exc:
+        detail = str(exc)[:300]
         raise ProviderError(
-            "invalid_output", f"Output failed validation: {type(exc).__name__}."
+            "invalid_output",
+            f"Output failed validation: {type(exc).__name__}: {detail}",
         ) from exc
+
+
+def groq_provider(
+    api_key: str,
+    transport: httpx.BaseTransport | None = None,
+) -> OpenAICompatibleProvider:
+    return OpenAICompatibleProvider(
+        "groq",
+        api_key,
+        "https://api.groq.com/openai/v1",
+        prefer=["llama", "qwen", "deepseek"],
+        avoid=[
+            "audio",
+            "whisper",
+            "vision",
+            "embedding",
+            "guard",
+            "speech",
+        ],
+        model_prefix="",
+        transport=transport,
+    )

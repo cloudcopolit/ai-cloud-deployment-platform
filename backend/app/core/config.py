@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     database_url: str
     environment: Literal["development", "test", "staging", "production"] = "development"
 
+    groq_api_key: str | None = None
+    llm_model_groq: str | None = None
+    llm_price_groq: str | None = None
+    
     jwt_secret_key: str = Field(..., min_length=32)
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
@@ -60,7 +64,7 @@ class Settings(BaseSettings):
     trusted_proxies: str = ""  # comma-separated peer IPs whose X-Forwarded-For is trusted
 
     # Language models (ADR-022). A provider without a key is never called (MOCKED-ONLY).
-    llm_provider_priority: str = "anthropic,openai,gemini,xai"
+    llm_provider_priority: str = "groq,anthropic,openai,gemini,xai"
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
     gemini_api_key: str | None = None
