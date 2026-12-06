@@ -6,6 +6,7 @@ import { TechLogo } from '@/components/brand/icons'
 import { Logo } from '@/components/brand/logo'
 import { Pipeline } from '@/components/brand/pipeline'
 import { DevLogin } from './_components/dev-login'
+import { EmailLogin } from './_components/email-login'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
@@ -13,8 +14,10 @@ export const metadata = { title: 'Sign in' }
 
 const ERROR_MESSAGES: Record<string, string> = {
   github_failed: 'GitHub sign-in failed. Please try again.',
+  google_failed: 'Google sign-in failed. Please try again.',
+  google_not_configured: 'Google OAuth client keys are not configured yet. Use Email/Gmail sign-in below.',
   oauth_state: 'Your sign-in attempt expired. Please try again.',
-  access_denied: 'You declined the GitHub authorization.'
+  access_denied: 'You declined the OAuth authorization.'
 }
 
 export default function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
@@ -59,13 +62,22 @@ export default function LoginPage({ searchParams }: { searchParams: Promise<{ er
           <Suspense fallback={null}>
             <LoginError searchParams={searchParams} />
           </Suspense>
-          <a
-            href={`${API_URL}/auth/github/login`}
-            className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl bg-foreground px-4 text-sm font-medium text-background shadow-sm hover:bg-foreground/90"
-          >
-            <TechLogo name="github" label="" className="size-5" />
-            Continue with GitHub
-          </a>
+          <div className="space-y-2.5">
+            <a
+              href={`${API_URL}/auth/google/login`}
+              className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border bg-background px-4 text-sm font-medium shadow-sm hover:bg-muted/50"
+            >
+              Continue with Google / Gmail
+            </a>
+            <a
+              href={`${API_URL}/auth/github/login`}
+              className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl bg-foreground px-4 text-sm font-medium text-background shadow-sm hover:bg-foreground/90"
+            >
+              <TechLogo name="github" label="" className="size-5" />
+              Continue with GitHub
+            </a>
+          </div>
+          <EmailLogin />
           <Suspense fallback={null}>
             <DevLoginGate />
           </Suspense>

@@ -20,3 +20,8 @@ class UserRead(BaseModel):
 
 class DevLoginRequest(BaseModel):
     github_user_id: str
+
+
+class EmailLoginRequest(BaseModel):
+    email: str
+    name: str | None = None

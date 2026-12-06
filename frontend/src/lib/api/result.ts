@@ -41,12 +41,17 @@ export async function toResult<T>(res: Response, schema: z.ZodType<T>): Promise<
   }
   const parsed = schema.safeParse(body)
   if (!parsed.success) {
+    const first = parsed.error.issues[0]
+    const path = first ? `${first.path.join('.')}: ${first.message}` : 'unknown'
+    if (typeof console !== 'undefined') {
+      console.error('UNEXPECTED_RESPONSE schema mismatch:', parsed.error.issues, body)
+    }
     return {
       ok: false,
       kind: 'invalid',
       status: res.status,
       code: 'UNEXPECTED_RESPONSE',
-      message: 'The server answered in an unexpected format.'
+      message: `The server answered in an unexpected format (${path}).`
     }
   }
   return { ok: true, data: parsed.data }

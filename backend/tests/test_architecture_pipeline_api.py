@@ -10,6 +10,7 @@ from app.modules.architectures.schemas import (
     WorkloadProfileInput,
 )
 from app.modules.architectures.service import clarify_workload_requirements
+from app.modules.auth.router import router as auth_router
 
 
 def test_architecture_router_exposes_phase2_4_endpoints() -> None:
@@ -18,6 +19,12 @@ def test_architecture_router_exposes_phase2_4_endpoints() -> None:
     assert "/architectures/clarify" in paths
     assert "/architectures/{architecture_id}/versions/{version_number}/edit" in paths
     assert "/architectures/{architecture_id}/versions/{version_number}/template" in paths
+
+    auth_paths = {route.path for route in auth_router.routes}
+    assert "/auth/github/login" in auth_paths
+    assert "/auth/google/login" in auth_paths
+    assert "/auth/google/callback" in auth_paths
+    assert "/auth/email-login" in auth_paths
 
 
 def test_clarify_workload_service_roundtrip() -> None:

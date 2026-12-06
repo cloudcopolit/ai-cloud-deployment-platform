@@ -182,8 +182,8 @@ export const AnalysisJobSchema = z.object({
   error_code: z.string().nullable(),
   error_message: z.string().nullable(),
   warnings: z.array(z.object({ code: z.string(), message: z.string() }).passthrough()).default([]),
-  services_count: z.number(),
-  report: ReportSchema.nullable()
+  services_count: z.number().nullish().transform((v) => v ?? 0),
+  report: ReportSchema.nullish().transform((v) => v ?? null)
 })
 export type AnalysisJob = z.infer<typeof AnalysisJobSchema>
 
@@ -201,16 +201,18 @@ const TaskSchema = z.object({
 })
 export type AgentTask = z.infer<typeof TaskSchema>
 
-const UsageSchema = z.object({
-  provider: z.string().nullable().optional(),
-  model: z.string().nullable().optional(),
-  calls: z.number().default(0),
-  input_tokens: z.number().default(0),
-  output_tokens: z.number().default(0),
-  cost_usd: z.number().default(0),
-  latency_ms: z.number().default(0),
-  mocked: z.boolean().default(false)
-})
+const UsageSchema = z
+  .object({
+    provider: z.string().nullish(),
+    model: z.string().nullish(),
+    calls: z.number().nullish().transform((v) => v ?? 0),
+    input_tokens: z.number().nullish().transform((v) => v ?? 0),
+    output_tokens: z.number().nullish().transform((v) => v ?? 0),
+    cost_usd: z.number().nullish().transform((v) => v ?? 0),
+    latency_ms: z.number().nullish().transform((v) => v ?? 0),
+    mocked: z.boolean().nullish().transform((v) => v ?? false)
+  })
+  .passthrough()
 
 const RunSchema = z.object({
   id: z.string(),
