@@ -580,12 +580,13 @@ def main() -> int:
 
         for arm in args.arms:
             print(f"  Running {arm}...")
+            case_llm = None if args.offline else gateway_from_env()
 
             record = run_case(
                 case,
                 arm,
                 repository,
-                llm,
+                case_llm,
             )
 
             records.append(record)

@@ -184,8 +184,16 @@ def evaluate_cross_layer_rules(
                 )
             )
 
-    # CP-XLAYER-006: Compose host-port collisions
-    host_counts = Counter(p for s in cir.services for p in s.compose_host_ports)
+    # CP-XLAYER-006: Compose host-port collisions (across both build and image services)
+    compose_host_ports: list[int] = []
+    for res in cir.iac_resources:
+        if res.iac_source == "compose":
+            for pm in res.attributes.get("ports") or []:
+                if isinstance(pm, dict) and isinstance(pm.get("host_port"), int):
+                    compose_host_ports.append(pm["host_port"])
+    if not compose_host_ports:
+        compose_host_ports = [p for s in cir.services for p in s.compose_host_ports]
+    host_counts = Counter(compose_host_ports)
     for port, cnt in sorted(host_counts.items()):
         if cnt > 1:
             findings.append(
