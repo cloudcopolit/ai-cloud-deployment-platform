@@ -1,6 +1,7 @@
 {
   "package": "eval/journal_package_q1",
-  "commit": "1dd978eb91f15180f42576aabdc24cfb5891a906",
+  "result_generation_commits": ["c901cc4", "1dd978e", "fd430df"],
+  "packaging_and_parser_fix_commit": "af79b0f",
   "tables": {
     "t01": "eval/journal_package/corrected_results/provenance_audit.json",
     "t02": "eval/benchmark_240/results_360_test_offline.json",

@@ -19,7 +19,7 @@ Modern cloud deployments span heterogeneous artifacts where cross-layer mismatch
 - **RQ5:** Does CloudPilot provide complementary coverage to single-layer scanners such as `Trivy`?
 
 ## 4. Background and Motivation
-Single-layer scanners (`Trivy`, `Checkov`, `tfsec`) excel at intra-file security policies (`DS-0026`, `KSV-*`) but lack a unified cross-layer graph linking application code to container `EXPOSE` directives and IaC load balancers. Conversely, the evaluated single-LLM configuration `B2` achieved `0.0000` structured joint accuracy on the tested `n = 20` repositories (`Table 10`) and `0.1000` task accuracy in the `n = 30` pilot (`Table 3`).
+Single-layer IaC/container scanners such as `Trivy v0.77.0` excel at intra-file security policies (`DS-0026`, `KSV-*`) but did not detect cross-layer port or service-type mismatches in our evaluation (`Table 12`). Conversely, the evaluated single-LLM configuration `B2` achieved `0.0000` structured joint accuracy on the tested `n = 20` repositories (`Table 9` / `Table 13`) and `0.1000` task accuracy in the `n = 30` pilot (`Table 3`).
 
 ## 5. CloudPilot Architecture
 See `q1_publication_figures/fig_01_architecture.pdf`. Source files enter `Snapshot`, feed deterministic `CIR` builders, execute deterministic rules (`B1`), optionally invoke `B5` LLM nodes when `CIR` evidence is incomplete/ambiguous, and pass every proposal through `GroundingGate` before emitting findings and AWS cost estimates.
@@ -31,7 +31,7 @@ See `q1_publication_figures/fig_01_architecture.pdf`. Source files enter `Snapsh
 Deterministic rules check cross-layer port alignment (`CP-XLAYER-*`), missing health checks, exposed secrets, and AWS architecture/HA/security heuristics (`CP-AWS-*`).
 
 ## 8. Conditional B5 Graph
-See `q1_publication_figures/fig_02_b5_decision_graph.pdf`. `B5` routes cases with sufficient `CIR` evidence directly to deterministic emission (`0` LLM calls), invoking LLM reasoning only on ambiguous/underspecified cases (`20` calls across `180` live cases, `Table 5`).
+See `q1_publication_figures/fig_02_b5_decision_graph.pdf`. In the non-throttled live `n = 180` evaluation (`Table 5`), `B5` routed **`160/180` (`88.9%`)** cases directly to `0`-call deterministic emission and invoked the LLM on **`20/180` (`11.1%`)** ambiguous/underspecified cases (`20` total calls).
 
 ## 9. GroundingGate
 `verify_and_reconcile()` (`src/cloudpilot_ai/verification/verifier.py`) enforces file existence, line-bound checks, `CIR` component membership, and `CONFLICTING` preservation with dual `ClaimRecord` provenance. `A3_no_grounding_gate` sets `enable_grounding_gate=False`.
@@ -91,7 +91,7 @@ Teams can run `CloudPilot` alongside `Trivy` in CI/CD at `<$0.001/repo` (`$0.000
 (1) Full `n = 180` live `B4` exceeds free-tier Groq quota; (2) dynamic TF variables/expressions, remote registry modules, Helm Go-templates, and CDK synth remain `unresolved_indirection` (`Table 11`, `Figure 12`; note `ISS-03` multi-element `toset` was fixed and regression-tested); (3) real-repo block audit used a single annotator and `2`-file/repo stratified sample.
 
 ## 28. Reproducibility and Artifact Availability
-All scripts, checksums, `16` tables, `15` vector figures, and self-contained artifacts are packaged in `eval/journal_package_q1/q1_artifact_package/` (`227` tests passing, `119` files lint/format clean).
+All scripts, checksums, `16` tables, `15` vector figures, and self-contained artifacts are packaged in `eval/journal_package_q1/q1_artifact_package/` (`228` tests passing, `119` files lint/format clean).
 
 ## 29. Conclusion
 CloudPilot demonstrates that pairing a deterministic cross-layer `CIR` with conditional `B5` routing and a strict `GroundingGate` preserves high accuracy (`0.9796` micro-F1; `1.0000` real-repo structured recovery), cuts live LLM calls by `72.7%–78.9%` (`n = 30` pilot & `n = 20` real repos), prevented unsupported findings in the tested provider-throttling and adversarial cases, and complements single-layer scanners like `Trivy`.

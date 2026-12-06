@@ -1,6 +1,6 @@
 # Q1 Data Provenance & Execution-Mode Audit
 
-**Branch:** `research/ai-subsystem-v2` · **Audit Base Commit:** `1dd978eb91f15180f42576aabdc24cfb5891a906` · **Date:** `2026-12-06`
+**Branch:** `research/ai-subsystem-v2` · **Result-Generation Commits:** `c901cc4`, `1dd978e`, `fd430df` · **Final Fix/Packaging Commit:** `af79b0f` · **Date:** `2026-12-06`
 
 ## 1. Strictly Separated Execution Modes
 1. **Controlled Offline Replay (`n = 180`):** `eval/benchmark_240/results_360_test_offline.json` (`B1, B2, B3, B4, A3, B5` on locked `test` split).
