@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import Field
 
 from cloudpilot_ai.architecture.recommender import recompute_cost
+from cloudpilot_ai.aws.policy_rag import retrieve_policies
 from cloudpilot_ai.contracts import (
     ArchitecturePlan,
     Component,
@@ -644,6 +645,15 @@ def edit_architecture_turn(
         chat_ops=chat_ops,
         canvas_events=list(canvas_events),
     )
+    if applied:
+        policies = retrieve_policies(
+            updated_plan.components,
+            workload_profile=updated_plan.workload_profile,
+            query=chat_message,
+            top_k=1,
+        )
+        for p in policies:
+            diff.append(f"Policy [{p.policy_id}] ({p.source_ref}): {p.guidance}")
     template_yaml = generate_cfn_template(updated_plan, use_sam=use_sam)
     validation = validate_cfn_template(template_yaml)
     return EditSessionResult(

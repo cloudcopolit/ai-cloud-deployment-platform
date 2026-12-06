@@ -8,7 +8,7 @@ from cloudpilot_ai.architecture import (
     recommend_architecture,
 )
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, WorkloadProfile
-from cloudpilot_ai.deployment import build_deployment_artifact
+from cloudpilot_ai.deployment import build_deployment_artifact, build_terraform_artifact
 from cloudpilot_ai.prototype.architect import run_architecture_agent
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -287,12 +287,19 @@ def edit_architecture_version(
         llm=gw if gw.available else None,
         use_sam=request.use_sam,
     )
-    artifact = build_deployment_artifact(
-        turn.plan,
-        stack_name=f"{project.slug}-stack" if hasattr(project, "slug") else "cloudpilot-app",
-        use_sam=request.use_sam,
-        network_mode=request.network_mode,
-    )
+    eff_format = "sam" if request.use_sam else request.format
+    stack_name = f"{project.slug}-stack" if hasattr(project, "slug") else "cloudpilot-app"
+    if eff_format == "terraform":
+        artifact = build_terraform_artifact(
+            turn.plan, stack_name=stack_name, network_mode=request.network_mode
+        )
+    else:
+        artifact = build_deployment_artifact(
+            turn.plan,
+            stack_name=stack_name,
+            use_sam=(eff_format == "sam"),
+            network_mode=request.network_mode,
+        )
 
     max_ver = (
         db.scalar(
@@ -341,18 +348,27 @@ def get_architecture_template(
     user: User,
     *,
     use_sam: bool = False,
+    format: str = "cloudformation",
     network_mode: str = "managed",
 ) -> ArchitectureTemplateResponse:
-    """Phase 4: Generate & validate CloudFormation/SAM YAML for an ArchitectureVersion."""
+    """Phase 4: Generate & validate CFN/SAM/Terraform for an ArchitectureVersion."""
     version_read = get_architecture_version(db, architecture_id, version_number, user)
     plan = ArchitecturePlan.model_validate(version_read.architecture_data, strict=False)
     mode = "external" if network_mode == "external" else "managed"
-    artifact = build_deployment_artifact(
-        plan,
-        stack_name="cloudpilot-app",
-        use_sam=use_sam,
-        network_mode=mode,  # type: ignore[arg-type]
-    )
+    eff_format = "sam" if use_sam else format
+    if eff_format == "terraform":
+        artifact = build_terraform_artifact(
+            plan,
+            stack_name="cloudpilot-app",
+            network_mode=mode,  # type: ignore[arg-type]
+        )
+    else:
+        artifact = build_deployment_artifact(
+            plan,
+            stack_name="cloudpilot-app",
+            use_sam=(eff_format == "sam"),
+            network_mode=mode,  # type: ignore[arg-type]
+        )
     return ArchitectureTemplateResponse(
         format=artifact.format,
         stack_name=artifact.stack_name,

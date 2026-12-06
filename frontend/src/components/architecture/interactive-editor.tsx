@@ -40,14 +40,14 @@ export function InteractiveArchitectureWorkspace({
   const [error, setError] = useState<string | null>(null)
   const [diffSummary, setDiffSummary] = useState<string[]>([])
   const [conflicts, setConflicts] = useState<string[]>([])
-  const [useSam, setUseSam] = useState(false)
+  const [format, setFormat] = useState<'cloudformation' | 'sam' | 'terraform'>('cloudformation')
   const [networkMode, setNetworkMode] = useState<'managed' | 'external'>('managed')
   const [template, setTemplate] = useState<ArchitectureTemplate | null>(null)
 
   useEffect(() => {
     let active = true
     apiFetch(
-      `/architectures/${architectureId}/versions/${versionNumber}/template?use_sam=${useSam}&network_mode=${networkMode}`,
+      `/architectures/${architectureId}/versions/${versionNumber}/template?format=${format}&network_mode=${networkMode}`,
       ArchitectureTemplateSchema
     ).then((res) => {
       if (active && res.ok) setTemplate(res.data)
@@ -55,7 +55,7 @@ export function InteractiveArchitectureWorkspace({
     return () => {
       active = false
     }
-  }, [architectureId, versionNumber, useSam, networkMode])
+  }, [architectureId, versionNumber, format, networkMode])
 
   async function applyTurn(payload: { chat_message?: string; canvas_events?: Record<string, unknown>[] }) {
     setBusy(true)
@@ -65,7 +65,7 @@ export function InteractiveArchitectureWorkspace({
       ArchitectureEditResponseSchema,
       {
         method: 'POST',
-        body: { ...payload, use_sam: useSam, network_mode: networkMode }
+        body: { ...payload, format, use_sam: format === 'sam', network_mode: networkMode }
       }
     )
     setBusy(false)
@@ -245,24 +245,32 @@ export function InteractiveArchitectureWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 font-semibold">
               <FileCode2 className="size-4" aria-hidden />
-              CloudFormation / SAM Template (Phase 4)
+              IaC Template: CloudFormation / SAM / Terraform (Phase 4)
             </h3>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 size="sm"
-                variant={useSam ? 'outline' : 'default'}
-                onClick={() => setUseSam(false)}
+                variant={format === 'cloudformation' ? 'default' : 'outline'}
+                onClick={() => setFormat('cloudformation')}
               >
                 CFN
               </Button>
               <Button
                 type="button"
                 size="sm"
-                variant={useSam ? 'default' : 'outline'}
-                onClick={() => setUseSam(true)}
+                variant={format === 'sam' ? 'default' : 'outline'}
+                onClick={() => setFormat('sam')}
               >
                 SAM
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={format === 'terraform' ? 'default' : 'outline'}
+                onClick={() => setFormat('terraform')}
+              >
+                Terraform
               </Button>
               <Button
                 type="button"

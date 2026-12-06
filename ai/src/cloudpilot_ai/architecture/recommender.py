@@ -17,6 +17,7 @@ from cloudpilot_ai.architecture.pricing import (
     load_price_table,
     monthly,
 )
+from cloudpilot_ai.aws.policy_rag import retrieve_policies
 from cloudpilot_ai.contracts import (
     AnalysisReport,
     ArchitecturePlan,
@@ -602,6 +603,14 @@ def recommend_architecture(
                     "cost lines marked pricing_source='fallback' use baseline estimates."
                 ),
                 impact=Impact.HIGH,
+            )
+        )
+
+    for policy in retrieve_policies(components, workload_profile=workload_profile, top_k=3):
+        assumptions.append(
+            Assumption(
+                statement=f"[{policy.policy_id}] {policy.title}: {policy.guidance}",
+                impact=Impact.LOW,
             )
         )
 
