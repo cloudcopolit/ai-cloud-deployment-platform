@@ -238,11 +238,26 @@ def _parse_block(body: str) -> dict[str, Any]:
                 attrs[key] = _parse_value(body[i : j + 1])
                 i = j + 1
             else:
-                nl = body.find("\n", i)
-                if nl < 0:
-                    nl = n
-                attrs[key] = _parse_value(body[i:nl])
-                i = nl + 1
+                j = i
+                in_s = False
+                esc = False
+                while j < n:
+                    c = body[j]
+                    if in_s:
+                        if esc:
+                            esc = False
+                        elif c == "\\":
+                            esc = True
+                        elif c == '"':
+                            in_s = False
+                    else:
+                        if c == '"':
+                            in_s = True
+                        elif c in "\n,":
+                            break
+                    j += 1
+                attrs[key] = _parse_value(body[i:j])
+                i = j + 1
         else:
             # Nested block like `ingress { ... }` or `statement { ... }`
             labels: list[str] = []

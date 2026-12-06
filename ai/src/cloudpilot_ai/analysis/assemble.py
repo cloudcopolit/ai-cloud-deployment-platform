@@ -204,11 +204,18 @@ def _recommend(
         )
 
     else:
-        reasons.append(
-            f"One {servers[0].framework or servers[0].language or 'container'} "
-            f"service ({servers[0].name}) runs well as a container on ECS Fargate "
-            "behind a load balancer."
-        )
+        if servers[0].service_type is ServiceType.WORKER:
+            automated = False
+            reasons.append(
+                f"One background worker ({servers[0].name}) was found; "
+                "the automated archetype requires an HTTP service behind a load balancer."
+            )
+        else:
+            reasons.append(
+                f"One {servers[0].framework or servers[0].language or 'container'} "
+                f"service ({servers[0].name}) runs well as a container on ECS Fargate "
+                "behind a load balancer."
+            )
 
     missing_docker = [s.name for s in servers if not s.dockerfile]
 
@@ -219,6 +226,9 @@ def _recommend(
             f"No Dockerfile for {', '.join(missing_docker[:8])}; "
             "CloudPilot does not generate Dockerfiles yet."
         )
+
+    if "postgresql" not in stores:
+        automated = False
 
     extra = [DISPLAY.get(e, e) for e in stores if e not in AUTOMATED_STORES]
 
@@ -329,18 +339,18 @@ def assemble(
             svc.service_type in {ServiceType.API, ServiceType.WEB} and not svc.static_site
         )
 
-        if runnable_http and svc.port is None:
-            facts.ask(
-                f"port:{svc.name}",
-                f"Which port does the service '{svc.name}' ({svc.root}) listen on?",
-            )
-
         if svc.root in facts.escalations and not svc.static_site and svc.port is None:
             facts.ask(
                 f"port:{svc.name}",
                 f"A model cannot settle '{svc.name}' ({svc.root}): "
                 f"{facts.escalations[svc.root]} "
                 "Answer its port, or 'none' if it is a background worker.",
+            )
+
+        if runnable_http and svc.port is None:
+            facts.ask(
+                f"port:{svc.name}",
+                f"Which port does the service '{svc.name}' ({svc.root}) listen on?",
             )
 
         if svc.service_type is None and not svc.static_site:
@@ -401,6 +411,16 @@ def assemble(
         choice = answers.get("datastore:sqlite", "").strip().lower()
 
         if choice in {"postgresql", "keep"}:
+            if choice == "postgresql":
+                sqlite = facts.data_stores.pop("sqlite")
+                facts.data_store(
+                    "postgresql",
+                    "answered by the user",
+                    1.0,
+                    sqlite.evidence[0]
+                    if sqlite.evidence
+                    else facts.evidence("README.md", "user_answer"),
+                )
             facts.finding(
                 "SQLITE_PRIMARY_DATABASE",
                 Severity.WARNING,
