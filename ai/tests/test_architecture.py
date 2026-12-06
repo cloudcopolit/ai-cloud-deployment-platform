@@ -115,9 +115,9 @@ def test_reports_outside_the_archetype_fall_back_and_say_why(
 
 def test_a_region_without_a_price_table_is_not_automated() -> None:
     report = analyze(repos.FASTAPI_POSTGRES)
-    plan = design_architecture(report, source_analysis_id=ANALYSIS_ID, region="eu-west-1")
+    plan = design_architecture(report, source_analysis_id=ANALYSIS_ID, region="sa-east-1")
     assert not plan.automated
-    assert "no price table for eu-west-1" in plan.risks[0].message
+    assert "no price table for sa-east-1" in plan.risks[0].message
 
 
 def test_v1_0_plans_stored_before_the_upgrade_still_load() -> None:

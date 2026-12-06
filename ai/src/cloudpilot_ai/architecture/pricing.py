@@ -37,7 +37,8 @@ class PriceTableMissing(LookupError):
 
 
 @cache
-def load_prices(region: str) -> PriceTable:
+def load_price_table(region: str) -> PriceTable:
+    """Load the generated AWS PriceTable for the given AWS region."""
     path = PRICES_DIR / f"{region}.json"
     if not path.is_file():
         raise PriceTableMissing(region)
@@ -51,6 +52,11 @@ def load_prices(region: str) -> PriceTable:
             for key, v in data["items"].items()
         },
     )
+
+
+def load_prices(region: str) -> PriceTable:
+    """Backwards-compatible alias for load_price_table."""
+    return load_price_table(region)
 
 
 def monthly(price: Price, quantity: float, *, hourly: bool) -> float:

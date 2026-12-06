@@ -9,7 +9,13 @@ from typing import Literal
 from pydantic import Field
 
 from cloudpilot_ai.architecture.recommender import recompute_cost
-from cloudpilot_ai.contracts import ArchitecturePlan, Component, ComponentType, Strict
+from cloudpilot_ai.contracts import (
+    ArchitecturePlan,
+    Component,
+    ComponentType,
+    Strict,
+    WorkloadProfile,
+)
 from cloudpilot_ai.deployment.cfn_generator import (
     TemplateValidationResult,
     generate_cfn_template,
@@ -58,6 +64,103 @@ class CanvasEvent(Strict):
     config: dict[str, str | int | float | bool | list[str] | None] = Field(default_factory=dict)
     rationale: str | None = None
     timestamp_seq: int = 0
+
+
+class ClarificationNeeded(Strict):
+    """High-signal follow-up questions when workload requirements are incomplete."""
+
+    questions: list[str]
+    inferred_partial: dict[str, str | int | float] = Field(default_factory=dict)
+
+
+def clarify_workload(
+    conversation_history: list[str] | str,
+    *,
+    llm: LLMGateway | None = None,
+) -> WorkloadProfile | ClarificationNeeded:
+    """Elicit or extract a WorkloadProfile from conversation history before Phase 2.
+
+    Asks at most 3 high-signal questions (expected users, region, availability target)
+    when key parameters are missing, instead of presenting a full form.
+    """
+    text = (
+        "\n".join(conversation_history)
+        if isinstance(conversation_history, list)
+        else conversation_history
+    )
+    low = text.lower()
+    inferred: dict[str, str | int | float] = {}
+
+    # 1. Expected user count (e.g., "10k users", "100K", "500 users")
+    u_match = re.search(r"(\d+(?:\.\d+)?)\s*([km])?\s*(?:users|dau|mau|customers)?", low)
+    if u_match and any(
+        k in low for k in ("user", "dau", "mau", "customer", "k ", "k,", "m ", "traffic")
+    ):
+        num = float(u_match.group(1))
+        suffix = u_match.group(2)
+        if suffix == "k":
+            num *= 1_000
+        elif suffix == "m":
+            num *= 1_000_000
+        inferred["expected_users"] = max(1, int(num))
+
+    # 2. AWS Region
+    r_match = re.search(r"\b([a-z]{2}-[a-z]+-\d)\b", low)
+    if r_match:
+        inferred["region"] = r_match.group(1)
+
+    # 3. Availability target
+    sla_match = re.search(r"\b(99\.\d{1,3})\s*%?", low)
+    if sla_match:
+        inferred["availability_target"] = float(sla_match.group(1))
+    elif "multi-az" in low or "high availability" in low:
+        inferred["availability_target"] = 99.99
+
+    # 4. Peak-to-average ratio
+    peak_match = re.search(r"(\d+(?:\.\d+)?)\s*x\b", low)
+    if peak_match:
+        inferred["peak_to_avg_ratio"] = float(peak_match.group(1))
+
+    # 5. Monthly data growth
+    gb_match = re.search(r"(\d+(?:\.\d+)?)\s*gb(?:/mo|/month|\s*per\s*month)?", low)
+    if gb_match:
+        inferred["monthly_data_growth_gb"] = float(gb_match.group(1))
+
+    if llm is not None and llm.available and len(inferred) < 2:
+        try:
+            resp = llm.complete_structured(
+                system=(
+                    "Extract WorkloadProfile fields (expected_users, peak_to_avg_ratio, region, "
+                    "monthly_data_growth_gb, availability_target) from the conversation."
+                ),
+                user=text,
+                schema=WorkloadProfile,
+            )
+            if isinstance(resp.data, WorkloadProfile):
+                return resp.data
+        except Exception as exc:
+            logging.getLogger(__name__).warning("LLM clarify_workload fallback: %s", exc)
+
+    questions: list[str] = []
+    if "expected_users" not in inferred:
+        questions.append("Roughly how many active users do you expect (e.g., 1K, 10K, 100K)?")
+    if "region" not in inferred:
+        questions.append("Which AWS region should we target (e.g., us-east-1, eu-west-1)?")
+    if "availability_target" not in inferred and len(questions) < 3:
+        questions.append(
+            "What availability SLA do you need (e.g., 99.9% standard vs 99.99% Multi-AZ)?"
+        )
+
+    if "expected_users" not in inferred or "region" not in inferred:
+        return ClarificationNeeded(questions=questions[:3], inferred_partial=inferred)
+
+    return WorkloadProfile(
+        expected_users=int(inferred["expected_users"]),
+        region=str(inferred["region"]),
+        peak_to_avg_ratio=float(inferred.get("peak_to_avg_ratio", 3.0)),
+        monthly_data_growth_gb=float(inferred.get("monthly_data_growth_gb", 5.0)),
+        availability_target=float(inferred.get("availability_target", 99.9)),
+    )
 
 
 class ChatEditIntent(Strict):

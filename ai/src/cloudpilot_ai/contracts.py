@@ -390,7 +390,18 @@ class CostLine(Strict):
     component_id: str
     monthly_usd: float = Field(ge=0)
     basis: Annotated[str, StringConstraints(max_length=300)]
-    pricing_source: Literal["price_table", "fallback"] = "price_table"
+    pricing_source: Literal["price_table", "fallback", "fallback_baseline"] = "price_table"
+
+
+class WorkloadProfile(Strict):
+    """Workload parameters collected before Phase 2 to drive sizing, HA, and regional pricing."""
+
+    expected_users: int = Field(default=1000, ge=1)
+    peak_to_avg_ratio: float = Field(default=3.0, ge=1.0, le=100.0)
+    region: Region = "us-east-1"
+    monthly_data_growth_gb: float = Field(default=5.0, ge=0.0)
+    availability_target: float = Field(default=99.9, ge=90.0, le=99.999)
+    avg_requests_per_user_per_day: int = Field(default=10, ge=1)
 
 
 class CostEstimate(Strict):
@@ -415,6 +426,7 @@ class ArchitecturePlan(Strict):
     archetype: ShortStr | None = None
     automated: bool = False
     region: Region
+    workload_profile: WorkloadProfile | None = None
     components: Annotated[list[Component], Field(min_length=1, max_length=100)]
     assumptions: list[Assumption] = Field(default_factory=list)
     security: SecurityDesign

@@ -12,7 +12,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
-from cloudpilot_ai.architecture import CanvasEvent, edit_architecture_turn, recommend_architecture  # noqa: E402
+from cloudpilot_ai.architecture import (  # noqa: E402
+    CanvasEvent,
+    clarify_workload,
+    edit_architecture_turn,
+    recommend_architecture,
+)
 from cloudpilot_ai.contracts import (  # noqa: E402
     AnalysisMeta,
     AnalysisReport,
@@ -22,6 +27,7 @@ from cloudpilot_ai.contracts import (  # noqa: E402
     DetectedService,
     RepositoryRef,
     ServiceType,
+    WorkloadProfile,
 )
 from cloudpilot_ai.deployment import build_deployment_artifact  # noqa: E402
 
@@ -67,9 +73,17 @@ def _make_report(method: str, stores: list[str]) -> AnalysisReport:
 def main() -> int:
     outputs: dict[str, object] = {}
 
-    # 1. Container + Chat ("switch DB to Aurora") + Canvas (add ElastiCache)
+    # 1. Baseline (no WorkloadProfile -> fallback_baseline) vs. 10K users + eu-west-1
+    baseline_plan = recommend_architecture(
+        _make_report("container", ["postgresql"]),
+        source_analysis_id=uuid4(),
+    )
+    wp = clarify_workload("We expect 10K users in eu-west-1 with 99.99% availability and 3x peak")
+    assert isinstance(wp, WorkloadProfile)
     c_plan = recommend_architecture(
-        _make_report("container", ["postgresql"]), source_analysis_id=uuid4()
+        _make_report("container", ["postgresql"]),
+        source_analysis_id=uuid4(),
+        workload_profile=wp,
     )
     c_turn = edit_architecture_turn(
         c_plan,
@@ -87,9 +101,14 @@ def main() -> int:
     c_art = build_deployment_artifact(
         c_turn.plan, stack_name="acme-container", network_mode="managed"
     )
-    outputs["container"] = {
-        "initial_cost_usd": c_plan.cost.monthly_total,
-        "updated_cost_usd": c_turn.plan.cost.monthly_total,
+    outputs["container_baseline_vs_workload"] = {
+        "baseline_cost_usd": baseline_plan.cost.monthly_total,
+        "baseline_pricing_sources": {
+            line.component_id: line.pricing_source for line in baseline_plan.cost.lines
+        },
+        "workload_profile": wp.model_dump(),
+        "workload_initial_cost_usd": c_plan.cost.monthly_total,
+        "workload_updated_cost_usd": c_turn.plan.cost.monthly_total,
         "pricing_sources": {
             line.component_id: line.pricing_source for line in c_turn.plan.cost.lines
         },

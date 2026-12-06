@@ -1,0 +1,207 @@
+{
+  "region": "eu-west-1",
+  "source": "AWS Price List (public on-demand offers), first pricing tier",
+  "pricing_as_of": "2026-09-11",
+  "items": {
+    "alb_hour": {
+      "usd": 0.0252,
+      "unit": "Hrs",
+      "sku": "T29JAP5UEZ7HXAM7",
+      "offer": "AWSELB",
+      "description": "$0.0252 per Application LoadBalancer-hour (or partial hour)",
+      "published": "2026-11-25"
+    },
+    "alb_lcu_hour": {
+      "usd": 0.008,
+      "unit": "LCU-Hrs",
+      "sku": "YE8QE7GMG9794PDX",
+      "offer": "AWSELB",
+      "description": "$0.008 per used Application load balancer capacity unit-hour (or partial hour)",
+      "published": "2026-11-25"
+    },
+    "apigateway_http_million_requests": {
+      "usd": 1.11e-06,
+      "unit": "Requests",
+      "sku": "WPZ6JK7P27W4K4QK",
+      "offer": "AmazonApiGateway",
+      "description": "$1.11/million requests - API Gateway HTTP API (first 300 million)",
+      "published": "2026-11-23"
+    },
+    "aurora_serverless_v2_acu_hour": {
+      "usd": 0.14,
+      "unit": "ACU-Hr",
+      "sku": "2VM9F7TRVNRGECW6",
+      "offer": "AmazonRDS",
+      "description": "USD 0.14 per Aurora Capacity Unit hour running Aurora PostgreSQL Serverless v2",
+      "published": "2026-12-02"
+    },
+    "cloudfront_us_transfer_out_gb": {
+      "usd": 0.085,
+      "unit": "GB",
+      "sku": "GV2WFGX37Q9PDSHF",
+      "offer": "AmazonCloudFront",
+      "description": "$0.085 per GB - first 10 TB / month data transfer out",
+      "published": "2026-10-19"
+    },
+    "cloudwatch_logs_ingest_gb": {
+      "usd": 0.57,
+      "unit": "GB",
+      "sku": "KJBTQPDHW2H92B8Y",
+      "offer": "AmazonCloudWatch",
+      "description": "$0.57 per GB custom log data ingested in Standard log class - EU (Ireland)",
+      "published": "2026-11-25"
+    },
+    "cloudwatch_logs_storage_gb_month": {
+      "usd": 0.03,
+      "unit": "GB-Mo",
+      "sku": "M93YPPU987S2T6U9",
+      "offer": "AmazonCloudWatch",
+      "description": "$0.03 per GB-mo of log storage - EU (Ireland)",
+      "published": "2026-11-25"
+    },
+    "ecr_storage_gb_month": {
+      "usd": 0.1,
+      "unit": "GB-Mo",
+      "sku": "4NWTEXUZBWQH8MDW",
+      "offer": "AmazonECR",
+      "description": "$0.10 per GB-month of data storage",
+      "published": "2026-12-03"
+    },
+    "elasticache_redis_t4g_micro_hour": {
+      "usd": 0.017,
+      "unit": "Hrs",
+      "sku": "VG2J4PD3JCRNDE5J",
+      "offer": "AmazonElastiCache",
+      "description": "$0.017 per T4G Micro Cache node-hour (or partial hour) running Redis",
+      "published": "2026-11-25"
+    },
+    "fargate_gb_hour": {
+      "usd": 0.004445,
+      "unit": "hours",
+      "sku": "UP5ETC3QSW2QZGEY",
+      "offer": "AmazonECS",
+      "description": "AWS Fargate - Memory  - EU (Ireland)",
+      "published": "2026-11-25"
+    },
+    "fargate_vcpu_hour": {
+      "usd": 0.04048,
+      "unit": "hours",
+      "sku": "K4EXFQ5YFQCP98EN",
+      "offer": "AmazonECS",
+      "description": "AWS Fargate - vCPU  - EU (Ireland)",
+      "published": "2026-11-25"
+    },
+    "lambda_gb_second": {
+      "usd": 1.66667e-05,
+      "unit": "Lambda-GB-Second",
+      "sku": "SGGKTWDV7PGMPPSJ",
+      "offer": "AWSLambda",
+      "description": "AWS Lambda - Total Compute - EU (Ireland)-Tier-1",
+      "published": "2026-11-25"
+    },
+    "lambda_request": {
+      "usd": 2e-07,
+      "unit": "Request",
+      "sku": "B5V2RNHAWGVJBZD3",
+      "offer": "AWSLambda",
+      "description": "AWS Lambda - Total Requests - EU (Ireland)",
+      "published": "2026-11-25"
+    },
+    "mq_rabbitmq_storage_gb_month": {
+      "usd": 0.11,
+      "unit": "GB-Mo",
+      "sku": "NWV92E6CC53U98X9",
+      "offer": "AmazonMQ",
+      "description": "Storage (Amazon EBS) used by RabbitMQ brokers (GB-months) in EU (Ireland)",
+      "published": "2026-09-11"
+    },
+    "mq_rabbitmq_t3_micro_hour": {
+      "usd": 0.02964,
+      "unit": "Hrs",
+      "sku": "9ZJRU4FQNJHYKNGT",
+      "offer": "AmazonMQ",
+      "description": "single-instance mq.t3.micro hour (or partial hour) running RabbitMQ in EU (Ireland)",
+      "published": "2026-09-11"
+    },
+    "msk_storage_gb_month": {
+      "usd": 0.11,
+      "unit": "GB-Mo",
+      "sku": "XD5CKQJUWSR8GDWJ",
+      "offer": "AmazonMSK",
+      "description": "$0.11 per GB-Mo for storage in EU (Ireland)",
+      "published": "2026-11-26"
+    },
+    "msk_t3_small_broker_hour": {
+      "usd": 0.0499,
+      "unit": "hours",
+      "sku": "6N73S3PFQ9EBDXSH",
+      "offer": "AmazonMSK",
+      "description": "$0.0499 per broker hour for Kafka.t3.small in EU (Ireland)",
+      "published": "2026-11-26"
+    },
+    "opensearch_t3_small_hour": {
+      "usd": 0.039,
+      "unit": "Hrs",
+      "sku": "B9GGQF2XZABKDAQ5",
+      "offer": "AmazonES",
+      "description": "$ 0.039 per t3.small.search instance hour (or partial hour) - EU",
+      "published": "2026-11-25"
+    },
+    "public_ipv4_hour": {
+      "usd": 0.005,
+      "unit": "Hrs",
+      "sku": "CNZ4XSXPRJXGA4ZF",
+      "offer": "AmazonVPC",
+      "description": "$0.005 per In-use public IPv4 address per hour",
+      "published": "2026-12-04"
+    },
+    "rds_gp3_gb_month": {
+      "usd": 0.127,
+      "unit": "GB-Mo",
+      "sku": "S32D6FQC3879C222",
+      "offer": "AmazonRDS",
+      "description": "$0.127 per GB-month of provisioned GP3 storage running PostgreSQL",
+      "published": "2026-12-02"
+    },
+    "rds_postgres_t4g_micro_hour": {
+      "usd": 0.017,
+      "unit": "Hrs",
+      "sku": "M4GMEFVGGWNKH9B6",
+      "offer": "AmazonRDS",
+      "description": "$ 0.017 per RDS db.t4g.micro Single-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-02"
+    },
+    "route53_hosted_zone_month": {
+      "usd": 0.5,
+      "unit": "HostedZone",
+      "sku": "KVPGEJE88UW8S779",
+      "offer": "AmazonRoute53",
+      "description": "$0.50 per Hosted Zone for the first 25 Hosted Zones",
+      "published": "2026-12-04"
+    },
+    "s3_standard_gb_month": {
+      "usd": 0.023,
+      "unit": "GB-Mo",
+      "sku": "4AJHPB29ZPVFADXP",
+      "offer": "AmazonS3",
+      "description": "$0.023 per GB - first 50 TB / month of storage used",
+      "published": "2026-11-29"
+    },
+    "secretsmanager_secret_month": {
+      "usd": 0.4,
+      "unit": "Secrets",
+      "sku": "7XGGDB26HD68ED7A",
+      "offer": "AWSSecretsManager",
+      "description": "$0.40 per Secret",
+      "published": "2026-11-25"
+    },
+    "sqs_standard_million_requests": {
+      "usd": 4e-07,
+      "unit": "Requests",
+      "sku": "SSZJAF3K6XY544ES",
+      "offer": "AWSQueueService",
+      "description": "$0.40 per million Amazon SQS standard requests in Tier1 in EU (Ireland)",
+      "published": "2026-11-25"
+    }
+  }
+}

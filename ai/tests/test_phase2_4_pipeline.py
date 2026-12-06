@@ -86,7 +86,7 @@ def test_phase2_aurora_and_elasticache_resolve_from_price_table() -> None:
     assert db_line.pricing_source == "price_table"
     assert "Aurora Serverless v2" in db_line.basis
     assert cache_line.pricing_source == "price_table"
-    assert vpc_line.pricing_source == "fallback"
+    assert vpc_line.pricing_source == "fallback_baseline"
 
 
 def test_phase3_chat_intents_cover_all_six_ops_and_clarification() -> None:

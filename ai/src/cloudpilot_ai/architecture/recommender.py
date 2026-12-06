@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field
 
 from cloudpilot_ai.architecture import container_postgres
-from cloudpilot_ai.architecture.pricing import PriceTable, load_prices, monthly
+from cloudpilot_ai.architecture.pricing import (
+    PriceTable,
+    PriceTableMissing,
+    load_price_table,
+    monthly,
+)
 from cloudpilot_ai.contracts import (
     AnalysisReport,
     ArchitecturePlan,
@@ -23,6 +30,7 @@ from cloudpilot_ai.contracts import (
     SecurityDesign,
     ServiceType,
     Strict,
+    WorkloadProfile,
 )
 from cloudpilot_ai.ports import LLMGateway
 
@@ -54,7 +62,12 @@ def _slug(name: str, used: set[str]) -> str:
     return candidate
 
 
-def price_component(comp: Component, prices: PriceTable | None = None) -> CostLine:
+def price_component(
+    comp: Component,
+    prices: PriceTable | None = None,
+    *,
+    fallback_source: Literal["fallback", "fallback_baseline"] = "fallback",
+) -> CostLine:
     """Compute a deterministic monthly USD CostLine, flagging price_table vs fallback."""
     if prices is not None:
         items = prices.items
@@ -94,29 +107,47 @@ def price_component(comp: Component, prices: PriceTable | None = None) -> CostLi
             )
         if comp.type == ComponentType.RDS:
             engine = str(comp.config.get("engine") or "postgres").lower()
+            storage_gb = float(comp.config.get("storage_gb") or 20)
+            multi_az = bool(comp.config.get("multi_az"))
+            read_replica = bool(comp.config.get("read_replica"))
+            inst_mult = (2.0 if multi_az else 1.0) + (1.0 if read_replica else 0.0)
             if "aurora" in engine and "aurora_serverless_v2_acu_hour" in items:
                 acus = float(comp.config.get("min_acu") or 0.5)
                 usd = round(
-                    monthly(prices["aurora_serverless_v2_acu_hour"], acus, hourly=True)
-                    + monthly(prices["rds_gp3_gb_month"], 20, hourly=False),
+                    monthly(prices["aurora_serverless_v2_acu_hour"], acus * inst_mult, hourly=True)
+                    + monthly(prices["rds_gp3_gb_month"], storage_gb, hourly=False),
                     2,
                 )
                 return CostLine(
                     component_id=comp.id,
                     monthly_usd=usd,
-                    basis=f"Aurora Serverless v2 ({acus} ACU x 730h) + 20 GB storage",
+                    basis=(
+                        f"Aurora Serverless v2 ({acus} ACU x {int(inst_mult)}x, "
+                        f"{int(storage_gb)} GB)"
+                    ),
                     pricing_source="price_table",
                 )
             if "rds_postgres_t4g_micro_hour" in items and "rds_gp3_gb_month" in items:
+                inst_class = str(comp.config.get("instance_class") or "db.t4g.micro")
+                class_mult = (
+                    2.0 if "medium" in inst_class else (4.0 if "large" in inst_class else 1.0)
+                )
                 usd = round(
-                    monthly(prices["rds_postgres_t4g_micro_hour"], 1, hourly=True)
-                    + monthly(prices["rds_gp3_gb_month"], 20, hourly=False),
+                    monthly(
+                        prices["rds_postgres_t4g_micro_hour"],
+                        inst_mult * class_mult,
+                        hourly=True,
+                    )
+                    + monthly(prices["rds_gp3_gb_month"], storage_gb, hourly=False),
                     2,
                 )
                 return CostLine(
                     component_id=comp.id,
                     monthly_usd=usd,
-                    basis=f"{engine} ({comp.config.get('instance_class', 'db.t4g.micro')}) + 20 GB",
+                    basis=(
+                        f"{engine} ({inst_class}, multi_az={multi_az}, "
+                        f"replica={read_replica}, {int(storage_gb)} GB)"
+                    ),
                     pricing_source="price_table",
                 )
         if comp.type == ComponentType.ELASTICACHE and "elasticache_redis_t4g_micro_hour" in items:
@@ -128,8 +159,14 @@ def price_component(comp: Component, prices: PriceTable | None = None) -> CostLi
                 pricing_source="price_table",
             )
         if comp.type == ComponentType.LAMBDA and "lambda_gb_second" in items:
-            reqs = float(comp.config.get("monthly_millions") or 1.0) * 1_000_000
-            gb_sec = float(comp.config.get("monthly_gb_seconds") or 400_000)
+            reqs = float(
+                comp.config.get("monthly_requests")
+                or float(comp.config.get("monthly_millions") or 1.0) * 1_000_000
+            )
+            gb_sec = float(
+                comp.config.get("monthly_gb_seconds")
+                or max(100_000.0, reqs * 0.1 * (float(comp.config.get("memory_mb") or 512) / 1024))
+            )
             req_usd = (
                 monthly(prices["lambda_request"], reqs, hourly=False)
                 if "lambda_request" in items
@@ -229,7 +266,7 @@ def price_component(comp: Component, prices: PriceTable | None = None) -> CostLi
         component_id=comp.id,
         monthly_usd=base_usd,
         basis=basis,
-        pricing_source="fallback",
+        pricing_source=fallback_source,
     )
 
 
@@ -239,16 +276,20 @@ def recompute_cost(
     pricing_as_of: str,
     region: str = "us-east-1",
     confidence: float = 0.75,
+    workload_profile: WorkloadProfile | None = None,
 ) -> CostEstimate:
     """Recompute CostEstimate from components so monthly_total always equals sum(lines)."""
     try:
-        prices = load_prices(region)
+        prices = load_price_table(region)
         as_of = prices.pricing_as_of
     except LookupError:
         prices = None
         as_of = pricing_as_of
 
-    lines = [price_component(c, prices) for c in components]
+    fb_source: Literal["fallback", "fallback_baseline"] = (
+        "fallback_baseline" if workload_profile is None else "fallback"
+    )
+    lines = [price_component(c, prices, fallback_source=fb_source) for c in components]
     total = round(sum(line.monthly_usd for line in lines), 2)
     return CostEstimate(
         currency="USD",
@@ -264,25 +305,43 @@ def recommend_architecture(
     *,
     source_analysis_id: UUID,
     region: str = "us-east-1",
+    workload_profile: WorkloadProfile | None = None,
     llm: LLMGateway | None = None,
 ) -> ArchitecturePlan:
-    """Phase 2: Convert any validated AnalysisReport into a machine-consumable ArchitecturePlan.
+    """Phase 2: Convert AnalysisReport (+ optional WorkloadProfile) into an ArchitecturePlan.
 
-    Reuses the deterministic container-postgres archetype when eligible, and synthesizes a
-    general AWS architecture for static sites, serverless functions, multi-service containers,
-    and worker/queue stacks.
+    When workload_profile is provided, drives serverless vs. container sizing, auto-scaling
+    min/max capacity, Multi-AZ HA, storage growth, and regional price-table selection.
+    When omitted, falls back to baseline sizing and marks fallback lines as fallback_baseline.
     """
-    prices = load_prices(region)
-    elig = container_postgres.eligibility(report)
-    if elig.ok and elig.service is not None:
-        return container_postgres.design(
-            report,
-            elig.service,
-            source_analysis_id=source_analysis_id,
-            prices=prices,
-        )
+    eff_region = workload_profile.region if workload_profile is not None else region
+    prices: PriceTable | None = None
+    region_fallback = False
+    try:
+        prices = load_price_table(eff_region)
+    except PriceTableMissing:
+        region_fallback = True
+
+    if workload_profile is None and prices is not None:
+        elig = container_postgres.eligibility(report)
+        if elig.ok and elig.service is not None:
+            plan = container_postgres.design(
+                report,
+                elig.service,
+                source_analysis_id=source_analysis_id,
+                prices=prices,
+            )
+            baseline_lines = [
+                line.model_copy(update={"pricing_source": "fallback_baseline"})
+                for line in plan.cost.lines
+            ]
+            return plan.model_copy(
+                update={"cost": plan.cost.model_copy(update={"lines": baseline_lines})}
+            )
 
     method = report.recommendation.method if report.recommendation else "container"
+    if workload_profile is not None and method != "static_site":
+        method = "serverless" if workload_profile.expected_users < 1000 else "container"
     used_ids: set[str] = set()
     components: list[Component] = []
 
@@ -335,21 +394,52 @@ def recommend_architecture(
             ]
         )
 
-        # Data stores & queues from AnalysisReport
+        # Data stores & queues from AnalysisReport (plus workload-driven sizing/HA)
+        wp_users = workload_profile.expected_users if workload_profile else 1000
+        wp_ratio = workload_profile.peak_to_avg_ratio if workload_profile else 1.0
+        wp_multi_az = bool(workload_profile and workload_profile.availability_target >= 99.95)
+        wp_storage_gb = (
+            max(20, int(20 + workload_profile.monthly_data_growth_gb * 12))
+            if workload_profile
+            else 20
+        )
+        wp_read_replica = wp_users > 50_000
+        wp_db_class = "db.t4g.medium" if wp_users > 50_000 else "db.t4g.micro"
+
         db_deps: list[str] = []
+        has_cache = any(d.engine in {"redis", "memcached"} for d in report.data_stores)
         for ds in report.data_stores:
             if ds.engine in {"postgresql", "mysql", "mariadb"}:
-                ds_id = _slug(f"db-{ds.engine}", used_ids)
-                components.append(
-                    Component(
-                        id=ds_id,
-                        type=ComponentType.RDS,
-                        depends_on=[vpc_id],
-                        config={"engine": ds.engine, "instance_class": "db.t4g.micro"},
-                        rationale=f"Managed Amazon RDS ({ds.engine}) in private subnets.",
+                if method == "serverless":
+                    ddb_id = _slug("dynamodb", used_ids)
+                    components.append(
+                        Component(
+                            id=ddb_id,
+                            type=ComponentType.OTHER,
+                            depends_on=[vpc_id],
+                            config={"kind": "dynamodb"},
+                            rationale="Serverless-first DynamoDB table for <1K user workload.",
+                        )
                     )
-                )
-                db_deps.append(ds_id)
+                    db_deps.append(ddb_id)
+                else:
+                    ds_id = _slug(f"db-{ds.engine}", used_ids)
+                    components.append(
+                        Component(
+                            id=ds_id,
+                            type=ComponentType.RDS,
+                            depends_on=[vpc_id],
+                            config={
+                                "engine": ds.engine,
+                                "instance_class": wp_db_class,
+                                "storage_gb": wp_storage_gb,
+                                "multi_az": wp_multi_az or wp_users > 50_000,
+                                "read_replica": wp_read_replica,
+                            },
+                            rationale=f"Managed Amazon RDS ({ds.engine}) in private subnets.",
+                        )
+                    )
+                    db_deps.append(ds_id)
             elif ds.engine in {"redis", "memcached"}:
                 cache_id = _slug(f"cache-{ds.engine}", used_ids)
                 components.append(
@@ -386,6 +476,19 @@ def recommend_architecture(
                 )
                 db_deps.append(ddb_id)
 
+        if wp_users > 50_000 and not has_cache and method == "container":
+            cache_id = _slug("cache-redis", used_ids)
+            components.append(
+                Component(
+                    id=cache_id,
+                    type=ComponentType.ELASTICACHE,
+                    depends_on=[vpc_id],
+                    config={"engine": "redis", "node_type": "cache.t4g.micro"},
+                    rationale="Added ElastiCache Redis to offload >50K user read traffic.",
+                )
+            )
+            db_deps.append(cache_id)
+
         services: list[DetectedService] = list(report.services) or [
             DetectedService(
                 name="app",
@@ -420,13 +523,24 @@ def recommend_architecture(
         for svc in services:
             svc_id = _slug(svc.name, used_ids)
             if method == "serverless":
+                monthly_reqs = (
+                    workload_profile.expected_users
+                    * workload_profile.avg_requests_per_user_per_day
+                    * 30
+                    if workload_profile
+                    else 1_000_000
+                )
                 components.append(
                     Component(
                         id=svc_id,
                         type=ComponentType.LAMBDA,
                         serves_service=svc.name,
                         depends_on=[vpc_id, secrets_id, logs_id, *db_deps],
-                        config={"runtime": svc.language or "python3.12", "memory_mb": 512},
+                        config={
+                            "runtime": svc.language or "python3.12",
+                            "memory_mb": 512,
+                            "monthly_requests": monthly_reqs,
+                        },
                         rationale=f"AWS Lambda function running serverless handler for {svc.name}.",
                     )
                 )
@@ -443,6 +557,10 @@ def recommend_architecture(
                 deps = [vpc_id, ecr_id, secrets_id, logs_id, *db_deps]
                 if svc in http_services and alb_id is not None:
                     deps.append(alb_id)
+                min_cap = max(1, math.ceil(wp_users / 10_000)) if workload_profile else 1
+                max_cap = max(min_cap, math.ceil(min_cap * wp_ratio)) if workload_profile else 1
+                cpu_val = 512 if wp_users > 50_000 else 256
+                mem_val = 1024 if wp_users > 50_000 else 512
                 components.append(
                     Component(
                         id=svc_id,
@@ -451,9 +569,11 @@ def recommend_architecture(
                         depends_on=deps,
                         config={
                             "port": svc.port or 8000,
-                            "cpu": 256,
-                            "memory": 512,
-                            "desired_count": 1,
+                            "cpu": cpu_val,
+                            "memory": mem_val,
+                            "desired_count": min_cap,
+                            "min_capacity": min_cap,
+                            "max_capacity": max_cap,
                         },
                         rationale=(
                             f"ECS Fargate service running {svc.name} "
@@ -464,10 +584,26 @@ def recommend_architecture(
 
     assumptions = [
         Assumption(
-            statement="Baseline sizing assumes 1 task/node and low-to-moderate steady traffic.",
+            statement=(
+                f"Workload-driven sizing for {workload_profile.expected_users:,} users "
+                f"({workload_profile.peak_to_avg_ratio}x peak ratio, "
+                f"{workload_profile.availability_target}% SLA)."
+                if workload_profile
+                else "No WorkloadProfile provided; baseline 1-task sizing used (fallback_baseline)."
+            ),
             impact=Impact.MEDIUM,
         )
     ]
+    if region_fallback:
+        assumptions.append(
+            Assumption(
+                statement=(
+                    f"No AWS price table found for region '{eff_region}'; "
+                    "cost lines marked pricing_source='fallback' use baseline estimates."
+                ),
+                impact=Impact.HIGH,
+            )
+        )
 
     if llm is not None and llm.available:
         try:
@@ -493,9 +629,10 @@ def recommend_architecture(
 
     cost = recompute_cost(
         components,
-        pricing_as_of=prices.pricing_as_of,
-        region=region,
+        pricing_as_of=prices.pricing_as_of if prices else "2026-09-11",
+        region=eff_region,
         confidence=min(0.85, max(0.5, report.overall_confidence)),
+        workload_profile=workload_profile,
     )
 
     return ArchitecturePlan(
@@ -503,7 +640,8 @@ def recommend_architecture(
         source_analysis_id=source_analysis_id,
         archetype=None,
         automated=True,
-        region=region,
+        region=eff_region,
+        workload_profile=workload_profile,
         components=components,
         assumptions=assumptions,
         security=SecurityDesign(

@@ -377,8 +377,9 @@ def _component_to_cfn_resources(
                 **base_kwargs,
                 "Properties": {
                     "Engine": "postgres" if engine == "postgresql" else engine,
-                    "DBInstanceClass": str(comp.config.get("instance_class") or "db.t4g.micro"),
+                    "DBInstanceClass": _CFNTag("!Ref", "DBInstanceClass"),
                     "AllocatedStorage": str(comp.config.get("storage_gb") or 20),
+                    "MultiAZ": _CFNTag("!Ref", "MultiAZ"),
                     "MasterUsername": "cloudpilot",
                     "MasterUserPassword": _CFNTag("!Ref", "DBMasterPassword"),
                     "StorageEncrypted": True,
@@ -703,13 +704,56 @@ def generate_cfn_template(
             },
         }
 
-    if any(c.type == ComponentType.RDS for c in plan.components):
+    if has_ecs:
+        ecs_comp = next(c for c in plan.components if c.type == ComponentType.ECS_SERVICE)
+        min_cap = int(
+            ecs_comp.config.get("min_capacity") or ecs_comp.config.get("desired_count") or 1
+        )
+        max_cap = int(ecs_comp.config.get("max_capacity") or max(min_cap, 2))
+        parameters["MinCapacity"] = {
+            "Type": "Number",
+            "Default": min_cap,
+            "MinValue": 1,
+            "Description": "Minimum ECS task capacity.",
+        }
+        parameters["MaxCapacity"] = {
+            "Type": "Number",
+            "Default": max_cap,
+            "MinValue": 1,
+            "Description": "Maximum ECS task capacity for auto-scaling.",
+        }
+
+    rds_comp = next((c for c in plan.components if c.type == ComponentType.RDS), None)
+    if rds_comp is not None:
         parameters["DBMasterPassword"] = {
             "Type": "String",
             "NoEcho": True,
             "MinLength": 8,
             "Description": "Master password for RDS/Aurora (injected at deploy time).",
         }
+        if "aurora" not in str(rds_comp.config.get("engine") or "").lower():
+            parameters["DBInstanceClass"] = {
+                "Type": "String",
+                "Default": str(rds_comp.config.get("instance_class") or "db.t4g.micro"),
+                "Description": "RDS DB instance class derived from WorkloadProfile.",
+            }
+            multi_az_default = (
+                "true"
+                if (
+                    rds_comp.config.get("multi_az")
+                    or (
+                        plan.workload_profile is not None
+                        and plan.workload_profile.availability_target >= 99.95
+                    )
+                )
+                else "false"
+            )
+            parameters["MultiAZ"] = {
+                "Type": "String",
+                "AllowedValues": ["true", "false"],
+                "Default": multi_az_default,
+                "Description": "Enable Multi-AZ deployment for high availability.",
+            }
     if any(
         c.type == ComponentType.OTHER
         and c.config.get("kind") not in {"apigateway_http", "dynamodb"}

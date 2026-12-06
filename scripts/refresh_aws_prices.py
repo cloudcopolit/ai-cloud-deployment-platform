@@ -81,10 +81,18 @@ SELECTORS: dict[str, tuple[str, bool, dict[str, str]]] = {
         True,
         {"usagetype": "{P}ApiGatewayHttpRequest"},
     ),
-    "sqs_standard_million_requests": ("AWSQueueService", True, {"usagetype": "Requests-RBP"}),
+    "sqs_standard_million_requests": (
+        "AWSQueueService",
+        True,
+        {"usagetype": "{P}Requests-RBP|{P}Requests-Tier1"},
+    ),
 }
-# us-east-1 usage types carry no prefix for some services and "USE1-" for others; both tried.
-REGION_PREFIX = {"us-east-1": ["", "USE1-"]}
+# Regional usage-type prefixes across AWS Price List offers.
+REGION_PREFIX = {
+    "us-east-1": ["", "USE1-"],
+    "eu-west-1": ["", "EU-", "EUW1-"],
+    "ap-southeast-1": ["", "APS1-"],
+}
 
 
 def _download(offer: str, region: str | None) -> dict:
@@ -96,10 +104,13 @@ def _download(offer: str, region: str | None) -> dict:
 def _match(product: dict, filters: dict[str, str], prefixes: list[str]) -> bool:
     attributes = {**product.get("attributes", {}), "productFamily": product.get("productFamily")}
     for key, wanted in filters.items():
-        if "{P}" in wanted:
-            if attributes.get(key) not in {wanted.replace("{P}", p) for p in prefixes}:
-                return False
-        elif attributes.get(key) != wanted:
+        choices = wanted.split("|")
+        expanded = (
+            {c.replace("{P}", p) for c in choices for p in prefixes}
+            if "{P}" in wanted
+            else set(choices)
+        )
+        if attributes.get(key) not in expanded:
             return False
     return True
 
