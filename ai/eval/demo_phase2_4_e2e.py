@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal end-to-end demonstration: Phase 1 -> Phase 2 -> Phase 3 -> Phase 4 YAML."""
+"""Minimal end-to-end demonstration across container, static_site, and serverless archetypes."""
 
 from __future__ import annotations
 
@@ -26,44 +26,53 @@ from cloudpilot_ai.contracts import (  # noqa: E402
 from cloudpilot_ai.deployment import build_deployment_artifact  # noqa: E402
 
 
-def main() -> int:
-    report = AnalysisReport(
+def _make_report(method: str, stores: list[str]) -> AnalysisReport:
+    return AnalysisReport(
         repository=RepositoryRef(
             owner="acme",
-            name="fastapi-orders",
+            name=f"demo-{method}",
             branch="main",
             commit_sha="b" * 40,
         ),
-        summary="FastAPI orders API with PostgreSQL",
+        summary=f"Demo {method} workload",
         overall_confidence=0.92,
         services=[
             DetectedService(
-                name="orders-api",
-                service_type=ServiceType.API,
-                language="python",
-                framework="fastapi",
-                port=8000,
-                has_dockerfile=True,
-                health_endpoint="/health",
+                name="app",
+                service_type=ServiceType.API if method != "static_site" else ServiceType.WEB,
+                language="python" if method != "static_site" else "typescript",
+                port=8000 if method != "static_site" else None,
+                has_dockerfile=method == "container",
+                health_endpoint="/health" if method == "container" else None,
                 confidence=0.95,
             )
         ],
-        data_stores=[DataStore(engine="postgresql", inferred_from="compose.yaml", confidence=0.95)],
+        data_stores=[
+            DataStore(engine=e, inferred_from="compose.yaml", confidence=0.95)  # type: ignore[arg-type]
+            for e in stores
+        ],
         recommendation=DeploymentRecommendation(
-            method="container",
-            reasoning="Containerized HTTP API with PostgreSQL",
-            services=["orders-api"],
+            method=method,  # type: ignore[arg-type]
+            reasoning=f"Recommended {method} deployment",
+            services=["app"],
             automated_by_cloudpilot=True,
             confidence=0.95,
         ),
         meta=AnalysisMeta(
-            analyzer_version="2.0.0", files_scanned=32, files_skipped=2, duration_ms=21
+            analyzer_version="2.0.0", files_scanned=24, files_skipped=0, duration_ms=12
         ),
     )
 
-    plan = recommend_architecture(report, source_analysis_id=uuid4(), region="us-east-1")
-    turn = edit_architecture_turn(
-        plan,
+
+def main() -> int:
+    outputs: dict[str, object] = {}
+
+    # 1. Container + Chat ("switch DB to Aurora") + Canvas (add ElastiCache)
+    c_plan = recommend_architecture(
+        _make_report("container", ["postgresql"]), source_analysis_id=uuid4()
+    )
+    c_turn = edit_architecture_turn(
+        c_plan,
         chat_message="switch the DB to Aurora",
         canvas_events=[
             CanvasEvent(
@@ -75,21 +84,44 @@ def main() -> int:
             )
         ],
     )
-    artifact = build_deployment_artifact(turn.plan, stack_name="acme-orders-prod", use_sam=False)
-    print(
-        json.dumps(
-            {
-                "initial_cost_usd": plan.cost.monthly_total,
-                "updated_cost_usd": turn.plan.cost.monthly_total,
-                "components": [f"{c.id}:{c.type.value}" for c in turn.plan.components],
-                "diff_summary": turn.diff_summary,
-                "validation": artifact.validation.model_dump(),
-                "deploy_commands": artifact.deploy_commands,
-                "yaml_preview_lines": artifact.template_yaml.splitlines()[:25],
-            },
-            indent=2,
-        )
+    c_art = build_deployment_artifact(
+        c_turn.plan, stack_name="acme-container", network_mode="managed"
     )
+    outputs["container"] = {
+        "initial_cost_usd": c_plan.cost.monthly_total,
+        "updated_cost_usd": c_turn.plan.cost.monthly_total,
+        "pricing_sources": {
+            line.component_id: line.pricing_source for line in c_turn.plan.cost.lines
+        },
+        "diff_summary": c_turn.diff_summary,
+        "validator": c_art.validation.validator,
+        "valid": c_art.validation.valid,
+        "deploy_commands": c_art.deploy_commands,
+    }
+
+    # 2. Static Site (S3 + CloudFront)
+    s_plan = recommend_architecture(_make_report("static_site", []), source_analysis_id=uuid4())
+    s_art = build_deployment_artifact(s_plan, stack_name="acme-static")
+    outputs["static_site"] = {
+        "cost_usd": s_plan.cost.monthly_total,
+        "pricing_sources": {line.component_id: line.pricing_source for line in s_plan.cost.lines},
+        "validator": s_art.validation.validator,
+        "valid": s_art.validation.valid,
+    }
+
+    # 3. Serverless (Lambda + DynamoDB, SAM YAML)
+    sls_plan = recommend_architecture(
+        _make_report("serverless", ["dynamodb"]), source_analysis_id=uuid4()
+    )
+    sls_art = build_deployment_artifact(sls_plan, stack_name="acme-sls", use_sam=True)
+    outputs["serverless"] = {
+        "cost_usd": sls_plan.cost.monthly_total,
+        "pricing_sources": {line.component_id: line.pricing_source for line in sls_plan.cost.lines},
+        "validator": sls_art.validation.validator,
+        "valid": sls_art.validation.valid,
+    }
+
+    print(json.dumps(outputs, indent=2))
     return 0
 
 

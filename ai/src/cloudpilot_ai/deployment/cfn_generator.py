@@ -1,4 +1,12 @@
-"""Phase 4: CloudFormation / AWS SAM YAML generator, structural validator, and deploy CLI helper."""
+"""Phase 4: CloudFormation / AWS SAM YAML generator, structural validator, and deploy CLI helper.
+
+Supports two network modes for container archetypes:
+- ``network_mode="managed"`` (default): Emits a complete 2-AZ VPC with 2 public + 2 private
+  subnets, Internet Gateway, route tables & associations, optional NAT Gateway, least-privilege
+  ALB/Service/DB Security Groups, ALB TargetGroup + Listener, and ECS Service attachment.
+- ``network_mode="external"``: Skips VPC/subnet/IGW emission and parameterizes ``ExistingVpcId``
+  and ``ExistingSubnetIds`` so users can deploy into an existing VPC.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +21,8 @@ from pydantic import Field
 
 from cloudpilot_ai.contracts import ArchitecturePlan, Component, ComponentType, Strict
 
+NetworkMode = Literal["managed", "external"]
+
 
 class TemplateValidationIssue(Strict):
     severity: Literal["ERROR", "WARNING"]
@@ -24,6 +34,7 @@ class TemplateValidationIssue(Strict):
 class TemplateValidationResult(Strict):
     valid: bool
     format: Literal["cloudformation", "sam"]
+    validator: Literal["cfn-lint", "builtin"] = "builtin"
     issues: list[TemplateValidationIssue] = Field(default_factory=list)
     cfn_lint_ran: bool = False
 
@@ -32,6 +43,7 @@ class DeploymentArtifact(Strict):
     format: Literal["cloudformation", "sam"]
     stack_name: str
     region: str
+    network_mode: NetworkMode = "managed"
     template_yaml: str
     validation: TemplateValidationResult
     deploy_commands: list[str]
@@ -62,8 +74,7 @@ class _CFNDumper(yaml.SafeDumper):
     pass
 
 
-for _tag in ("!Ref", "!GetAtt", "!Sub"):
-    _CFNDumper.add_representer(_CFNTag, lambda d, data: _cfn_representer(data.tag)(d, data))
+_CFNDumper.add_representer(_CFNTag, lambda d, data: _cfn_representer(data.tag)(d, data))
 
 
 class _CFNLoader(yaml.SafeLoader):
@@ -81,32 +92,146 @@ def _construct_cfn_tag(loader: yaml.SafeLoader, tag_suffix: str, node: yaml.Node
 _CFNLoader.add_multi_constructor("!", _construct_cfn_tag)
 
 
+def _emit_managed_network(
+    resources: dict[str, dict[str, Any]],
+    vpc_comp: Component,
+    region: str,
+) -> tuple[Any, list[Any], list[Any]]:
+    """Emit 2-AZ VPC, IGW, 2 public + 2 private subnets, route tables, and optional NAT."""
+    cidr = str(vpc_comp.config.get("cidr") or "10.42.0.0/16")
+    resources["Vpc"] = {
+        "Type": "AWS::EC2::VPC",
+        "Properties": {
+            "CidrBlock": cidr,
+            "EnableDnsHostnames": True,
+            "EnableDnsSupport": True,
+            "Tags": [{"Key": "Name", "Value": f"{vpc_comp.id}-vpc"}],
+        },
+    }
+    resources["InternetGateway"] = {
+        "Type": "AWS::EC2::InternetGateway",
+        "Properties": {"Tags": [{"Key": "Name", "Value": f"{vpc_comp.id}-igw"}]},
+    }
+    resources["VpcGatewayAttachment"] = {
+        "Type": "AWS::EC2::VPCGatewayAttachment",
+        "Properties": {
+            "VpcId": _CFNTag("!Ref", "Vpc"),
+            "InternetGatewayId": _CFNTag("!Ref", "InternetGateway"),
+        },
+    }
+    resources["PublicRouteTable"] = {
+        "Type": "AWS::EC2::RouteTable",
+        "Properties": {"VpcId": _CFNTag("!Ref", "Vpc")},
+    }
+    resources["PublicDefaultRoute"] = {
+        "Type": "AWS::EC2::Route",
+        "DependsOn": "VpcGatewayAttachment",
+        "Properties": {
+            "RouteTableId": _CFNTag("!Ref", "PublicRouteTable"),
+            "DestinationCidrBlock": "0.0.0.0/0",
+            "GatewayId": _CFNTag("!Ref", "InternetGateway"),
+        },
+    }
+    resources["PrivateRouteTable"] = {
+        "Type": "AWS::EC2::RouteTable",
+        "Properties": {"VpcId": _CFNTag("!Ref", "Vpc")},
+    }
+
+    pub_subnets: list[Any] = []
+    priv_subnets: list[Any] = []
+    for idx, (az_suffix, pub_cidr, priv_cidr) in enumerate(
+        [("A", "10.42.1.0/24", "10.42.11.0/24"), ("B", "10.42.2.0/24", "10.42.12.0/24")]
+    ):
+        pub_id = f"PublicSubnet{az_suffix}"
+        priv_id = f"PrivateSubnet{az_suffix}"
+        az = f"{region}{'a' if idx == 0 else 'b'}"
+        resources[pub_id] = {
+            "Type": "AWS::EC2::Subnet",
+            "Properties": {
+                "VpcId": _CFNTag("!Ref", "Vpc"),
+                "AvailabilityZone": az,
+                "CidrBlock": pub_cidr,
+                "MapPublicIpOnLaunch": True,
+            },
+        }
+        resources[f"{pub_id}RouteAssoc"] = {
+            "Type": "AWS::EC2::SubnetRouteTableAssociation",
+            "Properties": {
+                "SubnetId": _CFNTag("!Ref", pub_id),
+                "RouteTableId": _CFNTag("!Ref", "PublicRouteTable"),
+            },
+        }
+        resources[priv_id] = {
+            "Type": "AWS::EC2::Subnet",
+            "Properties": {
+                "VpcId": _CFNTag("!Ref", "Vpc"),
+                "AvailabilityZone": az,
+                "CidrBlock": priv_cidr,
+            },
+        }
+        resources[f"{priv_id}RouteAssoc"] = {
+            "Type": "AWS::EC2::SubnetRouteTableAssociation",
+            "Properties": {
+                "SubnetId": _CFNTag("!Ref", priv_id),
+                "RouteTableId": _CFNTag("!Ref", "PrivateRouteTable"),
+            },
+        }
+        pub_subnets.append(_CFNTag("!Ref", pub_id))
+        priv_subnets.append(_CFNTag("!Ref", priv_id))
+
+    if vpc_comp.config.get("nat_gateway"):
+        resources["NatEip"] = {
+            "Type": "AWS::EC2::EIP",
+            "DependsOn": "VpcGatewayAttachment",
+            "Properties": {"Domain": "vpc"},
+        }
+        resources["NatGateway"] = {
+            "Type": "AWS::EC2::NatGateway",
+            "Properties": {
+                "AllocationId": _CFNTag("!GetAtt", "NatEip.AllocationId"),
+                "SubnetId": _CFNTag("!Ref", "PublicSubnetA"),
+            },
+        }
+        resources["PrivateDefaultRoute"] = {
+            "Type": "AWS::EC2::Route",
+            "Properties": {
+                "RouteTableId": _CFNTag("!Ref", "PrivateRouteTable"),
+                "DestinationCidrBlock": "0.0.0.0/0",
+                "NatGatewayId": _CFNTag("!Ref", "NatGateway"),
+            },
+        }
+
+    return _CFNTag("!Ref", "Vpc"), pub_subnets, priv_subnets
+
+
 def _component_to_cfn_resources(
     comp: Component,
     logical_map: dict[str, str],
     *,
     use_sam: bool,
+    vpc_ref: Any | None,
+    public_subnets: Any | None,
+    private_subnets: Any | None,
+    alb_sg_id: str | None,
+    service_sg_id: str | None,
+    target_group_id: str | None,
+    alb_listener_id: str | None,
+    s3_bucket_id: str | None,
+    lambda_role_id: str | None,
 ) -> dict[str, dict[str, Any]]:
     lid = logical_map[comp.id]
-    deps = [logical_map[d] for d in comp.depends_on if d in logical_map]
+    deps = [
+        logical_map[d]
+        for d in comp.depends_on
+        if d in logical_map and (logical_map[d] != "Vpc" or d == "vpc")
+    ]
+    # Filter out Vpc when external mode did not emit Vpc resource
+    if vpc_ref is not None and isinstance(vpc_ref, _CFNTag) and vpc_ref.value == "ExistingVpcId":
+        deps = [d for d in deps if d != "Vpc"]
     base_kwargs: dict[str, Any] = {"DependsOn": deps} if deps else {}
 
-    if comp.type == ComponentType.VPC:
-        cidr = str(comp.config.get("cidr") or "10.42.0.0/16")
-        return {
-            lid: {
-                "Type": "AWS::EC2::VPC",
-                "Properties": {
-                    "CidrBlock": cidr,
-                    "EnableDnsHostnames": True,
-                    "EnableDnsSupport": True,
-                    "Tags": [{"Key": "Name", "Value": f"{comp.id}-vpc"}],
-                },
-            }
-        }
-
     if comp.type == ComponentType.ALB:
-        return {
+        out: dict[str, dict[str, Any]] = {
             lid: {
                 "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
                 **base_kwargs,
@@ -114,9 +239,35 @@ def _component_to_cfn_resources(
                     "Scheme": str(comp.config.get("scheme") or "internet-facing"),
                     "Type": "application",
                     "IpAddressType": "ipv4",
+                    **({"Subnets": public_subnets} if public_subnets is not None else {}),
+                    **({"SecurityGroups": [_CFNTag("!Ref", alb_sg_id)]} if alb_sg_id else {}),
                 },
             }
         }
+        if target_group_id and vpc_ref is not None:
+            out[target_group_id] = {
+                "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+                "Properties": {
+                    "VpcId": vpc_ref,
+                    "Port": int(comp.config.get("target_port") or 8000),
+                    "Protocol": "HTTP",
+                    "TargetType": "ip",
+                    "HealthCheckPath": str(comp.config.get("health_check_path") or "/"),
+                },
+            }
+        if alb_listener_id and target_group_id:
+            out[alb_listener_id] = {
+                "Type": "AWS::ElasticLoadBalancingV2::Listener",
+                "Properties": {
+                    "LoadBalancerArn": _CFNTag("!Ref", lid),
+                    "Port": 80,
+                    "Protocol": "HTTP",
+                    "DefaultActions": [
+                        {"Type": "forward", "TargetGroupArn": _CFNTag("!Ref", target_group_id)}
+                    ],
+                },
+            }
+        return out
 
     if comp.type == ComponentType.ECS_SERVICE:
         port = int(comp.config.get("port") or 8000)
@@ -125,7 +276,53 @@ def _component_to_cfn_resources(
         count = int(comp.config.get("desired_count") or 1)
         cluster_id = f"{lid}Cluster"
         td_id = f"{lid}TaskDef"
+        exec_role_id = f"{lid}ExecutionRole"
+        svc_deps = [*deps, cluster_id, td_id]
+        if alb_listener_id:
+            svc_deps.append(alb_listener_id)
+
+        svc_props: dict[str, Any] = {
+            "Cluster": _CFNTag("!Ref", cluster_id),
+            "TaskDefinition": _CFNTag("!Ref", td_id),
+            "DesiredCount": count,
+            "LaunchType": "FARGATE",
+        }
+        if public_subnets is not None and service_sg_id:
+            svc_props["NetworkConfiguration"] = {
+                "AwsvpcConfiguration": {
+                    "AssignPublicIp": "ENABLED",
+                    "Subnets": public_subnets,
+                    "SecurityGroups": [_CFNTag("!Ref", service_sg_id)],
+                }
+            }
+        if target_group_id:
+            svc_props["LoadBalancers"] = [
+                {
+                    "TargetGroupArn": _CFNTag("!Ref", target_group_id),
+                    "ContainerName": comp.id,
+                    "ContainerPort": port,
+                }
+            ]
+
         return {
+            exec_role_id: {
+                "Type": "AWS::IAM::Role",
+                "Properties": {
+                    "AssumeRolePolicyDocument": {
+                        "Version": "2012-10-17",
+                        "Statement": [
+                            {
+                                "Effect": "Allow",
+                                "Principal": {"Service": "ecs-tasks.amazonaws.com"},
+                                "Action": "sts:AssumeRole",
+                            }
+                        ],
+                    },
+                    "ManagedPolicyArns": [
+                        "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+                    ],
+                },
+            },
             cluster_id: {
                 "Type": "AWS::ECS::Cluster",
                 "Properties": {"ClusterName": f"{comp.id}-cluster"},
@@ -138,6 +335,7 @@ def _component_to_cfn_resources(
                     "RequiresCompatibilities": ["FARGATE"],
                     "Cpu": cpu,
                     "Memory": mem,
+                    "ExecutionRoleArn": _CFNTag("!GetAtt", f"{exec_role_id}.Arn"),
                     "ContainerDefinitions": [
                         {
                             "Name": comp.id,
@@ -153,13 +351,8 @@ def _component_to_cfn_resources(
             },
             lid: {
                 "Type": "AWS::ECS::Service",
-                "DependsOn": [*deps, cluster_id, td_id],
-                "Properties": {
-                    "Cluster": _CFNTag("!Ref", cluster_id),
-                    "TaskDefinition": _CFNTag("!Ref", td_id),
-                    "DesiredCount": count,
-                    "LaunchType": "FARGATE",
-                },
+                "DependsOn": svc_deps,
+                "Properties": svc_props,
             },
         }
 
@@ -207,27 +400,43 @@ def _component_to_cfn_resources(
         }
 
     if comp.type == ComponentType.LAMBDA:
+        raw_rt = str(comp.config.get("runtime") or "python3.12").lower()
+        rt_map = {
+            "python": "python3.12",
+            "node": "nodejs20.x",
+            "nodejs": "nodejs20.x",
+            "javascript": "nodejs20.x",
+            "typescript": "nodejs20.x",
+            "go": "provided.al2023",
+            "java": "java21",
+        }
+        runtime = rt_map.get(raw_rt, raw_rt)
         if use_sam:
             return {
                 lid: {
                     "Type": "AWS::Serverless::Function",
                     **base_kwargs,
                     "Properties": {
-                        "Runtime": str(comp.config.get("runtime") or "python3.12"),
+                        "Runtime": runtime,
                         "Handler": "app.handler",
                         "CodeUri": "./src",
                         "MemorySize": int(comp.config.get("memory_mb") or 512),
                     },
                 }
             }
+        role_ref = (
+            _CFNTag("!GetAtt", f"{lambda_role_id}.Arn")
+            if lambda_role_id
+            else _CFNTag("!Ref", "LambdaExecutionRoleArn")
+        )
         return {
             lid: {
                 "Type": "AWS::Lambda::Function",
                 **base_kwargs,
                 "Properties": {
-                    "Runtime": str(comp.config.get("runtime") or "python3.12"),
+                    "Runtime": runtime,
                     "Handler": "app.handler",
-                    "Role": _CFNTag("!Ref", "LambdaExecutionRoleArn"),
+                    "Role": role_ref,
                     "MemorySize": int(comp.config.get("memory_mb") or 512),
                     "Code": {"ZipFile": "def handler(event, context): return {'statusCode': 200}"},
                 },
@@ -251,21 +460,46 @@ def _component_to_cfn_resources(
         }
 
     if comp.type == ComponentType.CLOUDFRONT:
+        oac_id = f"{lid}OAC"
+        domain = (
+            _CFNTag("!GetAtt", f"{s3_bucket_id}.RegionalDomainName")
+            if s3_bucket_id
+            else "example.s3.amazonaws.com"
+        )
         return {
+            oac_id: {
+                "Type": "AWS::CloudFront::OriginAccessControl",
+                "Properties": {
+                    "OriginAccessControlConfig": {
+                        "Name": f"{comp.id}-oac",
+                        "OriginAccessControlOriginType": "s3",
+                        "SigningBehavior": "always",
+                        "SigningProtocol": "sigv4",
+                    }
+                },
+            },
             lid: {
                 "Type": "AWS::CloudFront::Distribution",
                 **base_kwargs,
                 "Properties": {
                     "DistributionConfig": {
                         "Enabled": True,
+                        "Origins": [
+                            {
+                                "Id": "S3Origin",
+                                "DomainName": domain,
+                                "OriginAccessControlId": _CFNTag("!GetAtt", f"{oac_id}.Id"),
+                                "S3OriginConfig": {"OriginAccessIdentity": ""},
+                            }
+                        ],
                         "DefaultCacheBehavior": {
-                            "TargetOriginId": "DefaultOrigin",
+                            "TargetOriginId": "S3Origin",
                             "ViewerProtocolPolicy": "redirect-to-https",
                             "ForwardedValues": {"QueryString": False},
                         },
                     }
                 },
-            }
+            },
         }
 
     if comp.type == ComponentType.ECR:
@@ -306,13 +540,37 @@ def _component_to_cfn_resources(
             }
         }
 
-    # ComponentType.OTHER (e.g., EC2 instance) or Route53
     if comp.type == ComponentType.ROUTE53:
         return {
             lid: {
                 "Type": "AWS::Route53::HostedZone",
                 **base_kwargs,
                 "Properties": {"Name": str(comp.config.get("domain") or "example.internal")},
+            }
+        }
+
+    if comp.config.get("kind") == "apigateway_http":
+        return {
+            lid: {
+                "Type": "AWS::ApiGatewayV2::Api",
+                **base_kwargs,
+                "Properties": {
+                    "Name": f"{comp.id}-http-api",
+                    "ProtocolType": "HTTP",
+                },
+            }
+        }
+
+    if comp.config.get("kind") == "dynamodb":
+        return {
+            lid: {
+                "Type": "AWS::DynamoDB::Table",
+                **base_kwargs,
+                "Properties": {
+                    "BillingMode": "PAY_PER_REQUEST",
+                    "AttributeDefinitions": [{"AttributeName": "pk", "AttributeType": "S"}],
+                    "KeySchema": [{"AttributeName": "pk", "KeyType": "HASH"}],
+                },
             }
         }
 
@@ -328,12 +586,122 @@ def _component_to_cfn_resources(
     }
 
 
-def generate_cfn_template(plan: ArchitecturePlan, *, use_sam: bool = False) -> str:
+def generate_cfn_template(
+    plan: ArchitecturePlan,
+    *,
+    use_sam: bool = False,
+    network_mode: NetworkMode = "managed",
+) -> str:
     """Convert an ArchitecturePlan into a CloudFormation or AWS SAM YAML template."""
-    logical_map = {c.id: _pascal_id(c.id) for c in plan.components}
+    logical_map = {
+        c.id: ("Vpc" if c.type == ComponentType.VPC else _pascal_id(c.id)) for c in plan.components
+    }
     parameters: dict[str, Any] = {}
     resources: dict[str, dict[str, Any]] = {}
     outputs: dict[str, dict[str, Any]] = {}
+
+    vpc_comp = next((c for c in plan.components if c.type == ComponentType.VPC), None)
+    has_alb = any(c.type == ComponentType.ALB for c in plan.components)
+    has_ecs = any(c.type == ComponentType.ECS_SERVICE for c in plan.components)
+    has_lambda = any(c.type == ComponentType.LAMBDA for c in plan.components)
+    s3_comp = next((c for c in plan.components if c.type == ComponentType.S3), None)
+
+    vpc_ref: Any | None = None
+    public_subnets: Any | None = None
+    private_subnets: Any | None = None
+
+    if vpc_comp is not None:
+        if network_mode == "managed":
+            vpc_ref, public_subnets, private_subnets = _emit_managed_network(
+                resources, vpc_comp, plan.region
+            )
+        else:
+            parameters["ExistingVpcId"] = {
+                "Type": "AWS::EC2::VPC::Id",
+                "Description": "Existing VPC ID for deployment.",
+            }
+            parameters["ExistingSubnetIds"] = {
+                "Type": "List<AWS::EC2::Subnet::Id>",
+                "Description": "Existing subnet IDs in at least 2 AZs.",
+            }
+            vpc_ref = _CFNTag("!Ref", "ExistingVpcId")
+            public_subnets = _CFNTag("!Ref", "ExistingSubnetIds")
+            private_subnets = _CFNTag("!Ref", "ExistingSubnetIds")
+
+    alb_sg_id = "AlbSecurityGroup" if (has_alb and vpc_ref is not None) else None
+    service_sg_id = "ServiceSecurityGroup" if (has_ecs and vpc_ref is not None) else None
+    target_group_id = "AlbTargetGroup" if (has_alb and vpc_ref is not None) else None
+    alb_listener_id = "AlbListener" if (has_alb and vpc_ref is not None) else None
+
+    if alb_sg_id and vpc_ref is not None:
+        parameters["AllowedIngressCidr"] = {
+            "Type": "String",
+            "Default": "0.0.0.0/0",
+            "Description": "CIDR allowed to reach the Application Load Balancer.",
+        }
+        resources[alb_sg_id] = {
+            "Type": "AWS::EC2::SecurityGroup",
+            "Properties": {
+                "GroupDescription": "ALB ingress security group",
+                "VpcId": vpc_ref,
+                "SecurityGroupIngress": [
+                    {
+                        "IpProtocol": "tcp",
+                        "FromPort": 80,
+                        "ToPort": 80,
+                        "CidrIp": _CFNTag("!Ref", "AllowedIngressCidr"),
+                    }
+                ],
+                "SecurityGroupEgress": [
+                    {"IpProtocol": "-1", "CidrIp": "0.0.0.0/0", "Description": "Allow outbound"}
+                ],
+            },
+        }
+    if service_sg_id and vpc_ref is not None:
+        ecs_comp = next((c for c in plan.components if c.type == ComponentType.ECS_SERVICE), None)
+        app_port = int(ecs_comp.config.get("port") or 8000) if ecs_comp else 8000
+        ingress_rule: dict[str, Any] = {
+            "IpProtocol": "tcp",
+            "FromPort": app_port,
+            "ToPort": app_port,
+        }
+        if alb_sg_id:
+            ingress_rule["SourceSecurityGroupId"] = _CFNTag("!Ref", alb_sg_id)
+        else:
+            ingress_rule["CidrIp"] = "10.42.0.0/16"
+        resources[service_sg_id] = {
+            "Type": "AWS::EC2::SecurityGroup",
+            "Properties": {
+                "GroupDescription": "Least-privilege ECS service security group",
+                "VpcId": vpc_ref,
+                "SecurityGroupIngress": [ingress_rule],
+                "SecurityGroupEgress": [
+                    {"IpProtocol": "-1", "CidrIp": "0.0.0.0/0", "Description": "Allow outbound"}
+                ],
+            },
+        }
+
+    lambda_role_id: str | None = None
+    if has_lambda and not use_sam:
+        lambda_role_id = "LambdaExecutionRole"
+        resources[lambda_role_id] = {
+            "Type": "AWS::IAM::Role",
+            "Properties": {
+                "AssumeRolePolicyDocument": {
+                    "Version": "2012-10-17",
+                    "Statement": [
+                        {
+                            "Effect": "Allow",
+                            "Principal": {"Service": "lambda.amazonaws.com"},
+                            "Action": "sts:AssumeRole",
+                        }
+                    ],
+                },
+                "ManagedPolicyArns": [
+                    "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+                ],
+            },
+        }
 
     if any(c.type == ComponentType.RDS for c in plan.components):
         parameters["DBMasterPassword"] = {
@@ -342,24 +710,44 @@ def generate_cfn_template(plan: ArchitecturePlan, *, use_sam: bool = False) -> s
             "MinLength": 8,
             "Description": "Master password for RDS/Aurora (injected at deploy time).",
         }
-    if not use_sam and any(c.type == ComponentType.LAMBDA for c in plan.components):
-        parameters["LambdaExecutionRoleArn"] = {
-            "Type": "String",
-            "Description": "IAM execution role ARN for Lambda function.",
-        }
-    if any(c.type == ComponentType.OTHER for c in plan.components):
+    if any(
+        c.type == ComponentType.OTHER
+        and c.config.get("kind") not in {"apigateway_http", "dynamodb"}
+        for c in plan.components
+    ):
         parameters["AmiId"] = {
             "Type": "AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>",
             "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64",
         }
 
+    s3_bucket_id = logical_map[s3_comp.id] if s3_comp else None
     for comp in plan.components:
-        resources.update(_component_to_cfn_resources(comp, logical_map, use_sam=use_sam))
+        if comp.type == ComponentType.VPC:
+            continue
+        resources.update(
+            _component_to_cfn_resources(
+                comp,
+                logical_map,
+                use_sam=use_sam,
+                vpc_ref=vpc_ref,
+                public_subnets=public_subnets,
+                private_subnets=private_subnets,
+                alb_sg_id=alb_sg_id,
+                service_sg_id=service_sg_id,
+                target_group_id=target_group_id,
+                alb_listener_id=alb_listener_id,
+                s3_bucket_id=s3_bucket_id,
+                lambda_role_id=lambda_role_id,
+            )
+        )
         lid = logical_map[comp.id]
         outputs[f"{lid}Ref"] = {
             "Description": f"Logical reference for {comp.id}",
             "Value": _CFNTag("!Ref", lid),
         }
+
+    if vpc_comp is not None and network_mode == "managed":
+        outputs["VpcRef"] = {"Description": "Managed VPC ID", "Value": _CFNTag("!Ref", "Vpc")}
 
     doc: dict[str, Any] = {
         "AWSTemplateFormatVersion": "2010-09-09",
@@ -384,6 +772,7 @@ def validate_cfn_template(template_yaml: str) -> TemplateValidationResult:
         return TemplateValidationResult(
             valid=False,
             format="cloudformation",
+            validator="builtin",
             issues=[
                 TemplateValidationIssue(
                     severity="ERROR",
@@ -397,6 +786,7 @@ def validate_cfn_template(template_yaml: str) -> TemplateValidationResult:
         return TemplateValidationResult(
             valid=False,
             format="cloudformation",
+            validator="builtin",
             issues=[
                 TemplateValidationIssue(
                     severity="ERROR",
@@ -427,7 +817,7 @@ def validate_cfn_template(template_yaml: str) -> TemplateValidationResult:
                 message="Resources mapping must be non-empty.",
             )
         )
-        return TemplateValidationResult(valid=False, format=fmt, issues=issues)
+        return TemplateValidationResult(valid=False, format=fmt, validator="builtin", issues=issues)
 
     known_resources = set(resources.keys())
     adj: dict[str, list[str]] = {rid: [] for rid in known_resources}
@@ -459,7 +849,6 @@ def validate_cfn_template(template_yaml: str) -> TemplateValidationResult:
                 else:
                     adj[rid].append(dep)
 
-    # Cycle detection in DependsOn
     visiting: set[str] = set()
     visited: set[str] = set()
 
@@ -489,9 +878,11 @@ def validate_cfn_template(template_yaml: str) -> TemplateValidationResult:
             break
 
     cfn_lint_ran = False
+    validator_used: Literal["cfn-lint", "builtin"] = "builtin"
     cfn_lint_bin = shutil.which("cfn-lint")
     if cfn_lint_bin:
         cfn_lint_ran = True
+        validator_used = "cfn-lint"
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=True) as tmp:
             tmp.write(template_yaml)
             tmp.flush()
@@ -515,6 +906,7 @@ def validate_cfn_template(template_yaml: str) -> TemplateValidationResult:
     return TemplateValidationResult(
         valid=valid,
         format=fmt,
+        validator=validator_used,
         issues=issues,
         cfn_lint_ran=cfn_lint_ran,
     )
@@ -525,9 +917,10 @@ def build_deployment_artifact(
     *,
     stack_name: str = "cloudpilot-app",
     use_sam: bool = False,
+    network_mode: NetworkMode = "managed",
 ) -> DeploymentArtifact:
     """Generate and validate CloudFormation/SAM YAML plus exact non-executing deploy commands."""
-    template_yaml = generate_cfn_template(plan, use_sam=use_sam)
+    template_yaml = generate_cfn_template(plan, use_sam=use_sam, network_mode=network_mode)
     validation = validate_cfn_template(template_yaml)
     template_file = "template.yaml" if use_sam else "cloudformation.yaml"
     if use_sam:
@@ -553,6 +946,7 @@ def build_deployment_artifact(
         format=validation.format,
         stack_name=stack_name,
         region=plan.region,
+        network_mode=network_mode,
         template_yaml=template_yaml,
         validation=validation,
         deploy_commands=cmds,

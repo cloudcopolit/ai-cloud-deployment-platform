@@ -218,7 +218,75 @@ def _deterministic_chat_parse(message: str, plan: ArchitecturePlan, seq: int) ->
                     )
                 )
 
-    # 6. "remove <id>"
+    # 6. "connect <src> to <dst>" / "attach <src> to <dst>"
+    conn_match = re.search(
+        r"(?:connect|attach|link)\s+([a-z][a-z0-9_-]*)\s+(?:to|with)\s+([a-z][a-z0-9_-]*)",
+        low,
+    )
+    if conn_match:
+        src_id, dst_id = conn_match.group(1), conn_match.group(2)
+        if src_id in comp_ids and dst_id in comp_ids:
+            ops.append(
+                EditOperation(
+                    op="connect",
+                    component_id=src_id,
+                    target_id=dst_id,
+                    source="chat",
+                    timestamp_seq=seq,
+                )
+            )
+
+    # 7. "disconnect <src> from <dst>" / "detach <src> from <dst>"
+    disc_match = re.search(
+        r"(?:disconnect|detach|unlink)\s+([a-z][a-z0-9_-]*)\s+from\s+([a-z][a-z0-9_-]*)",
+        low,
+    )
+    if disc_match:
+        src_id, dst_id = disc_match.group(1), disc_match.group(2)
+        if src_id in comp_ids and dst_id in comp_ids:
+            ops.append(
+                EditOperation(
+                    op="disconnect",
+                    component_id=src_id,
+                    target_id=dst_id,
+                    source="chat",
+                    timestamp_seq=seq,
+                )
+            )
+
+    # 8. "replace <id> with <type>" / "convert <id> to <type>"
+    rep_match = re.search(
+        r"(?:replace|convert)\s+([a-z][a-z0-9_-]*)\s+(?:with|to)\s+([a-z_]+)",
+        low,
+    )
+    if rep_match and rep_match.group(1) in comp_ids:
+        cid = rep_match.group(1)
+        raw_type = rep_match.group(2).strip()
+        type_aliases = {
+            "lambda": ComponentType.LAMBDA,
+            "ecs": ComponentType.ECS_SERVICE,
+            "ecs_service": ComponentType.ECS_SERVICE,
+            "ec2": ComponentType.OTHER,
+            "sqs": ComponentType.SQS,
+            "rds": ComponentType.RDS,
+            "elasticache": ComponentType.ELASTICACHE,
+            "redis": ComponentType.ELASTICACHE,
+            "s3": ComponentType.S3,
+            "alb": ComponentType.ALB,
+        }
+        if raw_type in type_aliases:
+            ops.append(
+                EditOperation(
+                    op="replace_type",
+                    component_id=cid,
+                    component_type=type_aliases[raw_type],
+                    rationale=f"Replaced {cid} component type with {type_aliases[raw_type].value}.",
+                    source="chat",
+                    timestamp_seq=seq,
+                )
+            )
+
+    # 9. "remove <id>"
     rem_match = re.search(r"(?:remove|delete)\s+([a-z][a-z0-9_-]*)", low)
     if rem_match and rem_match.group(1) in comp_ids:
         target = rem_match.group(1)
@@ -325,6 +393,7 @@ def apply_edits_and_merge(
     applied: list[EditOperation] = []
     conflicts: list[str] = []
     diff: list[str] = []
+    updated_in_batch: set[str] = set()
 
     for op in all_ops:
         if op.op == "add_component":
@@ -350,6 +419,11 @@ def apply_edits_and_merge(
                     f"remove_component({op.component_id}) skipped: component not found."
                 )
                 continue
+            if op.component_id in updated_in_batch:
+                conflicts.append(
+                    f"update_config({op.component_id}) superseded by {op.source} "
+                    f"remove_component({op.component_id})."
+                )
             del comp_map[op.component_id]
             for other in comp_map.values():
                 if op.component_id in other.depends_on:
@@ -369,6 +443,7 @@ def apply_edits_and_merge(
                     "rationale": (op.rationale or comp.rationale)[:500],
                 }
             )
+            updated_in_batch.add(op.component_id)
             applied.append(op)
             diff.append(f"~ Updated {op.component_id} config {op.config_patch} via {op.source}")
 

@@ -26,22 +26,10 @@ from cloudpilot_ai.contracts import (
 )
 from cloudpilot_ai.ports import LLMGateway
 
-# Fallback monthly USD rates (us-east-1) for components outside container-postgres.
+# Fallback monthly USD rates ONLY for genuinely unpriced components (VPC is $0 by AWS design).
 _FALLBACK_UNIT_PRICES: dict[ComponentType, tuple[float, str]] = {
     ComponentType.VPC: (0.0, "VPC, subnets, and route tables carry no base hourly charge"),
-    ComponentType.ECR: (1.00, "10 GB container image storage ($0.10/GB-mo)"),
-    ComponentType.ECS_SERVICE: (9.00, "1 Fargate task (0.25 vCPU, 0.5 GB) x 730h"),
-    ComponentType.ALB: (18.25, "1 ALB ($0.0225/hr x 730h) + 0.5 LCU baseline"),
-    ComponentType.RDS: (13.90, "1 db.t4g.micro PostgreSQL + 20 GB gp3 storage"),
-    ComponentType.ELASTICACHE: (12.41, "1 cache.t4g.micro Redis node x 730h"),
-    ComponentType.LAMBDA: (1.50, "1M requests + 400,000 GB-seconds/mo baseline"),
-    ComponentType.S3: (0.50, "20 GB standard storage + requests"),
-    ComponentType.CLOUDFRONT: (1.00, "10 GB egress + 1M HTTPS requests"),
-    ComponentType.SECRETS_MANAGER: (0.45, "1 secret ($0.40/mo) + 10k API calls"),
-    ComponentType.ROUTE53: (0.50, "1 hosted zone ($0.50/mo)"),
-    ComponentType.CLOUDWATCH: (0.50, "1 GB log ingestion + 7-day retention"),
-    ComponentType.SQS: (0.40, "1M standard queue requests/mo"),
-    ComponentType.OTHER: (7.59, "1 t4g.micro EC2/custom compute baseline x 730h"),
+    ComponentType.OTHER: (7.59, "1 t4g.micro EC2/custom compute baseline x 730h (fallback)"),
 }
 
 
@@ -67,17 +55,22 @@ def _slug(name: str, used: set[str]) -> str:
 
 
 def price_component(comp: Component, prices: PriceTable | None = None) -> CostLine:
-    """Compute a deterministic monthly USD CostLine for any ArchitecturePlan Component."""
+    """Compute a deterministic monthly USD CostLine, flagging price_table vs fallback."""
     if prices is not None:
-        if comp.type == ComponentType.ECS_SERVICE and "fargate.vcpu_per_hour" in prices.items:
+        items = prices.items
+        if (
+            comp.type == ComponentType.ECS_SERVICE
+            and "fargate_vcpu_hour" in items
+            and "fargate_gb_hour" in items
+        ):
             vcpu = float(comp.config.get("cpu") or 256) / 1024.0
             mem_gb = float(comp.config.get("memory") or 512) / 1024.0
             count = float(comp.config.get("desired_count") or 1)
             usd = round(
                 count
                 * (
-                    monthly(prices["fargate.vcpu_per_hour"], vcpu, hourly=True)
-                    + monthly(prices["fargate.memory_gb_per_hour"], mem_gb, hourly=True)
+                    monthly(prices["fargate_vcpu_hour"], vcpu, hourly=True)
+                    + monthly(prices["fargate_gb_hour"], mem_gb, hourly=True)
                 ),
                 2,
             )
@@ -85,44 +78,159 @@ def price_component(comp: Component, prices: PriceTable | None = None) -> CostLi
                 component_id=comp.id,
                 monthly_usd=usd,
                 basis=f"{int(count)} Fargate task(s) ({vcpu} vCPU, {mem_gb} GB) x 730h",
+                pricing_source="price_table",
             )
-        if comp.type == ComponentType.ALB and "alb.hour" in prices.items:
+        if comp.type == ComponentType.ALB and "alb_hour" in items and "alb_lcu_hour" in items:
             usd = round(
-                monthly(prices["alb.hour"], 1, hourly=True)
-                + monthly(prices["alb.lcu_hour"], 0.5, hourly=True),
+                monthly(prices["alb_hour"], 1, hourly=True)
+                + monthly(prices["alb_lcu_hour"], 0.5, hourly=True),
                 2,
             )
             return CostLine(
                 component_id=comp.id,
                 monthly_usd=usd,
                 basis="1 ALB base hourly charge + 0.5 LCU baseline",
+                pricing_source="price_table",
             )
-        if comp.type == ComponentType.RDS and "rds.postgres.db_t4g_micro" in prices.items:
-            engine = str(comp.config.get("engine") or "postgres")
-            mult = 1.6 if "aurora" in engine.lower() else 1.0
+        if comp.type == ComponentType.RDS:
+            engine = str(comp.config.get("engine") or "postgres").lower()
+            if "aurora" in engine and "aurora_serverless_v2_acu_hour" in items:
+                acus = float(comp.config.get("min_acu") or 0.5)
+                usd = round(
+                    monthly(prices["aurora_serverless_v2_acu_hour"], acus, hourly=True)
+                    + monthly(prices["rds_gp3_gb_month"], 20, hourly=False),
+                    2,
+                )
+                return CostLine(
+                    component_id=comp.id,
+                    monthly_usd=usd,
+                    basis=f"Aurora Serverless v2 ({acus} ACU x 730h) + 20 GB storage",
+                    pricing_source="price_table",
+                )
+            if "rds_postgres_t4g_micro_hour" in items and "rds_gp3_gb_month" in items:
+                usd = round(
+                    monthly(prices["rds_postgres_t4g_micro_hour"], 1, hourly=True)
+                    + monthly(prices["rds_gp3_gb_month"], 20, hourly=False),
+                    2,
+                )
+                return CostLine(
+                    component_id=comp.id,
+                    monthly_usd=usd,
+                    basis=f"{engine} ({comp.config.get('instance_class', 'db.t4g.micro')}) + 20 GB",
+                    pricing_source="price_table",
+                )
+        if comp.type == ComponentType.ELASTICACHE and "elasticache_redis_t4g_micro_hour" in items:
+            usd = monthly(prices["elasticache_redis_t4g_micro_hour"], 1, hourly=True)
+            return CostLine(
+                component_id=comp.id,
+                monthly_usd=usd,
+                basis="1 cache.t4g.micro Redis node x 730h",
+                pricing_source="price_table",
+            )
+        if comp.type == ComponentType.LAMBDA and "lambda_gb_second" in items:
+            reqs = float(comp.config.get("monthly_millions") or 1.0) * 1_000_000
+            gb_sec = float(comp.config.get("monthly_gb_seconds") or 400_000)
+            req_usd = (
+                monthly(prices["lambda_request"], reqs, hourly=False)
+                if "lambda_request" in items
+                else 0.0
+            )
+            usd = round(req_usd + monthly(prices["lambda_gb_second"], gb_sec, hourly=False), 2)
+            return CostLine(
+                component_id=comp.id,
+                monthly_usd=usd,
+                basis=f"Lambda ({int(reqs):,} requests + {int(gb_sec):,} GB-s/mo)",
+                pricing_source="price_table",
+            )
+        if comp.type == ComponentType.S3 and "s3_standard_gb_month" in items:
+            gb = float(comp.config.get("storage_gb") or 20)
+            usd = monthly(prices["s3_standard_gb_month"], gb, hourly=False)
+            return CostLine(
+                component_id=comp.id,
+                monthly_usd=usd,
+                basis=f"{int(gb)} GB S3 Standard storage",
+                pricing_source="price_table",
+            )
+        if comp.type == ComponentType.CLOUDFRONT and "cloudfront_us_transfer_out_gb" in items:
+            gb = float(comp.config.get("egress_gb") or 10)
+            usd = monthly(prices["cloudfront_us_transfer_out_gb"], gb, hourly=False)
+            return CostLine(
+                component_id=comp.id,
+                monthly_usd=usd,
+                basis=f"{int(gb)} GB CloudFront US data transfer out",
+                pricing_source="price_table",
+            )
+        if comp.type == ComponentType.ECR and "ecr_storage_gb_month" in items:
+            gb = float(comp.config.get("storage_gb") or 10)
+            usd = monthly(prices["ecr_storage_gb_month"], gb, hourly=False)
+            return CostLine(
+                component_id=comp.id,
+                monthly_usd=usd,
+                basis=f"{int(gb)} GB ECR container image storage",
+                pricing_source="price_table",
+            )
+        if comp.type == ComponentType.SECRETS_MANAGER and "secretsmanager_secret_month" in items:
+            usd = monthly(prices["secretsmanager_secret_month"], 1, hourly=False)
+            return CostLine(
+                component_id=comp.id,
+                monthly_usd=usd,
+                basis="1 AWS Secrets Manager secret",
+                pricing_source="price_table",
+            )
+        if comp.type == ComponentType.ROUTE53 and "route53_hosted_zone_month" in items:
+            usd = monthly(prices["route53_hosted_zone_month"], 1, hourly=False)
+            return CostLine(
+                component_id=comp.id,
+                monthly_usd=usd,
+                basis="1 Route 53 hosted zone",
+                pricing_source="price_table",
+            )
+        if (
+            comp.type == ComponentType.CLOUDWATCH
+            and "cloudwatch_logs_ingest_gb" in items
+            and "cloudwatch_logs_storage_gb_month" in items
+        ):
             usd = round(
-                mult
-                * (
-                    monthly(prices["rds.postgres.db_t4g_micro"], 1, hourly=True)
-                    + monthly(prices["rds.gp3_gb_month"], 20, hourly=False)
-                ),
+                monthly(prices["cloudwatch_logs_ingest_gb"], 1.0, hourly=False)
+                + monthly(prices["cloudwatch_logs_storage_gb_month"], 1.0, hourly=False),
                 2,
             )
             return CostLine(
                 component_id=comp.id,
                 monthly_usd=usd,
-                basis=f"{engine} ({comp.config.get('instance_class', 'db.t4g.micro')}) + 20 GB",
+                basis="1 GB CloudWatch log ingestion + storage",
+                pricing_source="price_table",
+            )
+        if comp.type == ComponentType.SQS and "sqs_standard_million_requests" in items:
+            usd = monthly(prices["sqs_standard_million_requests"], 1.0, hourly=False)
+            return CostLine(
+                component_id=comp.id,
+                monthly_usd=usd,
+                basis="1M SQS Standard queue requests/mo",
+                pricing_source="price_table",
+            )
+        if (
+            comp.type == ComponentType.OTHER
+            and comp.config.get("kind") == "apigateway_http"
+            and "apigateway_http_million_requests" in items
+        ):
+            usd = monthly(prices["apigateway_http_million_requests"], 1.0, hourly=False)
+            return CostLine(
+                component_id=comp.id,
+                monthly_usd=usd,
+                basis="1M API Gateway HTTP API requests/mo",
+                pricing_source="price_table",
             )
 
-    base_usd, basis = _FALLBACK_UNIT_PRICES.get(comp.type, (0.0, "Custom AWS resource"))
-    if comp.type == ComponentType.ECS_SERVICE:
-        count = float(comp.config.get("desired_count") or 1)
-        base_usd = round(base_usd * count, 2)
-        basis = f"{int(count)} Fargate task(s) baseline"
-    elif comp.type == ComponentType.RDS and "aurora" in str(comp.config.get("engine", "")).lower():
-        base_usd = round(base_usd * 1.6, 2)
-        basis = "Aurora Serverless/Provisioned baseline + 20 GB storage"
-    return CostLine(component_id=comp.id, monthly_usd=base_usd, basis=basis)
+    base_usd, basis = _FALLBACK_UNIT_PRICES.get(
+        comp.type, (0.0, "Unpriced custom AWS resource (fallback)")
+    )
+    return CostLine(
+        component_id=comp.id,
+        monthly_usd=base_usd,
+        basis=basis,
+        pricing_source="fallback",
+    )
 
 
 def recompute_cost(
@@ -265,6 +373,18 @@ def recommend_architecture(
                     )
                 )
                 db_deps.append(q_id)
+            elif ds.engine == "dynamodb":
+                ddb_id = _slug("dynamodb", used_ids)
+                components.append(
+                    Component(
+                        id=ddb_id,
+                        type=ComponentType.OTHER,
+                        depends_on=[vpc_id],
+                        config={"kind": "dynamodb"},
+                        rationale="Managed Amazon DynamoDB table with on-demand billing.",
+                    )
+                )
+                db_deps.append(ddb_id)
 
         services: list[DetectedService] = list(report.services) or [
             DetectedService(

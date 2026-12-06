@@ -390,6 +390,7 @@ class CostLine(Strict):
     component_id: str
     monthly_usd: float = Field(ge=0)
     basis: Annotated[str, StringConstraints(max_length=300)]
+    pricing_source: Literal["price_table", "fallback"] = "price_table"
 
 
 class CostEstimate(Strict):

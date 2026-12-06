@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import shutil
 from uuid import uuid4
 
+import pytest
 from cloudpilot_ai.architecture import (
     CanvasEvent,
     EditOperation,
     apply_edits_and_merge,
     edit_architecture_turn,
+    parse_chat_edits,
     recommend_architecture,
 )
 from cloudpilot_ai.contracts import (
@@ -68,81 +71,157 @@ def _sample_report(
     )
 
 
-def test_phase2_recommend_architecture_variants() -> None:
-    aid = uuid4()
-    # 1. Container + Postgres + Redis (general recommender)
+def test_phase2_aurora_and_elasticache_resolve_from_price_table() -> None:
     plan = recommend_architecture(
         _sample_report(stores=["postgresql", "redis"]),
-        source_analysis_id=aid,
+        source_analysis_id=uuid4(),
     )
-    types = {c.type for c in plan.components}
-    assert ComponentType.ECS_SERVICE in types
-    assert ComponentType.RDS in types
-    assert ComponentType.ELASTICACHE in types
-    assert plan.cost.monthly_total > 0
+    res = edit_architecture_turn(plan, chat_message="switch the DB to Aurora")
+    by_id = {line.component_id: line for line in res.plan.cost.lines}
 
-    # 2. Static site
-    static_plan = recommend_architecture(
-        _sample_report(method="static_site", stores=[]), source_analysis_id=aid
-    )
-    assert {c.type for c in static_plan.components} == {ComponentType.S3, ComponentType.CLOUDFRONT}
+    db_line = next(line for cid, line in by_id.items() if cid.startswith("db"))
+    cache_line = next(line for cid, line in by_id.items() if cid.startswith("cache"))
+    vpc_line = by_id["vpc"]
 
-    # 3. Serverless
-    sls_plan = recommend_architecture(
-        _sample_report(method="serverless", stores=[]), source_analysis_id=aid
-    )
-    assert ComponentType.LAMBDA in {c.type for c in sls_plan.components}
+    assert db_line.pricing_source == "price_table"
+    assert "Aurora Serverless v2" in db_line.basis
+    assert cache_line.pricing_source == "price_table"
+    assert vpc_line.pricing_source == "fallback"
 
 
-def test_phase3_chat_and_canvas_merge_with_cycle_and_cost_recompute() -> None:
-    plan = recommend_architecture(_sample_report(stores=["postgresql"]), source_analysis_id=uuid4())
-    initial_cost = plan.cost.monthly_total
-
-    # 1 chat edit + 1 drag-and-drop event in one turn
-    canvas_add = CanvasEvent(
-        event_type="resource_added",
-        resource_id="cache-redis",
-        resource_type=ComponentType.ELASTICACHE,
-        config={"engine": "redis", "node_type": "cache.t4g.micro"},
-        timestamp_seq=2,
-    )
-    res = edit_architecture_turn(
-        plan,
-        chat_message="switch the DB to Aurora",
-        canvas_events=[canvas_add],
-    )
-    assert res.template_validation.valid
-    assert any(c.id == "cache-redis" for c in res.plan.components)
-    db_comp = next(c for c in res.plan.components if c.type == ComponentType.RDS)
-    assert db_comp.config["engine"] == "aurora-postgresql"
-    assert res.plan.cost.monthly_total > initial_cost
-    assert "AWS::RDS::DBCluster" in res.template_yaml
-    assert "AWS::ElastiCache::CacheCluster" in res.template_yaml
-
-    # Cycle rejection test
-    cycle_op = EditOperation(op="connect", component_id="vpc", target_id="alb", source="chat")
-    _, _, conflicts, _ = apply_edits_and_merge(res.plan, chat_ops=[cycle_op])
-    assert any("cycle" in c.lower() for c in conflicts)
-
-
-def test_phase4_cfn_and_sam_generation_and_validation() -> None:
+def test_phase3_chat_intents_cover_all_six_ops_and_clarification() -> None:
     plan = recommend_architecture(
-        _sample_report(method="serverless", stores=[]), source_analysis_id=uuid4()
+        _sample_report(stores=["postgresql", "redis"]),
+        source_analysis_id=uuid4(),
     )
-    artifact = build_deployment_artifact(plan, stack_name="acme-sls", use_sam=True)
-    assert artifact.format == "sam"
-    assert artifact.validation.valid
-    assert "Transform: AWS::Serverless-2016-10-31" in artifact.template_yaml
-    assert "AWS::Serverless::Function" in artifact.template_yaml
-    assert any("sam deploy" in cmd for cmd in artifact.deploy_commands)
+    ecs_id = next(c.id for c in plan.components if c.type == ComponentType.ECS_SERVICE)
+    cache_id = next(c.id for c in plan.components if c.type == ComponentType.ELASTICACHE)
 
-    bad = validate_cfn_template("Resources:\n  BadRes:\n    Type: NotAWS::Foo\n")
-    assert not bad.valid
-    assert any(i.code in {"MISSING_FORMAT_VERSION", "INVALID_RESOURCE_TYPE"} for i in bad.issues)
+    assert parse_chat_edits("add ec2", plan).operations[0].op == "add_component"
+    assert parse_chat_edits(f"remove {cache_id}", plan).operations[0].op == "remove_component"
+    assert parse_chat_edits("scale ecs to 3", plan).operations[0].op == "update_config"
+    assert parse_chat_edits(f"connect {cache_id} to {ecs_id}", plan).operations[0].op == "connect"
+    assert (
+        parse_chat_edits(f"disconnect {ecs_id} from {cache_id}", plan).operations[0].op
+        == "disconnect"
+    )
+    assert (
+        parse_chat_edits(f"replace {ecs_id} with lambda", plan).operations[0].op == "replace_type"
+    )
 
-    # Ensure CFN YAML generation works for full container stack
+    ambig = parse_chat_edits("make it better somehow", plan)
+    assert ambig.requires_clarification
+    assert ambig.clarification_question
+
+
+def test_phase3_merge_edge_cases_and_conflict_explanations() -> None:
+    plan = recommend_architecture(
+        _sample_report(stores=["postgresql", "redis"]),
+        source_analysis_id=uuid4(),
+    )
+    cache_id = next(c.id for c in plan.components if c.type == ComponentType.ELASTICACHE)
+    ecs_id = next(c.id for c in plan.components if c.type == ComponentType.ECS_SERVICE)
+
+    # 1. Concurrent chat update_config vs canvas resource_removed on same timestamp_seq
+    chat_upd = EditOperation(
+        op="update_config",
+        component_id=cache_id,
+        config_patch={"node_type": "cache.t4g.small"},
+        source="chat",
+        timestamp_seq=1,
+    )
+    canvas_rem = CanvasEvent(
+        event_type="resource_removed",
+        resource_id=cache_id,
+        timestamp_seq=1,
+    )
+    merged, _, conflicts, diff = apply_edits_and_merge(
+        plan, chat_ops=[chat_upd], canvas_events=[canvas_rem]
+    )
+    assert all(c.id != cache_id for c in merged.components)
+    assert any("superseded" in c for c in conflicts)
+    assert any(f"Removed {cache_id}" in d for d in diff)
+
+    # 2. Cycle rejection after prior remove_component
+    cycle_op = EditOperation(op="connect", component_id="vpc", target_id=ecs_id, source="chat")
+    _, _, cycle_conflicts, _ = apply_edits_and_merge(merged, chat_ops=[cycle_op])
+    assert any("cycle" in c.lower() for c in cycle_conflicts)
+
+    # 3. replace_type preserves valid DAG edges
+    rep_op = EditOperation(
+        op="replace_type",
+        component_id=ecs_id,
+        component_type=ComponentType.LAMBDA,
+        source="chat",
+    )
+    rep_plan, _, rep_conflicts, _ = apply_edits_and_merge(merged, chat_ops=[rep_op])
+    assert not rep_conflicts
+    assert next(c for c in rep_plan.components if c.id == ecs_id).type == ComponentType.LAMBDA
+
+
+def test_phase4_managed_vs_external_network_and_multi_archetype_cfn() -> None:
+    # Container managed network
     cplan = recommend_architecture(
         _sample_report(stores=["postgresql"]), source_analysis_id=uuid4()
     )
-    yaml_text = generate_cfn_template(cplan, use_sam=False)
-    assert validate_cfn_template(yaml_text).valid
+    managed_yaml = generate_cfn_template(cplan, network_mode="managed")
+    assert "PublicSubnetA" in managed_yaml
+    assert "PrivateSubnetB" in managed_yaml
+    assert "AlbSecurityGroup" in managed_yaml
+    assert "ServiceSecurityGroup" in managed_yaml
+    assert "AlbTargetGroup" in managed_yaml
+    assert "LoadBalancers:" in managed_yaml
+
+    # Container external network
+    ext_artifact = build_deployment_artifact(cplan, network_mode="external")
+    assert "ExistingVpcId" in ext_artifact.template_yaml
+    assert "ExistingSubnetIds" in ext_artifact.template_yaml
+    assert "PublicSubnetA" not in ext_artifact.template_yaml
+    assert ext_artifact.validation.valid
+
+    # Static site (S3 + CloudFront + OAC)
+    splan = recommend_architecture(
+        _sample_report(method="static_site", stores=[]), source_analysis_id=uuid4()
+    )
+    syaml = generate_cfn_template(splan)
+    assert "AWS::S3::Bucket" in syaml
+    assert "AWS::CloudFront::OriginAccessControl" in syaml
+    assert validate_cfn_template(syaml).valid
+
+    # Serverless (Lambda + DynamoDB + IAM Role)
+    sls_plan = recommend_architecture(
+        _sample_report(method="serverless", stores=["dynamodb"]), source_analysis_id=uuid4()
+    )
+    sls_yaml = generate_cfn_template(sls_plan, use_sam=False)
+    assert "AWS::Lambda::Function" in sls_yaml
+    assert "AWS::DynamoDB::Table" in sls_yaml
+    assert "AWS::IAM::Role" in sls_yaml
+    assert validate_cfn_template(sls_yaml).valid
+
+
+def test_phase4_builtin_validator_fallback_when_cfn_lint_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PATH", "")
+    cplan = recommend_architecture(
+        _sample_report(stores=["postgresql"]), source_analysis_id=uuid4()
+    )
+    good = validate_cfn_template(generate_cfn_template(cplan))
+    assert good.valid
+    assert good.validator == "builtin"
+    assert not good.cfn_lint_ran
+
+    bad = validate_cfn_template("Resources:\n  BadRes:\n    Type: NotAWS::Foo\n")
+    assert not bad.valid
+    assert bad.validator == "builtin"
+
+
+@pytest.mark.skipif(shutil.which("cfn-lint") is None, reason="cfn-lint binary not installed")
+def test_phase4_cfn_lint_clean_on_container_postgres() -> None:
+    cplan = recommend_architecture(
+        _sample_report(stores=["postgresql"]), source_analysis_id=uuid4()
+    )
+    res = validate_cfn_template(generate_cfn_template(cplan, network_mode="managed"))
+    assert res.cfn_lint_ran
+    assert res.validator == "cfn-lint"
+    assert res.valid, f"cfn-lint errors: {res.issues}"

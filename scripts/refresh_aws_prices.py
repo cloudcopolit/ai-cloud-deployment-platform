@@ -69,6 +69,19 @@ SELECTORS: dict[str, tuple[str, bool, dict[str, str]]] = {
     "ecr_storage_gb_month": ("AmazonECR", True, {"usagetype": "{P}TimedStorage-ByteHrs"}),
     "cloudfront_us_transfer_out_gb": ("AmazonCloudFront", False, {"usagetype": "US-DataTransfer-Out-Bytes"}),
     "route53_hosted_zone_month": ("AmazonRoute53", False, {"usagetype": "HostedZone"}),
+    "aurora_serverless_v2_acu_hour": (
+        "AmazonRDS",
+        True,
+        {"usagetype": "{P}Aurora:ServerlessV2Usage", "databaseEngine": "Aurora PostgreSQL"},
+    ),
+    "lambda_request": ("AWSLambda", True, {"usagetype": "{P}Request"}),
+    "lambda_gb_second": ("AWSLambda", True, {"usagetype": "{P}Lambda-GB-Second"}),
+    "apigateway_http_million_requests": (
+        "AmazonApiGateway",
+        True,
+        {"usagetype": "{P}ApiGatewayHttpRequest"},
+    ),
+    "sqs_standard_million_requests": ("AWSQueueService", True, {"usagetype": "Requests-RBP"}),
 }
 # us-east-1 usage types carry no prefix for some services and "USE1-" for others; both tried.
 REGION_PREFIX = {"us-east-1": ["", "USE1-"]}
