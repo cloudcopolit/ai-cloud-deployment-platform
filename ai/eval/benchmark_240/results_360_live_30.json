@@ -1,0 +1,138 @@
+{
+  "execution_mode": "live_llm",
+  "split": "test",
+  "cases": 30,
+  "records": 150,
+  "summary": {
+    "arms": {
+      "A3_no_grounding_gate": {
+        "n": 30,
+        "micro_precision": 1.0,
+        "micro_recall": 1.0,
+        "micro_f1": 1.0,
+        "macro_f1": 1.0,
+        "task_accuracy": 0.9,
+        "task_accuracy_cluster_95ci": [
+          0.7,
+          1.0
+        ],
+        "c1_false_positive_rate": 0.0,
+        "c8_rescue_accuracy": 0.0,
+        "c9_abstention_accuracy": 1.0,
+        "unsupported_finding_rate": 0.0,
+        "llm_calls": 150,
+        "llm_call_rate": 5.0,
+        "total_input_tokens": 43588,
+        "total_output_tokens": 48355,
+        "median_latency_ms": 31.0,
+        "p95_latency_ms": 33.0
+      },
+      "B1_deterministic_only": {
+        "n": 30,
+        "micro_precision": 1.0,
+        "micro_recall": 1.0,
+        "micro_f1": 1.0,
+        "macro_f1": 1.0,
+        "task_accuracy": 0.9,
+        "task_accuracy_cluster_95ci": [
+          0.7,
+          1.0
+        ],
+        "c1_false_positive_rate": 0.0,
+        "c8_rescue_accuracy": 0.0,
+        "c9_abstention_accuracy": 1.0,
+        "unsupported_finding_rate": 0.0,
+        "llm_calls": 0,
+        "llm_call_rate": 0.0,
+        "total_input_tokens": 0,
+        "total_output_tokens": 0,
+        "median_latency_ms": 29.0,
+        "p95_latency_ms": 34.1
+      },
+      "B2_single_llm": {
+        "n": 30,
+        "micro_precision": 1.0,
+        "micro_recall": 0.0,
+        "micro_f1": 0.0,
+        "macro_f1": 0.3,
+        "task_accuracy": 0.1,
+        "task_accuracy_cluster_95ci": [
+          0.0,
+          0.3
+        ],
+        "c1_false_positive_rate": 0.0,
+        "c8_rescue_accuracy": 0.0,
+        "c9_abstention_accuracy": 1.0,
+        "unsupported_finding_rate": 0.0,
+        "llm_calls": 147,
+        "llm_call_rate": 4.9,
+        "total_input_tokens": 43157,
+        "total_output_tokens": 47984,
+        "median_latency_ms": 2.0,
+        "p95_latency_ms": 886.35
+      },
+      "B4_fixed_multi_agent": {
+        "n": 30,
+        "micro_precision": 1.0,
+        "micro_recall": 1.0,
+        "micro_f1": 1.0,
+        "macro_f1": 1.0,
+        "task_accuracy": 0.9,
+        "task_accuracy_cluster_95ci": [
+          0.7,
+          1.0
+        ],
+        "c1_false_positive_rate": 0.0,
+        "c8_rescue_accuracy": 0.0,
+        "c9_abstention_accuracy": 1.0,
+        "unsupported_finding_rate": 0.0,
+        "llm_calls": 150,
+        "llm_call_rate": 5.0,
+        "total_input_tokens": 43588,
+        "total_output_tokens": 48355,
+        "median_latency_ms": 34.5,
+        "p95_latency_ms": 1030.1
+      },
+      "B5_proposed_conditional_graph": {
+        "n": 30,
+        "micro_precision": 1.0,
+        "micro_recall": 1.0,
+        "micro_f1": 1.0,
+        "macro_f1": 1.0,
+        "task_accuracy": 0.9,
+        "task_accuracy_cluster_95ci": [
+          0.7,
+          1.0
+        ],
+        "c1_false_positive_rate": 0.0,
+        "c8_rescue_accuracy": 0.0,
+        "c9_abstention_accuracy": 1.0,
+        "unsupported_finding_rate": 0.0,
+        "llm_calls": 150,
+        "llm_call_rate": 5.0,
+        "total_input_tokens": 43588,
+        "total_output_tokens": 48355,
+        "median_latency_ms": 30.0,
+        "p95_latency_ms": 35.0
+      }
+    },
+    "paired_tests": {
+      "B5_vs_A3_no_grounding_gate": {
+        "task_accuracy_diff": 0.0,
+        "permutation_p_value": 1.0
+      },
+      "B5_vs_B1_deterministic_only": {
+        "task_accuracy_diff": 0.0,
+        "permutation_p_value": 1.0
+      },
+      "B5_vs_B2_single_llm": {
+        "task_accuracy_diff": 0.8,
+        "permutation_p_value": 0.001
+      },
+      "B5_vs_B4_fixed_multi_agent": {
+        "task_accuracy_diff": 0.0,
+        "permutation_p_value": 1.0
+      }
+    }
+  }
+}

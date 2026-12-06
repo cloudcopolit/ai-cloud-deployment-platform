@@ -91,7 +91,10 @@ def _live_gateway_from_env() -> MultiProviderGateway:
     )
 
 
-def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
+def _summarize(
+    records: list[dict[str, Any]],
+    labels: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     by_arm: dict[str, list[dict[str, Any]]] = {}
     for rec in records:
         by_arm.setdefault(rec["arm"], []).append(rec)
@@ -99,7 +102,7 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     summary: dict[str, Any] = {}
     for arm, rows in sorted(by_arm.items()):
         latencies = [r["latency_ms"] for r in rows]
-        summary[arm] = {
+        entry: dict[str, Any] = {
             "repos": len(rows),
             "non_abstained_rate": round(
                 sum(1 for r in rows if not r["abstained"]) / max(len(rows), 1), 4
@@ -113,6 +116,38 @@ def _summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             "total_output_tokens": sum(r["output_tokens"] for r in rows),
             "median_latency_ms": round(statistics.median(latencies), 2) if latencies else 0.0,
         }
+        if labels:
+            labeled_rows = [r for r in rows if r["slug"] in labels]
+            n = max(len(labeled_rows), 1)
+            svc_ok = sum(
+                1
+                for r in labeled_rows
+                if r["predicted_service_type"] == labels[r["slug"]]["expected_service_type"]
+            )
+            port_ok = sum(
+                1 for r in labeled_rows if r["predicted_port"] == labels[r["slug"]]["expected_port"]
+            )
+            abs_ok = sum(
+                1 for r in labeled_rows if r["abstained"] == labels[r["slug"]]["expected_abstain"]
+            )
+            task_ok = sum(
+                1
+                for r in labeled_rows
+                if (
+                    r["predicted_service_type"] == labels[r["slug"]]["expected_service_type"]
+                    and r["predicted_port"] == labels[r["slug"]]["expected_port"]
+                    and r["abstained"] == labels[r["slug"]]["expected_abstain"]
+                )
+            )
+            entry.update(
+                {
+                    "service_type_accuracy": round(svc_ok / n, 4),
+                    "port_accuracy": round(port_ok / n, 4),
+                    "abstention_accuracy": round(abs_ok / n, 4),
+                    "task_accuracy": round(task_ok / n, 4),
+                }
+            )
+        summary[arm] = entry
     return summary
 
 
@@ -122,6 +157,11 @@ def main() -> int:
         "--manifest",
         type=Path,
         default=ROOT / "eval" / "benchmark_real_v4" / "manifest.json",
+    )
+    ap.add_argument(
+        "--labels",
+        type=Path,
+        default=ROOT / "eval" / "benchmark_real_v4" / "labels_real_v4.json",
     )
     ap.add_argument(
         "--clones-dir", type=Path, default=ROOT / "eval" / "benchmark_real_v4" / "clones"
@@ -137,6 +177,7 @@ def main() -> int:
     args = ap.parse_args()
 
     manifest = json.loads(args.manifest.read_text())
+    labels = json.loads(args.labels.read_text()) if args.labels.exists() else None
     live_gw = _live_gateway_from_env() if args.mode == "live" else None
     cache = ArtifactCache()
     records: list[dict[str, Any]] = []
@@ -182,7 +223,7 @@ def main() -> int:
     payload = {
         "execution_mode": args.mode,
         "repos_evaluated": len({r["repo"] for r in records}),
-        "summary": _summarize(records),
+        "summary": _summarize(records, labels=labels),
         "records": records,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
