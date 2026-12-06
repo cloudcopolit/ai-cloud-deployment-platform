@@ -98,6 +98,7 @@ test-runs/
 # =========================
 *.zip
 **/benchmark_clones/
+ai/eval/benchmark_real_v4/clones/
 ai/cloudpilot_batch1_changes/
 ai/tools/cloudpilot_eval_verification_tools/
 cloudpilot_claude_handoff_*/
