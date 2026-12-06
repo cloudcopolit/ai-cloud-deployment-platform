@@ -64,7 +64,8 @@ def generate_architecture_proposal(
     if not analysis:
         raise NotFound("Analysis job not found.")
 
-    if analysis.status != "SUCCESS" or not analysis.analysis_data:
+    allowed_statuses = {"SUCCESS", "BLOCKED"} if request.allow_blocked else {"SUCCESS"}
+    if analysis.status not in allowed_statuses or not analysis.analysis_data:
         raise BadRequest("Analysis job has not completed successfully.")
 
     repo = db.get(Repository, analysis.repository_id)

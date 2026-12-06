@@ -18,6 +18,7 @@ class ArchitectureGenerateRequest(BaseModel):
     region: str = Field(default="us-east-1", max_length=32)
     name: str | None = Field(default=None, max_length=255)
     workload_profile: WorkloadProfileInput | None = None
+    allow_blocked: bool = False
 
 
 class ArchitectureClarifyRequest(BaseModel):

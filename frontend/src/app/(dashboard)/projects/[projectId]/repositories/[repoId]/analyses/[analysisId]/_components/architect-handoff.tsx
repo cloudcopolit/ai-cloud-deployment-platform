@@ -17,11 +17,13 @@ import { ArchitectureVersionSchema } from '@/lib/api/schemas'
 export function ArchitectHandoff({
   analysisId,
   projectId,
-  existingHref
+  existingHref,
+  allowBlocked = false
 }: {
   analysisId: string
   projectId: string
   existingHref: string | null
+  allowBlocked?: boolean
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -32,7 +34,7 @@ export function ArchitectHandoff({
     setFailure(null)
     const res = await apiFetch(`/analyses/${analysisId}/architectures`, ArchitectureVersionSchema, {
       method: 'POST',
-      body: {}
+      body: { allow_blocked: allowBlocked }
     })
     if (!res.ok) {
       setBusy(false)
@@ -52,8 +54,8 @@ export function ArchitectHandoff({
         <AgentAvatar agent={AGENTS.ARCHITECTURE} size="lg" working={busy} />
         <div className="min-w-0 flex-1 space-y-1">
           <h2 id="handoff" className="flex flex-wrap items-center gap-2 font-display text-lg font-semibold">
-            Next: the Architect agent
-            <CapabilityBadge level="SIMULATED" />
+            {allowBlocked ? 'Preview Architecture Anyway (Blockers Present)' : 'Next: the Architect agent'}
+            <CapabilityBadge level="REAL" />
           </h2>
           <p className="text-sm text-muted-foreground">
             It turns this report into an AWS architecture with a diagram, reasons, risks and a monthly estimate. Nothing
