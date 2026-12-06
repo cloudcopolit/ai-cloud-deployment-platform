@@ -1,4 +1,3 @@
-
 """LLM gateway and the analysis agent's LLM step, against fake providers (no network)."""
 
 from __future__ import annotations
@@ -26,8 +25,8 @@ from cloudpilot_ai.llm.providers import (
 from cloudpilot_ai.trace import Tracer
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from tests.fakes import MemoryRepo, RecordingSink, request
 from tests import fixture_repos as repos
+from tests.fakes import MemoryRepo, RecordingSink, request
 
 
 class Answer(BaseModel):
@@ -82,6 +81,7 @@ def gateway(
 def test_priority_parsing_ignores_unknown_and_defaults() -> None:
     assert GatewayConfig.parse_priority("openai, bogus ,anthropic") == ["openai", "anthropic"]
     assert GatewayConfig.parse_priority("") == ["groq", "anthropic", "openai", "gemini", "xai"]
+
 
 def test_falls_back_to_the_next_provider_on_errors() -> None:
     first = FakeProvider("anthropic", [ProviderError("rate_limit", "slow down")])
@@ -326,6 +326,7 @@ def analyze_with(llm: MultiProviderGateway | None, files: dict[str, str] = AMBIG
         )
     return report, run
 
+
 def test_shared_root_dockerfile_does_not_trigger_llm_resolution() -> None:
     answer = {"services": []}
     provider = FakeProvider("anthropic", [json.dumps(answer)])
@@ -338,6 +339,7 @@ def test_shared_root_dockerfile_does_not_trigger_llm_resolution() -> None:
     assert {s.name for s in report.services} == {"auth-service", "order-service"}
     assert provider.prompts == []
     assert run.usage is None
+
 
 def test_llm_resolves_an_ambiguous_service_with_cited_evidence() -> None:
     answer = {
@@ -366,16 +368,15 @@ def test_llm_resolves_an_ambiguous_service_with_cited_evidence() -> None:
 
     # LLM-derived service classification must retain its provenance.
     llm_evidence = [
-        item
-        for item in report.services[0].evidence
-        if item.detector == "llm:anthropic/model-new"
+        item for item in report.services[0].evidence if item.detector == "llm:anthropic/model-new"
     ]
 
     assert len(llm_evidence) == 1
     assert llm_evidence[0].file_path == "Dockerfile"
-    assert llm_evidence[0].content_sha256 == hashlib.sha256(
-        AMBIGUOUS["Dockerfile"].encode("utf-8")
-    ).hexdigest()
+    assert (
+        llm_evidence[0].content_sha256
+        == hashlib.sha256(AMBIGUOUS["Dockerfile"].encode("utf-8")).hexdigest()
+    )
 
     # Existing deterministic evidence must remain intact.
     assert any(
@@ -386,12 +387,7 @@ def test_llm_resolves_an_ambiguous_service_with_cited_evidence() -> None:
 
 def test_llm_worker_answer_cannot_assign_port_to_deterministic_api() -> None:
     files = {
-        "Dockerfile": (
-            "FROM golang:1.24\n"
-            "WORKDIR /app\n"
-            "COPY . .\n"
-            'CMD ["go", "run", "."]\n'
-        ),
+        "Dockerfile": ('FROM golang:1.24\nWORKDIR /app\nCOPY . .\nCMD ["go", "run", "."]\n'),
         "go.mod": "module example.com/server\n\ngo 1.24\n",
         "main.go": "package main\n\nfunc main() {}\n",
     }
@@ -415,8 +411,7 @@ def test_llm_worker_answer_cannot_assign_port_to_deterministic_api() -> None:
     assert report.services[0].port is None
     assert [item.key for item in report.missing_info] == ["port:shop"]
     assert not any(
-        item.detector == "llm:anthropic/model-new"
-        for item in report.services[0].evidence
+        item.detector == "llm:anthropic/model-new" for item in report.services[0].evidence
     )
 
 
@@ -454,6 +449,4 @@ def test_no_provider_means_the_step_is_skipped_honestly() -> None:
 
 def test_schema_rejects_out_of_range_ports() -> None:
     with pytest.raises(ValidationError, match="less than or equal to 65535"):
-        AmbiguityAnswer.model_validate(
-            {"services": [{"path": ".", "kind": "http", "port": 70000}]}
-        )
+        AmbiguityAnswer.model_validate({"services": [{"path": ".", "kind": "http", "port": 70000}]})

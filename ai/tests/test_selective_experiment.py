@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -11,6 +10,7 @@ from cloudpilot_ai.analysis.policy import (
     ServiceDecision,
 )
 from cloudpilot_ai.errors import ErrorCode
+
 from tests.fakes import MemoryRepo, report
 
 
@@ -25,9 +25,7 @@ class FakeGateway:
 
 
 def test_run_case_serializes_provider_failure_details(monkeypatch) -> None:
-    failure_details = {
-        "attempts": "groq:invalid_request:http=413:bytes=123456"
-    }
+    failure_details = {"attempts": "groq:invalid_request:http=413:bytes=123456"}
 
     baseline_report = report()
     experimental_report = report()

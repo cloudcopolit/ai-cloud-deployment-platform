@@ -119,7 +119,7 @@ def _excerpt_files(facts: Facts, svc: ServiceCandidate) -> list[str]:
     ][:MAX_FILES_PER_SERVICE]
 
 
-_PORT_TOKEN = "__PORT__"
+_PORT_TOKEN = "__PORT__"  # noqa: S105 - a regex placeholder, not a credential
 # Recognizable listening-port / configuration directives. Bare numbers never count.
 _PORT_TEMPLATES = (
     rf"^\s*EXPOSE\s+{_PORT_TOKEN}(?:/tcp|/udp)?\s*(?:#.*)?$",
@@ -134,9 +134,7 @@ _PORT_TEMPLATES = (
 
 def _directive_lines(text: str) -> list[str]:
     return [
-        line
-        for line in text.splitlines()
-        if not line.lstrip().startswith(("#", "//", "*", ";"))
+        line for line in text.splitlines() if not line.lstrip().startswith(("#", "//", "*", ";"))
     ]
 
 
@@ -178,9 +176,8 @@ def build_prompt(
             excerpt = facts.snapshot.files[file_path][:EXCERPT_CHARS]
             service_files[file_path] = excerpt
             # The gateway redacts secrets again before sending; this framing marks data.
-            blocks.append(
-                f'<repository_file path="{posixpath.normpath(file_path)}">\n{excerpt}\n</repository_file>'
-            )
+            shown_path = posixpath.normpath(file_path)
+            blocks.append(f'<repository_file path="{shown_path}">\n{excerpt}\n</repository_file>')
         shown[svc.root] = service_files
     return "\n\n".join(blocks), shown
 
@@ -220,9 +217,8 @@ class ResolutionOutcome:
     call_attempted: bool = False
     failure_code: str | None = None
     failure_message: str | None = None
-    failure_details: dict[str, str | int | float | bool | None] = field(
-        default_factory=dict
-    )
+    failure_details: dict[str, str | int | float | bool | None] = field(default_factory=dict)
+
 
 def _apply_fill(
     svc: ServiceCandidate, item: ServiceAnswer, port_ok: bool, label: str, res: ServiceResolution
@@ -306,15 +302,13 @@ def resolve_with_llm_detailed(
         )
     except AgentError as exc:
         details = exc.info.details
-        diagnostic = (
-            f"code={exc.info.code.value}; message={exc.info.message}; details={details}"
-        )
-        facts.finding(
-            "LLM_UNAVAILABLE", Severity.INFO, f"LLM resolution failed: {diagnostic}"
-        )
+        diagnostic = f"code={exc.info.code.value}; message={exc.info.message}; details={details}"
+        facts.finding("LLM_UNAVAILABLE", Severity.INFO, f"LLM resolution failed: {diagnostic}")
         return ResolutionOutcome(
             summary={"error": exc.info.code.value, "services_asked": len(asked)},
-            details=[ServiceResolution(path=s.root, reject_reason="llm_call_failed") for s in asked],
+            details=[
+                ServiceResolution(path=s.root, reject_reason="llm_call_failed") for s in asked
+            ],
             call_attempted=True,
             failure_code=exc.info.code.value,
             failure_message=exc.info.message,
@@ -323,7 +317,9 @@ def resolve_with_llm_detailed(
     answer = response.data
     if not isinstance(answer, AmbiguityAnswer):  # pragma: no cover
         return ResolutionOutcome(
-            summary={"error": "unexpected_schema"}, call_attempted=True, failure_code="unexpected_schema"
+            summary={"error": "unexpected_schema"},
+            call_attempted=True,
+            failure_code="unexpected_schema",
         )
 
     by_root = {svc.root: svc for svc in asked}

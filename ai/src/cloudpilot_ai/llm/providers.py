@@ -1,4 +1,3 @@
-
 """LLM provider adapters. Each adapter discovers its models from the provider's list-models
 endpoint and picks one by policy; no model name is hardcoded. An optional override
 (LLM_MODEL_<PROVIDER>) is honored only if the provider actually lists that model.
@@ -188,11 +187,7 @@ class OpenAICompatibleProvider:
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         payload = kwargs.get("json")
         request_bytes = (
-            len(
-                json.dumps(
-                    payload, ensure_ascii=False, separators=(",", ":")
-                ).encode("utf-8")
-            )
+            len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
             if payload is not None
             else None
         )

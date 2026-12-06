@@ -8,7 +8,7 @@ from collections import Counter
 
 from cloudpilot_ai.analysis.candidate_selection import reportable_service_candidates
 from cloudpilot_ai.analysis.facts import Facts, ServiceCandidate
-from cloudpilot_ai.analysis.files import LANGUAGE_BY_EXT, in_non_service_dir
+from cloudpilot_ai.analysis.files import LANGUAGE_BY_EXT
 from cloudpilot_ai.contracts import (
     AnalysisMeta,
     AnalysisReport,
@@ -75,7 +75,7 @@ def _resolve_services(facts: Facts) -> list[ServiceCandidate]:
 
         while candidate in used:
             tail = f"-{suffix}"
-            candidate = f"{base[:255 - len(tail)]}{tail}"
+            candidate = f"{base[: 255 - len(tail)]}{tail}"
             suffix += 1
 
         svc.name = candidate
@@ -145,7 +145,8 @@ def _recommend(
     runnable = [
         s
         for s in services
-        if s.service_type in {
+        if s.service_type
+        in {
             ServiceType.API,
             ServiceType.WEB,
             ServiceType.WORKER,
@@ -219,11 +220,7 @@ def _recommend(
             "CloudPilot does not generate Dockerfiles yet."
         )
 
-    extra = [
-        DISPLAY.get(e, e)
-        for e in stores
-        if e not in AUTOMATED_STORES
-    ]
+    extra = [DISPLAY.get(e, e) for e in stores if e not in AUTOMATED_STORES]
 
     if extra:
         automated = False
@@ -260,10 +257,7 @@ def _summary(
         for s in services
     )
 
-    stack_text = ", ".join(
-        f"{n} x {k}" if n > 1 else k
-        for k, n in stacks.most_common(6)
-    )
+    stack_text = ", ".join(f"{n} x {k}" if n > 1 else k for k, n in stacks.most_common(6))
 
     head = (
         f"Monorepo with {len(services)} services ({stack_text})"
@@ -275,11 +269,7 @@ def _summary(
 
     if facts.data_stores:
         parts.append(
-            "data stores: "
-            + ", ".join(
-                DISPLAY.get(e, e)
-                for e in sorted(facts.data_stores)
-            )
+            "data stores: " + ", ".join(DISPLAY.get(e, e) for e in sorted(facts.data_stores))
         )
 
     tooling = [
@@ -336,8 +326,7 @@ def assemble(
 
     for svc in services:
         runnable_http = (
-            svc.service_type in {ServiceType.API, ServiceType.WEB}
-            and not svc.static_site
+            svc.service_type in {ServiceType.API, ServiceType.WEB} and not svc.static_site
         )
 
         if runnable_http and svc.port is None:
@@ -346,11 +335,7 @@ def assemble(
                 f"Which port does the service '{svc.name}' ({svc.root}) listen on?",
             )
 
-        if (
-            svc.root in facts.escalations
-            and not svc.static_site
-            and svc.port is None
-        ):
+        if svc.root in facts.escalations and not svc.static_site and svc.port is None:
             facts.ask(
                 f"port:{svc.name}",
                 f"A model cannot settle '{svc.name}' ({svc.root}): "
@@ -374,11 +359,7 @@ def assemble(
                 action="Add a lightweight GET /health route so the load balancer can check it.",
             )
 
-        if (
-            not svc.static_site
-            and svc.dockerfile is None
-            and svc.service_type is not None
-        ):
+        if not svc.static_site and svc.dockerfile is None and svc.service_type is not None:
             facts.finding(
                 "NO_DOCKERFILE",
                 Severity.WARNING,
@@ -387,11 +368,7 @@ def assemble(
                 action="Add a Dockerfile. CloudPilot does not generate Dockerfiles yet.",
             )
 
-        if (
-            svc.language
-            and svc.language not in PLANNABLE_LANGUAGES
-            and svc.dockerfile is None
-        ):
+        if svc.language and svc.language not in PLANNABLE_LANGUAGES and svc.dockerfile is None:
             facts.unsupported_tech(
                 svc.language,
                 f"'{svc.name}' is written in {svc.language} and has no Dockerfile; "
@@ -441,13 +418,16 @@ def assemble(
                 Severity.BLOCKER,
                 "SQLite is the only database; container file systems are not durable.",
                 evidence=list(facts.data_stores["sqlite"].evidence),
-                action="Answer whether to use managed PostgreSQL instead, then re-run the analysis.",
+                action=(
+                    "Answer whether to use managed PostgreSQL instead, then re-run the analysis."
+                ),
             )
 
             facts.ask(
                 "datastore:sqlite",
                 "SQLite data does not survive container restarts. "
-                "Use managed PostgreSQL ('postgresql') or keep SQLite and accept data loss ('keep')?",
+                "Use managed PostgreSQL ('postgresql') or keep SQLite "
+                "and accept data loss ('keep')?",
             )
 
     if facts.snapshot.truncated:
@@ -463,9 +443,7 @@ def assemble(
 
     confidences = [s.confidence for s in services] or [0.3]
 
-    overall = sum(confidences) / len(confidences) * (
-        0.85 if facts.snapshot.truncated else 1.0
-    )
+    overall = sum(confidences) / len(confidences) * (0.85 if facts.snapshot.truncated else 1.0)
 
     detected = [
         DetectedService(
@@ -480,14 +458,8 @@ def assemble(
             metadata={
                 "port_source": s.port_source,
                 "port_confidence": round(s.port_confidence, 2),
-
                 # FIX: classify the source of the detected port.
-                "port_kind": (
-                    classify_port_source(s.port_source).value
-                    if s.port_source
-                    else None
-                ),
-
+                "port_kind": (classify_port_source(s.port_source).value if s.port_source else None),
                 "dockerfile": s.dockerfile,
                 "static_site": s.static_site,
                 "needs_build": s.needs_build,
@@ -506,7 +478,8 @@ def assemble(
             version=h.version,
             kind=(
                 h.kind
-                if h.kind in {
+                if h.kind
+                in {
                     "backend",
                     "frontend",
                     "fullstack",
@@ -530,14 +503,8 @@ def assemble(
         dependencies=facts.dependencies[:2000],
         config_files=facts.config_files[:200],
         entry_points=facts.entry_points[:100],
-        data_stores=[
-            facts.data_stores[k]
-            for k in sorted(facts.data_stores)
-        ][:50],
-        env_vars=[
-            facts.env_vars[k]
-            for k in sorted(facts.env_vars)
-        ][:500],
+        data_stores=[facts.data_stores[k] for k in sorted(facts.data_stores)][:50],
+        env_vars=[facts.env_vars[k] for k in sorted(facts.env_vars)][:500],
         blockers=facts.blockers[:100],
         warnings=facts.warnings[:200],
         missing_info=facts.missing[:50],

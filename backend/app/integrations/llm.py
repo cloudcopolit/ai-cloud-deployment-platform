@@ -8,7 +8,6 @@ import time
 
 from cloudpilot_ai.llm import GatewayConfig, MultiProviderGateway, ProviderStatus
 
-
 from app.core.config import settings
 
 # Keep this list synchronized with the provider settings in config.py.
@@ -33,28 +32,19 @@ def gateway_config() -> GatewayConfig:
     prices = {
         provider: price
         for provider in PROVIDERS
-        if (
-            price := _price(
-                getattr(settings, f"llm_price_{provider}")
-            )
-        ) is not None
+        if (price := _price(getattr(settings, f"llm_price_{provider}"))) is not None
     }
 
     return GatewayConfig(
-        priority=GatewayConfig.parse_priority(
-            settings.llm_provider_priority
-        ),
-        keys={
-            provider: getattr(settings, f"{provider}_api_key") or None
-            for provider in PROVIDERS
-        },
+        priority=GatewayConfig.parse_priority(settings.llm_provider_priority),
+        keys={provider: getattr(settings, f"{provider}_api_key") or None for provider in PROVIDERS},
         model_overrides={
-            provider: getattr(settings, f"llm_model_{provider}") or None
-            for provider in PROVIDERS
+            provider: getattr(settings, f"llm_model_{provider}") or None for provider in PROVIDERS
         },
         prices=prices,
+        max_calls_per_job=settings.llm_max_calls_per_job,
+        max_tokens_per_job=settings.llm_max_tokens_per_job,
     )
-
 
 
 def build_gateway() -> MultiProviderGateway:

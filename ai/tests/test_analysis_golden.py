@@ -351,6 +351,8 @@ def test_app_port_in_env_example_beats_code_fallback() -> None:
     }
     report = analyze(files)
     assert [(s.path, s.port) for s in report.services] == [(".", 3001)]
+
+
 def test_generic_dotnet_executable_is_not_assumed_to_be_api() -> None:
     files = {
         "Worker/Worker.csproj": (

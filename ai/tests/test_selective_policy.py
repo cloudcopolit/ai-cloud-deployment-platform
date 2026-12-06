@@ -114,7 +114,9 @@ def test_legacy_params_keep_the_historical_call_even_without_evidence() -> None:
 
 
 def test_conflicting_port_evidence_escalates_instead_of_guessing() -> None:
-    svc = ServiceCandidate(root=".", name="app", service_type=ServiceType.API, dockerfile="Dockerfile")
+    svc = ServiceCandidate(
+        root=".", name="app", service_type=ServiceType.API, dockerfile="Dockerfile"
+    )
     facts = hand_facts(
         {
             "Dockerfile": "FROM node:24\nEXPOSE 8080\n",
@@ -130,7 +132,9 @@ def test_conflicting_port_evidence_escalates_instead_of_guessing() -> None:
 
 
 def test_one_consistent_port_is_not_a_conflict() -> None:
-    svc = ServiceCandidate(root=".", name="app", service_type=ServiceType.API, dockerfile="Dockerfile")
+    svc = ServiceCandidate(
+        root=".", name="app", service_type=ServiceType.API, dockerfile="Dockerfile"
+    )
     facts = hand_facts(
         {"Dockerfile": "FROM node:24\nEXPOSE 8080\n", "bootstrap.yml": "port: 8080\n"}, [svc]
     )
@@ -317,7 +321,13 @@ def test_override_rule_can_replace_a_deterministic_port_only_with_directive_evid
     files = dict(repos.FASTAPI_POSTGRES)
     good = {
         "services": [
-            {"path": ".", "kind": "http", "port": 8000, "evidence_file": "Dockerfile", "reason": "x"}
+            {
+                "path": ".",
+                "kind": "http",
+                "port": 8000,
+                "evidence_file": "Dockerfile",
+                "reason": "x",
+            }
         ]
     }
     outcome = run_policy(
@@ -343,9 +353,7 @@ FORBIDDEN = ("expected_action", "should_call_llm", "gold", "benchmark", "annotat
 
 def test_policy_signature_cannot_receive_benchmark_fields() -> None:
     assert list(inspect.signature(plan_resolution).parameters) == ["facts", "params"]
-    assert not any(
-        word in name for name in PolicyParams.__dataclass_fields__ for word in FORBIDDEN
-    )
+    assert not any(word in name for name in PolicyParams.__dataclass_fields__ for word in FORBIDDEN)
 
 
 def test_policy_and_resolver_code_never_mentions_benchmark_labels() -> None:
@@ -376,9 +384,7 @@ def test_service_cap_escalates_the_overflow_to_the_user() -> None:
         for i in range(3)
     ]
     files = {f"s{i}/Dockerfile": "FROM x\n" for i in range(3)}
-    plan = plan_resolution(
-        hand_facts(files, services), PolicyParams(max_services_per_call=2)
-    )
+    plan = plan_resolution(hand_facts(files, services), PolicyParams(max_services_per_call=2))
     assert len(only(plan, PolicyAction.ASK_LLM)) == 2
     assert only(plan, PolicyAction.ASK_USER)[0].reason_code == "over_call_service_cap"
 
@@ -389,6 +395,7 @@ def test_mode_values_match_the_evaluator_policy_names() -> None:
         "always_llm",
         "runtime_selective_llm",
     }
+
 
 def test_http_413_failure_details_survive_resolution_without_corrupting_prediction() -> None:
     from cloudpilot_ai.llm.providers import ProviderError
@@ -418,6 +425,4 @@ def test_http_413_failure_details_survive_resolution_without_corrupting_predicti
         "attempts": "groq:invalid_request:http=413:bytes=123456"
     }
 
-    assert [m.key for m in outcome.report.missing_info] == [
-        m.key for m in baseline.missing_info
-    ]
+    assert [m.key for m in outcome.report.missing_info] == [m.key for m in baseline.missing_info]

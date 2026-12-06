@@ -31,8 +31,10 @@ class _FakeLLM:
 def _facts(files: dict[str, str], services: list[ServiceCandidate]) -> Facts:
     snapshot = Snapshot(
         files=files,
-        kinds={path: Kind.DOCKERFILE if path.endswith("Dockerfile") else Kind.APP_CONFIG
-               for path in files},
+        kinds={
+            path: Kind.DOCKERFILE if path.endswith("Dockerfile") else Kind.APP_CONFIG
+            for path in files
+        },
         hashes={},
     )
     return Facts(
@@ -43,11 +45,14 @@ def _facts(files: dict[str, str], services: list[ServiceCandidate]) -> Facts:
 
 
 def test_duplicate_name_suffix_does_not_collide_with_existing_name() -> None:
-    facts = _facts({}, [
-        ServiceCandidate(root="one", name="api", service_type=ServiceType.API),
-        ServiceCandidate(root="two", name="api", service_type=ServiceType.API),
-        ServiceCandidate(root="three", name="api-2", service_type=ServiceType.API),
-    ])
+    facts = _facts(
+        {},
+        [
+            ServiceCandidate(root="one", name="api", service_type=ServiceType.API),
+            ServiceCandidate(root="two", name="api", service_type=ServiceType.API),
+            ServiceCandidate(root="three", name="api-2", service_type=ServiceType.API),
+        ],
+    )
 
     names = [svc.name for svc in _resolve_services(facts)]
 
@@ -60,14 +65,23 @@ def test_resolver_rejects_evidence_file_shown_only_for_another_service() -> None
         ServiceCandidate(root="service-a", name="a", dockerfile="service-a/Dockerfile"),
         ServiceCandidate(root="service-b", name="b", dockerfile="service-b/Dockerfile"),
     ]
-    facts = _facts({
-        "service-a/Dockerfile": "FROM python:3.12\nCMD python app.py\n",
-        "service-b/Dockerfile": "FROM node:22\nEXPOSE 8080\n",
-    }, services)
-    answer = AmbiguityAnswer(services=[ServiceAnswer(
-        path="service-a", kind="http", port=8080,
-        evidence_file="service-b/Dockerfile",
-    )])
+    facts = _facts(
+        {
+            "service-a/Dockerfile": "FROM python:3.12\nCMD python app.py\n",
+            "service-b/Dockerfile": "FROM node:22\nEXPOSE 8080\n",
+        },
+        services,
+    )
+    answer = AmbiguityAnswer(
+        services=[
+            ServiceAnswer(
+                path="service-a",
+                kind="http",
+                port=8080,
+                evidence_file="service-b/Dockerfile",
+            )
+        ]
+    )
 
     result = resolve_with_llm(facts, _FakeLLM(answer))
 
@@ -89,13 +103,22 @@ def test_port_evidence_requires_a_port_directive_not_an_unrelated_number() -> No
 
 def test_resolver_does_not_apply_port_found_only_as_an_unrelated_number() -> None:
     svc = ServiceCandidate(
-        root=".", name="api", service_type=ServiceType.API,
+        root=".",
+        name="api",
+        service_type=ServiceType.API,
         dockerfile="Dockerfile",
     )
     facts = _facts({"Dockerfile": "FROM python:3.12\n# old example used 8080\n"}, [svc])
-    answer = AmbiguityAnswer(services=[ServiceAnswer(
-        path=".", kind="http", port=8080, evidence_file="Dockerfile",
-    )])
+    answer = AmbiguityAnswer(
+        services=[
+            ServiceAnswer(
+                path=".",
+                kind="http",
+                port=8080,
+                evidence_file="Dockerfile",
+            )
+        ]
+    )
 
     result = resolve_with_llm(facts, _FakeLLM(answer))
 
@@ -110,16 +133,25 @@ def test_port_evidence_rejects_unbound_port_variable() -> None:
 
 def test_resolver_does_not_use_port_evidence_beyond_prompt_excerpt() -> None:
     svc = ServiceCandidate(
-        root=".", name="api", service_type=ServiceType.API,
+        root=".",
+        name="api",
+        service_type=ServiceType.API,
         dockerfile="Dockerfile",
     )
     # EXPOSE exists in the full file but falls outside the first 3,000 chars
     # actually supplied to the model.
     dockerfile = ("#" + " filler" * 500) + "\nEXPOSE 8080\n"
     facts = _facts({"Dockerfile": dockerfile}, [svc])
-    answer = AmbiguityAnswer(services=[ServiceAnswer(
-        path=".", kind="http", port=8080, evidence_file="Dockerfile",
-    )])
+    answer = AmbiguityAnswer(
+        services=[
+            ServiceAnswer(
+                path=".",
+                kind="http",
+                port=8080,
+                evidence_file="Dockerfile",
+            )
+        ]
+    )
 
     result = resolve_with_llm(facts, _FakeLLM(answer))
 

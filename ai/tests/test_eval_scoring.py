@@ -28,10 +28,12 @@ def test_framework_scoring_detects_frameworks_assigned_to_wrong_services():
         "data_stores": [],
     }
 
-    report = make_report([
-        make_service("api", framework="Flask"),
-        make_service("web", framework="FastAPI"),
-    ])
+    report = make_report(
+        [
+            make_service("api", framework="Flask"),
+            make_service("web", framework="FastAPI"),
+        ]
+    )
 
     totals = Totals()
     score_repo(report, label, totals)
@@ -52,9 +54,11 @@ def test_port_scoring_counts_missing_service_as_incorrect():
         "data_stores": [],
     }
 
-    report = make_report([
-        make_service("api", framework="FastAPI", port=8000),
-    ])
+    report = make_report(
+        [
+            make_service("api", framework="FastAPI", port=8000),
+        ]
+    )
 
     totals = Totals()
     detail = score_repo(report, label, totals)
@@ -62,6 +66,4 @@ def test_port_scoring_counts_missing_service_as_incorrect():
     assert totals.ports.right == 1
     assert totals.ports.total == 2
     assert totals.ports.value == 0.5
-    assert detail["port_misses"] == [
-        "worker: predicted None, expected 9000"
-    ]
+    assert detail["port_misses"] == ["worker: predicted None, expected 9000"]

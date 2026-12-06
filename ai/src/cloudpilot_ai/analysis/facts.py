@@ -95,6 +95,7 @@ class Facts:
     # Runtime policy output (codes and paths only): roots a model cannot settle -> reason.
     escalations: dict[str, str] = field(default_factory=dict)
     policy_decisions: list[dict[str, object]] = field(default_factory=list)
+
     # ───────────── helpers ─────────────
     def evidence(self, path: str, detector: str, line: int | None = None) -> Evidence:
         return Evidence(

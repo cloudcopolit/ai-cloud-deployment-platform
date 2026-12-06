@@ -185,9 +185,7 @@ class MultiProviderGateway:
             if exc.request_bytes is not None:
                 detail += f":bytes={exc.request_bytes}"
             failures.append(detail)
-            retryable_failures.append(
-                exc.kind in {"timeout", "unavailable", "rate_limit"}
-            )
+            retryable_failures.append(exc.kind in {"timeout", "unavailable", "rate_limit"})
 
         for name in self.configured:
             try:
@@ -215,8 +213,7 @@ class MultiProviderGateway:
                     if exc.kind == "invalid_output":
                         raise AgentError.of(
                             ErrorCode.LLM_INVALID_OUTPUT,
-                            f"{name} output failed validation after one repair attempt: "
-                            f"{exc}",
+                            f"{name} output failed validation after one repair attempt: {exc}",
                             stage=Stage.VALIDATE_REPORT,
                         ) from None
 
@@ -243,8 +240,7 @@ class MultiProviderGateway:
 
                     raise AgentError.of(
                         ErrorCode.LLM_INVALID_OUTPUT,
-                        f"{name} output failed validation after one repair attempt: "
-                        f"{exc}",
+                        f"{name} output failed validation after one repair attempt: {exc}",
                         stage=Stage.VALIDATE_REPORT,
                     ) from None
 

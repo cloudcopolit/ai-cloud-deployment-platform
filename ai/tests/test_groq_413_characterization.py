@@ -1,4 +1,3 @@
-
 """Offline characterization of the Groq HTTP 413 investigation.
 
 These tests use no network requests or real provider credentials.
@@ -19,8 +18,6 @@ import uuid
 
 import httpx
 import pytest
-from pydantic import BaseModel
-
 from cloudpilot_ai.analysis.agent import analyze_repository_with_trace
 from cloudpilot_ai.analysis.policy import PolicyMode, PolicyParams
 from cloudpilot_ai.contracts import AnalysisRequest, RepositoryRef, Usage
@@ -29,15 +26,13 @@ from cloudpilot_ai.llm.gateway import MAX_PROMPT_CHARS
 from cloudpilot_ai.llm.providers import ProviderError, groq_provider
 from cloudpilot_ai.ports import LLMResponse
 from cloudpilot_ai.trace import RunScope
+from pydantic import BaseModel
+
 from tests.fakes import MemoryRepo, RecordingSink
 
 SERVICES = 12
 
-DOCKERFILE = (
-    "FROM node:20-alpine\n"
-    + "RUN echo shared-root-dockerfile\n" * 60
-    + "EXPOSE 3000\n"
-)
+DOCKERFILE = "FROM node:20-alpine\n" + "RUN echo shared-root-dockerfile\n" * 60 + "EXPOSE 3000\n"
 
 
 class _Schema(BaseModel):
@@ -79,9 +74,7 @@ def test_request_bytes_equals_actual_serialized_http_body(
     assert caught.value.status_code == 413
     assert len(seen) == 1
     assert caught.value.request_bytes == len(seen[0].content)
-    assert caught.value.request_bytes == int(
-        seen[0].headers["content-length"]
-    )
+    assert caught.value.request_bytes == int(seen[0].headers["content-length"])
 
 
 class _CapturingLLM:
@@ -116,19 +109,14 @@ def _multi_service_repo() -> MemoryRepo:
         base = f"services/svc{i:02d}"
 
         files[f"{base}/package.json"] = (
-            '{"name": "svc%d", "scripts": {"start": "node dist/main.js"}, '
+            f'{{"name": "svc{i}", "scripts": {{"start": "node dist/main.js"}}, '
             '"dependencies": {"@nestjs/core": "^10.4.4", '
-            '"@nestjs/common": "^10.4.4"}}' % i
+            '"@nestjs/common": "^10.4.4"}}'
         )
 
-        files[f"{base}/src/main.ts"] = (
-            "const app = createApp();\n"
-            + "// body\n" * 200
-        )
+        files[f"{base}/src/main.ts"] = "const app = createApp();\n" + "// body\n" * 200
 
-        files[f"{base}/.env.example"] = (
-            "PORT=300%d\n" % (i % 10)
-        )
+        files[f"{base}/.env.example"] = f"PORT=300{i % 10}\n"
 
         compose += [
             f"  svc{i:02d}:",
@@ -178,13 +166,9 @@ def test_multi_service_always_llm_prompt_repeats_root_dockerfile_and_exceeds_gat
     asked = llm.user.count("## Service at path")
 
     if asked < 2:
-        pytest.fail(
-            f"fixture produced {asked} service block(s); need several"
-        )
+        pytest.fail(f"fixture produced {asked} service block(s); need several")
 
-    assert llm.user.count(
-        '<repository_file path="Dockerfile">'
-    ) == asked
+    assert llm.user.count('<repository_file path="Dockerfile">') == asked
 
     assert len(llm.user) > MAX_PROMPT_CHARS
 

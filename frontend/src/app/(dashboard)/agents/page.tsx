@@ -12,10 +12,13 @@ import { LlmProviderSchema } from '@/lib/api/schemas'
 export const metadata = { title: 'Agents' }
 
 const PROVIDER_NAMES: Record<string, string> = {
+  groq: 'Groq',
   anthropic: 'Anthropic',
   openai: 'OpenAI',
   gemini: 'Google Gemini',
-  xai: 'xAI'
+  xai: 'xAI',
+  openrouter: 'OpenRouter',
+  ollama: 'Local (Ollama / vLLM)'
 }
 
 export default function AgentsPage() {

@@ -44,7 +44,6 @@ from cloudpilot_ai.errors import Budget
 from cloudpilot_ai.ports import LLMGateway, RepositoryGateway
 from cloudpilot_ai.trace import RunScope
 
-
 MAX_FILES_READ = 600
 MAX_BYTES_READ = 12_000_000
 
@@ -158,10 +157,7 @@ def analyze_repository_with_trace(
         detect_config_files(facts)
 
         task.output = {
-            "dockerfiles": sum(
-                1 for service in facts.services.values()
-                if service.dockerfile
-            ),
+            "dockerfiles": sum(1 for service in facts.services.values() if service.dockerfile),
             "config_files": len(facts.config_files),
             "data_stores": sorted(facts.data_stores),
         }
@@ -177,14 +173,8 @@ def analyze_repository_with_trace(
 
         task.output = {
             "env_var_names": len(facts.env_vars),
-            "ports_found": sum(
-                1 for service in facts.services.values()
-                if service.port
-            ),
-            "health_routes": sum(
-                1 for service in facts.services.values()
-                if service.health
-            ),
+            "ports_found": sum(1 for service in facts.services.values() if service.port),
+            "health_routes": sum(1 for service in facts.services.values() if service.health),
         }
 
     # ------------------------------------------------------------------
@@ -197,8 +187,7 @@ def analyze_repository_with_trace(
 
         task.output = {
             "possible_secrets": sum(
-                1 for finding in facts.blockers
-                if finding.code == "SECRET_COMMITTED"
+                1 for finding in facts.blockers if finding.code == "SECRET_COMMITTED"
             ),
         }
 
@@ -211,10 +200,7 @@ def analyze_repository_with_trace(
     # ------------------------------------------------------------------
     plan = plan_resolution(facts, params)
 
-    facts.policy_decisions = [
-        decision.as_dict()
-        for decision in plan.decisions
-    ]
+    facts.policy_decisions = [decision.as_dict() for decision in plan.decisions]
 
     facts.escalations.update(plan.user_roots)
 
@@ -226,7 +212,6 @@ def analyze_repository_with_trace(
     # 7. Resolve ambiguity
     # ------------------------------------------------------------------
     with run.task("resolve_ambiguity_with_llm") as task:
-
         # Keep policy diagnostics inside the existing trace task.
         # This avoids introducing a new task into the trace sequence.
         task.output = {
@@ -235,53 +220,43 @@ def analyze_repository_with_trace(
             "llm_services": len(plan.llm_roots),
             "user_escalations": len(plan.user_roots),
             "actions": {
-                action.value: sum(
-                    decision.action is action
-                    for decision in plan.decisions
-                )
+                action.value: sum(decision.action is action for decision in plan.decisions)
                 for action in PolicyAction
             },
         }
 
         # No LLM configured or available.
         if llm is None or not llm.available:
-            skipped_reason = (
-                "no LLM provider is configured (MOCKED-ONLY)"
-            )
+            skipped_reason = "no LLM provider is configured (MOCKED-ONLY)"
 
         # Policy does not require an LLM call.
         elif not plan.will_call_llm:
             if not plan.user_roots:
-                skipped_reason = (
-                    "nothing ambiguous enough to need a model"
-                )
+                skipped_reason = "nothing ambiguous enough to need a model"
             else:
-                skipped_reason = (
-                    "policy escalated to the user instead of "
-                    "calling a model"
-                )
+                skipped_reason = "policy escalated to the user instead of calling a model"
 
         # LLM resolution is required.
         if skipped_reason is not None:
             task.skipped = True
 
-            task.output.update({
-                "reason": skipped_reason,
-                "user_escalations": plan.user_roots,
-            })
+            task.output.update(
+                {
+                    "reason": skipped_reason,
+                    "user_escalations": plan.user_roots,
+                }
+            )
 
         else:
-            assert llm is not None
+            if llm is None:  # pragma: no cover - guarded by skipped_reason above
+                raise RuntimeError("LLM resolution requested without a gateway")
 
             budget.check(Stage.ANALYZE)
 
             resolution = resolve_with_llm_detailed(
                 facts,
                 llm,
-                [
-                    facts.services[root]
-                    for root in plan.llm_roots
-                ],
+                [facts.services[root] for root in plan.llm_roots],
                 apply_rule=params.apply_rule,
             )
 
@@ -307,9 +282,7 @@ def analyze_repository_with_trace(
             facts,
             repository=request.repository,
             answers=request.user_answers,
-            duration_ms=int(
-                (time.monotonic() - started) * 1000
-            ),
+            duration_ms=int((time.monotonic() - started) * 1000),
             model=model_used,
         )
 
@@ -318,11 +291,7 @@ def analyze_repository_with_trace(
             "blockers": len(report.blockers),
             "warnings": len(report.warnings),
             "missing_info": len(report.missing_info),
-            "recommendation": (
-                report.recommendation.method
-                if report.recommendation
-                else None
-            ),
+            "recommendation": (report.recommendation.method if report.recommendation else None),
         }
 
     # ------------------------------------------------------------------

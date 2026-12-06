@@ -30,4 +30,3 @@ def reportable_service_candidates(facts: Facts) -> list[ServiceCandidate]:
         kept.append(svc)
 
     return kept
-

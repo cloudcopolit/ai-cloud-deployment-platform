@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 SPEC = importlib.util.spec_from_file_location(
     "selective_eval",
     Path(__file__).parents[1] / "eval" / "selective_eval.py",
@@ -12,25 +14,42 @@ SPEC.loader.exec_module(mod)
 def test_attempt_success_failure_and_legacy_aliases_are_reported_separately():
     rows = [
         {
-            "case_id": "1", "repository": "r1", "task": "service_type",
-            "policy": "selective", "gold": "http",
-            "deterministic_prediction": "worker", "final_prediction": "http",
-            "llm_call_attempted": True, "llm_call_succeeded": True,
-            "llm_call_failed": False, "evidence_valid_type": True,
+            "case_id": "1",
+            "repository": "r1",
+            "task": "service_type",
+            "policy": "selective",
+            "gold": "http",
+            "deterministic_prediction": "worker",
+            "final_prediction": "http",
+            "llm_call_attempted": True,
+            "llm_call_succeeded": True,
+            "llm_call_failed": False,
+            "evidence_valid_type": True,
         },
         {
-            "case_id": "2", "repository": "r2", "task": "service_type",
-            "policy": "selective", "gold": "worker",
-            "deterministic_prediction": "worker", "final_prediction": "http",
-            "llm_call_attempted": True, "llm_call_succeeded": False,
-            "llm_call_failed": True, "llm_failure_code": "provider_timeout",
+            "case_id": "2",
+            "repository": "r2",
+            "task": "service_type",
+            "policy": "selective",
+            "gold": "worker",
+            "deterministic_prediction": "worker",
+            "final_prediction": "http",
+            "llm_call_attempted": True,
+            "llm_call_succeeded": False,
+            "llm_call_failed": True,
+            "llm_failure_code": "provider_timeout",
             "evidence_valid_type": False,
         },
         {
-            "case_id": "3", "repository": "r3", "task": "service_type",
-            "policy": "selective", "gold": "http",
-            "deterministic_prediction": "http", "final_prediction": "http",
-            "llm_call_attempted": False, "llm_call_succeeded": False,
+            "case_id": "3",
+            "repository": "r3",
+            "task": "service_type",
+            "policy": "selective",
+            "gold": "http",
+            "deterministic_prediction": "http",
+            "final_prediction": "http",
+            "llm_call_attempted": False,
+            "llm_call_succeeded": False,
             "llm_call_failed": False,
         },
     ]
@@ -60,16 +79,26 @@ def test_attempt_success_failure_and_legacy_aliases_are_reported_separately():
 def test_evidence_validity_is_task_specific():
     rows = [
         {
-            "case_id": "type", "repository": "r1", "task": "service_type",
-            "policy": "selective", "gold": "http",
-            "deterministic_prediction": None, "final_prediction": "http",
-            "evidence_valid_type": True, "evidence_valid_port": False,
+            "case_id": "type",
+            "repository": "r1",
+            "task": "service_type",
+            "policy": "selective",
+            "gold": "http",
+            "deterministic_prediction": None,
+            "final_prediction": "http",
+            "evidence_valid_type": True,
+            "evidence_valid_port": False,
         },
         {
-            "case_id": "port", "repository": "r2", "task": "port",
-            "policy": "selective", "gold": 8080,
-            "deterministic_prediction": None, "final_prediction": 8080,
-            "evidence_valid_type": False, "evidence_valid_port": True,
+            "case_id": "port",
+            "repository": "r2",
+            "task": "port",
+            "policy": "selective",
+            "gold": 8080,
+            "deterministic_prediction": None,
+            "final_prediction": 8080,
+            "evidence_valid_type": False,
+            "evidence_valid_port": True,
         },
     ]
     groups = mod.evaluate(rows, bootstrap_samples=0)["groups"]
@@ -79,15 +108,16 @@ def test_evidence_validity_is_task_specific():
 
 def test_call_accounting_rejects_impossible_status_combinations():
     row = {
-        "case_id": "bad", "repository": "r1", "task": "service_type",
-        "policy": "selective", "gold": "http",
-        "deterministic_prediction": None, "final_prediction": "http",
-        "llm_call_attempted": False, "llm_call_succeeded": True,
+        "case_id": "bad",
+        "repository": "r1",
+        "task": "service_type",
+        "policy": "selective",
+        "gold": "http",
+        "deterministic_prediction": None,
+        "final_prediction": "http",
+        "llm_call_attempted": False,
+        "llm_call_succeeded": True,
         "llm_call_failed": False,
     }
-    try:
+    with pytest.raises(ValueError, match="requires llm_call_attempted"):
         mod.evaluate([row], bootstrap_samples=0)
-    except ValueError as exc:
-        assert "requires llm_call_attempted" in str(exc)
-    else:
-        raise AssertionError("expected inconsistent call accounting to fail")

@@ -145,6 +145,7 @@ def test_unusable_model_listing_is_skipped_and_the_next_provider_answers() -> No
     assert response.data == Answer(value=8)
     assert empty.prompts == []
 
+
 def test_http_413_preserves_status_and_request_bytes_in_gateway_diagnostics() -> None:
     provider = FakeProvider(
         "groq",
@@ -164,6 +165,4 @@ def test_http_413_preserves_status_and_request_bytes_in_gateway_diagnostics() ->
 
     assert exc.value.info.code is ErrorCode.LLM_UNAVAILABLE
     assert exc.value.info.retryable is False
-    assert exc.value.info.details["attempts"] == (
-        "groq:invalid_request:http=413:bytes=123456"
-    )
+    assert exc.value.info.details["attempts"] == ("groq:invalid_request:http=413:bytes=123456")

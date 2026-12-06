@@ -50,11 +50,19 @@ def test_no_service_candidates_means_a_blocker_and_no_model_call() -> None:
 def test_answer_for_a_service_the_analyzer_never_found_is_ignored() -> None:
     answer = {
         "services": [
-            {"path": "ghost", "kind": "http", "port": 80, "evidence_file": "Dockerfile", "reason": "x"}
+            {
+                "path": "ghost",
+                "kind": "http",
+                "port": 80,
+                "evidence_file": "Dockerfile",
+                "reason": "x",
+            }
         ]
     }
     files = {"Dockerfile": "FROM node:24-slim\nCOPY . .\nCMD node consumer.js\n"}
-    outcome = run_policy(files, gateway(FakeProvider("anthropic", [json.dumps(answer)])), PolicyParams())
+    outcome = run_policy(
+        files, gateway(FakeProvider("anthropic", [json.dumps(answer)])), PolicyParams()
+    )
     assert [s.path for s in outcome.report.services] == ["."]
     assert outcome.report.services[0].service_type is ServiceType.OTHER
 
@@ -67,10 +75,18 @@ def test_worker_answer_never_receives_a_port_even_with_directive_evidence() -> N
     }
     answer = {
         "services": [
-            {"path": ".", "kind": "worker", "port": 9090, "evidence_file": "bootstrap.yml", "reason": "x"}
+            {
+                "path": ".",
+                "kind": "worker",
+                "port": 9090,
+                "evidence_file": "bootstrap.yml",
+                "reason": "x",
+            }
         ]
     }
-    outcome = run_policy(files, gateway(FakeProvider("anthropic", [json.dumps(answer)])), PolicyParams())
+    outcome = run_policy(
+        files, gateway(FakeProvider("anthropic", [json.dumps(answer)])), PolicyParams()
+    )
     svc = outcome.report.services[0]
     assert svc.service_type is ServiceType.WORKER
     assert svc.port is None
@@ -82,10 +98,18 @@ def test_unknown_kind_answer_changes_nothing() -> None:
     files = {"Dockerfile": "FROM node:24-slim\nCOPY . .\nCMD node consumer.js\n"}
     answer = {
         "services": [
-            {"path": ".", "kind": "unknown", "port": None, "evidence_file": "Dockerfile", "reason": "?"}
+            {
+                "path": ".",
+                "kind": "unknown",
+                "port": None,
+                "evidence_file": "Dockerfile",
+                "reason": "?",
+            }
         ]
     }
-    outcome = run_policy(files, gateway(FakeProvider("anthropic", [json.dumps(answer)])), PolicyParams())
+    outcome = run_policy(
+        files, gateway(FakeProvider("anthropic", [json.dumps(answer)])), PolicyParams()
+    )
     assert outcome.report.services[0].service_type is ServiceType.OTHER
     assert outcome.resolution is not None
     assert outcome.resolution.details[0].reject_reason == "nothing_to_apply"
