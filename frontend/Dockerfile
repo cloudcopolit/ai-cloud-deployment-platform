@@ -26,6 +26,7 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS dev
 
 COPY --chown=1000:1000 . .
+RUN mkdir -p /app/.next
 EXPOSE 3000
 CMD ["pnpm", "dev", "--hostname", "0.0.0.0"]
 
