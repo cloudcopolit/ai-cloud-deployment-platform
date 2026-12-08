@@ -155,7 +155,7 @@ def main() -> int:
     store = ChromaPolicyVectorStore(
         corpus=FULL_POLICY_CORPUS,
         collection_name="bench_hybrid_rag_v1",
-        embedding_backend="sentence_transformers" if use_neural else "hashed_ngram",
+        embedding_backend="sentence_transformers" if use_neural else "tfidf_dense",
     )
     results: dict[str, Any] = {
         "corpus_size": len(FULL_POLICY_CORPUS),

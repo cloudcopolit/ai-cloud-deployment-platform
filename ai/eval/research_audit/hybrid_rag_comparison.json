@@ -2,28 +2,28 @@
   "corpus_size": 25,
   "n_scenarios": 16,
   "vector_db": "chromadb",
-  "embedding_backend": "hashed_ngram",
+  "embedding_backend": "tfidf_dense",
   "modes": {
     "bm25": {
       "recall_at_4": 0.9375,
       "precision_at_4": 0.3281,
-      "mrr": 0.8438,
-      "ndcg_at_4": 0.8683,
-      "mean_latency_ms": 0.62
+      "mrr": 0.875,
+      "ndcg_at_4": 0.8953,
+      "mean_latency_ms": 1.76
     },
     "vector": {
-      "recall_at_4": 0.875,
-      "precision_at_4": 0.3125,
-      "mrr": 0.8125,
-      "ndcg_at_4": 0.8037,
-      "mean_latency_ms": 1.38
+      "recall_at_4": 0.9688,
+      "precision_at_4": 0.3438,
+      "mrr": 0.9219,
+      "ndcg_at_4": 0.9259,
+      "mean_latency_ms": 14.33
     },
     "hybrid": {
-      "recall_at_4": 0.875,
-      "precision_at_4": 0.3125,
-      "mrr": 0.8125,
-      "ndcg_at_4": 0.8212,
-      "mean_latency_ms": 1.93
+      "recall_at_4": 0.9375,
+      "precision_at_4": 0.3281,
+      "mrr": 0.9062,
+      "ndcg_at_4": 0.9094,
+      "mean_latency_ms": 14.52
     }
   }
 }

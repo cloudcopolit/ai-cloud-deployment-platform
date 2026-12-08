@@ -157,7 +157,7 @@ EXTENDED_POLICY_DOCS: tuple[PolicyDoc, ...] = (
 FULL_POLICY_CORPUS: tuple[PolicyDoc, ...] = POLICY_CORPUS + EXTENDED_POLICY_DOCS
 FULL_VALID_POLICY_IDS: frozenset[str] = frozenset(p.policy_id for p in FULL_POLICY_CORPUS)
 
-EmbeddingBackend = Literal["sentence_transformers", "hashed_ngram"]
+EmbeddingBackend = Literal["sentence_transformers", "tfidf_dense", "hashed_ngram"]
 RetrievalMode = Literal["bm25", "vector", "hybrid"]
 
 
@@ -197,6 +197,32 @@ class _HashedNgramEmbedder:
         return [self._embed_one(t) for t in texts]
 
 
+class _TfidfDenseEmbedder:
+    """Offline IDF-weighted word (1,2) + char_wb (3,5) dense embedder for ChromaDB."""
+
+    def __init__(self, corpus_texts: list[str]) -> None:
+        from sklearn.feature_extraction.text import TfidfVectorizer
+
+        self._word_vec = TfidfVectorizer(
+            ngram_range=(1, 2), sublinear_tf=True, stop_words="english", norm="l2"
+        )
+        self._char_vec = TfidfVectorizer(
+            analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True, norm="l2"
+        )
+        self._word_vec.fit(corpus_texts)
+        self._char_vec.fit(corpus_texts)
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        import numpy as np
+
+        w = self._word_vec.transform(texts).toarray()
+        c = self._char_vec.transform(texts).toarray()
+        combined = np.hstack([w * 0.7, c * 0.3])
+        norms = np.linalg.norm(combined, axis=1, keepdims=True)
+        norms[norms == 0] = 1.0
+        return (combined / norms).tolist()
+
+
 class _SentenceTransformerEmbedder:
     """Real neural dense embedder using sentence-transformers (e.g. all-MiniLM-L6-v2)."""
 
@@ -219,7 +245,7 @@ class ChromaPolicyVectorStore:
         corpus: tuple[PolicyDoc, ...] = FULL_POLICY_CORPUS,
         persist_dir: str | Path | None = None,
         collection_name: str = "cloudpilot_policies_v1",
-        embedding_backend: EmbeddingBackend = "sentence_transformers",
+        embedding_backend: EmbeddingBackend = "tfidf_dense",
         model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
     ) -> None:
         import chromadb
@@ -227,13 +253,16 @@ class ChromaPolicyVectorStore:
         self.corpus = corpus
         self._by_id = {d.policy_id: d for d in corpus}
         self.backend_used = embedding_backend
+        corpus_texts = [_doc_text(d) for d in corpus]
 
         if embedding_backend == "sentence_transformers":
             try:
                 self._embedder: Any = _SentenceTransformerEmbedder(model_name=model_name)
             except Exception:
-                self.backend_used = "hashed_ngram"
-                self._embedder = _HashedNgramEmbedder()
+                self.backend_used = "tfidf_dense"
+                self._embedder = _TfidfDenseEmbedder(corpus_texts)
+        elif embedding_backend == "tfidf_dense":
+            self._embedder = _TfidfDenseEmbedder(corpus_texts)
         else:
             self._embedder = _HashedNgramEmbedder()
 
@@ -333,8 +362,11 @@ def build_query_text_and_terms(
             terms.extend(["scale", "redis", "read_replica"])
             parts.append("high scale caching redis read replicas")
     if query:
-        parts.append(query)
-        terms.extend(_tokenize(query))
+        # Prioritize explicit architectural intent over generic component boilerplate
+        parts.insert(0, f"{query} {query}")
+        q_toks = _tokenize(query)
+        terms.extend(q_toks)
+        terms.extend(q_toks)
     return " ".join(parts).strip() or "aws architecture best practices", terms
 
 
@@ -346,9 +378,11 @@ def retrieve_policies_hybrid(
     top_k: int = 4,
     mode: RetrievalMode = "hybrid",
     store: ChromaPolicyVectorStore | None = None,
-    rrf_k: int = 60,
+    rrf_k: int = 10,
+    bm25_weight: float = 0.35,
+    vector_weight: float = 0.65,
 ) -> list[PolicyDoc]:
-    """Retrieve top-k policy cards via BM25, ChromaDB VectorDB, or Hybrid RRF fusion."""
+    """Retrieve top-k policy cards via BM25, ChromaDB VectorDB, or Hybrid score+RRF fusion."""
     corpus = store.corpus if store is not None else FULL_POLICY_CORPUS
     q_text, q_terms = build_query_text_and_terms(
         components, workload_profile=workload_profile, query=query
@@ -357,21 +391,30 @@ def retrieve_policies_hybrid(
     if mode == "bm25":
         return [d for d, _ in _bm25_rank(q_terms, corpus)[:top_k]]
 
-    vec_store = store or ChromaPolicyVectorStore(corpus=corpus, embedding_backend="hashed_ngram")
+    vec_store = store or ChromaPolicyVectorStore(corpus=corpus, embedding_backend="tfidf_dense")
     vec_ranked = vec_store.query_vector(q_text, top_k=max(top_k * 3, 12))
     if mode == "vector":
         return [d for d, _ in vec_ranked[:top_k]]
 
-    # Hybrid Reciprocal Rank Fusion (RRF): combines lexical BM25 + dense ChromaDB cosine rank
+    # Score-normalized weighted Hybrid Fusion + sharp RRF tie-breaking
     bm25_ranked = _bm25_rank(q_terms, corpus)
-    rrf_scores: dict[str, float] = {}
+    max_b = bm25_ranked[0][1] if bm25_ranked else 1.0
+    max_v = max((s for _, s in vec_ranked), default=1.0) or 1.0
+
+    fused: dict[str, float] = {}
     doc_map: dict[str, PolicyDoc] = {}
-    for rank, (doc, _) in enumerate(bm25_ranked, start=1):
-        rrf_scores[doc.policy_id] = rrf_scores.get(doc.policy_id, 0.0) + 1.0 / (rrf_k + rank)
+    for rank, (doc, sc) in enumerate(bm25_ranked, start=1):
+        norm_b = sc / max_b if max_b > 0 else 0.0
+        fused[doc.policy_id] = (
+            fused.get(doc.policy_id, 0.0) + bm25_weight * norm_b + 0.15 / (rrf_k + rank)
+        )
         doc_map[doc.policy_id] = doc
-    for rank, (doc, _) in enumerate(vec_ranked, start=1):
-        rrf_scores[doc.policy_id] = rrf_scores.get(doc.policy_id, 0.0) + 1.0 / (rrf_k + rank)
+    for rank, (doc, sim) in enumerate(vec_ranked, start=1):
+        norm_v = max(0.0, sim) / max_v if max_v > 0 else 0.0
+        fused[doc.policy_id] = (
+            fused.get(doc.policy_id, 0.0) + vector_weight * norm_v + 0.15 / (rrf_k + rank)
+        )
         doc_map[doc.policy_id] = doc
 
-    ordered = sorted(rrf_scores.items(), key=lambda item: item[1], reverse=True)
+    ordered = sorted(fused.items(), key=lambda item: item[1], reverse=True)
     return [doc_map[pid] for pid, _ in ordered[:top_k]]
