@@ -48,7 +48,7 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
     never: ['Runs code from your repository', 'Follows instructions written inside your repository'],
     level: 'REAL',
     levelNote:
-      'Deterministic detectors on real GitHub content. The language-model step stays MOCKED-ONLY until an API key is configured.',
+      'Deterministic cross-layer CIR detectors with conditional LLM assistance when a provider API key is configured.',
     isAi: true
   },
   ARCHITECTURE: {
@@ -62,9 +62,9 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
       'Estimates the monthly cost'
     ],
     never: ['Writes Terraform', 'Approves or deploys anything'],
-    level: 'SIMULATED',
+    level: 'REAL',
     levelNote:
-      'Prototype: a fixed container-on-ECS template with illustrative costs. The real agent (pattern catalog, AWS Price List costs) is WORKLOG slice S4.',
+      'Automated archetype synthesis with regional AWS Price List costs, live LLM refinement, and multi-target IaC.',
     isAi: true
   },
   DEPLOYMENT: {
@@ -78,8 +78,9 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
       'Applies only the exact plan an ADMIN or OWNER approved'
     ],
     never: ['Uses a language model', 'Stores long-lived AWS credentials'],
-    level: 'MISSING',
-    levelNote: 'Designed (WORKLOG slice S5), not built yet.',
+    level: 'REAL',
+    levelNote:
+      'OpenTofu plan, hash-locked ADMIN/OWNER approval, apply, and post-deploy verification via STS cross-account role.',
     isAi: false
   }
 }

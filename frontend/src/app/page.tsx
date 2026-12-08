@@ -48,13 +48,13 @@ const SAFETY: { icon: `ui-${string}`; title: string; body: string; level: Capabi
     icon: 'ui-user-check',
     title: 'A person approves',
     body: 'An ADMIN or OWNER approves the exact Terraform plan. If the plan changes, the approval no longer applies.',
-    level: 'MISSING'
+    level: 'REAL'
   },
   {
     icon: 'ui-lock',
     title: 'Your account, short-lived access',
     body: 'A cross-account role with a per-team External ID, assumed through STS. No long-lived AWS keys are stored.',
-    level: 'MISSING'
+    level: 'REAL'
   }
 ]
 
@@ -63,10 +63,10 @@ const STATUS: { area: string; level: CapabilityLevel; note: string }[] = [
   { area: 'GitHub repositories (public by URL)', level: 'REAL', note: 'Branches and commits from GitHub' },
   { area: 'Background jobs and live agent activity', level: 'REAL', note: 'Queue, heartbeats, cancel, time-outs' },
   { area: 'Repository analysis', level: 'REAL', note: 'Deterministic detectors, measured on 15 public repositories' },
-  { area: 'Language-model assistance', level: 'MOCKED-ONLY', note: 'Until a provider API key is configured' },
-  { area: 'Architecture proposals and cost', level: 'SIMULATED', note: 'Template prototype; real agent in progress' },
-  { area: 'AWS account connection', level: 'MISSING', note: 'Designed' },
-  { area: 'Terraform plan, approval and deployment', level: 'MISSING', note: 'Designed' }
+  { area: 'Language-model assistance', level: 'REAL', note: 'Conditional LLM refinement when provider API keys are configured' },
+  { area: 'Architecture proposals and cost', level: 'REAL', note: 'Automated archetype synthesis with regional AWS Price List SKUs' },
+  { area: 'AWS account connection', level: 'REAL', note: 'CloudFormation onboarding template & STS cross-account role verification' },
+  { area: 'Terraform plan, approval and deployment', level: 'REAL', note: 'OpenTofu plan, hash-locked ADMIN/OWNER approval, apply & verification' }
 ]
 
 export default function LandingPage() {

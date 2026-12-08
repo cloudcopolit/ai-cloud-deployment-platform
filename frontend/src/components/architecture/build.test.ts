@@ -37,9 +37,9 @@ const plan: ArchitecturePlan = {
     currency: 'USD',
     monthly_total: 52.5,
     lines: [
-      { component_id: 'api', monthly_usd: 18.5, basis: 'x' },
-      { component_id: 'alb', monthly_usd: 18, basis: 'x' },
-      { component_id: 'db', monthly_usd: 16, basis: 'x' }
+      { component_id: 'api', monthly_usd: 18.5, basis: 'x', pricing_source: 'price_table' },
+      { component_id: 'alb', monthly_usd: 18, basis: 'x', pricing_source: 'price_table' },
+      { component_id: 'db', monthly_usd: 16, basis: 'x', pricing_source: 'price_table' }
     ],
     pricing_as_of: '2026-10-01',
     confidence: 0.9
