@@ -104,9 +104,7 @@ def generate_github_actions(
     bindings = ecs_bindings(plan)
     tag = "$GITHUB_SHA"
     if include_staging and not has_ecs:
-        raise ValueError(
-            "Staging digest promotion currently requires at least one ECS service."
-        )
+        raise ValueError("Staging digest promotion currently requires at least one ECS service.")
     if include_staging and len({binding.repository for binding in bindings.values()}) > 1:
         raise ValueError(
             "Staging digest promotion currently requires one ECS image repository; "
@@ -180,13 +178,8 @@ def generate_github_actions(
                 ]
             )
         else:
-            cfn_overrides = (
-                f" --parameter-overrides Environment={environment}"
-                + (
-                    " " + iac_args.removeprefix(" --parameter-overrides ")
-                    if iac_args
-                    else ""
-                )
+            cfn_overrides = f" --parameter-overrides Environment={environment}" + (
+                " " + iac_args.removeprefix(" --parameter-overrides ") if iac_args else ""
             )
             steps.append(
                 {
@@ -268,8 +261,7 @@ def generate_github_actions(
                     "env": {"PREVIOUS_IMAGE_DIGEST": f"${{{{ vars.{prev_var} }}}}"},
                     "run": (
                         'test -n "$PREVIOUS_IMAGE_DIGEST" || '
-                        f'{{ echo "{prev_var} is not configured"; exit 1; }}; '
-                        + rollback_cmd
+                        f'{{ echo "{prev_var} is not configured"; exit 1; }}; ' + rollback_cmd
                     ),
                 }
             )

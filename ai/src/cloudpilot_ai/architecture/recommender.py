@@ -27,10 +27,12 @@ from cloudpilot_ai.contracts import (
     CostEstimate,
     CostLine,
     DetectedService,
+    Finding,
     Impact,
     PriceRateEvidence,
     SecurityDesign,
     ServiceType,
+    Severity,
     Strict,
     WorkloadProfile,
 )
@@ -945,11 +947,24 @@ def _build_architecture(
             workload_profile=workload_profile,
         )
 
+    risks = list(report.warnings)
+    if region_fallback:
+        risks.insert(
+            0,
+            Finding(
+                code="NOT_AUTOMATED",
+                severity=Severity.WARNING,
+                message=(
+                    f"No AWS price table for region '{eff_region}'; deployment is not automated."
+                ),
+            ),
+        )
+
     return ArchitecturePlan(
         schema_version="1.1",
         source_analysis_id=source_analysis_id,
         archetype=None,
-        automated=True,
+        automated=not region_fallback,
         region=eff_region,
         workload_profile=workload_profile,
         components=components,
@@ -964,7 +979,7 @@ def _build_architecture(
             public_endpoints=public_endpoints,
         ),
         cost=cost,
-        risks=list(report.warnings),
+        risks=risks,
         requires_human_approval=True,
     )
 

@@ -14,13 +14,13 @@ from app.modules.auth.router import router as auth_router
 
 
 def test_architecture_router_exposes_phase2_4_endpoints() -> None:
-    paths = {route.path for route in router.routes}
+    paths = {getattr(route, "path", None) for route in router.routes}
     assert "/analyses/{analysis_id}/architectures" in paths
     assert "/architectures/clarify" in paths
     assert "/architectures/{architecture_id}/versions/{version_number}/edit" in paths
     assert "/architectures/{architecture_id}/versions/{version_number}/template" in paths
 
-    auth_paths = {route.path for route in auth_router.routes}
+    auth_paths = {getattr(route, "path", None) for route in auth_router.routes}
     assert "/auth/github/login" in auth_paths
     assert "/auth/google/login" in auth_paths
     assert "/auth/google/callback" in auth_paths

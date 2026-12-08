@@ -130,7 +130,7 @@ def test_github_actions_can_require_staging_before_production() -> None:
     assert "image_digest_api=${{ needs.build.outputs.image_digest }}" in prod_runs
     assert "PREVIOUS_STAGING_IMAGE_DIGEST" in content
     assert "PREVIOUS_PRODUCTION_IMAGE_DIGEST" in content
-    assert 'image_digest_api=$PREVIOUS_IMAGE_DIGEST' in staging_runs
+    assert "image_digest_api=$PREVIOUS_IMAGE_DIGEST" in staging_runs
     assert "aws ecs wait services-stable" in staging_runs
     assert "workspace select -or-create staging" in staging_runs
     assert "workspace select -or-create production" in prod_runs
@@ -154,9 +154,7 @@ def test_github_actions_can_require_staging_before_production() -> None:
     cfn_staging_runs = "\n".join(
         step.get("run", "") for step in cfn_parsed["jobs"]["deploy_staging"]["steps"]
     )
-    cfn_prod_runs = "\n".join(
-        step.get("run", "") for step in cfn_parsed["jobs"]["deploy"]["steps"]
-    )
+    cfn_prod_runs = "\n".join(step.get("run", "") for step in cfn_parsed["jobs"]["deploy"]["steps"])
     assert "--stack-name shop-api-staging-stack" in cfn_staging_runs
     assert "--stack-name shop-api-production-stack" in cfn_prod_runs
     assert "Environment=staging" in cfn_staging_runs
