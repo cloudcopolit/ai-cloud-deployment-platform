@@ -39,7 +39,7 @@ from cloudpilot_ai.analysis.snapshot import Snapshot
 from cloudpilot_ai.contracts import AnalysisReport, AnalysisRequest, Stage
 from cloudpilot_ai.errors import AgentError, Budget
 from cloudpilot_ai.intelligence import ArtifactCache, take_scoped_snapshot
-from cloudpilot_ai.models.cir import CloudPilotIR
+from cloudpilot_ai.models.cir import CloudPilotIR, RepositoryInventory
 from cloudpilot_ai.models.communication import CommunicationMatrix
 from cloudpilot_ai.models.findings import ComprehensiveReport, DiagnosticFinding
 from cloudpilot_ai.models.graphs import ArchitectureGraphs
@@ -82,6 +82,7 @@ def build_diagnostic_graph(
     cache: ArtifactCache | None = None,
     enable_grounding_gate: bool = True,
     enable_remediation_advisor: bool = False,
+    enable_cir: bool = True,
 ) -> Any:
     """Build the conditional LangGraph execution graph for comprehensive analysis."""
 
@@ -112,6 +113,22 @@ def build_diagnostic_graph(
     def build_cir_and_rules(state: DiagnosticState) -> DiagnosticState:
         budget.check(Stage.ANALYZE)
         req = state["request"]
+        if not enable_cir:
+            return {
+                "bundle": DeterministicBundle(
+                    cir=CloudPilotIR(
+                        repo_name=req.repository.name,
+                        sub_path=req.sub_path,
+                        inventory=RepositoryInventory(
+                            total_listed=0, total_read=0, total_ignored=0
+                        ),
+                    ),
+                    graphs=ArchitectureGraphs(),
+                    matrix=CommunicationMatrix(),
+                    findings=[],
+                ),
+                "llm_proposals": [],
+            }
         bundle = run_deterministic_engine(
             state["snapshot"], state["facts"], sub_path=req.sub_path, cache=cache
         )
@@ -232,6 +249,7 @@ def run_comprehensive_analysis(
     cache: ArtifactCache | None = None,
     enable_grounding_gate: bool = True,
     enable_remediation_advisor: bool = False,
+    enable_cir: bool = True,
 ) -> ComprehensiveOutcome:
     """Execute the full conditional LangGraph diagnostic pipeline."""
     started = time.monotonic()
@@ -245,6 +263,7 @@ def run_comprehensive_analysis(
         cache=cache,
         enable_grounding_gate=enable_grounding_gate,
         enable_remediation_advisor=enable_remediation_advisor,
+        enable_cir=enable_cir,
     )
     final: DiagnosticState = graph.invoke({"request": request, "started": started})
     facts = final["facts"]

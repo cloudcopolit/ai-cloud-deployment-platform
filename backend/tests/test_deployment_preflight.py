@@ -60,3 +60,13 @@ def test_preflight_blocks_unsafe_cidrs_invalid_env_and_missing_components() -> N
         ingress_cidrs=["not-a-cidr"],
     )
     assert any("IPv4 CIDRs" in item for item in bad_syntax)
+
+    wrong_account = validate_deployment_request(
+        _plan(),
+        environment="staging",
+        account_region="us-east-1",
+        image_uri=valid_digest,
+        ingress_cidrs=["203.0.113.7/32"],
+        aws_account_id="999999999999",
+    )
+    assert any("target AWS account's ECR registry" in item for item in wrong_account)

@@ -36,6 +36,7 @@ from cloudpilot_ai.evaluation.statistics import (
     ArmSample,
     analyze_selective_tradeoff,
     compare_paired_samples,
+    holm_bonferroni_adjust,
     mcnemar_exact_p,
     sensitivity_analysis,
     stratify_metric,
@@ -151,6 +152,10 @@ def test_statistics_paired_comparison_sensitivity_and_selective_tradeoff() -> No
     assert comp.significant_at_0_05 is True
 
     assert mcnemar_exact_p(0, 7) < 0.02
+    holm = holm_bonferroni_adjust({"a": 0.001, "b": 0.04, "c": 0.5})
+    assert holm["a"] == pytest.approx(0.003)
+    assert holm["b"] == pytest.approx(0.08)
+    assert holm["c"] == pytest.approx(0.5)
 
     sens = sensitivity_analysis([0.1, 0.85, 0.88, 0.90, 0.92, 1.0], drop_each_side=1)
     assert sens.n_full == 6

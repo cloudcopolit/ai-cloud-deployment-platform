@@ -154,11 +154,12 @@ def google_callback(
     sub = str(info.get("sub") or "")
     if not sub:
         return login_failed
+    verified_email = info.get("email") if info.get("email_verified") is True else None
     user = service.upsert_external_user(
         db,
         external_id=f"google:{sub[:40]}",
         name=info.get("name"),
-        email=info.get("email"),
+        email=verified_email,
         avatar_url=info.get("picture"),
     )
     response = RedirectResponse(f"{settings.frontend_url}/dashboard", status_code=302)

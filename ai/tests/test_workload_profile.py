@@ -196,3 +196,10 @@ def test_fargate_cpu_memory_calculated_from_runtime_role_stack_and_load() -> Non
     go_plan = recommend_architecture(go_report, source_analysis_id=uuid4(), workload_profile=wp)
     go_ecs = next(c for c in go_plan.components if c.type == ComponentType.ECS_SERVICE)
     assert (go_ecs.config["cpu"], go_ecs.config["memory"]) == (256, 512)
+
+    # Oversized single-task capacity raises ValueError instead of silently clamping
+    import pytest
+    from cloudpilot_ai.architecture.recommender import _snap_to_fargate_tier
+
+    with pytest.raises(ValueError, match="exceeds the maximum supported AWS Fargate task tier"):
+        _snap_to_fargate_tier(8192, 65536)

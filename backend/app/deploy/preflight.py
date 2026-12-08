@@ -30,6 +30,7 @@ def validate_deployment_request(
     account_region: str,
     image_uri: str,
     ingress_cidrs: list[str],
+    aws_account_id: str | None = None,
 ) -> list[str]:
     """Return blocking preflight findings without making AWS calls."""
     findings: list[str] = []
@@ -39,6 +40,13 @@ def validate_deployment_request(
         findings.append("architecture region does not match the target AWS account region")
     if not IMAGE_DIGEST.fullmatch(image_uri):
         findings.append("image_uri must be an immutable sha256 image digest")
+    elif aws_account_id is not None:
+        expected_prefix = f"{aws_account_id}.dkr.ecr.{account_region}.amazonaws.com/"
+        if not image_uri.startswith(expected_prefix):
+            findings.append(
+                "image_uri must belong to the target AWS account's ECR registry "
+                "in the target region"
+            )
     if not ingress_cidrs:
         findings.append("at least one ingress CIDR is required")
     elif _invalid_ingress_cidrs(ingress_cidrs):

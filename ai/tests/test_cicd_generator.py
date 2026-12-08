@@ -110,7 +110,7 @@ def test_github_actions_can_require_staging_before_production() -> None:
 
     plan = _sample_plan()
     tf_hcl = generate_tf_template(plan)
-    assert 'variable "environment"' in tf_hcl
+    assert 'variable "deployment_environment"' in tf_hcl
     assert 'variable "image_digest_api"' in tf_hcl
 
     content = generate_github_actions(plan, service_name="shop-api", include_staging=True)
@@ -126,6 +126,10 @@ def test_github_actions_can_require_staging_before_production() -> None:
         step.get("run", "") for step in parsed["jobs"]["deploy_staging"]["steps"]
     )
     prod_runs = "\n".join(step.get("run", "") for step in parsed["jobs"]["deploy"]["steps"])
+    assert "deployment_environment=staging" in staging_runs
+    assert "deployment_environment=production" in prod_runs
+    assert "STAGING_HEALTH_URL is required" in staging_runs
+    assert "PRODUCTION_HEALTH_URL is required" in prod_runs
     assert "image_digest_api=${{ needs.build.outputs.image_digest }}" in staging_runs
     assert "image_digest_api=${{ needs.build.outputs.image_digest }}" in prod_runs
     assert "PREVIOUS_STAGING_IMAGE_DIGEST" in content
@@ -137,6 +141,13 @@ def test_github_actions_can_require_staging_before_production() -> None:
     assert "if: failure()" in content
     assert "continue-on-error" not in content
     assert validate_cicd_artifact("github_actions", content).valid is True
+
+    # Non-HTTP workloads can explicitly opt out of HTTP health checks
+    no_http = generate_github_actions(
+        plan, service_name="shop-api", include_staging=True, health_check_mode="none"
+    )
+    assert "HEALTH_URL" not in no_http
+    assert validate_cicd_artifact("github_actions", no_http).valid is True
 
     cfn_plan = _sample_plan()
     cfn_plan.components.insert(

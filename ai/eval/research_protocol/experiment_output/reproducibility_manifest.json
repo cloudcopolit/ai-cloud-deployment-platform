@@ -1,12 +1,12 @@
 {
   "schema_version": "1.1",
-  "timestamp_utc": "2026-12-08T18:09:36.756808+00:00",
+  "timestamp_utc": "2026-12-08T18:54:02.098802+00:00",
   "execution_mode": "offline",
   "deployment_environment": null,
   "aws_region": null,
   "aws_account_class": null,
   "source_branch": "feat/hybrid-vectordb-rag",
-  "source_commit": "e2d9047935b018fd12253c46ea788d8ec9755df5",
+  "source_commit": "1727751e234e0831229de538ca18545fa7d31ace",
   "repository_commit_shas": {
     "GregaVrbancic/fastapi-celery": "2e582ff961a5255e69fbc91820796b158282528d",
     "Manoj-engineer/k8squest": "8ea33816ec885a5033476083e388ca9695c69e82",
@@ -54,12 +54,13 @@
   },
   "lockfile_hashes": {
     "ai_pyproject": "1cdb97ae74cf577c645ffee3832dbf4fb07b982ed8f42a2bb28aab692ce6872e",
-    "backend_requirements": "e7aabec205250e66ea34942409952c9c4cd948eb3c54f0ce31454630515701bb"
+    "backend_requirements": "77ac3152cb7b7080ee92871533c999d26483b3b17e52a0e3a28bfe9a50cd8fb5"
   },
   "generated_artifact_hashes": {},
   "config_hash": "077f224236b0bdd8dbe7ba2a06d88cc61ec46beef74cb8f226d99616f95b45ac",
   "output_artifact_hashes": {
-    "ablation_summary": "a7de5edafcc5c1c003a0184462c42f77397d8c6c1701c63e53d1c5e1fe1cb014",
-    "per_repo_results": "2f72bd37633708c2d96407747930dc62890a0287c2edb83e54cf3ec5f59482f8"
+    "ablation_summary": "c45c4308ff613ea2068b52b9ba892309b8ff57ecb0ad7dfee1efee17d5f88315",
+    "paired_comparisons_table": "199b1ca88833c02d83ecd5f1612416f3ecdd4a44d73ac874f3ae2afdf686e172",
+    "per_repo_results": "63ca77ab787a37df4a79b4107ae95f5e3a77dd56bf95c21473d4c90dffe50f4d"
   }
 }

@@ -185,6 +185,21 @@ def mcnemar_exact_p(only_baseline_correct: int, only_proposed_correct: int) -> f
     return round(_exact_two_sided_binomial_p(only_proposed_correct, discordant), 6)
 
 
+def holm_bonferroni_adjust(p_values: dict[str, float]) -> dict[str, float]:
+    """Apply Holm-Bonferroni step-down multiple-comparison adjustment to named p-values."""
+    m = len(p_values)
+    if m == 0:
+        return {}
+    ordered = sorted(p_values.items(), key=lambda kv: kv[1])
+    adjusted: dict[str, float] = {}
+    running_max = 0.0
+    for rank, (name, raw_p) in enumerate(ordered):
+        adj = min(1.0, max(running_max, raw_p * (m - rank)))
+        running_max = adj
+        adjusted[name] = round(adj, 6)
+    return adjusted
+
+
 def compare_paired_samples(
     baseline: Sequence[float],
     proposed: Sequence[float],

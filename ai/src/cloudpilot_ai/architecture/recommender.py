@@ -98,7 +98,11 @@ def _snap_to_fargate_tier(target_cpu: int, target_mem: int) -> tuple[int, int]:
         for mem in mem_options:
             if mem >= target_mem:
                 return cpu, mem
-    return 4096, 30720
+    raise ValueError(
+        f"Requested Fargate capacity ({target_cpu} CPU / {target_mem} MiB) exceeds the maximum "
+        "supported AWS Fargate task tier (4096 CPU / 30720 MiB); increase max_capacity or use "
+        "EC2/EKS."
+    )
 
 
 def _calculate_fargate_sizing(

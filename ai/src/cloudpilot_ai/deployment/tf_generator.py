@@ -36,7 +36,7 @@ def generate_tf_template(
         "  }\n}\n",
         'provider "aws" {\n  region = var.aws_region\n}\n',
         f'variable "aws_region" {{\n  type    = string\n  default = "{plan.region}"\n}}\n',
-        'variable "environment" {\n  type    = string\n  default = "production"\n}\n',
+        'variable "deployment_environment" {\n  type    = string\n  default = "production"\n}\n',
     ]
 
     bindings = ecs_bindings(plan)

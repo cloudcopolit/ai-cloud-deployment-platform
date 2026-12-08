@@ -5,6 +5,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -46,6 +47,16 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
         CheckConstraint(
             "trigger_type IN ('MANUAL','AUTO','RETRY','HEALING')",
             name="ck_deployments_trigger_type",
+        ),
+        Index(
+            "uq_deployments_active_promotion",
+            "promoted_from_id",
+            "environment",
+            unique=True,
+            postgresql_where=text(
+                "promoted_from_id IS NOT NULL "
+                "AND status IN ('QUEUED', 'PLANNING', 'AWAITING_APPROVAL', 'APPLYING')"
+            ),
         ),
     )
 

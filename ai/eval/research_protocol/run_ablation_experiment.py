@@ -1,11 +1,14 @@
-"""Real per-arm, per-repository offline experiment runner on benchmark_real_v4 (20 OSS repos).
+"""Isolated per-arm, per-repository offline experiment runner on benchmark_real_v4 (20 OSS repos).
 
-Produces genuine per-repository JSONL observations, statistical summaries (with Student-t 95% CIs,
-per-stratum breakdowns, and small-sample warnings), empirical failure frequency distributions, and
-a secret-free ReproducibilityManifest.
+Runs strictly controlled, unconfounded offline ablations inside `run_comprehensive_analysis`
+pipeline (identical snapshot, file budget, detectors, verifier, and scoring):
+- `deterministic_only` (enable_cir=True, enable_grounding_gate=True)
+- `no_grounding_gate_UNSAFE_EVAL_ONLY` (enable_cir=True, enable_grounding_gate=False)
+- `no_cir_UNSAFE_EVAL_ONLY` (enable_cir=False, enable_grounding_gate=True)
 
-Offline arms run with llm=None (deterministic / isolated evaluation-only ablations). Live LLM arms
-can be enabled explicitly when API keys are configured outside offline CI.
+Also feeds each repository's ACTUAL `AnalysisReport` (never a synthetic template) into
+`recommend_architecture`, BM25 policy retrieval, Terraform/CFN/CI/CD generators, guardrails,
+and deployment binding, and exports Holm-Bonferroni adjusted paired comparisons.
 """
 
 from __future__ import annotations
@@ -26,16 +29,13 @@ BENCH_DIR = AI_DIR / "eval" / "benchmark_real_v4"
 sys.path.insert(0, str(AI_DIR / "src"))
 sys.path.insert(0, str(AI_DIR))
 
+from cloudpilot_ai.analysis.policy import PolicyParams  # noqa: E402
 from cloudpilot_ai.architecture.recommender import recommend_architecture  # noqa: E402
 from cloudpilot_ai.aws.policy_rag import retrieve_policies  # noqa: E402
-from cloudpilot_ai.baselines import ArmName, run_arm  # noqa: E402
 from cloudpilot_ai.contracts import (  # noqa: E402
-    AnalysisMeta,
     AnalysisReport,
-    DeploymentRecommendation,
-    DetectedService,
+    AnalysisRequest,
     RepositoryRef,
-    ServiceType,
     WorkloadProfile,
 )
 from cloudpilot_ai.deployment.cfn_generator import (  # noqa: E402
@@ -65,11 +65,14 @@ from cloudpilot_ai.evaluation.schemas import (  # noqa: E402
 )
 from cloudpilot_ai.evaluation.statistics import (  # noqa: E402
     compare_paired_samples,
+    holm_bonferroni_adjust,
     mcnemar_exact_p,
     stratify_metric,
     summarize_metric,
 )
 from cloudpilot_ai.intelligence import ArtifactCache  # noqa: E402
+from cloudpilot_ai.ontology import benchmark_type_of_detected_service  # noqa: E402
+from cloudpilot_ai.pipelines import run_comprehensive_analysis  # noqa: E402
 from cloudpilot_ai.ports import FileEntry, FileListing  # noqa: E402
 from cloudpilot_ai.verification.architecture_guardrails import (  # noqa: E402
     verify_architecture_guardrails,
@@ -122,34 +125,36 @@ def _git_output(args: list[str]) -> str:
         return "unknown"
 
 
-OFFLINE_ARMS: tuple[tuple[ArmName, AblationConfig], ...] = (
-    (
-        "B1_deterministic_only",
-        AblationConfig(
-            arm="deterministic_only",
-            unsafe_eval_only=False,
-            selective_llm_enabled=False,
-        ),
+OFFLINE_ARMS: tuple[AblationConfig, ...] = (
+    AblationConfig(
+        arm="deterministic_only",
+        unsafe_eval_only=False,
+        cir_enabled=True,
+        grounding_gate_enabled=True,
+        selective_llm_enabled=False,
     ),
-    (
-        "A3_no_grounding_gate",
-        AblationConfig(
-            arm="no_grounding_gate_UNSAFE_EVAL_ONLY",
-            unsafe_eval_only=True,
-            grounding_gate_enabled=False,
-            selective_llm_enabled=False,
-        ),
+    AblationConfig(
+        arm="no_grounding_gate_UNSAFE_EVAL_ONLY",
+        unsafe_eval_only=True,
+        cir_enabled=True,
+        grounding_gate_enabled=False,
+        selective_llm_enabled=False,
     ),
-    (
-        "A5_no_cir_context",
-        AblationConfig(
-            arm="no_cir_UNSAFE_EVAL_ONLY",
-            unsafe_eval_only=True,
-            cir_enabled=False,
-            selective_llm_enabled=False,
-        ),
+    AblationConfig(
+        arm="no_cir_UNSAFE_EVAL_ONLY",
+        unsafe_eval_only=True,
+        cir_enabled=False,
+        grounding_gate_enabled=True,
+        selective_llm_enabled=False,
     ),
 )
+
+
+def _extract_primary(report: AnalysisReport) -> tuple[str | None, int | None]:
+    if not report.services:
+        return None, None
+    svc = report.services[0].model_dump(mode="json")
+    return benchmark_type_of_detected_service(svc), svc.get("port")
 
 
 def run_offline_experiment(output_dir: Path | None = None) -> dict[str, Any]:
@@ -164,12 +169,15 @@ def run_offline_experiment(output_dir: Path | None = None) -> dict[str, Any]:
     arm_observations: dict[str, list[RepoEvalObservation]] = {}
     arm_failures: dict[str, list[FailureEvent]] = {}
     arm_accuracy_vectors: dict[str, list[float]] = {}
+    arm_cir_findings_vectors: dict[str, list[float]] = {}
+    actual_reports: dict[str, AnalysisReport] = {}
     repo_shas: dict[str, str] = {}
 
-    for baseline_arm, eval_cfg in OFFLINE_ARMS:
+    for eval_cfg in OFFLINE_ARMS:
         obs_list: list[RepoEvalObservation] = []
         fail_list: list[FailureEvent] = []
         acc_vec: list[float] = []
+        cir_vec: list[float] = []
 
         for row in manifest_rows:
             slug = row["slug"]
@@ -186,31 +194,41 @@ def run_offline_experiment(output_dir: Path | None = None) -> dict[str, Any]:
             exp_port = label.get("expected_port")
             exp_abstain = bool(label.get("expected_abstain", False))
 
-            gateway = LocalCloneGateway(clone_path)
-            outcome = run_arm(
-                baseline_arm,
-                repo_name=slug,
-                commit_sha=sha,
-                repository=gateway,
-                llm=None,
-                cache=ArtifactCache(),
+            req = AnalysisRequest(
+                job_id=uuid4(),
+                correlation_id=f"offline-{eval_cfg.arm}-{slug}",
+                repository=RepositoryRef(owner="bench", name=slug, branch="main", commit_sha=sha),
+                github_installation_ref="bench",
             )
+            t0 = time.monotonic()
+            out = run_comprehensive_analysis(
+                req,
+                repository=LocalCloneGateway(clone_path),
+                llm=None,
+                policy=PolicyParams.deterministic_only(),
+                cache=ArtifactCache(),
+                enable_grounding_gate=eval_cfg.grounding_gate_enabled,
+                enable_cir=eval_cfg.cir_enabled,
+            )
+            latency_ms = round((time.monotonic() - t0) * 1000.0, 2)
+            if eval_cfg.arm == "deterministic_only":
+                actual_reports[repo_name] = out.report
 
-            type_ok = (outcome.predicted_service_type == exp_type) if exp_type is not None else True
-            port_ok = (outcome.predicted_port == exp_port) if exp_port is not None else True
-            if exp_abstain:
-                exact = outcome.abstained or outcome.predicted_service_type is None
-            else:
-                exact = type_ok and port_ok
+            pred_type, pred_port = _extract_primary(out.report)
+            abstained = bool(out.report.missing_info)
+            type_ok = (pred_type == exp_type) if exp_type is not None else True
+            port_ok = (pred_port == exp_port) if exp_port is not None else True
+            exact = (abstained or pred_type is None) if exp_abstain else (type_ok and port_ok)
 
             fail_cat: FailureCategory | None = None
-            if outcome.errors:
+            if out.partial_errors:
                 fail_cat = FailureCategory.PARSER_FAILURE
             elif not exact:
-                if outcome.abstained or outcome.predicted_service_type is None:
-                    fail_cat = FailureCategory.MISSING_EVIDENCE
-                else:
-                    fail_cat = FailureCategory.CROSS_LAYER_INFERENCE_FAILURE
+                fail_cat = (
+                    FailureCategory.MISSING_EVIDENCE
+                    if (abstained or pred_type is None)
+                    else FailureCategory.CROSS_LAYER_INFERENCE_FAILURE
+                )
 
             if fail_cat is not None:
                 fail_list.append(
@@ -219,63 +237,61 @@ def run_offline_experiment(output_dir: Path | None = None) -> dict[str, Any]:
                         stage="ANALYZE",
                         category=fail_cat,
                         message=(
-                            "; ".join(outcome.errors)
-                            if outcome.errors
-                            else (
-                                f"pred=({outcome.predicted_service_type}, {outcome.predicted_port})"
-                                f" vs exp=({exp_type}, {exp_port})"
-                            )
+                            f"pred=({pred_type}, {pred_port}) vs exp=({exp_type}, {exp_port})"
                         ),
                         arm=eval_cfg.arm,
                     )
                 )
 
-            total_claims = len(outcome.findings) + outcome.unverified_count
+            findings_n = len(out.comprehensive.findings)
+            unverified_n = len(out.comprehensive.unverified_findings)
             obs = RepoEvalObservation(
                 repository=repo_name,
                 true_positives=1 if exact else 0,
-                false_positives=0 if exact else (1 if outcome.predicted_service_type else 0),
+                false_positives=0 if exact else (1 if pred_type else 0),
                 false_negatives=0 if exact else (1 if not exp_abstain else 0),
                 exact_match=exact,
-                total_claims=total_claims,
-                unsupported_claims=outcome.unverified_count,
-                artifact_valid=not bool(outcome.errors),
-                deployment_success=None,  # offline analysis run; no live AWS apply
-                llm_calls=outcome.llm_calls,
-                prompt_tokens=outcome.input_tokens,
-                completion_tokens=outcome.output_tokens,
-                latency_ms=float(outcome.latency_ms),
-                estimated_cost_usd=float(outcome.cost_usd or 0.0),
+                total_claims=findings_n + unverified_n,
+                unsupported_claims=unverified_n,
+                artifact_valid=not bool(out.partial_errors),
+                deployment_success=None,
+                llm_calls=0,
+                prompt_tokens=0,
+                completion_tokens=0,
+                latency_ms=latency_ms,
+                estimated_cost_usd=0.0,
                 failure_category=fail_cat,
             )
             obs_list.append(obs)
             acc_vec.append(1.0 if exact else 0.0)
+            cir_vec.append(float(findings_n))
             per_repo_records.append(
                 {
                     "arm": eval_cfg.arm,
-                    "baseline_arm": baseline_arm,
                     "unsafe_eval_only": eval_cfg.unsafe_eval_only,
+                    "cir_enabled": eval_cfg.cir_enabled,
+                    "grounding_gate_enabled": eval_cfg.grounding_gate_enabled,
                     "repository": repo_name,
                     "commit_sha": sha,
                     "stratum": stratum,
                     "expected_service_type": exp_type,
                     "expected_port": exp_port,
                     "expected_abstain": exp_abstain,
-                    "predicted_service_type": outcome.predicted_service_type,
-                    "predicted_port": outcome.predicted_port,
-                    "abstained": outcome.abstained,
+                    "predicted_service_type": pred_type,
+                    "predicted_port": pred_port,
+                    "abstained": abstained,
                     "exact_match": exact,
-                    "findings_count": len(outcome.findings),
-                    "unverified_count": outcome.unverified_count,
-                    "latency_ms": outcome.latency_ms,
+                    "cir_findings_count": findings_n,
+                    "unverified_count": unverified_n,
+                    "latency_ms": latency_ms,
                     "failure_category": fail_cat.value if fail_cat else None,
-                    "errors": outcome.errors,
                 }
             )
 
         arm_observations[eval_cfg.arm] = obs_list
         arm_failures[eval_cfg.arm] = fail_list
         arm_accuracy_vectors[eval_cfg.arm] = acc_vec
+        arm_cir_findings_vectors[eval_cfg.arm] = cir_vec
 
     per_repo_path = out_dir / "per_repo_results.jsonl"
     per_repo_path.write_text(
@@ -284,11 +300,9 @@ def run_offline_experiment(output_dir: Path | None = None) -> dict[str, Any]:
     )
 
     arm_summaries = {}
-    for _, eval_cfg in OFFLINE_ARMS:
+    for eval_cfg in OFFLINE_ARMS:
         obs_list = arm_observations[eval_cfg.arm]
         metrics = score_ablation_arm(eval_cfg, obs_list)
-        lat_summary = summarize_metric([o.latency_ms for o in obs_list])
-        acc_summary = summarize_metric(arm_accuracy_vectors[eval_cfg.arm])
         arm_recs = [r for r in per_repo_records if r["arm"] == eval_cfg.arm]
         by_stratum = stratify_metric(
             arm_recs,
@@ -297,159 +311,189 @@ def run_offline_experiment(output_dir: Path | None = None) -> dict[str, Any]:
         )
         arm_summaries[eval_cfg.arm] = {
             "metrics": metrics.model_dump(mode="json"),
-            "accuracy_stats": acc_summary.model_dump(mode="json"),
-            "latency_ms_stats": lat_summary.model_dump(mode="json"),
+            "accuracy_stats": summarize_metric(arm_accuracy_vectors[eval_cfg.arm]).model_dump(
+                mode="json"
+            ),
+            "cir_findings_stats": summarize_metric(
+                arm_cir_findings_vectors[eval_cfg.arm]
+            ).model_dump(mode="json"),
+            "latency_ms_stats": summarize_metric([o.latency_ms for o in obs_list]).model_dump(
+                mode="json"
+            ),
             "accuracy_by_stratum": {k: v.model_dump(mode="json") for k, v in by_stratum.items()},
             "empirical_failure_distribution": summarize_failures(
                 arm_failures[eval_cfg.arm]
             ).model_dump(mode="json"),
         }
 
-    paired_comparisons = {}
-    for comp_name, base_arm, prop_arm in (
+    # Paired comparisons with Holm-Bonferroni multiple-comparison adjustment
+    raw_pairs = [
         (
-            "deterministic_only_vs_no_grounding_gate",
-            "no_grounding_gate_UNSAFE_EVAL_ONLY",
-            "deterministic_only",
+            "service_accuracy:det_vs_no_grounding_gate",
+            arm_accuracy_vectors["no_grounding_gate_UNSAFE_EVAL_ONLY"],
+            arm_accuracy_vectors["deterministic_only"],
+            True,
         ),
         (
-            "deterministic_only_vs_no_cir",
-            "no_cir_UNSAFE_EVAL_ONLY",
-            "deterministic_only",
+            "service_accuracy:det_vs_no_cir_isolated",
+            arm_accuracy_vectors["no_cir_UNSAFE_EVAL_ONLY"],
+            arm_accuracy_vectors["deterministic_only"],
+            True,
         ),
-    ):
-        b_vec = arm_accuracy_vectors[base_arm]
-        p_vec = arm_accuracy_vectors[prop_arm]
-        only_b = sum(1 for b, p in zip(b_vec, p_vec, strict=True) if b > p)
-        only_p = sum(1 for b, p in zip(b_vec, p_vec, strict=True) if p > b)
+        (
+            "cir_diagnostic_findings:det_vs_no_cir_isolated",
+            arm_cir_findings_vectors["no_cir_UNSAFE_EVAL_ONLY"],
+            arm_cir_findings_vectors["deterministic_only"],
+            False,
+        ),
+    ]
+    paired_comparisons: dict[str, dict[str, Any]] = {}
+    raw_p_map: dict[str, float] = {}
+    for comp_name, b_vec, p_vec, is_binary in raw_pairs:
         comp = compare_paired_samples(b_vec, p_vec).model_dump(mode="json")
-        comp["mcnemar_exact_p"] = mcnemar_exact_p(only_b, only_p)
-        comp["only_baseline_correct"] = only_b
-        comp["only_proposed_correct"] = only_p
+        if is_binary:
+            only_b = sum(1 for b, p in zip(b_vec, p_vec, strict=True) if b > p)
+            only_p = sum(1 for b, p in zip(b_vec, p_vec, strict=True) if p > b)
+            comp["mcnemar_exact_p"] = mcnemar_exact_p(only_b, only_p)
+            comp["only_baseline_correct"] = only_b
+            comp["only_proposed_correct"] = only_p
+        else:
+            comp["mcnemar_exact_p"] = None
+            comp["only_baseline_correct"] = None
+            comp["only_proposed_correct"] = None
         paired_comparisons[comp_name] = comp
+        raw_p_map[comp_name] = float(comp["sign_test_p_value"] or 1.0)
 
-    # Run offline architecture + BM25 policy retrieval + IaC/CI/CD/guardrail/binding benchmark
-    # across the same 20 repos (evaluated on deterministic_only service profiles).
-    iac_pipeline_records: list[dict[str, Any]] = []
+    holm_adj = holm_bonferroni_adjust(raw_p_map)
+    for comp_name, adj_p in holm_adj.items():
+        paired_comparisons[comp_name]["holm_bonferroni_p"] = adj_p
+        paired_comparisons[comp_name]["significant_after_holm_0_05"] = adj_p < 0.05
+
+    # Real repository-derived IaC/CI/CD/guardrail/BM25 evaluation (using ACTUAL AnalysisReports)
+    real_iac_records: list[dict[str, Any]] = []
     wp = WorkloadProfile(expected_users=10_000, peak_to_avg_ratio=3.0, region="us-east-1")
-    for row in manifest_rows:
-        slug = row["slug"]
-        repo_name = row["repo"]
-        sha = row["commit_sha"]
-        label = labels.get(slug, {})
-        exp_port = label.get("expected_port") or 8000
+    for repo_name, report in sorted(actual_reports.items()):
         t0 = time.monotonic()
-        synth_report = AnalysisReport(
-            repository=RepositoryRef(owner="bench", name=slug, branch="main", commit_sha=sha),
-            summary=f"Offline benchmark synthesis for {repo_name}",
-            overall_confidence=0.9,
-            services=[
-                DetectedService(
-                    name="app",
-                    service_type=ServiceType.API,
-                    language="python",
-                    port=exp_port,
-                    has_dockerfile=True,
-                    confidence=0.9,
-                )
-            ],
-            recommendation=DeploymentRecommendation(
-                method="container",
-                reasoning="Containerized benchmark evaluation",
-                services=["app"],
-                automated_by_cloudpilot=False,
-                confidence=0.9,
-            ),
-            meta=AnalysisMeta(
-                analyzer_version="eval", files_scanned=1, files_skipped=0, duration_ms=1
-            ),
-        )
-        plan = recommend_architecture(synth_report, source_analysis_id=uuid4(), workload_profile=wp)
-        t_ret = time.monotonic()
-        bm25_policies = retrieve_policies(plan.components, workload_profile=wp, top_k=3)
-        ret_ms = round((time.monotonic() - t_ret) * 1000.0, 3)
-        guardrail_res = verify_architecture_guardrails(plan)
-        tf_valid = validate_tf_template(generate_tf_template(plan)).valid
-        cfn_res = validate_cfn_template(generate_cfn_template(plan))
-        gh_valid = validate_cicd_artifact(
-            "github_actions",
-            generate_github_actions(plan, service_name="bench-app", include_staging=True),
-        ).valid
         try:
-            binding_ok = bool(ecs_bindings(plan))
-        except ValueError:
-            binding_ok = False
-        iac_pipeline_records.append(
-            {
-                "repository": repo_name,
-                "bm25_policies_retrieved": len(bm25_policies),
-                "bm25_retrieval_ms": ret_ms,
-                "guardrails_passed": guardrail_res.passed,
-                "tf_valid": tf_valid,
-                "cfn_valid": cfn_res.valid,
-                "cfn_validator": cfn_res.validator,
-                "cicd_valid": gh_valid,
-                "binding_valid": binding_ok,
-                "total_ms": round((time.monotonic() - t0) * 1000.0, 2),
-            }
-        )
+            plan = recommend_architecture(report, source_analysis_id=uuid4(), workload_profile=wp)
+            t_ret = time.monotonic()
+            bm25_policies = retrieve_policies(plan.components, workload_profile=wp, top_k=3)
+            ret_ms = round((time.monotonic() - t_ret) * 1000.0, 3)
+            guardrail_res = verify_architecture_guardrails(plan)
+            tf_valid = validate_tf_template(generate_tf_template(plan)).valid
+            cfn_res = validate_cfn_template(generate_cfn_template(plan))
+            try:
+                gh_yaml = generate_github_actions(
+                    plan, service_name="bench-app", include_staging=True
+                )
+                cicd_staged_valid: bool | None = validate_cicd_artifact(
+                    "github_actions", gh_yaml
+                ).valid
+                cicd_note = "staged"
+            except ValueError as exc:
+                # Expected guard for non-ECS or multi-ECS repositories
+                gh_direct = generate_github_actions(
+                    plan, service_name="bench-app", include_staging=False
+                )
+                cicd_staged_valid = validate_cicd_artifact("github_actions", gh_direct).valid
+                cicd_note = f"direct_fallback:{exc}"
+            try:
+                binding_ok = bool(ecs_bindings(plan)) or not any(
+                    c.type.value == "ecs_service" for c in plan.components
+                )
+            except ValueError:
+                binding_ok = False
+            real_iac_records.append(
+                {
+                    "repository": repo_name,
+                    "detected_services": len(report.services),
+                    "components_generated": len(plan.components),
+                    "bm25_policies_retrieved": len(bm25_policies),
+                    "bm25_retrieval_ms": ret_ms,
+                    "guardrails_passed": guardrail_res.passed,
+                    "tf_valid": tf_valid,
+                    "cfn_valid": cfn_res.valid,
+                    "cfn_validator": cfn_res.validator,
+                    "cicd_valid": cicd_staged_valid,
+                    "cicd_mode": cicd_note,
+                    "binding_valid": binding_ok,
+                    "error": None,
+                    "total_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                }
+            )
+        except Exception as exc:
+            real_iac_records.append(
+                {
+                    "repository": repo_name,
+                    "detected_services": len(report.services),
+                    "components_generated": 0,
+                    "bm25_policies_retrieved": 0,
+                    "bm25_retrieval_ms": 0.0,
+                    "guardrails_passed": False,
+                    "tf_valid": False,
+                    "cfn_valid": False,
+                    "cfn_validator": "none",
+                    "cicd_valid": False,
+                    "cicd_mode": "error",
+                    "binding_valid": False,
+                    "error": str(exc),
+                    "total_ms": round((time.monotonic() - t0) * 1000.0, 2),
+                }
+            )
 
     paired_md_lines = [
-        "# Paired Statistical Comparisons (Offline benchmark_real_v4, n=20)",
+        "# Isolated Paired Statistical Comparisons (Offline benchmark_real_v4, n=20)",
+        "",
+        "All arms execute inside the same `run_comprehensive_analysis` pipeline with identical "
+        "snapshots, file budgets, detectors, verifiers, and scoring; only `enable_cir` or "
+        "`enable_grounding_gate` varies.",
         "",
         (
             "| Comparison | n | Baseline Mean | Proposed Mean | Mean Diff | "
-            "Cohen's d | Sign Test p | McNemar p | Only Baseline | Only Proposed |"
+            "Cohen's d | Sign Test p | Holm-Bonf p | McNemar p |"
         ),
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for name, c in paired_comparisons.items():
         paired_md_lines.append(
             f"| {name} | {c['n']} | {c['baseline_mean']} | {c['proposed_mean']} | "
             f"{c['mean_difference']} | {c['cohens_d']} | {c['sign_test_p_value']} | "
-            f"{c['mcnemar_exact_p']} | {c['only_baseline_correct']} | "
-            f"{c['only_proposed_correct']} |"
+            f"{c['holm_bonferroni_p']} | {c['mcnemar_exact_p']} |"
         )
     paired_md_path = out_dir / "paired_comparisons_table.md"
     paired_md_path.write_text("\n".join(paired_md_lines) + "\n", encoding="utf-8")
 
+    n_iac = max(1, len(real_iac_records))
     summary_path = out_dir / "ablation_summary.json"
     summary_payload = {
         "execution_mode": "offline",
         "benchmark": "benchmark_real_v4",
         "scope_note": (
-            "Offline service-profile, BM25 policy retrieval, and IaC/CI/CD artifact validation "
-            "benchmark; does not include live AWS apply, health, rollback, or drift execution."
+            "Unconfounded offline analysis/CIR ablation and real repository-derived "
+            "architecture/IaC/CI/CD validation; does not include live AWS apply, health, "
+            "rollback, or drift execution."
         ),
         "repositories_evaluated": len(arm_observations["deterministic_only"]),
         "arms": arm_summaries,
         "paired_comparisons": paired_comparisons,
-        "offline_iac_and_retrieval_summary": {
-            "repositories": len(iac_pipeline_records),
-            "tf_valid_rate": round(
-                sum(1 for r in iac_pipeline_records if r["tf_valid"]) / len(iac_pipeline_records), 4
-            ),
-            "cfn_valid_rate": round(
-                sum(1 for r in iac_pipeline_records if r["cfn_valid"]) / len(iac_pipeline_records),
-                4,
-            ),
+        "real_repo_iac_and_retrieval_summary": {
+            "repositories": len(real_iac_records),
+            "tf_valid_rate": round(sum(1 for r in real_iac_records if r["tf_valid"]) / n_iac, 4),
+            "cfn_valid_rate": round(sum(1 for r in real_iac_records if r["cfn_valid"]) / n_iac, 4),
             "cicd_valid_rate": round(
-                sum(1 for r in iac_pipeline_records if r["cicd_valid"]) / len(iac_pipeline_records),
-                4,
+                sum(1 for r in real_iac_records if r["cicd_valid"]) / n_iac, 4
             ),
             "guardrails_pass_rate": round(
-                sum(1 for r in iac_pipeline_records if r["guardrails_passed"])
-                / len(iac_pipeline_records),
-                4,
+                sum(1 for r in real_iac_records if r["guardrails_passed"]) / n_iac, 4
             ),
             "binding_valid_rate": round(
-                sum(1 for r in iac_pipeline_records if r["binding_valid"])
-                / len(iac_pipeline_records),
-                4,
+                sum(1 for r in real_iac_records if r["binding_valid"]) / n_iac, 4
             ),
+            "errors": sum(1 for r in real_iac_records if r["error"]),
             "bm25_retrieval_ms": summarize_metric(
-                [float(r["bm25_retrieval_ms"]) for r in iac_pipeline_records]
+                [float(r["bm25_retrieval_ms"]) for r in real_iac_records]
             ).model_dump(mode="json"),
+            "per_repo": real_iac_records,
         },
     }
     summary_path.write_text(json.dumps(summary_payload, indent=2), encoding="utf-8")
@@ -478,6 +522,7 @@ def run_offline_experiment(output_dir: Path | None = None) -> dict[str, Any]:
         output_artifacts={
             "per_repo_results": per_repo_path,
             "ablation_summary": summary_path,
+            "paired_comparisons_table": paired_md_path,
         },
     )
     manifest_path = out_dir / "reproducibility_manifest.json"
@@ -488,12 +533,16 @@ def run_offline_experiment(output_dir: Path | None = None) -> dict[str, Any]:
         "arms": {
             arm: {
                 "accuracy": data["metrics"]["accuracy"],
-                "f1": data["metrics"]["f1"],
-                "unsupported_claim_rate": data["metrics"]["unsupported_claim_rate"],
+                "cir_findings_mean": data["cir_findings_stats"]["mean"],
                 "mean_latency_ms": data["latency_ms_stats"]["mean"],
                 "empirical_failures": data["empirical_failure_distribution"]["total_failures"],
             }
             for arm, data in arm_summaries.items()
+        },
+        "real_repo_iac": {
+            k: v
+            for k, v in summary_payload["real_repo_iac_and_retrieval_summary"].items()
+            if k != "per_repo"
         },
         "output_dir": str(out_dir),
     }

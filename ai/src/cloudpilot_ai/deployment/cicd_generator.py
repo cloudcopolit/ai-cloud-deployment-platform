@@ -97,6 +97,7 @@ def generate_github_actions(
     iac_tool: Literal["terraform", "cloudformation"] = "terraform",
     default_branch: str = "main",
     include_staging: bool = False,
+    health_check_mode: Literal["http", "none"] = "http",
 ) -> str:
     """Generate OIDC CI/CD; staging builds once and production promotes its digest."""
     _validated_workflow_inputs(service_name, plan.region)
@@ -168,7 +169,8 @@ def generate_github_actions(
                         "run": (
                             "terraform init && "
                             f"terraform workspace select -or-create {environment} && "
-                            f"terraform plan -out=tfplan -var=environment={environment}{iac_args}"
+                            "terraform plan -out=tfplan "
+                            f"-var=deployment_environment={environment}{iac_args}"
                         ),
                     },
                     {
@@ -217,31 +219,39 @@ def generate_github_actions(
                 }
             )
         env_upper = environment.upper()
-        steps.append(
-            {
-                "name": f"Verify {environment} health",
-                "env": {"HEALTH_URL": f"${{{{ vars.{env_upper}_HEALTH_URL }}}}"},
-                "run": (
-                    'if [ -n "$HEALTH_URL" ]; then '
-                    "curl --fail --silent --show-error --retry 10 --retry-delay 15 "
-                    '"$HEALTH_URL"; '
-                    f'else echo "::warning::{env_upper}_HEALTH_URL is not configured; '
-                    'skipping HTTP health check"; fi'
-                ),
-            }
-        )
+        if health_check_mode == "http":
+            steps.append(
+                {
+                    "name": f"Verify {environment} health",
+                    "env": {"HEALTH_URL": f"${{{{ vars.{env_upper}_HEALTH_URL }}}}"},
+                    "run": (
+                        'test -n "$HEALTH_URL" || '
+                        f'{{ echo "{env_upper}_HEALTH_URL is required for HTTP health check"; '
+                        "exit 1; }; "
+                        "curl --fail --silent --show-error --retry 10 --retry-delay 15 "
+                        '"$HEALTH_URL"'
+                    ),
+                }
+            )
         if bindings:
             prev_var = f"PREVIOUS_{env_upper}_IMAGE_DIGEST"
             rollback_iac_args = _iac_args(
                 bindings, tool=iac_tool, tag="$PREVIOUS_IMAGE_DIGEST", use_digest=True
             )
             post_rollback_wait = " && ".join(_wait_commands(bindings, plan.region))
+            post_rollback_health = (
+                ' && test -n "$HEALTH_URL" && '
+                'curl --fail --silent --show-error --retry 10 --retry-delay 15 "$HEALTH_URL"'
+                if health_check_mode == "http"
+                else ""
+            )
             if iac_tool == "terraform":
                 rollback_cmd = (
                     "terraform init && "
                     f"terraform workspace select -or-create {environment} && "
-                    f'terraform apply -auto-approve -var="environment={environment}"'
-                    f"{rollback_iac_args} && {post_rollback_wait}"
+                    "terraform apply -auto-approve "
+                    f'-var="deployment_environment={environment}"'
+                    f"{rollback_iac_args} && {post_rollback_wait}{post_rollback_health}"
                 )
             else:
                 rollback_overrides = (
@@ -252,13 +262,18 @@ def generate_github_actions(
                     f"aws cloudformation deploy --region {plan.region} "
                     f"--stack-name {service_name}-{environment}-stack "
                     "--template-file template.yaml --capabilities CAPABILITY_NAMED_IAM"
-                    f"{rollback_overrides} && {post_rollback_wait}"
+                    f"{rollback_overrides} && {post_rollback_wait}{post_rollback_health}"
                 )
+            rollback_env: dict[str, str] = {
+                "PREVIOUS_IMAGE_DIGEST": f"${{{{ vars.{prev_var} }}}}",
+            }
+            if health_check_mode == "http":
+                rollback_env["HEALTH_URL"] = f"${{{{ vars.{env_upper}_HEALTH_URL }}}}"
             steps.append(
                 {
                     "name": f"Rollback {environment} on failure",
                     "if": "failure()",
-                    "env": {"PREVIOUS_IMAGE_DIGEST": f"${{{{ vars.{prev_var} }}}}"},
+                    "env": rollback_env,
                     "run": (
                         'test -n "$PREVIOUS_IMAGE_DIGEST" || '
                         f'{{ echo "{prev_var} is not configured"; exit 1; }}; ' + rollback_cmd

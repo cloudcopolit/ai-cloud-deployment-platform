@@ -24,8 +24,8 @@ CloudPilot's contribution is **not** a single prompt or wrapper around an LLM, b
 
 | Area | Implemented & Verified Now | Future / Pending Empirical Work |
 |---|---|---|
-| Deterministic analyzers, CIR, GroundingGate, guardrails, IaC/CI/CD binding | Yes (offline unit + safeguard validation + real-repo offline runner) | Larger multi-language real-world corpus (`n >= 50`) |
-| Offline baselines, ablations, stats, reproducibility manifest | Yes (schemas, offline per-repo runner, smoke suite) | Full multi-provider live LLM ablation sweep across all 13 arms |
+| Deterministic analyzers, CIR, GroundingGate, guardrails, IaC/CI/CD binding | Yes (offline unit + safeguard validation + unconfounded 20-repo offline runner) | Larger multi-language real-world corpus (`n >= 50`) |
+| Offline CIR/GroundingGate ablations, stats (Holm-Bonferroni), reproducibility manifest | Yes (3 isolated offline arms + real repo-derived IaC validation) | Full multi-provider live LLM ablation sweep across all 13 arms |
 | Deployment-success protocol (8 stages) | Formal schema + preflight + Docker backend tests | Live funded AWS sandbox trial (deploy, health, rollback, drift) |
 | Ground-truth & human evaluation | Schemas, blind protocol, kappa/alpha scripts (`uncollected_no_participants`) | Multi-expert blind adjudication & experienced engineer user study |
 

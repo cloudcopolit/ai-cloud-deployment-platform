@@ -13,6 +13,7 @@ from typing import Any
 import httpx
 from fastapi import Request
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import audit
@@ -348,6 +349,7 @@ def create_deployment_plan(
         account_region=account.default_region,
         image_uri=data.image_uri,
         ingress_cidrs=data.ingress_cidrs,
+        aws_account_id=account.aws_account_id,
     )
     if preflight:
         raise BadRequest("Deployment preflight failed: " + "; ".join(preflight))
@@ -429,20 +431,26 @@ def promote_deployment(
     cidrs = variables.get("ingress_cidrs") or []
     if not source.image_uri or not cidrs:
         raise BadRequest("The staging deployment is missing its immutable image or ingress policy.")
-    promoted = create_deployment_plan(
-        db,
-        project.id,
-        user,
-        DeploymentCreateRequest(
-            architecture_version_id=source.architecture_version_id,
-            aws_account_id=source.aws_account_id,
-            image_uri=source.image_uri,
-            ingress_cidrs=cidrs,
-            environment=data.target_environment,
-        ),
-        request,
-        promotion_source_id=source.id,
-    )
+    try:
+        promoted = create_deployment_plan(
+            db,
+            project.id,
+            user,
+            DeploymentCreateRequest(
+                architecture_version_id=source.architecture_version_id,
+                aws_account_id=source.aws_account_id,
+                image_uri=source.image_uri,
+                ingress_cidrs=cidrs,
+                environment=data.target_environment,
+            ),
+            request,
+            promotion_source_id=source.id,
+        )
+    except IntegrityError as exc:
+        db.rollback()
+        raise Conflict(
+            "A production promotion for this staging deployment is already in progress."
+        ) from exc
     audit.record(
         db,
         team_id=project.team_id,
