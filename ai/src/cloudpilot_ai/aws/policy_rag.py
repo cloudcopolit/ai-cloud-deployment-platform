@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -181,8 +182,21 @@ def retrieve_policies(
     workload_profile: WorkloadProfile | None = None,
     query: str | None = None,
     top_k: int = 4,
+    mode: Literal["bm25", "vector", "hybrid"] = "bm25",
+    store: Any = None,
 ) -> list[PolicyDoc]:
     """Retrieve the top-k relevant AWS WAF, Framework, Serverless, and Terraform policy cards."""
+    if mode in {"vector", "hybrid"}:
+        from cloudpilot_ai.aws.vector_rag import retrieve_policies_hybrid
+
+        return retrieve_policies_hybrid(
+            components,
+            workload_profile=workload_profile,
+            query=query,
+            top_k=top_k,
+            mode=mode,
+            store=store,
+        )
     query_terms: list[str] = [c.type.value for c in components]
     for c in components:
         query_terms.extend(_tokens(c.id))
