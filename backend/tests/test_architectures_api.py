@@ -143,13 +143,13 @@ def test_generate_and_retrieve_architecture(
     # Generate Version 2
     v2_resp = client.post(
         f"/analyses/{analysis_id}/architectures",
-        json={"region": "us-west-2"},
+        json={"region": "sa-east-1"},
         headers=headers,
     )
     assert v2_resp.status_code == 201
     v2_data = v2_resp.json()
     assert v2_data["version_number"] == 2
-    # no price table for us-west-2 yet: honest fallback, not automated
+    # no price table for sa-east-1 yet: honest fallback, not automated
     assert v2_data["architecture_data"]["automated"] is False
     assert v2_data["architecture_data"]["risks"][0]["code"] == "NOT_AUTOMATED"
 
@@ -215,9 +215,15 @@ def test_architecture_not_found_handling(
 
 
 def test_with_the_rollout_flag_off_the_prototype_template_is_used(
-    client: TestClient, db_session: Session, fake_github: FakeGitHub
+    client: TestClient,
+    db_session: Session,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """ADR-023: automated archetypes are behind ARCHITECT_AUTOMATED_ARCHETYPES (off by default)."""
+    """ADR-023: when ARCHITECT_AUTOMATED_ARCHETYPES is off, prototype template is used."""
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "architect_automated_archetypes", False)
     *_, token, analysis_id = _setup_analyzed_repo(client, db_session, fake_github)
     headers = {"Authorization": f"Bearer {token}", "Origin": "http://localhost:3000"}
     resp = client.post(f"/analyses/{analysis_id}/architectures", json={}, headers=headers)

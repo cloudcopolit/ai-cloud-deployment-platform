@@ -1,7 +1,13 @@
 FROM python:3.12-slim
+
 WORKDIR /workspace/ai
-RUN apt-get update && apt-get install -y --no-install-recommends curl git && rm -rf /var/lib/apt/lists/*
+
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+
 COPY pyproject.toml ./
-RUN pip install --no-cache-dir -e ".[dev]" matplotlib numpy
+RUN pip install --no-cache-dir -e ".[dev]"
+
 COPY . .
+USER app
+
 CMD ["pytest", "-q"]

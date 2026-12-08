@@ -33,7 +33,7 @@ langgraph-sdk==0.4.9
 langsmith==0.14.12
 Mako==1.4.3
 MarkupSafe==3.0.4
-opentelemetry-api==1.45.1
+opentelemetry-api==1.45.2
 orjson==3.13.0
 ormsgpack==1.13.0
 packaging==26.3

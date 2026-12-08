@@ -62,7 +62,7 @@ Cases found: **18**
 - Supports: `service_type`
 ```text
 1: <Project Sdk="Microsoft.NET.Sdk">
-2: 
+2:
 3:   <PropertyGroup>
 4:     <OutputType>Exe</OutputType>
 5:     <TargetFramework>net7.0</TargetFramework>
@@ -165,19 +165,19 @@ Cases found: **18**
 8:   <body>
 9:     <h1>Mozilla is cool</h1>
 10:     <img src="images/firefox-icon.png" alt="The Firefox logo: a flaming fox surrounding the Earth.">
-11: 
+11:
 12:     <p>At Mozilla, we’re a global community of</p>
-13: 
+13:
 14:     <ul> <!-- changed to list in the tutorial -->
 15:       <li>technologists</li>
 16:       <li>thinkers</li>
 17:       <li>builders</li>
 18:     </ul>
-19: 
-20:     <p>working together to keep the Internet alive and accessible, so people worldwide can be informed contributors and creators of the Web. 
+19:
+20:     <p>working together to keep the Internet alive and accessible, so people worldwide can be informed contributors and creators of the Web.
 21:       We believe this act of human collaboration across an open platform is essential to individual growth and our collective future.</p>
-22: 
-23:     <p>Read the <a href="https://www.mozilla.org/en-US/about/manifesto/">Mozilla Manifesto</a> 
+22:
+23:     <p>Read the <a href="https://www.mozilla.org/en-US/about/manifesto/">Mozilla Manifesto</a>
 24:       to learn even more about the values and principles that guide the pursuit of our mission.</p>
 25:   </body>
 ```
@@ -310,29 +310,29 @@ package.json:8: "dev": "vite --port 3000 --open",
 2: database=h2
 3: spring.sql.init.schema-locations=classpath*:db/${database}/schema.sql
 4: spring.sql.init.data-locations=classpath*:db/${database}/data.sql
-5: 
+5:
 6: # Web
 7: spring.thymeleaf.mode=HTML
-8: 
+8:
 9: # JPA
 10: spring.jpa.hibernate.ddl-auto=none
 11: spring.jpa.open-in-view=false
 12: spring.jpa.hibernate.naming.physical-strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl
 13: spring.jpa.properties.hibernate.default_batch_fetch_size=16
-14: 
+14:
 15: # Internationalization
 16: spring.messages.basename=messages/messages
-17: 
+17:
 18: # Actuator
 19: # Expose all actuator endpoints for monitoring and management purposes
 20: # Don't do this in production, only for development and testing
 21: management.endpoints.web.exposure.include=*
-22: 
+22:
 23: # Logging
 24: logging.level.org.springframework=INFO
 25: # logging.level.org.springframework.web=DEBUG
 26: # logging.level.org.springframework.context.annotation=TRACE
-27: 
+27:
 28: # Maximum time static resources should be cached
 29: spring.web.resources.cache.cachecontrol.max-age=12h
 ```
@@ -343,7 +343,7 @@ package.json:8: "dev": "vite --port 3000 --open",
 28: @SpringBootApplication
 29: @ImportRuntimeHints(PetClinicRuntimeHints.class)
 30: public class PetClinicApplication {
-31: 
+31:
 32: 	public static void main(String[] args) {
 33: 		SpringApplication.run(PetClinicApplication.class, args);
 34: 	}
@@ -502,17 +502,17 @@ README.md:48: > Note: You should not commit your `.env` file or it will expose s
 ```text
 28: # Accept service to build as argument
 29: ARG SERVICE_NAME
-30: 
+30:
 31: # Build target service
 32: RUN npm run build --workspace=@food-delivery/${SERVICE_NAME}
-33: 
+33:
 34: FROM node:22-alpine AS production
-35: 
+35:
 36: WORKDIR /app
 37: ARG SERVICE_NAME
 38: ENV NODE_ENV=production
 39: ENV SERVICE_NAME=${SERVICE_NAME}
-40: 
+40:
 41: COPY package*.json ./
 42: COPY shared/package.json ./shared/
 43: COPY services/${SERVICE_NAME}/package.json ./services/${SERVICE_NAME}/
@@ -577,7 +577,7 @@ scripts/e2e.ts:834: throw new Error(`Driver history must not expose the customer
 .project-context/06-api-gateway.md:57: The gateway sets up Swagger endpoints and exposes grouped API documentation, making the platform easier to explore without contacting each service individually. In addition to the live gateway docs, the repository now includes a generated p
 .project-context/06-api-gateway.md:73: The Menu service remains a special case because its controllers are mounted at the root and therefore must be exposed under `/api/menus` at the gateway boundary without breaking the service’s own root-level internal paths.
 .project-context/06-api-gateway.md:77: The gateway serves `GET /health` and `GET /health/live` from its own `HealthController`; both return `{ "status": "ok" }`, and `/health` is what the Compose healthcheck probes. They are liveness checks only: the gateway has no database, and
-.project-context/07-auth-and-security.md:79: - Email verification (off by default: `EMAIL_VERIFICATION_REQUIRED=false`) and failed-login lockout (5 attempts → 15 minutes, generic "Invalid email or password") are implemented. While verification is required, register returns `{ userId, 
+.project-context/07-auth-and-security.md:79: - Email verification (off by default: `EMAIL_VERIFICATION_REQUIRED=false`) and failed-login lockout (5 attempts → 15 minutes, generic "Invalid email or password") are implemented. While verification is required, register returns `{ userId,
 .project-context/08-docker-and-infra.md:17: - Port: `5432`
 .project-context/08-docker-and-infra.md:29: - Port: `6379`
 .project-context/08-docker-and-infra.md:44: - `zookeeper` runs on port `2181`
@@ -592,14 +592,14 @@ scripts/e2e.ts:834: throw new Error(`Driver history must not expose the customer
 .project-context/12-environment-and-setup.md:82: ## Port map summary
 .project-context/12-environment-and-setup.md:84: | Purpose | Port |
 .project-context/14-glossary.md:4: The entry point for client requests. It forwards traffic to backend services and exposes a shared Swagger surface.
-.project-context/16-current-state.md:38: | Email verification and failed-login lockout | Implemented (#203; real sending needs SES set up) | Registration emails a 6-digit code (HMAC-stored, 10 min, single use, 5 attempts; resend 1/min and 5/h per address, 20/h per IP) through the 
+.project-context/16-current-state.md:38: | Email verification and failed-login lockout | Implemented (#203; real sending needs SES set up) | Registration emails a 6-digit code (HMAC-stored, 10 min, single use, 5 attempts; resend 1/min and 5/h per address, 20/h per IP) through the
 .project-context/16-current-state.md:78: | (#203) | Verification emails: `EmailSender` port (`DisabledEmailSender`, Redis `TestEmailSender`, `SesEmailSender` on SESv2 with one retry on throttling/5xx); 6-digit codes (HMAC, 10 min, single use via compare-and-set, 5 attempts then in
 docs/books/13-e2e-ui-automation.md:176: - Control server in `delivery-plus-customer-app/e2e/scripts/run.mjs` (port `8090`) exposes actions: `restaurant/prepare`, `restaurant/ready`, `restaurant/dispatch`, `driver/pickup`, `driver/start`, `driver/complete`, `gateway/stop`, `gatewa
 docs/books/13-e2e-ui-automation.md:186: ### 9. Security — the control server can stop containers; it must never be exposed outside the CI runner/localhost.
 docs/books/14-docker-and-containers.md:189: - **Port publishing** (`ports: '127.0.0.1:9092:9092'`) maps a host port to a container port; without it the port is reachable only inside the network.
 docs/books/14-docker-and-containers.md:190: - Binding to `127.0.0.1` on the host keeps a published port off the LAN.
 docs/books/14-docker-and-containers.md:206: - The E2E project has its own network and publishes only `127.0.0.1:3100` (gateway) and `127.0.0.1:9100` (S3) — `ports: !reset []` removes the others.
-docs/books/14-docker-and-containers.md:305: - Service health checks: `wget --spider -q http://localhost:<port>/health/ready` (the api-gateway, which has no readiness route, uses `/health`), every 5 s, 10 retries; services `depends_on` PostgreSQL/Redis/Kafka (and other services) with 
+docs/books/14-docker-and-containers.md:305: - Service health checks: `wget --spider -q http://localhost:<port>/health/ready` (the api-gateway, which has no readiness route, uses `/health`), every 5 s, 10 retries; services `depends_on` PostgreSQL/Redis/Kafka (and other services) with
 docs/books/14-docker-and-containers.md:307: - E2E overlay uses `ports: !override` / `!reset` to change published ports without copying the files.
 docs/books/14-docker-and-containers.md:318: ### 9. Security — health endpoints are public through the gateway's own `/health`; service health endpoints aren't exposed by the gateway routes.
 docs/books/15-linux-and-os.md:253: - **Port**: a number identifying a socket on a host; a server **listens** on `IP:port`.
@@ -694,7 +694,7 @@ docs/services/user-service.md:47: SMS goes through the `SmsSender` port (`src/sm
 - Supports: `port`
 ```text
 97:   const app = await NestFactory.create(AppModule);
-98: 
+98:
 99:   const PORT = process.env.PORT || 3000;
 ```
 
@@ -702,7 +702,7 @@ docs/services/user-service.md:47: SMS goes through the `SmsSender` port (`src/sm
 - Supports: `port`
 ```text
 145:   });
-146: 
+146:
 147:   await app.listen(PORT);
 ```
 

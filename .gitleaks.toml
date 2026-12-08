@@ -15,6 +15,12 @@ paths = [
   '''^backend/tests/test_hardening\.py$''',
   # Redactor test on the Ai-analysis branches: documented dummy keys ("sk-…", AKIA…EXAMPLE).
   '''^AI/test/test_analysis_agent\.py$''',
+  # Synthetic guardrails/policy tests with deliberate fake keys (AKIA…EXAMPLE / dummy api_key).
+  '''^ai/tests/test_rag_and_arch_guardrails\.py$''',
+  '''^ai/eval/eval_rag_policy\.py$''',
+  # Commit-SHA pin manifests (40-char git SHAs falsely matched by generic-api-key rule).
+  '''^ai/eval/benchmark_v2/benchmark_v1_commits\.json$''',
+  '''^ai/eval/research_protocol/(?:smoke|experiment)_output/reproducibility_manifest\.json$''',
 ]
 regexes = [
   # Placeholders in example env files ("replace-with-…").

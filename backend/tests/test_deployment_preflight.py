@@ -10,14 +10,17 @@ def _plan() -> dict:
 
 
 def test_preflight_accepts_immutable_staging_deployment() -> None:
-    assert validate_deployment_request(
-        _plan(),
-        environment="staging",
-        account_region="us-east-1",
-        image_uri="123456789012.dkr.ecr.us-east-1.amazonaws.com/api@sha256:"
-        "0000000000000000000000000000000000000000000000000000000000000000",
-        ingress_cidrs=["203.0.113.7/32"],
-    ) == []
+    assert (
+        validate_deployment_request(
+            _plan(),
+            environment="staging",
+            account_region="us-east-1",
+            image_uri="123456789012.dkr.ecr.us-east-1.amazonaws.com/api@sha256:"
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            ingress_cidrs=["203.0.113.7/32"],
+        )
+        == []
+    )
 
 
 def test_preflight_blocks_mismatched_region_and_mutable_image() -> None:

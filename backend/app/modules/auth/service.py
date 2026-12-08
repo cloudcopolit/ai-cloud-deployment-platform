@@ -19,7 +19,7 @@ def upsert_external_user(
 ) -> User:
     """Create the user on first login (GitHub, Google, or Email), refresh profile on return."""
     user = db.scalar(select(User).where(User.github_user_id == external_id))
-    if user is None and email:
+    if user is None and email and external_id.startswith("email:"):
         user = db.scalar(select(User).where(User.email == email))
     is_new = user is None
     if user is None:
@@ -37,7 +37,7 @@ def upsert_external_user(
 
     if name:
         user.name = name
-    if avatar_url:
+    if not external_id.startswith("email:") or avatar_url:
         user.avatar_url = avatar_url
 
     if email:
