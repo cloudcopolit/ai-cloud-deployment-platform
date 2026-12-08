@@ -1,0 +1,480 @@
+{
+  "execution_mode": "offline",
+  "benchmark": "benchmark_real_v4",
+  "scope_note": "Offline service-profile, BM25 policy retrieval, and IaC/CI/CD artifact validation benchmark; does not include live AWS apply, health, rollback, or drift execution.",
+  "repositories_evaluated": 20,
+  "arms": {
+    "deterministic_only": {
+      "metrics": {
+        "arm": "deterministic_only",
+        "unsafe_eval_only": false,
+        "sample_size": 20,
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "unsupported_claim_rate": 0.0,
+        "citation_precision": 1.0,
+        "artifact_valid_rate": 1.0,
+        "deployment_success_rate": null,
+        "cost_latency": {
+          "llm_provider": "deterministic",
+          "llm_model": "none",
+          "llm_calls": 0,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "retries": 0,
+          "fallback_providers": [],
+          "wall_clock_latency_ms": 2146.0,
+          "retrieval_latency_ms": 0.0,
+          "ingestion_latency_ms": 0.0,
+          "estimated_api_cost_usd": 0.0,
+          "aws_deployment_cost_usd": null
+        },
+        "failure_categories": []
+      },
+      "accuracy_stats": {
+        "n": 20,
+        "mean": 1.0,
+        "median": 1.0,
+        "std": 0.0,
+        "ci_95_low": 1.0,
+        "ci_95_high": 1.0,
+        "min_value": 1.0,
+        "max_value": 1.0,
+        "small_sample_warning": "Small sample (n=20 < 30); 95% CI uses Student-t(df=19) and has wide uncertainty."
+      },
+      "latency_ms_stats": {
+        "n": 20,
+        "mean": 107.3,
+        "median": 53.5,
+        "std": 129.138074,
+        "ci_95_low": 46.862216,
+        "ci_95_high": 167.737784,
+        "min_value": 7.0,
+        "max_value": 396.0,
+        "small_sample_warning": "Small sample (n=20 < 30); 95% CI uses Student-t(df=19) and has wide uncertainty."
+      },
+      "accuracy_by_stratum": {
+        "cdk_aws": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": null,
+          "ci_95_low": null,
+          "ci_95_high": null,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "n=1; variance and confidence interval are undefined."
+        },
+        "cloudformation_aws": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": null,
+          "ci_95_low": null,
+          "ci_95_high": null,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "n=1; variance and confidence interval are undefined."
+        },
+        "compose_fullstack": {
+          "n": 6,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": 0.0,
+          "ci_95_low": 1.0,
+          "ci_95_high": 1.0,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "Small sample (n=6 < 30); 95% CI uses Student-t(df=5) and has wide uncertainty."
+        },
+        "ecs_app": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": null,
+          "ci_95_low": null,
+          "ci_95_high": null,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "n=1; variance and confidence interval are undefined."
+        },
+        "kubernetes": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": 0.0,
+          "ci_95_low": 1.0,
+          "ci_95_high": 1.0,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "Small sample (n=3 < 30); 95% CI uses Student-t(df=2) and has wide uncertainty."
+        },
+        "terraform_aws": {
+          "n": 5,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": 0.0,
+          "ci_95_low": 1.0,
+          "ci_95_high": 1.0,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "Small sample (n=5 < 30); 95% CI uses Student-t(df=4) and has wide uncertainty."
+        },
+        "worker_compose": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": 0.0,
+          "ci_95_low": 1.0,
+          "ci_95_high": 1.0,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "Small sample (n=3 < 30); 95% CI uses Student-t(df=2) and has wide uncertainty."
+        }
+      },
+      "empirical_failure_distribution": {
+        "total_failures": 0,
+        "counts_by_category": {},
+        "rates_by_category": {}
+      }
+    },
+    "no_grounding_gate_UNSAFE_EVAL_ONLY": {
+      "metrics": {
+        "arm": "no_grounding_gate_UNSAFE_EVAL_ONLY",
+        "unsafe_eval_only": true,
+        "sample_size": 20,
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "unsupported_claim_rate": 0.0,
+        "citation_precision": 1.0,
+        "artifact_valid_rate": 1.0,
+        "deployment_success_rate": null,
+        "cost_latency": {
+          "llm_provider": "deterministic",
+          "llm_model": "none",
+          "llm_calls": 0,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "retries": 0,
+          "fallback_providers": [],
+          "wall_clock_latency_ms": 2231.0,
+          "retrieval_latency_ms": 0.0,
+          "ingestion_latency_ms": 0.0,
+          "estimated_api_cost_usd": 0.0,
+          "aws_deployment_cost_usd": null
+        },
+        "failure_categories": []
+      },
+      "accuracy_stats": {
+        "n": 20,
+        "mean": 1.0,
+        "median": 1.0,
+        "std": 0.0,
+        "ci_95_low": 1.0,
+        "ci_95_high": 1.0,
+        "min_value": 1.0,
+        "max_value": 1.0,
+        "small_sample_warning": "Small sample (n=20 < 30); 95% CI uses Student-t(df=19) and has wide uncertainty."
+      },
+      "latency_ms_stats": {
+        "n": 20,
+        "mean": 111.55,
+        "median": 59.5,
+        "std": 135.926635,
+        "ci_95_low": 47.935108,
+        "ci_95_high": 175.164892,
+        "min_value": 7.0,
+        "max_value": 462.0,
+        "small_sample_warning": "Small sample (n=20 < 30); 95% CI uses Student-t(df=19) and has wide uncertainty."
+      },
+      "accuracy_by_stratum": {
+        "cdk_aws": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": null,
+          "ci_95_low": null,
+          "ci_95_high": null,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "n=1; variance and confidence interval are undefined."
+        },
+        "cloudformation_aws": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": null,
+          "ci_95_low": null,
+          "ci_95_high": null,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "n=1; variance and confidence interval are undefined."
+        },
+        "compose_fullstack": {
+          "n": 6,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": 0.0,
+          "ci_95_low": 1.0,
+          "ci_95_high": 1.0,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "Small sample (n=6 < 30); 95% CI uses Student-t(df=5) and has wide uncertainty."
+        },
+        "ecs_app": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": null,
+          "ci_95_low": null,
+          "ci_95_high": null,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "n=1; variance and confidence interval are undefined."
+        },
+        "kubernetes": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": 0.0,
+          "ci_95_low": 1.0,
+          "ci_95_high": 1.0,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "Small sample (n=3 < 30); 95% CI uses Student-t(df=2) and has wide uncertainty."
+        },
+        "terraform_aws": {
+          "n": 5,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": 0.0,
+          "ci_95_low": 1.0,
+          "ci_95_high": 1.0,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "Small sample (n=5 < 30); 95% CI uses Student-t(df=4) and has wide uncertainty."
+        },
+        "worker_compose": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": 0.0,
+          "ci_95_low": 1.0,
+          "ci_95_high": 1.0,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "Small sample (n=3 < 30); 95% CI uses Student-t(df=2) and has wide uncertainty."
+        }
+      },
+      "empirical_failure_distribution": {
+        "total_failures": 0,
+        "counts_by_category": {},
+        "rates_by_category": {}
+      }
+    },
+    "no_cir_UNSAFE_EVAL_ONLY": {
+      "metrics": {
+        "arm": "no_cir_UNSAFE_EVAL_ONLY",
+        "unsafe_eval_only": true,
+        "sample_size": 20,
+        "accuracy": 0.4,
+        "precision": 1.0,
+        "recall": 0.4,
+        "f1": 0.5714,
+        "unsupported_claim_rate": 0.0,
+        "citation_precision": 1.0,
+        "artifact_valid_rate": 1.0,
+        "deployment_success_rate": null,
+        "cost_latency": {
+          "llm_provider": "deterministic",
+          "llm_model": "none",
+          "llm_calls": 0,
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "retries": 0,
+          "fallback_providers": [],
+          "wall_clock_latency_ms": 402.0,
+          "retrieval_latency_ms": 0.0,
+          "ingestion_latency_ms": 0.0,
+          "estimated_api_cost_usd": 0.0,
+          "aws_deployment_cost_usd": null
+        },
+        "failure_categories": [
+          "missing_evidence",
+          "missing_evidence",
+          "missing_evidence",
+          "missing_evidence",
+          "missing_evidence",
+          "missing_evidence",
+          "missing_evidence",
+          "missing_evidence",
+          "missing_evidence",
+          "missing_evidence",
+          "missing_evidence",
+          "missing_evidence"
+        ]
+      },
+      "accuracy_stats": {
+        "n": 20,
+        "mean": 0.4,
+        "median": 0.0,
+        "std": 0.502625,
+        "ci_95_low": 0.164767,
+        "ci_95_high": 0.635233,
+        "min_value": 0.0,
+        "max_value": 1.0,
+        "small_sample_warning": "Small sample (n=20 < 30); 95% CI uses Student-t(df=19) and has wide uncertainty."
+      },
+      "latency_ms_stats": {
+        "n": 20,
+        "mean": 20.1,
+        "median": 14.5,
+        "std": 18.546953,
+        "ci_95_low": 11.419858,
+        "ci_95_high": 28.780142,
+        "min_value": 2.0,
+        "max_value": 66.0,
+        "small_sample_warning": "Small sample (n=20 < 30); 95% CI uses Student-t(df=19) and has wide uncertainty."
+      },
+      "accuracy_by_stratum": {
+        "cdk_aws": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": null,
+          "ci_95_low": null,
+          "ci_95_high": null,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "n=1; variance and confidence interval are undefined."
+        },
+        "cloudformation_aws": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": null,
+          "ci_95_low": null,
+          "ci_95_high": null,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "n=1; variance and confidence interval are undefined."
+        },
+        "compose_fullstack": {
+          "n": 6,
+          "mean": 0.0,
+          "median": 0.0,
+          "std": 0.0,
+          "ci_95_low": 0.0,
+          "ci_95_high": 0.0,
+          "min_value": 0.0,
+          "max_value": 0.0,
+          "small_sample_warning": "Small sample (n=6 < 30); 95% CI uses Student-t(df=5) and has wide uncertainty."
+        },
+        "ecs_app": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "std": null,
+          "ci_95_low": null,
+          "ci_95_high": null,
+          "min_value": 1.0,
+          "max_value": 1.0,
+          "small_sample_warning": "n=1; variance and confidence interval are undefined."
+        },
+        "kubernetes": {
+          "n": 3,
+          "mean": 0.333333,
+          "median": 0.0,
+          "std": 0.57735,
+          "ci_95_low": -1.101,
+          "ci_95_high": 1.767667,
+          "min_value": 0.0,
+          "max_value": 1.0,
+          "small_sample_warning": "Small sample (n=3 < 30); 95% CI uses Student-t(df=2) and has wide uncertainty."
+        },
+        "terraform_aws": {
+          "n": 5,
+          "mean": 0.8,
+          "median": 1.0,
+          "std": 0.447214,
+          "ci_95_low": 0.2448,
+          "ci_95_high": 1.3552,
+          "min_value": 0.0,
+          "max_value": 1.0,
+          "small_sample_warning": "Small sample (n=5 < 30); 95% CI uses Student-t(df=4) and has wide uncertainty."
+        },
+        "worker_compose": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "std": 0.0,
+          "ci_95_low": 0.0,
+          "ci_95_high": 0.0,
+          "min_value": 0.0,
+          "max_value": 0.0,
+          "small_sample_warning": "Small sample (n=3 < 30); 95% CI uses Student-t(df=2) and has wide uncertainty."
+        }
+      },
+      "empirical_failure_distribution": {
+        "total_failures": 12,
+        "counts_by_category": {
+          "missing_evidence": 12
+        },
+        "rates_by_category": {
+          "missing_evidence": 1.0
+        }
+      }
+    }
+  },
+  "paired_comparisons": {
+    "deterministic_only_vs_no_grounding_gate": {
+      "n": 20,
+      "baseline_mean": 1.0,
+      "proposed_mean": 1.0,
+      "mean_difference": 0.0,
+      "cohens_d": 0.0,
+      "sign_test_p_value": 1.0,
+      "significant_at_0_05": false,
+      "small_sample_warning": "Small paired sample (n=20 < 30); statistical power is limited.",
+      "mcnemar_exact_p": 1.0,
+      "only_baseline_correct": 0,
+      "only_proposed_correct": 0
+    },
+    "deterministic_only_vs_no_cir": {
+      "n": 20,
+      "baseline_mean": 0.4,
+      "proposed_mean": 1.0,
+      "mean_difference": 0.6,
+      "cohens_d": 1.193734,
+      "sign_test_p_value": 0.000488,
+      "significant_at_0_05": true,
+      "small_sample_warning": "Small paired sample (n=20 < 30); statistical power is limited.",
+      "mcnemar_exact_p": 0.000488,
+      "only_baseline_correct": 0,
+      "only_proposed_correct": 12
+    }
+  },
+  "offline_iac_and_retrieval_summary": {
+    "repositories": 20,
+    "tf_valid_rate": 1.0,
+    "cfn_valid_rate": 1.0,
+    "cicd_valid_rate": 1.0,
+    "guardrails_pass_rate": 1.0,
+    "binding_valid_rate": 1.0,
+    "bm25_retrieval_ms": {
+      "n": 20,
+      "mean": 0.34855,
+      "median": 0.3155,
+      "std": 0.093054,
+      "ci_95_low": 0.305,
+      "ci_95_high": 0.3921,
+      "min_value": 0.305,
+      "max_value": 0.695,
+      "small_sample_warning": "Small sample (n=20 < 30); 95% CI uses Student-t(df=19) and has wide uncertainty."
+    }
+  }
+}
