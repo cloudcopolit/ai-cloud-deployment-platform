@@ -1,0 +1,116 @@
+{
+  "fargate_linux_x86_64_vcpu": {
+    "offer_version": "20261125150250",
+    "publication_date": "2026-11-25T15:02:50Z",
+    "reviewed_product_attributes": {
+      "servicecode": "AmazonECS",
+      "usagetype": "USE1-Fargate-vCPU-Hours:perCPU"
+    },
+    "rate": {
+      "region": "us-east-1",
+      "sku": "8CESGAFWKAJ98PME",
+      "rate_code": "8CESGAFWKAJ98PME.JRTCKXETXF.6YS6EN2CT7",
+      "unit": "hours",
+      "pricing_as_of": "2026-11-01T00:00:00Z",
+      "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECS/current/us-east-1/index.json",
+      "usd_per_unit": 0.04048,
+      "upper_quantity": null,
+      "snapshot_sha256": "649e321229f1cc2fe2d95b70c55a6b1415637f6420422d83b3dcd98bef0b7536"
+    }
+  },
+  "fargate_linux_x86_64_gb": {
+    "offer_version": "20261125150250",
+    "publication_date": "2026-11-25T15:02:50Z",
+    "reviewed_product_attributes": {
+      "servicecode": "AmazonECS",
+      "usagetype": "USE1-Fargate-GB-Hours"
+    },
+    "rate": {
+      "region": "us-east-1",
+      "sku": "PBZNQUSEXZUC34C9",
+      "rate_code": "PBZNQUSEXZUC34C9.JRTCKXETXF.6YS6EN2CT7",
+      "unit": "hours",
+      "pricing_as_of": "2026-11-01T00:00:00Z",
+      "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECS/current/us-east-1/index.json",
+      "usd_per_unit": 0.004445,
+      "upper_quantity": null,
+      "snapshot_sha256": "649e321229f1cc2fe2d95b70c55a6b1415637f6420422d83b3dcd98bef0b7536"
+    }
+  },
+  "fargate_linux_arm64_vcpu": {
+    "offer_version": "20261125150250",
+    "publication_date": "2026-11-25T15:02:50Z",
+    "reviewed_product_attributes": {
+      "servicecode": "AmazonECS",
+      "usagetype": "USE1-Fargate-ARM-vCPU-Hours:perCPU"
+    },
+    "rate": {
+      "region": "us-east-1",
+      "sku": "XSZATS4VYMDC9CYN",
+      "rate_code": "XSZATS4VYMDC9CYN.JRTCKXETXF.6YS6EN2CT7",
+      "unit": "hours",
+      "pricing_as_of": "2026-11-01T00:00:00Z",
+      "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECS/current/us-east-1/index.json",
+      "usd_per_unit": 0.03238,
+      "upper_quantity": null,
+      "snapshot_sha256": "649e321229f1cc2fe2d95b70c55a6b1415637f6420422d83b3dcd98bef0b7536"
+    }
+  },
+  "fargate_linux_arm64_gb": {
+    "offer_version": "20261125150250",
+    "publication_date": "2026-11-25T15:02:50Z",
+    "reviewed_product_attributes": {
+      "servicecode": "AmazonECS",
+      "usagetype": "USE1-Fargate-ARM-GB-Hours"
+    },
+    "rate": {
+      "region": "us-east-1",
+      "sku": "UNH9KPQP7W7C66C9",
+      "rate_code": "UNH9KPQP7W7C66C9.JRTCKXETXF.6YS6EN2CT7",
+      "unit": "hours",
+      "pricing_as_of": "2026-11-01T00:00:00Z",
+      "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECS/current/us-east-1/index.json",
+      "usd_per_unit": 0.00356,
+      "upper_quantity": null,
+      "snapshot_sha256": "649e321229f1cc2fe2d95b70c55a6b1415637f6420422d83b3dcd98bef0b7536"
+    }
+  },
+  "lambda_request": {
+    "offer_version": "20261125205755",
+    "publication_date": "2026-11-25T20:57:55Z",
+    "reviewed_product_attributes": {
+      "servicecode": "AWSLambda",
+      "usagetype": "Request"
+    },
+    "rate": {
+      "region": "us-east-1",
+      "sku": "GU2ZS9HVP6QTQ7KE",
+      "rate_code": "GU2ZS9HVP6QTQ7KE.JRTCKXETXF.6YS6EN2CT7",
+      "unit": "Requests",
+      "pricing_as_of": "2026-11-01T00:00:00Z",
+      "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/us-east-1/index.json",
+      "usd_per_unit": 2e-07,
+      "upper_quantity": null,
+      "snapshot_sha256": "01f6182498840a20eadaff176c24120e778a32bb2bbf6a237f7bcbdfdabf6b78"
+    }
+  },
+  "lambda_gb_second": {
+    "offer_version": "20261125205755",
+    "publication_date": "2026-11-25T20:57:55Z",
+    "reviewed_product_attributes": {
+      "servicecode": "AWSLambda",
+      "usagetype": "Lambda-GB-Second"
+    },
+    "rate": {
+      "region": "us-east-1",
+      "sku": "TG3M4CAGBA3NYQBH",
+      "rate_code": "TG3M4CAGBA3NYQBH.JRTCKXETXF.CUKFZ388N3",
+      "unit": "Lambda-GB-Second",
+      "pricing_as_of": "2026-11-01T00:00:00Z",
+      "source_url": "https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSLambda/current/us-east-1/index.json",
+      "usd_per_unit": 1.66667e-05,
+      "upper_quantity": 6000000000.0,
+      "snapshot_sha256": "01f6182498840a20eadaff176c24120e778a32bb2bbf6a237f7bcbdfdabf6b78"
+    }
+  }
+}

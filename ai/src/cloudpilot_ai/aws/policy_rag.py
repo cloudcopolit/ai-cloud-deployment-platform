@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from cloudpilot_ai.aws.doc_ingestor import ChunkProvenance
 from cloudpilot_ai.contracts import Component, Strict, WorkloadProfile
 
 
@@ -21,6 +22,7 @@ class PolicyDoc(Strict):
     tags: list[str] = Field(default_factory=list)
     guidance: str
     source_ref: str
+    provenance: ChunkProvenance | None = None
 
 
 POLICY_CORPUS: tuple[PolicyDoc, ...] = (

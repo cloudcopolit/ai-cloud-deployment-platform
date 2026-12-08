@@ -2,15 +2,24 @@
 
 from __future__ import annotations
 
+import math
 import re
 
 from pydantic import Field
 
-from cloudpilot_ai.aws.vector_rag import FULL_VALID_POLICY_IDS
-from cloudpilot_ai.contracts import ArchitecturePlan, Component, Strict
+from cloudpilot_ai.architecture.grounded_cost import ground_cost_line
+from cloudpilot_ai.aws.doc_ingestor import CITATION_ID, app_runner_policy_cards
+from cloudpilot_ai.aws.policy_rag import PolicyDoc
+from cloudpilot_ai.aws.vector_rag import FULL_VALID_POLICY_IDS, citation_ids
+from cloudpilot_ai.contracts import ArchitecturePlan, Component, PriceRateEvidence, Strict
 from cloudpilot_ai.deployment.cfn_generator import DeploymentArtifact
 
-_CITATION_RE = re.compile(r"\[([A-Z]{2,10}-[A-Z0-9]{2,10}-\d{2})\]")
+_CITATION_RE = re.compile(rf"\[({CITATION_ID})\]")
+_CITATION_ATTEMPT = re.compile(
+    r"\[\s*((?:CP\.[A-Z0-9_.-]+|[A-Z]+[0-9]+-BP[0-9]+|"
+    r"[A-Z]{2,10}-[A-Z0-9]{2,10}-[0-9]{2}))\s*\]",
+    re.IGNORECASE,
+)
 _REGION_RE = re.compile(r"^[a-z]{2}-[a-z]+-\d$")
 _SECRET_LEAK_RE = re.compile(
     r"(?:AKIA[0-9A-Z]{16}|"
@@ -65,20 +74,38 @@ def verify_architecture_guardrails(
     *,
     artifact: DeploymentArtifact | None = None,
     retrieved_policy_ids: set[str] | frozenset[str] | None = None,
+    retrieved_docs: list[PolicyDoc] | None = None,
+    rate_catalog: dict[str, PriceRateEvidence] | None = None,
+    require_grounded_cost: bool = False,
+    existing_apprunner_customer: bool = False,
 ) -> GuardrailReport:
     """Verify DAG integrity, region, cost math, policy citation grounding, and secret safety."""
     violations: list[str] = []
     known_ids = {c.id for c in plan.components}
-    allowed_policies = (
-        frozenset(retrieved_policy_ids) & FULL_VALID_POLICY_IDS
-        if retrieved_policy_ids is not None
-        else FULL_VALID_POLICY_IDS
+    grounded_ids = {cite_id for doc in (retrieved_docs or []) for cite_id in citation_ids(doc)}
+    known_policies = (
+        FULL_VALID_POLICY_IDS | grounded_ids | {doc.policy_id for doc in app_runner_policy_cards()}
     )
+    if retrieved_policy_ids is None:
+        allowed_policies = grounded_ids if retrieved_docs is not None else FULL_VALID_POLICY_IDS
+    else:
+        allowed_policies = known_policies & retrieved_policy_ids
+        if retrieved_docs is not None:
+            allowed_policies &= grounded_ids
+        else:
+            allowed_policies |= {
+                value
+                for value in retrieved_policy_ids
+                if _CITATION_RE.fullmatch(f"[{value}]")
+                and (value.startswith("CP.") or re.fullmatch(r"[A-Z]+[0-9]+-BP[0-9]+", value))
+            }
 
     if not _REGION_RE.match(plan.region):
         violations.append(f"Invalid AWS region format '{plan.region}'.")
 
     for comp in plan.components:
+        if comp.config.get("kind") == "apprunner" and not existing_apprunner_customer:
+            violations.append("App Runner requires verified existing-customer eligibility.")
         for dep in comp.depends_on:
             if dep not in known_ids:
                 violations.append(f"Hallucinated dependency '{dep}' on component '{comp.id}'.")
@@ -99,19 +126,48 @@ def verify_architecture_guardrails(
         if line.component_id in seen_cost_ids:
             violations.append(f"Duplicate CostLine for component '{line.component_id}'.")
         seen_cost_ids.add(line.component_id)
-        if line.monthly_usd < 0:
+        if not math.isfinite(line.monthly_usd) or line.monthly_usd < 0:
             violations.append(
                 f"Negative monthly_usd ({line.monthly_usd}) on '{line.component_id}'."
             )
 
-    if abs(sum(line.monthly_usd for line in plan.cost.lines) - plan.cost.monthly_total) > 0.01:
+    if (
+        not math.isfinite(plan.cost.monthly_total)
+        or abs(sum(line.monthly_usd for line in plan.cost.lines) - plan.cost.monthly_total) > 0.01
+    ):
         violations.append("CostEstimate monthly_total does not equal sum of CostLines.")
+
+    if require_grounded_cost:
+        if seen_cost_ids != known_ids:
+            violations.append("Grounded cost requires a line for every component.")
+        expected = {
+            comp.id: ground_cost_line(
+                comp,
+                region=plan.region,
+                retrieved_docs=retrieved_docs or [],
+                rate_catalog=rate_catalog or {},
+            )
+            for comp in plan.components
+        }
+        for line in plan.cost.lines:
+            if line != expected.get(line.component_id):
+                violations.append(f"Cost evidence or math mismatch for '{line.component_id}'.")
+        partial = any(
+            line.grounding is None or line.grounding.status == "unknown"
+            for line in expected.values()
+        )
+        if plan.cost.total_is_partial != partial:
+            violations.append("Cost total completeness does not match verified line coverage.")
 
     verified_citations: list[str] = []
 
     def _check_citations(text: str, location: str) -> None:
-        for cid in _CITATION_RE.findall(text):
-            if cid not in FULL_VALID_POLICY_IDS:
+        for match in _CITATION_ATTEMPT.finditer(text):
+            cid = match[1]
+            if not _CITATION_RE.fullmatch(match[0]):
+                violations.append(f"Malformed policy citation in {location}.")
+                continue
+            if cid not in known_policies and cid not in allowed_policies:
                 violations.append(f"Hallucinated policy citation '[{cid}]' in {location}.")
             elif cid not in allowed_policies:
                 violations.append(
@@ -126,6 +182,12 @@ def verify_architecture_guardrails(
         _check_citations(comp.rationale, f"component '{comp.id}' rationale")
     for risk in plan.risks:
         _check_citations(risk.message, "risk")
+
+    _check_citations(plan.security.model_dump_json(), "security design")
+    for line in plan.cost.lines:
+        _check_citations(line.basis, f"cost line '{line.component_id}'")
+    if _SECRET_LEAK_RE.search(plan.model_dump_json()):
+        violations.append("Architecture plan contains a hardcoded secret pattern.")
 
     if artifact is not None:
         if not artifact.validation.valid:

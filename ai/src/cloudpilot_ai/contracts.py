@@ -386,11 +386,32 @@ class SecurityDesign(Strict):
     public_endpoints: list[ShortStr] = Field(default_factory=list)
 
 
+class PriceRateEvidence(Strict):
+    region: str
+    sku: str
+    rate_code: str
+    unit: str
+    pricing_as_of: str
+    source_url: str
+    usd_per_unit: float = Field(ge=0, allow_inf_nan=False)
+    upper_quantity: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    snapshot_sha256: str | None = None
+
+
+class CostEvidence(Strict):
+    status: Literal["verified", "unknown"]
+    design_chunk_id: str | None = None
+    rates: list[PriceRateEvidence] = Field(default_factory=list)
+    formula: str
+    missing_inputs: list[str] = Field(default_factory=list)
+
+
 class CostLine(Strict):
     component_id: str
     monthly_usd: float = Field(ge=0)
     basis: Annotated[str, StringConstraints(max_length=300)]
     pricing_source: Literal["price_table", "fallback", "fallback_baseline"] = "price_table"
+    grounding: CostEvidence | None = None
 
 
 class WorkloadProfile(Strict):
@@ -410,6 +431,7 @@ class CostEstimate(Strict):
     lines: Annotated[list[CostLine], Field(max_length=200)] = Field(default_factory=list)
     pricing_as_of: str  # ISO date
     confidence: Confidence
+    total_is_partial: bool = False
 
     @model_validator(mode="after")
     def _sum(self) -> CostEstimate:

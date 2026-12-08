@@ -6,9 +6,11 @@ import hashlib
 import math
 import re
 from collections import Counter
+from html import escape
 from pathlib import Path
 from typing import Any, Literal
 
+from cloudpilot_ai.aws.doc_ingestor import app_runner_policy_cards
 from cloudpilot_ai.aws.policy_rag import POLICY_CORPUS, PolicyDoc
 from cloudpilot_ai.contracts import Component, WorkloadProfile
 
@@ -166,7 +168,10 @@ def _doc_text(doc: PolicyDoc) -> str:
 
 
 def _tokenize(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9_]+", text.lower())
+    normalized = text.lower()
+    words = re.findall(r"[a-z0-9_]+", normalized)
+    exact = re.findall(r"\b[a-z0-9_]+(?:[.-][a-z0-9_]+)+\b", normalized)
+    return [*words, *exact]
 
 
 class _HashedNgramEmbedder:
@@ -236,6 +241,52 @@ class _SentenceTransformerEmbedder:
         return [row.tolist() for row in embs]
 
 
+def citation_ids(doc: PolicyDoc) -> tuple[str, ...]:
+    provenance = doc.provenance
+    return tuple(
+        dict.fromkeys(
+            filter(
+                None,
+                (
+                    doc.policy_id,
+                    provenance.publisher_policy_id if provenance else None,
+                    provenance.cloudpilot_policy_id if provenance else None,
+                ),
+            )
+        )
+    )
+
+
+def _verified_doc(doc: PolicyDoc) -> bool:
+    if doc.provenance:
+        p = doc.provenance
+        return (
+            p.chunk_id == doc.policy_id
+            and p.canonical_url == doc.source_ref
+            and bool(re.fullmatch(r"CP\.CHUNK\.[0-9A-F]{64}", p.chunk_id))
+            and bool(re.fullmatch(r"[0-9a-f]{64}", p.sha256))
+            and ((p.page_range is None) != (p.source_lines is None))
+        )
+    return doc in FULL_POLICY_CORPUS or doc in app_runner_policy_cards()
+
+
+def _eligible(
+    doc: PolicyDoc,
+    *,
+    service: str | None,
+    version: str | None,
+    applicability: frozenset[str],
+) -> bool:
+    if doc.policy_id == "CP.APPRUNNER.EXISTING_CUSTOMER":
+        return "existing_apprunner_customer" in applicability
+    p = doc.provenance
+    return p is None or (
+        (service is None or p.service in (None, service))
+        and (p.version is None or p.version == version)
+        and (p.applicability is None or p.applicability in applicability)
+    )
+
+
 class ChromaPolicyVectorStore:
     """ChromaDB-backed vector store for CloudPilot architecture & compliance policies."""
 
@@ -250,6 +301,8 @@ class ChromaPolicyVectorStore:
     ) -> None:
         import chromadb
 
+        if len({doc.policy_id for doc in corpus}) != len(corpus):
+            raise ValueError("Duplicate policy or chunk IDs")
         self.corpus = corpus
         self._by_id = {d.policy_id: d for d in corpus}
         self.backend_used = embedding_backend
@@ -271,25 +324,86 @@ class ChromaPolicyVectorStore:
         else:
             self._client = chromadb.EphemeralClient()
 
+        fingerprint = hashlib.sha256(
+            repr(
+                (
+                    self.backend_used,
+                    model_name,
+                    persist_dir,
+                    tuple(
+                        d.model_dump_json(exclude={"provenance": {"retrieved_at"}}) for d in corpus
+                    ),
+                )
+            ).encode()
+        ).hexdigest()[:24]
         self._collection = self._client.get_or_create_collection(
-            name=collection_name,
+            name=f"{collection_name[:38]}_{fingerprint}",
             metadata={"hnsw:space": "cosine"},
         )
         self._index_corpus()
 
+    @classmethod
+    def from_documents(
+        cls,
+        documents: tuple[PolicyDoc, ...],
+        *,
+        persist_dir: str | Path | None = None,
+        embedding_backend: EmbeddingBackend = "hashed_ngram",
+    ) -> ChromaPolicyVectorStore:
+        if any(d.provenance is None or not _verified_doc(d) for d in documents):
+            raise ValueError("Imported documents must have consistent provenance")
+        return cls(
+            corpus=(*FULL_POLICY_CORPUS, *app_runner_policy_cards(), *documents),
+            persist_dir=persist_dir,
+            embedding_backend=embedding_backend,
+        )
+
     def _index_corpus(self) -> None:
         ids = [d.policy_id for d in self.corpus]
         docs = [_doc_text(d) for d in self.corpus]
-        metas = [
-            {"pillar": d.pillar, "title": d.title, "source_ref": d.source_ref} for d in self.corpus
-        ]
-        embs = self._embedder.embed(docs)
-        self._collection.upsert(ids=ids, documents=docs, metadatas=metas, embeddings=embs)
+        metas = []
+        for d in self.corpus:
+            meta = {
+                "pillar": d.pillar,
+                "title": d.title,
+                "source_ref": d.source_ref,
+                "chunk_id": d.policy_id,
+            }
+            if d.provenance is not None:
+                meta.update(
+                    {
+                        key: str(value) if isinstance(value, tuple) else value
+                        for key, value in d.provenance.model_dump(exclude_none=True).items()
+                    }
+                )
+            metas.append(meta)
+        for offset in range(0, len(ids), 128):
+            batch = slice(offset, offset + 128)
+            self._collection.upsert(
+                ids=ids[batch],
+                documents=docs[batch],
+                metadatas=metas[batch],
+                embeddings=self._embedder.embed(docs[batch]),
+            )
 
-    def query_vector(self, query_text: str, *, top_k: int = 8) -> list[tuple[PolicyDoc, float]]:
-        q_emb = self._embedder.embed([query_text])
-        n_res = min(top_k, len(self.corpus))
-        res = self._collection.query(query_embeddings=q_emb, n_results=n_res)
+    def query_vector(
+        self,
+        query_text: str,
+        *,
+        top_k: int = 8,
+        allowed_ids: frozenset[str] | None = None,
+    ) -> list[tuple[PolicyDoc, float]]:
+        n_res = min(top_k, len(self.corpus) if allowed_ids is None else len(allowed_ids))
+        if n_res <= 0:
+            return []
+        filters = (
+            {"where": {"chunk_id": {"$in": sorted(allowed_ids)}}} if allowed_ids is not None else {}
+        )
+        res = self._collection.query(
+            query_embeddings=self._embedder.embed([query_text]),
+            n_results=n_res,
+            **filters,
+        )
         out: list[tuple[PolicyDoc, float]] = []
         ids = (res.get("ids") or [[]])[0]
         dists = (res.get("distances") or [[]])[0]
@@ -305,7 +419,10 @@ def _bm25_rank(
     query_terms: list[str],
     corpus: tuple[PolicyDoc, ...],
 ) -> list[tuple[PolicyDoc, float]]:
-    docs_tokens = [_tokenize(f"{d.title} {d.guidance} {' '.join(d.tags)}") for d in corpus]
+    docs_tokens = [
+        _tokenize(f"{d.title} {d.guidance} {' '.join(d.tags)} {' '.join(citation_ids(d))}")
+        for d in corpus
+    ]
     avg_dl = sum(len(dt) for dt in docs_tokens) / max(len(docs_tokens), 1)
     df: Counter[str] = Counter()
     for dt in docs_tokens:
@@ -349,6 +466,7 @@ def sanitize_rag_query(query: str) -> str:
 
 def format_grounded_policy_context(docs: list[PolicyDoc]) -> str:
     """Render verified policy cards inside strict XML boundaries for LLM grounding."""
+    docs = [d for d in docs if _verified_doc(d) and d.source_ref.strip()]
     if not docs:
         return (
             '<retrieved_policies count="0">\n'
@@ -360,11 +478,11 @@ def format_grounded_policy_context(docs: list[PolicyDoc]) -> str:
         'rule="ONLY cite policy IDs listed below; never invent policy IDs or sources.">'
     ]
     for d in docs:
-        if d.policy_id not in FULL_VALID_POLICY_IDS or not d.source_ref.strip():
-            continue
+        aliases = escape(" ".join(citation_ids(d)), quote=True)
         lines.append(
-            f'  <policy id="{d.policy_id}" pillar="{d.pillar}" source="{d.source_ref}">'
-            f"{d.title}: {d.guidance}</policy>"
+            f'  <policy id="{d.policy_id}" aliases="{aliases}" '
+            f'pillar="{escape(d.pillar, quote=True)}" source="{escape(d.source_ref, quote=True)}">'
+            f"{escape(d.title)}: {escape(d.guidance)}</policy>"
         )
     lines.append("</retrieved_policies>")
     return "\n".join(lines)
@@ -423,9 +541,26 @@ def retrieve_policies_hybrid(
     vector_weight: float = 0.65,
     min_vector_similarity: float = 0.08,
     min_bm25_score: float = 0.1,
+    service: str | None = None,
+    version: str | None = None,
+    applicability: frozenset[str] = frozenset(),
 ) -> list[PolicyDoc]:
     """Retrieve grounded top-k policy cards with relevance-floor abstention & provenance checks."""
-    corpus = store.corpus if store is not None else FULL_POLICY_CORPUS
+    base = store.corpus if store is not None else FULL_POLICY_CORPUS
+    corpus = tuple(
+        d
+        for d in base
+        if _verified_doc(d)
+        and d.source_ref.strip()
+        and _eligible(
+            d,
+            service=service,
+            version=version,
+            applicability=applicability,
+        )
+    )
+    if top_k <= 0 or not corpus:
+        return []
     q_text, q_terms = build_query_text_and_terms(
         components, workload_profile=workload_profile, query=query
     )
@@ -433,7 +568,7 @@ def retrieve_policies_hybrid(
         return []
 
     def _verified(docs: list[PolicyDoc]) -> list[PolicyDoc]:
-        return [d for d in docs if d.policy_id in FULL_VALID_POLICY_IDS and d.source_ref.strip()]
+        return [d for d in docs if _verified_doc(d) and d.source_ref.strip()]
 
     bm25_ranked = [(d, sc) for d, sc in _bm25_rank(q_terms, corpus) if sc >= min_bm25_score]
     if mode == "bm25":
@@ -442,7 +577,11 @@ def retrieve_policies_hybrid(
     vec_store = store or ChromaPolicyVectorStore(corpus=corpus, embedding_backend="tfidf_dense")
     vec_ranked = [
         (d, sim)
-        for d, sim in vec_store.query_vector(q_text, top_k=max(top_k * 3, 12))
+        for d, sim in vec_store.query_vector(
+            q_text,
+            top_k=max(top_k * 3, 12),
+            allowed_ids=frozenset(d.policy_id for d in corpus),
+        )
         if sim >= min_vector_similarity
     ]
     if mode == "vector":

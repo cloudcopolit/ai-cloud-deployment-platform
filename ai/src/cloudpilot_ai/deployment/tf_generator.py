@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ from cloudpilot_ai.deployment.cfn_generator import (
     TemplateValidationIssue,
     TemplateValidationResult,
 )
+from cloudpilot_ai.deployment.deployment_binding import ecs_bindings, health_path
 
 
 def _tf_name(component_id: str) -> str:
@@ -36,12 +38,19 @@ def generate_tf_template(
         f'variable "aws_region" {{\n  type    = string\n  default = "{plan.region}"\n}}\n',
     ]
 
+    bindings = ecs_bindings(plan)
     vpc_comp = next((c for c in plan.components if c.type == ComponentType.VPC), None)
     ecs_comp = next((c for c in plan.components if c.type == ComponentType.ECS_SERVICE), None)
     rds_comp = next((c for c in plan.components if c.type == ComponentType.RDS), None)
     has_alb = any(c.type == ComponentType.ALB for c in plan.components)
 
     if ecs_comp is not None:
+        blocks.extend(
+            [
+                'data "aws_caller_identity" "current" {}\n',
+                'data "aws_partition" "current" {}\n',
+            ]
+        )
         min_cap = int(
             ecs_comp.config.get("min_capacity") or ecs_comp.config.get("desired_count") or 1
         )
@@ -131,6 +140,7 @@ def generate_tf_template(
         name = _tf_name(comp.id)
         if comp.type == ComponentType.ALB:
             tport = int(comp.config.get("target_port") or 8000)
+            path = json.dumps(health_path(comp))
             blocks.append(
                 f'resource "aws_lb" "{name}" {{\n  name               = "{name}"\n'
                 '  load_balancer_type = "application"\n'
@@ -138,28 +148,79 @@ def generate_tf_template(
                 "  security_groups    = [aws_security_group.alb.id]\n}\n\n"
                 f'resource "aws_lb_target_group" "{name}_tg" {{\n  name        = "{name}-tg"\n'
                 f"  port        = {tport}\n"
-                f'  protocol    = "HTTP"\n  target_type = "ip"\n  vpc_id      = {vpc_expr}\n}}\n'
+                f'  protocol    = "HTTP"\n  target_type = "ip"\n  vpc_id      = {vpc_expr}\n'
+                f"  health_check {{\n    path = {path}\n  }}\n}}\n\n"
+                f'resource "aws_lb_listener" "{name}" {{\n'
+                f"  load_balancer_arn = aws_lb.{name}.arn\n"
+                '  port = 80\n  protocol = "HTTP"\n'
+                '  default_action {\n    type = "forward"\n'
+                f"    target_group_arn = aws_lb_target_group.{name}_tg.arn\n  }}\n}}\n"
             )
         elif comp.type == ComponentType.ECS_SERVICE:
+            binding = bindings[comp.id]
+            image = (
+                "${data.aws_caller_identity.current.account_id}.dkr.ecr."
+                "${var.aws_region}.${data.aws_partition.current.dns_suffix}/"
+                + binding.repository
+                + ":${var."
+                + binding.tf_image_tag
+                + "}"
+            )
+            blocks.append(
+                f'variable "{binding.tf_image_tag}" {{\n  type = string\n  default = "latest"\n}}\n'
+            )
             port = int(comp.config.get("port") or 8000)
             cpu = int(comp.config.get("cpu") or 256)
             mem = int(comp.config.get("memory") or 512)
+            alb = next(
+                (
+                    _tf_name(dep)
+                    for dep in comp.depends_on
+                    if any(c.id == dep and c.type == ComponentType.ALB for c in plan.components)
+                ),
+                None,
+            )
+            service_network = ""
+            if vpc_comp is not None:
+                service_network = (
+                    f"  network_configuration {{\n    subnets = {subnet_list_expr}\n"
+                    "    security_groups = [aws_security_group.service.id]\n"
+                    "    assign_public_ip = true\n  }\n"
+                )
+            if alb is not None:
+                service_network += (
+                    f"  load_balancer {{\n    target_group_arn = aws_lb_target_group.{alb}_tg.arn\n"
+                    f'    container_name = "{binding.service}"\n    container_port = {port}\n'
+                    f"  }}\n  depends_on = [aws_lb_listener.{alb}]\n"
+                )
             blocks.append(
-                f'resource "aws_ecs_cluster" "{name}" {{\n  name = "{comp.id}-cluster"\n}}\n\n'
+                f'resource "aws_iam_role" "{name}_ecs_execution" {{\n'
+                '  assume_role_policy = jsonencode({\n    Version = "2012-10-17"\n'
+                '    Statement = [{Effect = "Allow", Action = "sts:AssumeRole", '
+                'Principal = {Service = "ecs-tasks.amazonaws.com"}}]\n  })\n}\n'
+                f'resource "aws_iam_role_policy_attachment" "{name}_ecs_execution" {{\n'
+                f"  role = aws_iam_role.{name}_ecs_execution.name\n"
+                '  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/'
+                'service-role/AmazonECSTaskExecutionRolePolicy"\n}\n'
+                f'resource "aws_ecs_cluster" "{name}" {{\n  name = "{binding.cluster}"\n}}\n\n'
                 f'resource "aws_ecs_task_definition" "{name}" {{\n'
                 f'  family                   = "{comp.id}"\n'
                 '  network_mode             = "awsvpc"\n'
                 '  requires_compatibilities = ["FARGATE"]\n'
+                f"  execution_role_arn = aws_iam_role.{name}_ecs_execution.arn\n"
                 f'  cpu                      = "{cpu}"\n  memory                   = "{mem}"\n'
+                '  runtime_platform {\n    operating_system_family = "LINUX"\n'
+                f'    cpu_architecture = "{binding.architecture}"\n  }}\n'
                 f'  container_definitions = jsonencode([{{\n    name         = "{comp.id}"\n'
-                f'    image        = "{comp.id}:latest"\n'
+                f'    image        = "{image}"\n'
                 f"    portMappings = [{{ containerPort = {port} }}]\n"
                 "  }])\n}\n\n"
                 f'resource "aws_ecs_service" "{name}" {{\n  name            = "{comp.id}"\n'
                 f"  cluster         = aws_ecs_cluster.{name}.id\n"
                 f"  task_definition = aws_ecs_task_definition.{name}.arn\n"
                 "  desired_count   = var.min_capacity\n"
-                '  launch_type     = "FARGATE"\n}\n'
+                '  launch_type     = "FARGATE"\n'
+                f"{service_network}}}\n"
             )
         elif comp.type == ComponentType.RDS:
             engine = str(comp.config.get("engine") or "postgres")

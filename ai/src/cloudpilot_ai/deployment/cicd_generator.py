@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import Field
 
 from cloudpilot_ai.contracts import ArchitecturePlan, ComponentType, Strict
+from cloudpilot_ai.deployment.cfn_generator import _pascal_id
+from cloudpilot_ai.deployment.deployment_binding import EcsBinding, ecs_bindings
 
 CicdTarget = Literal["github_actions", "jenkins", "gitlab_ci", "dockerfile"]
 
@@ -33,10 +35,55 @@ class CicdArtifact(Strict):
 
 def _plan_flags(plan: ArchitecturePlan) -> tuple[bool, bool, bool]:
     types = {c.type for c in plan.components}
-    has_ecs = ComponentType.ECS_SERVICE in types or ComponentType.FARGATE in types
+    has_ecs = ComponentType.ECS_SERVICE in types
     has_lambda = ComponentType.LAMBDA in types
     has_static = ComponentType.S3 in types and ComponentType.CLOUDFRONT in types
     return has_ecs, has_lambda, has_static
+
+
+def _build_commands(bindings: dict[str, EcsBinding], tag: str) -> list[str]:
+    commands = []
+    by_repository = {binding.repository: binding for binding in bindings.values()}
+    for binding in by_repository.values():
+        image = f'"$ECR_REGISTRY/{binding.repository}:{tag}"'
+        commands.extend(
+            [
+                f"docker buildx build --platform {binding.platform} --load -t {image} "
+                f'"{binding.build_context}"',
+                f"docker push {image}",
+            ]
+        )
+    return commands
+
+
+def _iac_args(
+    bindings: dict[str, EcsBinding],
+    *,
+    tool: str,
+    tag: str,
+) -> str:
+    if tool == "terraform":
+        return "".join(f' -var "{binding.tf_image_tag}={tag}"' for binding in bindings.values())
+    overrides = " ".join(
+        f'"{binding.image_parameter(_pascal_id(binding.service))}={tag}"'
+        for binding in bindings.values()
+    )
+    return f" --parameter-overrides {overrides}" if overrides else ""
+
+
+def _wait_commands(bindings: dict[str, EcsBinding], region: str) -> list[str]:
+    return [
+        f"aws ecs wait services-stable --region {region} "
+        f"--cluster {binding.cluster} --services {binding.service}"
+        for binding in bindings.values()
+    ]
+
+
+def _validated_workflow_inputs(service_name: str, region: str) -> None:
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", service_name):
+        raise ValueError("Invalid CI stack/service name")
+    if not re.fullmatch(r"[a-z]{2}(?:-[a-z]+)+-[0-9]+", region):
+        raise ValueError("Invalid AWS region")
 
 
 def generate_github_actions(
@@ -47,19 +94,31 @@ def generate_github_actions(
     default_branch: str = "main",
 ) -> str:
     """Generate an OIDC-authenticated GitHub Actions workflow with production approval gate."""
+    _validated_workflow_inputs(service_name, plan.region)
     has_ecs, has_lambda, has_static = _plan_flags(plan)
+    bindings = ecs_bindings(plan)
+    tag = "$GITHUB_SHA"
+    iac_args = _iac_args(bindings, tool=iac_tool, tag=tag)
     steps: list[dict[str, object]] = [
-        {"name": "Checkout repository", "uses": "actions/checkout@v4"},
+        {
+            "name": "Checkout repository",
+            "uses": "actions/checkout@v4",
+            "with": {"persist-credentials": False},
+        },
         {
             "name": "Configure AWS credentials via OIDC",
             "uses": "aws-actions/configure-aws-credentials@v4",
             "with": {
                 "role-to-assume": "${{ secrets.AWS_DEPLOY_ROLE_ARN }}",
                 "aws-region": plan.region,
+                "role-duration-seconds": 900,
             },
         },
     ]
     if has_ecs:
+        if any(binding.architecture == "ARM64" for binding in bindings.values()):
+            steps.append({"uses": "docker/setup-qemu-action@v3"})
+        steps.append({"uses": "docker/setup-buildx-action@v3"})
         steps.extend(
             [
                 {
@@ -69,14 +128,8 @@ def generate_github_actions(
                 },
                 {
                     "name": "Build, tag, and push Docker image to ECR",
-                    "env": {
-                        "ECR_REGISTRY": "${{ steps.login-ecr.outputs.registry }}",
-                        "IMAGE_TAG": "${{ github.sha }}",
-                    },
-                    "run": (
-                        f"docker build -t $ECR_REGISTRY/{service_name}:$IMAGE_TAG .\n"
-                        f"docker push $ECR_REGISTRY/{service_name}:$IMAGE_TAG"
-                    ),
+                    "env": {"ECR_REGISTRY": "${{ steps.login-ecr.outputs.registry }}"},
+                    "run": "\n".join(_build_commands(bindings, tag)),
                 },
             ]
         )
@@ -86,7 +139,7 @@ def generate_github_actions(
                 {"name": "Setup Terraform", "uses": "hashicorp/setup-terraform@v3"},
                 {
                     "name": "Terraform Init & Plan",
-                    "run": "terraform init && terraform plan -out=tfplan",
+                    "run": f"terraform init && terraform plan -out=tfplan{iac_args}",
                 },
                 {
                     "name": "Terraform Apply (Approved)",
@@ -101,8 +154,15 @@ def generate_github_actions(
                 "run": (
                     f"aws cloudformation deploy --region {plan.region} "
                     f"--stack-name {service_name}-stack --template-file template.yaml "
-                    "--capabilities CAPABILITY_NAMED_IAM"
+                    f"--capabilities CAPABILITY_NAMED_IAM{iac_args}"
                 ),
+            }
+        )
+    if bindings:
+        steps.append(
+            {
+                "name": "Wait for generated ECS services",
+                "run": "\n".join(_wait_commands(bindings, plan.region)),
             }
         )
     if has_lambda:
@@ -125,7 +185,7 @@ def generate_github_actions(
     workflow = {
         "name": f"CloudPilot Deploy ({service_name})",
         "on": {"push": {"branches": [default_branch]}, "workflow_dispatch": {}},
-        "permissions": {"id-token": "write", "contents": "read"},
+        "permissions": {"contents": "read"},
         "jobs": {
             "test": {
                 "runs-on": "ubuntu-latest",
@@ -138,6 +198,7 @@ def generate_github_actions(
                 "needs": "test",
                 "runs-on": "ubuntu-latest",
                 "environment": "production",
+                "permissions": {"id-token": "write", "contents": "read"},
                 "steps": steps,
             },
         },
@@ -152,7 +213,12 @@ def generate_jenkinsfile(
     iac_tool: Literal["terraform", "cloudformation"] = "terraform",
 ) -> str:
     """Generate a declarative Jenkinsfile with Docker/ECR build and manual approval stage."""
+    _validated_workflow_inputs(service_name, plan.region)
     has_ecs, _, _ = _plan_flags(plan)
+    bindings = ecs_bindings(plan)
+    tag = "$BUILD_NUMBER"
+    iac_args = _iac_args(bindings, tool=iac_tool, tag=tag)
+    builds = "\n                    ".join(_build_commands(bindings, tag))
     docker_stage = ""
     if has_ecs:
         docker_stage = f"""
@@ -161,21 +227,23 @@ def generate_jenkinsfile(
                 sh '''
                     aws ecr get-login-password --region {plan.region} \\
                       | docker login --username AWS --password-stdin $ECR_REGISTRY
-                    docker build -t $ECR_REGISTRY/{service_name}:$BUILD_NUMBER .
-                    docker push $ECR_REGISTRY/{service_name}:$BUILD_NUMBER
+                    {builds}
                 '''
             }}
         }}"""
 
     deploy_cmd = (
-        "terraform init && terraform plan -out=tfplan && terraform apply -auto-approve tfplan"
+        f"terraform init && terraform plan -out=tfplan{iac_args} "
+        "&& terraform apply -auto-approve tfplan"
         if iac_tool == "terraform"
         else (
             f"aws cloudformation deploy --region {plan.region} "
             f"--stack-name {service_name}-stack --template-file template.yaml "
-            "--capabilities CAPABILITY_NAMED_IAM"
+            f"--capabilities CAPABILITY_NAMED_IAM{iac_args}"
         )
     )
+    if bindings:
+        deploy_cmd += " && " + " && ".join(_wait_commands(bindings, plan.region))
     return f"""pipeline {{
     agent any
     environment {{
@@ -214,7 +282,11 @@ def generate_gitlab_ci(
     iac_tool: Literal["terraform", "cloudformation"] = "terraform",
 ) -> str:
     """Generate a GitLab CI pipeline (.gitlab-ci.yml) with manual production approval."""
+    _validated_workflow_inputs(service_name, plan.region)
     has_ecs, _, _ = _plan_flags(plan)
+    bindings = ecs_bindings(plan)
+    tag = "$CI_COMMIT_SHA"
+    iac_args = _iac_args(bindings, tool=iac_tool, tag=tag)
     stages = ["test"]
     if has_ecs:
         stages.append("build_docker")
@@ -234,18 +306,19 @@ def generate_gitlab_ci(
             "stage": "build_docker",
             "image": "docker:27",
             "services": ["docker:27-dind"],
-            "script": [
-                f"docker build -t $ECR_REGISTRY/{service_name}:$CI_COMMIT_SHORT_SHA .",
-                f"docker push $ECR_REGISTRY/{service_name}:$CI_COMMIT_SHORT_SHA",
-            ],
+            "script": _build_commands(bindings, tag),
         }
     deploy_script = (
-        ["terraform init", "terraform plan -out=tfplan", "terraform apply -auto-approve tfplan"]
+        [
+            "terraform init",
+            f"terraform plan -out=tfplan{iac_args}",
+            "terraform apply -auto-approve tfplan",
+        ]
         if iac_tool == "terraform"
         else [
             f"aws cloudformation deploy --region {plan.region} "
             f"--stack-name {service_name}-stack --template-file template.yaml "
-            "--capabilities CAPABILITY_NAMED_IAM"
+            f"--capabilities CAPABILITY_NAMED_IAM{iac_args}"
         ]
     )
     doc["deploy_production"] = {
@@ -253,7 +326,7 @@ def generate_gitlab_ci(
         "image": "amazon/aws-cli:latest",
         "when": "manual",
         "environment": {"name": "production"},
-        "script": deploy_script,
+        "script": [*deploy_script, *_wait_commands(bindings, plan.region)],
     }
     return yaml.safe_dump(doc, sort_keys=False)
 
@@ -298,10 +371,145 @@ def generate_hardened_dockerfile(
     )
 
 
-def validate_cicd_artifact(target: CicdTarget, content: str) -> CicdValidationResult:
+def _validate_oidc(parsed: dict[str, Any], issues: list[str]) -> None:
+    events = parsed.get("on", parsed.get(True))
+    if not isinstance(events, dict) or not events or set(events) - {"push", "workflow_dispatch"}:
+        issues.append("Production workflow triggers must be restricted to push or manual dispatch.")
+    if parsed.get("permissions") != {"contents": "read"}:
+        issues.append("Workflow permission must be limited to contents: read.")
+    jobs = parsed.get("jobs")
+    if not isinstance(jobs, dict):
+        issues.append("GitHub jobs must be a mapping.")
+        return
+    for name, job in jobs.items():
+        if not isinstance(job, dict):
+            issues.append("GitHub job must be a mapping.")
+            continue
+        if name != "deploy" and job.get("permissions", {}) not in ({}, {"contents": "read"}):
+            issues.append("Only the deployment job may request an OIDC token.")
+        if name != "deploy":
+            continue
+        if job.get("permissions") != {"contents": "read", "id-token": "write"}:
+            issues.append("Deployment permissions must be limited to checkout and OIDC.")
+        if job.get("environment") != "production" or job.get("needs") != "test":
+            issues.append("Deployment requires the production environment and test job.")
+        steps = job.get("steps")
+        if not isinstance(steps, list):
+            issues.append("Deployment steps must be a list.")
+            continue
+        oidc = 0
+        for step in steps:
+            if not isinstance(step, dict):
+                issues.append("GitHub step must be a mapping.")
+                continue
+            if str(step.get("uses", "")).startswith("aws-actions/configure-aws-credentials@"):
+                oidc += 1
+                kwargs = step.get("with")
+                if (
+                    not isinstance(kwargs, dict)
+                    or set(kwargs) != {"role-to-assume", "aws-region", "role-duration-seconds"}
+                    or kwargs["role-to-assume"] != "${{ secrets.AWS_DEPLOY_ROLE_ARN }}"
+                    or kwargs["role-duration-seconds"] != 900
+                ):
+                    issues.append("AWS credentials step must use short-lived OIDC role assumption.")
+        if oidc != 1:
+            issues.append("Deployment must configure exactly one OIDC credential step.")
+    if "deploy" not in jobs:
+        issues.append("GitHub workflow is missing its deployment job.")
+
+
+def _validate_trust(policy: dict[str, Any], expected_subject: str, issues: list[str]) -> None:
+    statements = policy.get("Statement")
+    if not isinstance(statements, list) or len(statements) != 1:
+        issues.append("Deploy role must have one narrowly scoped GitHub OIDC trust statement.")
+        return
+    statement = statements[0]
+    if not isinstance(statement, dict):
+        issues.append("Invalid IAM trust statement.")
+        return
+    principal = statement.get("Principal")
+    federated = principal.get("Federated", "") if isinstance(principal, dict) else ""
+    conditions = {
+        "StringEquals": {
+            "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+            "token.actions.githubusercontent.com:sub": expected_subject,
+        }
+    }
+    if (
+        not re.fullmatch(r"repo:[\w.-]+/[\w.-]+:environment:production", expected_subject)
+        or statement.get("Effect") != "Allow"
+        or statement.get("Action") != "sts:AssumeRoleWithWebIdentity"
+        or not isinstance(federated, str)
+        or not re.fullmatch(
+            r"arn:aws:iam::[0-9]{12}:oidc-provider/token.actions.githubusercontent.com", federated
+        )
+        or set(principal) != {"Federated"}
+        or statement.get("Condition") != conditions
+    ):
+        issues.append("IAM OIDC trust must pin the GitHub production subject and STS audience.")
+
+
+def _validate_role_permissions(
+    policy: dict[str, Any],
+    allowed: dict[str, frozenset[str]],
+    issues: list[str],
+) -> None:
+    statements = policy.get("Statement")
+    if not isinstance(statements, list) or not statements:
+        issues.append("Deployment IAM permission statements must be provided.")
+        return
+    for statement in statements:
+        if not isinstance(statement, dict):
+            issues.append("Invalid IAM permission statement.")
+            continue
+        if statement.get("Effect") == "Deny":
+            continue
+        actions = statement.get("Action")
+        resources = statement.get("Resource")
+        actions = [actions] if isinstance(actions, str) else actions
+        resources = [resources] if isinstance(resources, str) else resources
+        if (
+            statement.get("Effect") != "Allow"
+            or "NotAction" in statement
+            or "NotResource" in statement
+            or not isinstance(actions, list)
+            or not actions
+            or not isinstance(resources, list)
+            or not resources
+        ):
+            issues.append("IAM allow statements must enumerate actions and resources.")
+            continue
+        for action in actions:
+            for resource in resources:
+                if (
+                    not isinstance(action, str)
+                    or not isinstance(resource, str)
+                    or any(ch in action for ch in "*?")
+                    or (
+                        any(ch in resource for ch in "*?")
+                        and not (resource == "*" and action == "ecr:GetAuthorizationToken")
+                    )
+                    or resource not in allowed.get(action, frozenset())
+                ):
+                    issues.append("Deployment role exceeds the approved IAM action/resource scope.")
+
+
+def validate_cicd_artifact(
+    target: CicdTarget,
+    content: str,
+    *,
+    iam_trust: dict[str, Any] | None = None,
+    expected_subject: str | None = None,
+    iam_permissions: dict[str, Any] | None = None,
+    allowed_iam_resources: dict[str, frozenset[str]] | None = None,
+) -> CicdValidationResult:
     """Validate CI/CD syntax, approval gates, non-root Docker safety, and zero secret leaks."""
     issues: list[str] = []
-    if _SECRET_LEAK_RE.search(content):
+    if _SECRET_LEAK_RE.search(content) or re.search(
+        r"(?i)\b(?:aws[_-](?:access[_-]key[_-]id|secret[_-]access[_-]key)|"
+        r"administratoraccess|write-all)\b",
+        content,
+    ):
         issues.append("Hardcoded secret pattern detected in CI/CD artifact.")
 
     if target in {"github_actions", "gitlab_ci"}:
@@ -311,6 +519,10 @@ def validate_cicd_artifact(target: CicdTarget, content: str) -> CicdValidationRe
                 issues.append("YAML root must be a mapping.")
             elif target == "github_actions" and "jobs" not in parsed:
                 issues.append("GitHub Actions workflow missing 'jobs' section.")
+            elif target == "github_actions":
+                _validate_oidc(parsed, issues)
+                if iam_trust is not None or expected_subject is not None:
+                    _validate_trust(iam_trust or {}, expected_subject or "", issues)
             elif target == "gitlab_ci" and "stages" not in parsed:
                 issues.append("GitLab CI file missing 'stages' section.")
         except yaml.YAMLError as exc:
@@ -325,6 +537,9 @@ def validate_cicd_artifact(target: CicdTarget, content: str) -> CicdValidationRe
             issues.append("Dockerfile missing FROM instruction.")
         if "USER " not in content:
             issues.append("Dockerfile missing non-root USER instruction.")
+
+    if iam_permissions is not None or allowed_iam_resources is not None:
+        _validate_role_permissions(iam_permissions or {}, allowed_iam_resources or {}, issues)
 
     return CicdValidationResult(target=target, valid=not issues, issues=issues)
 

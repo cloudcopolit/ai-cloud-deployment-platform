@@ -5,19 +5,19 @@ from __future__ import annotations
 import logging
 import math
 import re
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 from pydantic import Field
 
-from cloudpilot_ai.architecture import container_postgres
-from cloudpilot_ai.architecture.pricing import (
-    PriceTable,
-    PriceTableMissing,
-    load_price_table,
-    monthly,
-)
+from cloudpilot_ai.architecture.grounded_cost import ground_cost_line
+from cloudpilot_ai.aws.doc_ingestor import app_runner_policy_cards
 from cloudpilot_ai.aws.policy_rag import retrieve_policies
+from cloudpilot_ai.aws.vector_rag import (
+    ChromaPolicyVectorStore,
+    citation_ids,
+    retrieve_policies_hybrid,
+)
 from cloudpilot_ai.contracts import (
     AnalysisReport,
     ArchitecturePlan,
@@ -28,12 +28,18 @@ from cloudpilot_ai.contracts import (
     CostLine,
     DetectedService,
     Impact,
+    PriceRateEvidence,
     SecurityDesign,
     ServiceType,
     Strict,
     WorkloadProfile,
 )
-from cloudpilot_ai.ports import LLMGateway
+from cloudpilot_ai.verification.architecture_guardrails import verify_architecture_guardrails
+
+if TYPE_CHECKING:
+    from cloudpilot_ai.architecture.pricing import PriceTable
+    from cloudpilot_ai.ports import LLMGateway
+
 
 # Fallback monthly USD rates ONLY for genuinely unpriced components (VPC is $0 by AWS design).
 _FALLBACK_UNIT_PRICES: dict[ComponentType, tuple[float, str]] = {
@@ -52,8 +58,11 @@ class ArchitectureRefinement(Strict):
 class ComputeOption(Strict):
     """Evaluated AWS compute option (Lambda, App Runner, ECS Fargate, or EC2+Ansible)."""
 
-    service: Literal["aws_lambda", "aws_app_runner", "aws_ecs_fargate", "aws_ec2_ansible"]
-    estimated_monthly_usd: float
+    service: Literal[
+        "aws_lambda", "aws_app_runner", "aws_ecs_fargate", "aws_ec2_ansible", "aws_ecs_express"
+    ]
+    estimated_monthly_usd: float | None = None
+    missing_cost_inputs: list[str] = Field(default_factory=list)
     fit_score: float = Field(ge=0.0, le=1.0)
     pros: list[str]
     cons: list[str]
@@ -63,7 +72,7 @@ class ComputeComparison(Strict):
     """Serverless vs. Container vs. VM trade-off analysis with explicit winner rationale."""
 
     recommended_service: Literal[
-        "aws_lambda", "aws_app_runner", "aws_ecs_fargate", "aws_ec2_ansible"
+        "aws_lambda", "aws_app_runner", "aws_ecs_fargate", "aws_ec2_ansible", "aws_ecs_express"
     ]
     why_better: str
     policy_citations: list[str]
@@ -74,6 +83,8 @@ def recommend_compute_options(
     report: AnalysisReport,
     *,
     workload_profile: WorkloadProfile | None = None,
+    existing_apprunner_customer: bool = False,
+    ecs_express_eligible: bool = False,
 ) -> ComputeComparison:
     """Compare AWS Lambda, App Runner, ECS Fargate, and EC2+Ansible and explain which is best."""
     users = workload_profile.expected_users if workload_profile else 1000
@@ -95,33 +106,53 @@ def recommend_compute_options(
     options = [
         ComputeOption(
             service="aws_lambda",
-            estimated_monthly_usd=round(max(0.5, users * 0.002), 2),
+            missing_cost_inputs=["monthly requests", "GB-seconds", "AWS rates"],
             fit_score=round(lambda_score, 2),
             pros=["Zero idle cost ($0 when unused)", "Instant event/HTTP scaling"],
             cons=["Cold starts for JVM/large containers", "RDS connection pooling overhead"],
         ),
         ComputeOption(
             service="aws_app_runner",
-            estimated_monthly_usd=round(18.0 + (users / 5000) * 5.0, 2),
+            missing_cost_inputs=["provisioned and active capacity", "AWS rates"],
             fit_score=round(apprunner_score, 2),
             pros=["Managed container HTTPS endpoint with zero ALB/ECS boilerplate"],
             cons=["Less flexible private-subnet VPC & multi-service orchestration than ECS"],
         ),
         ComputeOption(
             service="aws_ecs_fargate",
-            estimated_monthly_usd=round(27.0 + max(1, users // 10_000) * 9.0, 2),
+            missing_cost_inputs=["task count", "task hours", "vCPU", "memory", "AWS rates"],
             fit_score=round(fargate_score, 2),
             pros=["Full VPC/ALB/RDS private networking", "No cold starts", "Auto-scaling"],
             cons=["Continuous baseline task cost even at 0 traffic"],
         ),
         ComputeOption(
             service="aws_ec2_ansible",
-            estimated_monthly_usd=7.59,
+            missing_cost_inputs=["instance type", "instance hours", "storage", "AWS rates"],
             fit_score=round(ec2_score, 2),
             pros=["Full OS control via idempotent Ansible playbooks"],
             cons=["Requires OS patching and manual HA management"],
         ),
     ]
+    if not existing_apprunner_customer:
+        options = [option for option in options if option.service != "aws_app_runner"]
+    if ecs_express_eligible and not has_rds and method == "container":
+        options.append(
+            ComputeOption(
+                service="aws_ecs_express",
+                fit_score=0.91,
+                missing_cost_inputs=["Fargate task usage", "load balancer usage", "AWS rates"],
+                pros=["Managed Fargate service and application load balancer"],
+                cons=["Requires confirmed ECS Express Mode prerequisites"],
+            )
+        )
+    docs = retrieve_policies_hybrid([], query="serverless Lambda Fargate compute", mode="bm25")
+    eligibility_docs = [
+        doc
+        for doc in app_runner_policy_cards()
+        if (doc.policy_id == "CP.APPRUNNER.EXISTING_CUSTOMER" and existing_apprunner_customer)
+        or (doc.policy_id == "CP.ECS.EXPRESS_ELIGIBILITY" and ecs_express_eligible)
+    ]
+    retrieved_ids = {cid for doc in [*docs, *eligibility_docs] for cid in citation_ids(doc)}
     best = max(options, key=lambda o: o.fit_score)
     if best.service == "aws_lambda":
         why = (
@@ -131,7 +162,13 @@ def recommend_compute_options(
     elif best.service == "aws_app_runner":
         why = (
             f"AWS App Runner is best for {users:,} stateless container users because it eliminates "
-            "ALB/VPC boilerplate while avoiding Lambda cold starts [SLS-CMP-01]."
+            "ALB/VPC boilerplate for an eligible existing customer "
+            "[CP.APPRUNNER.EXISTING_CUSTOMER]."
+        )
+    elif best.service == "aws_ecs_express":
+        why = (
+            "ECS Express Mode fits the eligible stateless container workload "
+            "[CP.ECS.EXPRESS_ELIGIBILITY]."
         )
     else:
         why = (
@@ -139,10 +176,14 @@ def recommend_compute_options(
             "because it avoids cold starts and supports least-privilege private subnets "
             "[WAF-SEC-01] [SLS-CMP-01]."
         )
+    cited_ids = re.findall(r"\[([^]]+)\]", why)
+    for citation in cited_ids:
+        if citation not in retrieved_ids:
+            why = why.replace(f" [{citation}]", "")
     return ComputeComparison(
         recommended_service=best.service,
         why_better=why,
-        policy_citations=["SLS-CMP-01", "WAF-COST-01", "WAF-SEC-01"],
+        policy_citations=[citation for citation in cited_ids if citation in retrieved_ids],
         options=options,
     )
 
@@ -169,6 +210,8 @@ def price_component(
 ) -> CostLine:
     """Compute a deterministic monthly USD CostLine, flagging price_table vs fallback."""
     if prices is not None:
+        from cloudpilot_ai.architecture.pricing import monthly
+
         items = prices.items
         if (
             comp.type == ComponentType.ECS_SERVICE
@@ -396,6 +439,8 @@ def recompute_cost(
     workload_profile: WorkloadProfile | None = None,
 ) -> CostEstimate:
     """Recompute CostEstimate from components so monthly_total always equals sum(lines)."""
+    from cloudpilot_ai.architecture.pricing import load_price_table
+
     try:
         prices = load_price_table(region)
         as_of = prices.pricing_as_of
@@ -417,13 +462,14 @@ def recompute_cost(
     )
 
 
-def recommend_architecture(
+def _build_architecture(
     report: AnalysisReport,
     *,
     source_analysis_id: UUID,
     region: str = "us-east-1",
     workload_profile: WorkloadProfile | None = None,
     llm: LLMGateway | None = None,
+    grounded: bool = False,
 ) -> ArchitecturePlan:
     """Phase 2: Convert AnalysisReport (+ optional WorkloadProfile) into an ArchitecturePlan.
 
@@ -434,12 +480,17 @@ def recommend_architecture(
     eff_region = workload_profile.region if workload_profile is not None else region
     prices: PriceTable | None = None
     region_fallback = False
-    try:
-        prices = load_price_table(eff_region)
-    except PriceTableMissing:
-        region_fallback = True
+    if not grounded:
+        from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_price_table
 
-    if workload_profile is None and prices is not None:
+        try:
+            prices = load_price_table(eff_region)
+        except PriceTableMissing:
+            region_fallback = True
+
+    if not grounded and workload_profile is None and prices is not None:
+        from cloudpilot_ai.architecture import container_postgres
+
         elig = container_postgres.eligibility(report)
         if elig.ok and elig.service is not None:
             plan = container_postgres.design(
@@ -691,6 +742,7 @@ def recommend_architecture(
                             "desired_count": min_cap,
                             "min_capacity": min_cap,
                             "max_capacity": max_cap,
+                            **({"monthly_task_hours": 730.0} if grounded else {}),
                         },
                         rationale=(
                             f"ECS Fargate service running {svc.name} "
@@ -722,7 +774,12 @@ def recommend_architecture(
             )
         )
 
-    for policy in retrieve_policies(components, workload_profile=workload_profile, top_k=3):
+    legacy_policies = (
+        []
+        if grounded
+        else retrieve_policies(components, workload_profile=workload_profile, top_k=3)
+    )
+    for policy in legacy_policies:
         assumptions.append(
             Assumption(
                 statement=f"[{policy.policy_id}] {policy.title}: {policy.guidance}",
@@ -730,7 +787,7 @@ def recommend_architecture(
             )
         )
 
-    if llm is not None and llm.available:
+    if not grounded and llm is not None and llm.available:
         try:
             comp_summary = ", ".join(f"{c.id}:{c.type.value}" for c in components)
             resp = llm.complete_structured(
@@ -752,13 +809,17 @@ def recommend_architecture(
         except Exception as exc:
             logging.getLogger(__name__).warning("LLM arch refinement skipped: %s", exc)
 
-    cost = recompute_cost(
-        components,
-        pricing_as_of=prices.pricing_as_of if prices else "2026-09-11",
-        region=eff_region,
-        confidence=min(0.85, max(0.5, report.overall_confidence)),
-        workload_profile=workload_profile,
-    )
+    confidence = min(0.85, max(0.5, report.overall_confidence))
+    if grounded:
+        cost = CostEstimate(monthly_total=0, pricing_as_of="unknown", confidence=confidence)
+    else:
+        cost = recompute_cost(
+            components,
+            pricing_as_of=prices.pricing_as_of if prices else "2026-09-11",
+            region=eff_region,
+            confidence=confidence,
+            workload_profile=workload_profile,
+        )
 
     return ArchitecturePlan(
         schema_version="1.1",
@@ -782,3 +843,131 @@ def recommend_architecture(
         risks=list(report.warnings),
         requires_human_approval=True,
     )
+
+
+def recommend_architecture(
+    report: AnalysisReport,
+    *,
+    source_analysis_id: UUID,
+    region: str = "us-east-1",
+    workload_profile: WorkloadProfile | None = None,
+    llm: LLMGateway | None = None,
+    policy_store: ChromaPolicyVectorStore | None = None,
+    rate_catalog: dict[str, PriceRateEvidence] | None = None,
+    require_grounding: bool = False,
+    arm64_compatible_services: frozenset[str] = frozenset(),
+    policy_version: str | None = None,
+    policy_applicability: frozenset[str] = frozenset(),
+) -> ArchitecturePlan:
+    """Build the plan and use verified evidence when B5 grounding is enabled."""
+    grounded = (
+        require_grounding
+        or policy_store is not None
+        or rate_catalog is not None
+        or bool(arm64_compatible_services)
+    )
+    plan = _build_architecture(
+        report,
+        source_analysis_id=source_analysis_id,
+        region=region,
+        workload_profile=workload_profile,
+        llm=llm,
+        grounded=grounded,
+    )
+    if not grounded:
+        return plan
+    docs = retrieve_policies_hybrid(
+        plan.components,
+        workload_profile=workload_profile,
+        mode="hybrid",
+        store=policy_store,
+        top_k=12,
+        version=policy_version,
+        applicability=policy_applicability,
+    )
+    # Cost verification needs evidence from the exact service, even on mixed-service plans.
+    by_id = {doc.policy_id: doc for doc in docs}
+    if policy_store is not None:
+        for service in sorted({component.type.value for component in plan.components}):
+            for doc in retrieve_policies_hybrid(
+                plan.components,
+                workload_profile=workload_profile,
+                query=service,
+                mode="hybrid",
+                store=policy_store,
+                service=service,
+                top_k=4,
+                version=policy_version,
+                applicability=policy_applicability,
+            ):
+                by_id[doc.policy_id] = doc
+    docs = list(by_id.values())
+    if arm64_compatible_services:
+        arm_docs = [
+            doc
+            for doc in docs
+            if doc.provenance
+            and doc.provenance.cloudpilot_policy_id
+            and doc.provenance.cloudpilot_policy_id.startswith("CP.ARM64.")
+        ]
+        if arm_docs:
+            components = [
+                comp.model_copy(
+                    update={
+                        "config": {**comp.config, "cpu_architecture": "ARM64"},
+                    }
+                )
+                if comp.type == ComponentType.ECS_SERVICE and comp.id in arm64_compatible_services
+                else comp
+                for comp in plan.components
+            ]
+            plan = plan.model_copy(update={"components": components})
+    catalog = rate_catalog or {}
+    lines = [
+        ground_cost_line(comp, region=plan.region, retrieved_docs=docs, rate_catalog=catalog)
+        for comp in plan.components
+    ]
+    partial = any(line.grounding and line.grounding.status == "unknown" for line in lines)
+    timestamps = [
+        rate.pricing_as_of
+        for line in lines
+        if line.grounding
+        for rate in line.grounding.rates
+        if line.grounding.status == "verified"
+    ]
+    assumptions = [
+        *plan.assumptions,
+        *[
+            Assumption(statement=f"[{doc.policy_id}] {doc.title}"[:500], impact=Impact.LOW)
+            for doc in docs
+        ],
+    ]
+    if partial:
+        assumptions.append(
+            Assumption(
+                statement="Monthly total is a verified subtotal. Unknown cost lines are excluded.",
+                impact=Impact.HIGH,
+            )
+        )
+    plan = plan.model_copy(
+        update={
+            "assumptions": assumptions,
+            "cost": CostEstimate(
+                monthly_total=round(sum(line.monthly_usd for line in lines), 2),
+                lines=lines,
+                pricing_as_of=min(timestamps, default="unknown"),
+                confidence=0.5 if partial else plan.cost.confidence,
+                total_is_partial=partial,
+            ),
+        }
+    )
+    receipt = verify_architecture_guardrails(
+        plan,
+        retrieved_policy_ids={cid for doc in docs for cid in citation_ids(doc)},
+        retrieved_docs=docs,
+        rate_catalog=catalog,
+        require_grounded_cost=True,
+    )
+    if not receipt.passed:
+        raise ValueError("Architecture failed deterministic grounding verification")
+    return plan

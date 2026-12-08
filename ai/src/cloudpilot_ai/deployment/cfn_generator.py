@@ -20,6 +20,7 @@ import yaml
 from pydantic import Field
 
 from cloudpilot_ai.contracts import ArchitecturePlan, Component, ComponentType, Strict
+from cloudpilot_ai.deployment.deployment_binding import EcsBinding, ecs_bindings, health_path
 
 NetworkMode = Literal["managed", "external"]
 
@@ -218,6 +219,7 @@ def _component_to_cfn_resources(
     alb_listener_id: str | None,
     s3_bucket_id: str | None,
     lambda_role_id: str | None,
+    ecs_binding: EcsBinding | None = None,
 ) -> dict[str, dict[str, Any]]:
     lid = logical_map[comp.id]
     deps = [
@@ -252,7 +254,7 @@ def _component_to_cfn_resources(
                     "Port": int(comp.config.get("target_port") or 8000),
                     "Protocol": "HTTP",
                     "TargetType": "ip",
-                    "HealthCheckPath": str(comp.config.get("health_check_path") or "/"),
+                    "HealthCheckPath": health_path(comp),
                 },
             }
         if alb_listener_id and target_group_id:
@@ -274,14 +276,17 @@ def _component_to_cfn_resources(
         cpu = str(comp.config.get("cpu") or 256)
         mem = str(comp.config.get("memory") or 512)
         count = int(comp.config.get("desired_count") or 1)
+        if ecs_binding is None:
+            raise ValueError("Missing ECS deployment binding")
         cluster_id = f"{lid}Cluster"
         td_id = f"{lid}TaskDef"
         exec_role_id = f"{lid}ExecutionRole"
         svc_deps = [*deps, cluster_id, td_id]
-        if alb_listener_id:
+        if alb_listener_id and ecs_binding.health_path is not None:
             svc_deps.append(alb_listener_id)
 
         svc_props: dict[str, Any] = {
+            "ServiceName": ecs_binding.service,
             "Cluster": _CFNTag("!Ref", cluster_id),
             "TaskDefinition": _CFNTag("!Ref", td_id),
             "DesiredCount": count,
@@ -295,7 +300,7 @@ def _component_to_cfn_resources(
                     "SecurityGroups": [_CFNTag("!Ref", service_sg_id)],
                 }
             }
-        if target_group_id:
+        if target_group_id and ecs_binding.health_path is not None:
             svc_props["LoadBalancers"] = [
                 {
                     "TargetGroupArn": _CFNTag("!Ref", target_group_id),
@@ -325,7 +330,7 @@ def _component_to_cfn_resources(
             },
             cluster_id: {
                 "Type": "AWS::ECS::Cluster",
-                "Properties": {"ClusterName": f"{comp.id}-cluster"},
+                "Properties": {"ClusterName": ecs_binding.cluster},
             },
             td_id: {
                 "Type": "AWS::ECS::TaskDefinition",
@@ -335,14 +340,21 @@ def _component_to_cfn_resources(
                     "RequiresCompatibilities": ["FARGATE"],
                     "Cpu": cpu,
                     "Memory": mem,
+                    "RuntimePlatform": {
+                        "CpuArchitecture": ecs_binding.architecture,
+                        "OperatingSystemFamily": "LINUX",
+                    },
                     "ExecutionRoleArn": _CFNTag("!GetAtt", f"{exec_role_id}.Arn"),
                     "ContainerDefinitions": [
                         {
                             "Name": comp.id,
                             "Image": _CFNTag(
                                 "!Sub",
-                                "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/"
-                                + f"{comp.id}:latest",
+                                "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/"
+                                + ecs_binding.repository
+                                + ":${"
+                                + ecs_binding.image_parameter(lid)
+                                + "}",
                             ),
                             "PortMappings": [{"ContainerPort": port, "Protocol": "tcp"}],
                         }
@@ -508,7 +520,10 @@ def _component_to_cfn_resources(
             lid: {
                 "Type": "AWS::ECR::Repository",
                 **base_kwargs,
-                "Properties": {"ImageScanningConfiguration": {"ScanOnPush": True}},
+                "Properties": {
+                    "RepositoryName": comp.id,
+                    "ImageScanningConfiguration": {"ScanOnPush": True},
+                },
             }
         }
 
@@ -764,6 +779,14 @@ def generate_cfn_template(
             "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64",
         }
 
+    bindings = ecs_bindings(plan)
+    for binding in bindings.values():
+        parameters[binding.image_parameter(logical_map[binding.service])] = {
+            "Type": "String",
+            "Default": "latest",
+            "AllowedPattern": "[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}",
+        }
+
     s3_bucket_id = logical_map[s3_comp.id] if s3_comp else None
     for comp in plan.components:
         if comp.type == ComponentType.VPC:
@@ -782,6 +805,7 @@ def generate_cfn_template(
                 alb_listener_id=alb_listener_id,
                 s3_bucket_id=s3_bucket_id,
                 lambda_role_id=lambda_role_id,
+                ecs_binding=bindings.get(comp.id),
             )
         )
         lid = logical_map[comp.id]
