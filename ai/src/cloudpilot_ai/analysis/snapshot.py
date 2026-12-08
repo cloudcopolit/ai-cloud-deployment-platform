@@ -41,6 +41,8 @@ class Snapshot:
     language_bytes: Counter[str] = field(default_factory=Counter)
     listed: int = 0
     skipped: int = 0  # listed but not read (generated, binary, over budget)
+    skip_reasons: dict[str, int] = field(default_factory=dict)
+    skipped_samples: dict[str, list[str]] = field(default_factory=dict)
     truncated: bool = False  # listing incomplete or a limit was hit
     unreadable: list[str] = field(default_factory=list)
 
@@ -70,14 +72,25 @@ def take_snapshot(
     listing = repository.list_files()
     kinds: dict[str, Kind] = {}
     language_bytes: Counter[str] = Counter()
-    skipped = 0
+    reason_counts: Counter[str] = Counter()
+    reason_samples: dict[str, list[str]] = {
+        "binary_or_generated": [],
+        "low_signal": [],
+        "budget_or_unreadable": [],
+    }
+
+    def _record_skip(reason: str, file_path: str) -> None:
+        reason_counts[reason] += 1
+        if len(reason_samples[reason]) < 10:
+            reason_samples[reason].append(file_path)
+
     for entry in listing.entries:
         path = entry.path
         if path.startswith("/") or ".." in path.split("/"):
-            skipped += 1
+            _record_skip("binary_or_generated", path)
             continue
         if is_skipped(path):
-            skipped += 1
+            _record_skip("binary_or_generated", path)
             continue
         kind = classify(path)
         kinds[path] = kind
@@ -86,23 +99,33 @@ def take_snapshot(
             language_bytes[language] += entry.size
 
     sizes = {e.path: e.size for e in listing.entries}
-    candidates = [
-        p for p, k in kinds.items() if k in READ_PRIORITY and sizes.get(p, 0) <= MAX_FILE_BYTES
-    ]
+    candidates: list[str] = []
+    for p, k in kinds.items():
+        if sizes.get(p, 0) > MAX_FILE_BYTES:
+            _record_skip("budget_or_unreadable", p)
+        elif k not in READ_PRIORITY:
+            _record_skip("low_signal", p)
+        else:
+            candidates.append(p)
     # Source files: likely config / entry / health files first, then shallow and small.
-    sources = sorted(
+    all_sources = sorted(
         (p for p in candidates if kinds[p] is Kind.SOURCE),
         key=lambda p: (not SIGNAL_NAME.search(p.rsplit("/", 1)[-1]), p.count("/"), sizes.get(p, 0)),
-    )[:MAX_SOURCE_FILES]
+    )
+    sources = all_sources[:MAX_SOURCE_FILES]
+    for extra_src in all_sources[MAX_SOURCE_FILES:]:
+        _record_skip("low_signal", extra_src)
     chosen = [p for p in candidates if kinds[p] is not Kind.SOURCE] + sources
     chosen.sort(key=lambda p: (READ_PRIORITY[kinds[p]], p.count("/"), p))
 
     truncated = listing.truncated
     selected: list[str] = []
     total = 0
-    for path in chosen:
+    for idx, path in enumerate(chosen):
         if len(selected) >= max_files or total + sizes.get(path, 0) > max_total_bytes:
             truncated = True
+            for dropped in chosen[idx:]:
+                _record_skip("budget_or_unreadable", dropped)
             break
         selected.append(path)
         total += sizes.get(path, 0)
@@ -127,17 +150,22 @@ def take_snapshot(
             text = _decode(data) if data is not None else None
             if text is None:
                 unreadable.append(path)
+                _record_skip("budget_or_unreadable", path)
                 continue
             files[path] = text
             hashes[path] = hashlib.sha256(data or b"").hexdigest()
 
+    skip_reasons = {k: v for k, v in reason_counts.items() if v > 0}
+    skipped_samples = {k: v for k, v in reason_samples.items() if v}
     return Snapshot(
         files=files,
         kinds=kinds,
         hashes=hashes,
         language_bytes=language_bytes,
         listed=len(listing.entries),
-        skipped=skipped + (len(kinds) - len(files)),
+        skipped=sum(skip_reasons.values()),
+        skip_reasons=skip_reasons,
+        skipped_samples=skipped_samples,
         truncated=truncated,
         unreadable=unreadable,
     )

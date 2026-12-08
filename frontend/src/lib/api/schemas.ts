@@ -156,6 +156,7 @@ export const ReportSchema = z.object({
     analyzer_version: z.string(),
     files_scanned: z.number(),
     files_skipped: z.number(),
+    skip_reasons: z.record(z.string(), z.number()).optional(),
     truncated: z.boolean(),
     duration_ms: z.number(),
     model: z.string().nullable().optional()

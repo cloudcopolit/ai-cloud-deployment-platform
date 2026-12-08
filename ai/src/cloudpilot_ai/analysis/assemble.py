@@ -535,6 +535,7 @@ def assemble(
             analyzer_version=ANALYZER_VERSION,
             files_scanned=len(facts.snapshot.files),
             files_skipped=facts.snapshot.skipped,
+            skip_reasons=dict(facts.snapshot.skip_reasons),
             truncated=facts.snapshot.truncated,
             duration_ms=duration_ms,
             model=model,

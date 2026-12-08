@@ -318,6 +318,7 @@ class AnalysisMeta(Strict):
     analyzer_version: ShortStr
     files_scanned: int = Field(ge=0)
     files_skipped: int = Field(ge=0)
+    skip_reasons: dict[str, int] = Field(default_factory=dict)
     truncated: bool = False
     duration_ms: int = Field(ge=0)
     model: ShortStr | None = None
