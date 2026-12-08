@@ -36,8 +36,15 @@ class EcsBinding:
     def tf_image_tag(self) -> str:
         return f"image_tag_{self.namespace}"
 
+    @property
+    def tf_image_digest(self) -> str:
+        return f"image_digest_{self.namespace}"
+
     def image_parameter(self, logical_id: str) -> str:
         return f"{logical_id}ImageTag"
+
+    def image_digest_parameter(self, logical_id: str) -> str:
+        return f"{logical_id}ImageDigest"
 
 
 def ecs_bindings(plan: ArchitecturePlan) -> dict[str, EcsBinding]:

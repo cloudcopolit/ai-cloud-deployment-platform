@@ -348,14 +348,20 @@ def _component_to_cfn_resources(
                     "ContainerDefinitions": [
                         {
                             "Name": comp.id,
-                            "Image": _CFNTag(
-                                "!Sub",
-                                "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/"
-                                + ecs_binding.repository
-                                + ":${"
-                                + ecs_binding.image_parameter(lid)
-                                + "}",
-                            ),
+                            "Image": {
+                                "Fn::If": [
+                                    f"Use{lid}ImageDigest",
+                                    _CFNTag("!Ref", ecs_binding.image_digest_parameter(lid)),
+                                    _CFNTag(
+                                        "!Sub",
+                                        "${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/"
+                                        + ecs_binding.repository
+                                        + ":${"
+                                        + ecs_binding.image_parameter(lid)
+                                        + "}",
+                                    ),
+                                ]
+                            },
                             "PortMappings": [{"ContainerPort": port, "Protocol": "tcp"}],
                         }
                     ],
@@ -779,12 +785,28 @@ def generate_cfn_template(
             "Default": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64",
         }
 
+    parameters["Environment"] = {
+        "Type": "String",
+        "Default": "production",
+        "AllowedValues": ["development", "staging", "production"],
+    }
+    conditions: dict[str, Any] = {}
     bindings = ecs_bindings(plan)
     for binding in bindings.values():
-        parameters[binding.image_parameter(logical_map[binding.service])] = {
+        lid = logical_map[binding.service]
+        parameters[binding.image_parameter(lid)] = {
             "Type": "String",
             "Default": "latest",
             "AllowedPattern": "[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}",
+        }
+        digest_param = binding.image_digest_parameter(lid)
+        parameters[digest_param] = {
+            "Type": "String",
+            "Default": "",
+            "AllowedPattern": "(^$|^.+@sha256:[0-9a-f]{64}$)",
+        }
+        conditions[f"Use{lid}ImageDigest"] = {
+            "Fn::Not": [{"Fn::Equals": [_CFNTag("!Ref", digest_param), ""]}]
         }
 
     s3_bucket_id = logical_map[s3_comp.id] if s3_comp else None
@@ -825,6 +847,8 @@ def generate_cfn_template(
         doc["Transform"] = "AWS::Serverless-2016-10-31"
     if parameters:
         doc["Parameters"] = parameters
+    if conditions:
+        doc["Conditions"] = conditions
     doc["Resources"] = resources
     doc["Outputs"] = outputs
 

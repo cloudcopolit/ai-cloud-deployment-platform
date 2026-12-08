@@ -757,3 +757,68 @@ def test_audit_log_is_append_only(
             db_session.execute(text(statement), {"id": entry.id})
         nested.rollback()
     assert audit.verify_chain(db_session, w["team"].id)
+
+
+def test_staging_to_production_promotion_preserves_lineage_and_blocks_duplicates(
+    client: TestClient,
+    db_session: Session,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    w = _world(client, db_session, fake_github, monkeypatch)
+    staging = plan(client, w)
+    assert staging["environment"] == "staging"
+    assert staging["promoted_from_id"] is None
+
+    # OpenTofu variables must tag cloudpilot:environment without clobbering var.environment
+    staging_row = db_session.get(Deployment, uuid.UUID(staging["id"]))
+    assert staging_row is not None
+    staging_vars = staging_row.config["variables"]
+    assert "environment" not in staging_vars
+    assert staging_vars["tags"]["cloudpilot:environment"] == "staging"
+
+    # Cannot promote before staging succeeds
+    early = client.post(
+        f"/deployments/{staging['id']}/promote",
+        json={"target_environment": "production"},
+        headers=w["h"],
+    )
+    assert early.status_code == 409
+
+    # Complete staging plan -> approve -> apply -> SUCCESS
+    assert run_job(db_session, "plan") == "AWAITING_APPROVAL"
+    staging = client.get(f"/deployments/{staging['id']}", headers=w["h"]).json()
+    assert (
+        client.post(
+            f"/deployments/{staging['id']}/approve",
+            json={"decision": "APPROVED", "plan_hash": staging["plan_hash"]},
+            headers=w["h"],
+        ).status_code
+        == 200
+    )
+    assert client.post(f"/deployments/{staging['id']}/apply", headers=w["h"]).status_code == 200
+    assert run_job(db_session, "apply") == "SUCCESS"
+
+    # Promote to production: fresh QUEUED plan with promoted_from_id persisted
+    promo_res = client.post(
+        f"/deployments/{staging['id']}/promote",
+        json={"target_environment": "production"},
+        headers=w["h"],
+    )
+    assert promo_res.status_code == 200
+    prod = promo_res.json()
+    assert prod["environment"] == "production"
+    assert prod["promoted_from_id"] == staging["id"]
+    assert prod["status"] == "QUEUED"
+    assert prod["architecture_version_id"] == staging["architecture_version_id"]
+    prod_row = db_session.get(Deployment, uuid.UUID(prod["id"]))
+    assert prod_row is not None
+    assert prod_row.config["variables"]["tags"]["cloudpilot:environment"] == "production"
+
+    # Duplicate in-flight promotion is blocked
+    dup = client.post(
+        f"/deployments/{staging['id']}/promote",
+        json={"target_environment": "production"},
+        headers=w["h"],
+    )
+    assert dup.status_code == 409

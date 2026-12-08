@@ -61,11 +61,15 @@ def _iac_args(
     *,
     tool: str,
     tag: str,
+    use_digest: bool = False,
 ) -> str:
     if tool == "terraform":
-        return "".join(f' -var "{binding.tf_image_tag}={tag}"' for binding in bindings.values())
+        return "".join(
+            f' -var "{(binding.tf_image_digest if use_digest else binding.tf_image_tag)}={tag}"'
+            for binding in bindings.values()
+        )
     overrides = " ".join(
-        f'"{binding.image_parameter(_pascal_id(binding.service))}={tag}"'
+        f'"{(binding.image_digest_parameter(_pascal_id(binding.service)) if use_digest else binding.image_parameter(_pascal_id(binding.service)))}={tag}"'  # noqa: E501
         for binding in bindings.values()
     )
     return f" --parameter-overrides {overrides}" if overrides else ""
@@ -92,118 +96,282 @@ def generate_github_actions(
     service_name: str = "cloudpilot-app",
     iac_tool: Literal["terraform", "cloudformation"] = "terraform",
     default_branch: str = "main",
+    include_staging: bool = False,
 ) -> str:
-    """Generate an OIDC-authenticated GitHub Actions workflow with production approval gate."""
+    """Generate OIDC CI/CD; staging builds once and production promotes its digest."""
     _validated_workflow_inputs(service_name, plan.region)
     has_ecs, has_lambda, has_static = _plan_flags(plan)
     bindings = ecs_bindings(plan)
     tag = "$GITHUB_SHA"
-    iac_args = _iac_args(bindings, tool=iac_tool, tag=tag)
-    steps: list[dict[str, object]] = [
-        {
-            "name": "Checkout repository",
-            "uses": "actions/checkout@v4",
-            "with": {"persist-credentials": False},
-        },
-        {
-            "name": "Configure AWS credentials via OIDC",
-            "uses": "aws-actions/configure-aws-credentials@v4",
-            "with": {
-                "role-to-assume": "${{ secrets.AWS_DEPLOY_ROLE_ARN }}",
-                "aws-region": plan.region,
-                "role-duration-seconds": 900,
+    if include_staging and not has_ecs:
+        raise ValueError(
+            "Staging digest promotion currently requires at least one ECS service."
+        )
+    if include_staging and len({binding.repository for binding in bindings.values()}) > 1:
+        raise ValueError(
+            "Staging digest promotion currently requires one ECS image repository; "
+            "generate per-service digest outputs before enabling it for a multi-service plan."
+        )
+
+    def oidc_steps(role_arn_key: str = "AWS_DEPLOY_ROLE_ARN") -> list[dict[str, object]]:
+        return [
+            {
+                "name": "Checkout repository",
+                "uses": "actions/checkout@v4",
+                "with": {"persist-credentials": False},
             },
-        },
-    ]
-    if has_ecs:
-        if any(binding.architecture == "ARM64" for binding in bindings.values()):
-            steps.append({"uses": "docker/setup-qemu-action@v3"})
-        steps.append({"uses": "docker/setup-buildx-action@v3"})
-        steps.extend(
-            [
+            {
+                "name": "Configure AWS credentials via OIDC",
+                "uses": "aws-actions/configure-aws-credentials@v4",
+                "with": {
+                    "role-to-assume": f"${{{{ secrets.{role_arn_key} }}}}",
+                    "aws-region": plan.region,
+                    "role-duration-seconds": 900,
+                },
+            },
+        ]
+
+    def environment_steps(
+        environment: str,
+        image_ref: str,
+        *,
+        use_digest: bool = False,
+        role_arn_key: str = "AWS_DEPLOY_ROLE_ARN",
+    ) -> list[dict[str, object]]:
+        steps = oidc_steps(role_arn_key)
+        iac_args = _iac_args(bindings, tool=iac_tool, tag=image_ref, use_digest=use_digest)
+        if has_ecs and image_ref == tag:
+            steps.extend(
+                [
+                    *(
+                        [{"uses": "docker/setup-qemu-action@v3"}]
+                        if any(binding.architecture == "ARM64" for binding in bindings.values())
+                        else []
+                    ),
+                    {"uses": "docker/setup-buildx-action@v3"},
+                    {
+                        "name": "Login to Amazon ECR",
+                        "id": "login-ecr",
+                        "uses": "aws-actions/amazon-ecr-login@v2",
+                    },
+                    {
+                        "name": "Build and push image",
+                        "env": {"ECR_REGISTRY": "${{ steps.login-ecr.outputs.registry }}"},
+                        "run": "\n".join(_build_commands(bindings, tag)),
+                    },
+                ]
+            )
+        if iac_tool == "terraform":
+            steps.extend(
+                [
+                    {"name": "Setup Terraform", "uses": "hashicorp/setup-terraform@v3"},
+                    {
+                        "name": f"Terraform plan {environment}",
+                        "run": (
+                            "terraform init && "
+                            f"terraform workspace select -or-create {environment} && "
+                            f"terraform plan -out=tfplan -var=environment={environment}{iac_args}"
+                        ),
+                    },
+                    {
+                        "name": f"Terraform apply {environment}",
+                        "run": "terraform apply -auto-approve tfplan",
+                    },
+                ]
+            )
+        else:
+            cfn_overrides = (
+                f" --parameter-overrides Environment={environment}"
+                + (
+                    " " + iac_args.removeprefix(" --parameter-overrides ")
+                    if iac_args
+                    else ""
+                )
+            )
+            steps.append(
+                {
+                    "name": f"Deploy CloudFormation {environment}",
+                    "run": (
+                        f"aws cloudformation deploy --region {plan.region} "
+                        f"--stack-name {service_name}-{environment}-stack "
+                        "--template-file template.yaml "
+                        f"--capabilities CAPABILITY_NAMED_IAM{cfn_overrides}"
+                    ),
+                }
+            )
+        if bindings:
+            steps.append(
+                {
+                    "name": "Wait for ECS services",
+                    "run": "\n".join(_wait_commands(bindings, plan.region)),
+                }
+            )
+        if has_lambda:
+            steps.append(
+                {
+                    "name": "Smoke-check Lambda",
+                    "run": (
+                        f"aws lambda get-function --region {plan.region} "
+                        f"--function-name {service_name}"
+                    ),
+                }
+            )
+        if has_static:
+            steps.append(
+                {
+                    "name": "Sync static assets",
+                    "run": "aws s3 sync ./dist s3://${{ vars.STATIC_BUCKET_NAME }} --delete",
+                }
+            )
+        env_upper = environment.upper()
+        steps.append(
+            {
+                "name": f"Verify {environment} health",
+                "env": {"HEALTH_URL": f"${{{{ vars.{env_upper}_HEALTH_URL }}}}"},
+                "run": (
+                    'if [ -n "$HEALTH_URL" ]; then '
+                    "curl --fail --silent --show-error --retry 10 --retry-delay 15 "
+                    '"$HEALTH_URL"; '
+                    f'else echo "::warning::{env_upper}_HEALTH_URL is not configured; '
+                    'skipping HTTP health check"; fi'
+                ),
+            }
+        )
+        if bindings:
+            prev_var = f"PREVIOUS_{env_upper}_IMAGE_DIGEST"
+            rollback_iac_args = _iac_args(
+                bindings, tool=iac_tool, tag="$PREVIOUS_IMAGE_DIGEST", use_digest=True
+            )
+            post_rollback_wait = " && ".join(_wait_commands(bindings, plan.region))
+            if iac_tool == "terraform":
+                rollback_cmd = (
+                    "terraform init && "
+                    f"terraform workspace select -or-create {environment} && "
+                    f'terraform apply -auto-approve -var="environment={environment}"'
+                    f"{rollback_iac_args} && {post_rollback_wait}"
+                )
+            else:
+                rollback_overrides = (
+                    f" --parameter-overrides Environment={environment} "
+                    + rollback_iac_args.removeprefix(" --parameter-overrides ")
+                )
+                rollback_cmd = (
+                    f"aws cloudformation deploy --region {plan.region} "
+                    f"--stack-name {service_name}-{environment}-stack "
+                    "--template-file template.yaml --capabilities CAPABILITY_NAMED_IAM"
+                    f"{rollback_overrides} && {post_rollback_wait}"
+                )
+            steps.append(
+                {
+                    "name": f"Rollback {environment} on failure",
+                    "if": "failure()",
+                    "env": {"PREVIOUS_IMAGE_DIGEST": f"${{{{ vars.{prev_var} }}}}"},
+                    "run": (
+                        'test -n "$PREVIOUS_IMAGE_DIGEST" || '
+                        f'{{ echo "{prev_var} is not configured"; exit 1; }}; '
+                        + rollback_cmd
+                    ),
+                }
+            )
+        return steps
+
+    test_job = {
+        "runs-on": "ubuntu-latest",
+        "steps": [
+            {"name": "Checkout", "uses": "actions/checkout@v4"},
+            {"name": "Run unit tests", "run": "echo 'Run project test suite here'"},
+        ],
+    }
+    jobs: dict[str, object] = {"test": test_job}
+    if include_staging and has_ecs:
+        first_binding = next(iter(bindings.values()))
+        jobs["build"] = {
+            "needs": "test",
+            "runs-on": "ubuntu-latest",
+            "environment": "build",
+            "permissions": {"id-token": "write", "contents": "read"},
+            "outputs": {"image_digest": "${{ steps.publish-digest.outputs.image_digest }}"},
+            "steps": [
+                *oidc_steps("AWS_BUILD_ROLE_ARN"),
+                *(
+                    [{"uses": "docker/setup-qemu-action@v3"}]
+                    if any(binding.architecture == "ARM64" for binding in bindings.values())
+                    else []
+                ),
+                {"uses": "docker/setup-buildx-action@v3"},
                 {
                     "name": "Login to Amazon ECR",
                     "id": "login-ecr",
                     "uses": "aws-actions/amazon-ecr-login@v2",
                 },
                 {
-                    "name": "Build, tag, and push Docker image to ECR",
+                    "name": "Build and push candidate",
                     "env": {"ECR_REGISTRY": "${{ steps.login-ecr.outputs.registry }}"},
                     "run": "\n".join(_build_commands(bindings, tag)),
                 },
-            ]
-        )
-    if iac_tool == "terraform":
-        steps.extend(
-            [
-                {"name": "Setup Terraform", "uses": "hashicorp/setup-terraform@v3"},
                 {
-                    "name": "Terraform Init & Plan",
-                    "run": f"terraform init && terraform plan -out=tfplan{iac_args}",
+                    "name": "Publish immutable image digest",
+                    "id": "publish-digest",
+                    "env": {
+                        "ECR_REGISTRY": "${{ steps.login-ecr.outputs.registry }}",
+                        "IMAGE_REPOSITORY": first_binding.repository,
+                    },
+                    "run": (
+                        "DIGEST=$(aws ecr describe-images --repository-name "
+                        '"$IMAGE_REPOSITORY" --image-ids imageTag=$GITHUB_SHA '
+                        "--query 'imageDetails[0].imageDigest' --output text); "
+                        'test -n "$DIGEST"; '
+                        'echo "image_digest=$ECR_REGISTRY/$IMAGE_REPOSITORY@$DIGEST" '
+                        '>> "$GITHUB_OUTPUT"'
+                    ),
                 },
-                {
-                    "name": "Terraform Apply (Approved)",
-                    "run": "terraform apply -auto-approve tfplan",
-                },
-            ]
-        )
+            ],
+        }
+        promoted = "${{ needs.build.outputs.image_digest }}"
+        jobs["deploy_staging"] = {
+            "needs": ["test", "build"],
+            "runs-on": "ubuntu-latest",
+            "environment": "staging",
+            "permissions": {"id-token": "write", "contents": "read"},
+            "steps": environment_steps(
+                "staging",
+                promoted,
+                use_digest=True,
+                role_arn_key="AWS_STAGING_DEPLOY_ROLE_ARN",
+            ),
+        }
+        production_needs: str | list[str] = ["test", "build", "deploy_staging"]
+        production_image_ref = "${{ needs.build.outputs.image_digest }}"
+        production_use_digest = True
     else:
-        steps.append(
-            {
-                "name": "Deploy CloudFormation Stack",
-                "run": (
-                    f"aws cloudformation deploy --region {plan.region} "
-                    f"--stack-name {service_name}-stack --template-file template.yaml "
-                    f"--capabilities CAPABILITY_NAMED_IAM{iac_args}"
-                ),
-            }
-        )
-    if bindings:
-        steps.append(
-            {
-                "name": "Wait for generated ECS services",
-                "run": "\n".join(_wait_commands(bindings, plan.region)),
-            }
-        )
-    if has_lambda:
-        steps.append(
-            {
-                "name": "Smoke-check Lambda function",
-                "run": (
-                    f"aws lambda get-function --region {plan.region} --function-name {service_name}"
-                ),
-            }
-        )
-    if has_static:
-        steps.append(
-            {
-                "name": "Sync static assets to S3 & invalidate CloudFront",
-                "run": "aws s3 sync ./dist s3://${{ vars.STATIC_BUCKET_NAME }} --delete",
-            }
-        )
-
-    workflow = {
-        "name": f"CloudPilot Deploy ({service_name})",
-        "on": {"push": {"branches": [default_branch]}, "workflow_dispatch": {}},
-        "permissions": {"contents": "read"},
-        "jobs": {
-            "test": {
-                "runs-on": "ubuntu-latest",
-                "steps": [
-                    {"name": "Checkout", "uses": "actions/checkout@v4"},
-                    {"name": "Run unit tests", "run": "echo 'Run project test suite here'"},
-                ],
-            },
-            "deploy": {
-                "needs": "test",
-                "runs-on": "ubuntu-latest",
-                "environment": "production",
-                "permissions": {"id-token": "write", "contents": "read"},
-                "steps": steps,
-            },
-        },
+        production_needs = "test"
+        production_image_ref = tag
+        production_use_digest = False
+    jobs["deploy"] = {
+        "needs": production_needs,
+        "runs-on": "ubuntu-latest",
+        "environment": "production",
+        "permissions": {"id-token": "write", "contents": "read"},
+        "steps": environment_steps(
+            "production",
+            production_image_ref,
+            use_digest=production_use_digest,
+            role_arn_key="AWS_DEPLOY_ROLE_ARN",
+        ),
     }
-    return yaml.safe_dump(workflow, sort_keys=False)
+    return yaml.safe_dump(
+        {
+            "name": f"CloudPilot Deploy ({service_name})",
+            "on": {"push": {"branches": [default_branch]}, "workflow_dispatch": {}},
+            "concurrency": {
+                "group": f"cloudpilot-deploy-{service_name}-${{{{ github.ref }}}}",
+                "cancel-in-progress": False,
+            },
+            "permissions": {"contents": "read"},
+            "jobs": jobs,
+        },
+        sort_keys=False,
+    )
 
 
 def generate_jenkinsfile(
@@ -385,14 +553,36 @@ def _validate_oidc(parsed: dict[str, Any], issues: list[str]) -> None:
         if not isinstance(job, dict):
             issues.append("GitHub job must be a mapping.")
             continue
-        if name != "deploy" and job.get("permissions", {}) not in ({}, {"contents": "read"}):
+        if name not in {"build", "deploy", "deploy_staging"} and job.get("permissions", {}) not in (
+            {},
+            {"contents": "read"},
+        ):
             issues.append("Only the deployment job may request an OIDC token.")
-        if name != "deploy":
+        if name not in {"build", "deploy", "deploy_staging"}:
             continue
         if job.get("permissions") != {"contents": "read", "id-token": "write"}:
-            issues.append("Deployment permissions must be limited to checkout and OIDC.")
-        if job.get("environment") != "production" or job.get("needs") != "test":
-            issues.append("Deployment requires the production environment and test job.")
+            issues.append("Deployment environments must be limited to checkout and OIDC.")
+        if name == "deploy" and job.get("environment") != "production":
+            issues.append("Deployment requires the production environment.")
+        if name == "deploy" and job.get("needs") not in (
+            "test",
+            ["test", "staging"],
+            ["test", "build", "deploy_staging"],
+        ):
+            issues.append("Deployment requires the test job and, when configured, staging.")
+        if name == "deploy_staging" and job.get("environment") != "staging":
+            issues.append("Staging requires the staging environment.")
+        if name == "deploy_staging" and job.get("needs") != ["test", "build"]:
+            issues.append("Staging requires the test and build jobs.")
+        if name == "build" and job.get("environment") != "build":
+            issues.append("Build requires the build environment.")
+        if name == "build" and job.get("needs") != "test":
+            issues.append("Build requires the test job.")
+        expected_role = {
+            "build": "${{ secrets.AWS_BUILD_ROLE_ARN }}",
+            "deploy_staging": "${{ secrets.AWS_STAGING_DEPLOY_ROLE_ARN }}",
+            "deploy": "${{ secrets.AWS_DEPLOY_ROLE_ARN }}",
+        }[name]
         steps = job.get("steps")
         if not isinstance(steps, list):
             issues.append("Deployment steps must be a list.")
@@ -408,7 +598,7 @@ def _validate_oidc(parsed: dict[str, Any], issues: list[str]) -> None:
                 if (
                     not isinstance(kwargs, dict)
                     or set(kwargs) != {"role-to-assume", "aws-region", "role-duration-seconds"}
-                    or kwargs["role-to-assume"] != "${{ secrets.AWS_DEPLOY_ROLE_ARN }}"
+                    or kwargs["role-to-assume"] != expected_role
                     or kwargs["role-duration-seconds"] != 900
                 ):
                     issues.append("AWS credentials step must use short-lived OIDC role assumption.")
@@ -436,7 +626,9 @@ def _validate_trust(policy: dict[str, Any], expected_subject: str, issues: list[
         }
     }
     if (
-        not re.fullmatch(r"repo:[\w.-]+/[\w.-]+:environment:production", expected_subject)
+        not re.fullmatch(
+            r"repo:[\w.-]+/[\w.-]+:environment:(?:build|staging|production)", expected_subject
+        )
         or statement.get("Effect") != "Allow"
         or statement.get("Action") != "sts:AssumeRoleWithWebIdentity"
         or not isinstance(federated, str)

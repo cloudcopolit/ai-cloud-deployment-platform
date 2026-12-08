@@ -131,3 +131,68 @@ def test_clarify_workload_elicitation() -> None:
     assert wp.region == "eu-west-1"
     assert wp.availability_target == 99.99
     assert wp.peak_to_avg_ratio == 3.0
+
+
+def test_fargate_cpu_memory_calculated_from_runtime_role_stack_and_load() -> None:
+    from cloudpilot_ai.contracts import Dependency, Framework
+
+    # TypeScript worker with heavy stack (like langfuse-worker) -> 1024 CPU / 2048 MiB
+    ts_worker_report = AnalysisReport(
+        repository=RepositoryRef(
+            owner="langfuse", name="langfuse", branch="main", commit_sha="a" * 40
+        ),
+        summary="TypeScript web + worker with Prisma, BullMQ, PostgreSQL",
+        overall_confidence=0.9,
+        frameworks=[Framework(name="next", confidence=0.95)],
+        dependencies=[
+            Dependency(name="prisma", ecosystem="npm", manifest_path="package.json"),
+            Dependency(name="bullmq", ecosystem="npm", manifest_path="package.json"),
+        ],
+        services=[
+            DetectedService(
+                name="langfuse-worker",
+                service_type=ServiceType.WORKER,
+                language="typescript",
+                port=3030,
+                has_dockerfile=True,
+                confidence=0.95,
+            )
+        ],
+        data_stores=[DataStore(engine="postgresql", inferred_from="compose.yaml", confidence=0.95)],
+        recommendation=DeploymentRecommendation(
+            method="container",
+            reasoning="Containerized worker",
+            services=["langfuse-worker"],
+            automated_by_cloudpilot=False,
+            confidence=0.95,
+        ),
+        meta=AnalysisMeta(
+            analyzer_version="2.0.0", files_scanned=20, files_skipped=0, duration_ms=10
+        ),
+    )
+    wp = WorkloadProfile(expected_users=10_000, peak_to_avg_ratio=5.0, region="us-east-1")
+    plan = recommend_architecture(ts_worker_report, source_analysis_id=uuid4(), workload_profile=wp)
+    ecs = next(c for c in plan.components if c.type == ComponentType.ECS_SERVICE)
+    assert ecs.config["cpu"] == 1024
+    assert ecs.config["memory"] == 2048
+    assert "1024 CPU" in ecs.rationale
+    assert "worker role" in ecs.rationale
+
+    # Lightweight Go API under modest traffic -> stays at 256 CPU / 512 MiB
+    go_report = _report().model_copy(
+        update={
+            "services": [
+                DetectedService(
+                    name="api",
+                    service_type=ServiceType.API,
+                    language="go",
+                    port=8080,
+                    has_dockerfile=True,
+                    confidence=0.95,
+                )
+            ]
+        }
+    )
+    go_plan = recommend_architecture(go_report, source_analysis_id=uuid4(), workload_profile=wp)
+    go_ecs = next(c for c in go_plan.components if c.type == ComponentType.ECS_SERVICE)
+    assert (go_ecs.config["cpu"], go_ecs.config["memory"]) == (256, 512)

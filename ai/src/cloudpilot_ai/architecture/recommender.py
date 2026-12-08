@@ -41,6 +41,129 @@ if TYPE_CHECKING:
     from cloudpilot_ai.ports import LLMGateway
 
 
+_FARGATE_VALID_TIERS: tuple[tuple[int, tuple[int, ...]], ...] = (
+    (256, (512, 1024, 2048)),
+    (512, (1024, 2048, 3072, 4096)),
+    (1024, (2048, 3072, 4096, 5120, 6144, 7168, 8192)),
+    (2048, tuple(range(4096, 16385, 1024))),
+    (4096, tuple(range(8192, 30721, 1024))),
+)
+
+# (base_cpu_units, base_memory_mib, sustainable_rps_per_vcpu)
+_RUNTIME_BASELINES: dict[str, tuple[int, int, float]] = {
+    "go": (256, 512, 400.0),
+    "golang": (256, 512, 400.0),
+    "rust": (256, 512, 450.0),
+    "c": (256, 512, 400.0),
+    "cpp": (256, 512, 400.0),
+    "python": (256, 512, 150.0),
+    "ruby": (256, 512, 120.0),
+    "php": (256, 512, 140.0),
+    "elixir": (256, 512, 250.0),
+    "typescript": (512, 1024, 150.0),
+    "javascript": (512, 1024, 150.0),
+    "node": (512, 1024, 150.0),
+    "nodejs": (512, 1024, 150.0),
+    "java": (1024, 2048, 120.0),
+    "kotlin": (1024, 2048, 120.0),
+    "scala": (1024, 2048, 120.0),
+    "csharp": (1024, 2048, 140.0),
+    "dotnet": (1024, 2048, 140.0),
+}
+
+_ML_STACK_SIGNALS = frozenset({"torch", "pytorch", "tensorflow", "transformers", "onnxruntime"})
+_HEAVY_STACK_SIGNALS = frozenset(
+    {
+        "next",
+        "nextjs",
+        "nuxt",
+        "remix",
+        "prisma",
+        "bullmq",
+        "celery",
+        "clickhouse",
+        "kafka",
+        "elasticsearch",
+    }
+)
+
+
+def _snap_to_fargate_tier(target_cpu: int, target_mem: int) -> tuple[int, int]:
+    """Snap raw CPU units and MiB memory to the smallest valid AWS Fargate combination."""
+    for cpu, mem_options in _FARGATE_VALID_TIERS:
+        if cpu < target_cpu:
+            continue
+        for mem in mem_options:
+            if mem >= target_mem:
+                return cpu, mem
+    return 4096, 30720
+
+
+def _calculate_fargate_sizing(
+    svc: DetectedService,
+    report: AnalysisReport,
+    workload_profile: WorkloadProfile | None,
+    *,
+    max_capacity: int,
+) -> tuple[int, int, str]:
+    """Compute valid AWS Fargate (cpu, memory_mib, rationale) from service and load."""
+    lang_key = (svc.language or "").strip().lower()
+    base_cpu, base_mem, rps_per_vcpu = _RUNTIME_BASELINES.get(lang_key, (256, 512, 150.0))
+    factors: list[str] = [f"{lang_key or 'container'} runtime ({base_cpu} CPU/{base_mem} MiB)"]
+
+    add_cpu = 0
+    add_mem = 0
+    is_worker = svc.service_type in {ServiceType.WORKER, ServiceType.CRON} or (
+        "worker" in svc.name.lower()
+    )
+    if is_worker:
+        add_cpu += 256
+        add_mem += 512
+        factors.append("worker role (+256 CPU/+512 MiB)")
+
+    stack_tokens = {
+        *(f.name.lower() for f in report.frameworks),
+        *(d.name.lower() for d in report.dependencies),
+        *(ds.engine.lower() for ds in report.data_stores),
+    }
+    ml_hits = sorted(t for t in _ML_STACK_SIGNALS if any(t in tok for tok in stack_tokens))
+    heavy_hits = sorted(t for t in _HEAVY_STACK_SIGNALS if any(t in tok for tok in stack_tokens))
+    if ml_hits:
+        add_cpu += 1024
+        add_mem += 2048
+        factors.append(f"ML stack ({', '.join(ml_hits[:2])}: +1024 CPU/+2048 MiB)")
+    elif heavy_hits:
+        add_cpu += 256
+        add_mem += 512
+        factors.append(f"heavy stack ({', '.join(heavy_hits[:3])}: +256 CPU/+512 MiB)")
+
+    workload_cpu = 0
+    workload_mem = 0
+    if workload_profile is not None:
+        avg_rps = (
+            workload_profile.expected_users * workload_profile.avg_requests_per_user_per_day
+        ) / 86_400.0
+        peak_rps = avg_rps * workload_profile.peak_to_avg_ratio
+        per_task_peak_rps = peak_rps / max(1, max_capacity)
+        # Keep 30% headroom (70% target CPU utilization) before autoscaling/throttling.
+        required_vcpu = per_task_peak_rps / (rps_per_vcpu * 0.70)
+        workload_cpu = math.ceil(required_vcpu * 1024)
+        workload_mem = workload_cpu * 2
+        if workload_cpu > base_cpu + add_cpu:
+            factors.append(f"peak load ({peak_rps:.1f} RPS across {max_capacity} max tasks)")
+
+    cpu_val, mem_val = _snap_to_fargate_tier(
+        max(base_cpu + add_cpu, workload_cpu),
+        max(base_mem + add_mem, workload_mem),
+    )
+    vcpu_str = f"{cpu_val / 1024:.2f}".rstrip("0").rstrip(".")
+    rationale = (
+        f"ECS Fargate service running {svc.name} ({svc.language or 'container'}): "
+        f"{cpu_val} CPU ({vcpu_str} vCPU) / {mem_val} MiB from {' + '.join(factors)}."
+    )
+    return cpu_val, mem_val, rationale[:500]
+
+
 # Fallback monthly USD rates ONLY for genuinely unpriced components (VPC is $0 by AWS design).
 _FALLBACK_UNIT_PRICES: dict[ComponentType, tuple[float, str]] = {
     ComponentType.VPC: (0.0, "VPC, subnets, and route tables carry no base hourly charge"),
@@ -727,8 +850,12 @@ def _build_architecture(
                     deps.append(alb_id)
                 min_cap = max(1, math.ceil(wp_users / 10_000)) if workload_profile else 1
                 max_cap = max(min_cap, math.ceil(min_cap * wp_ratio)) if workload_profile else 1
-                cpu_val = 512 if wp_users > 50_000 else 256
-                mem_val = 1024 if wp_users > 50_000 else 512
+                cpu_val, mem_val, ecs_rationale = _calculate_fargate_sizing(
+                    svc,
+                    report,
+                    workload_profile,
+                    max_capacity=max_cap,
+                )
                 components.append(
                     Component(
                         id=svc_id,
@@ -744,10 +871,7 @@ def _build_architecture(
                             "max_capacity": max_cap,
                             **({"monthly_task_hours": 730.0} if grounded else {}),
                         },
-                        rationale=(
-                            f"ECS Fargate service running {svc.name} "
-                            f"({svc.language or 'container'})."
-                        ),
+                        rationale=ecs_rationale,
                     )
                 )
 

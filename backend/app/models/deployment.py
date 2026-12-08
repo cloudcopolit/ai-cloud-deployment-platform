@@ -66,6 +66,11 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     )
     status: Mapped[str] = mapped_column(String(24), default="QUEUED", index=True)
     trigger_type: Mapped[str] = mapped_column(String(16), default="MANUAL")
+    # Explicit environment prevents a staging plan from being mistaken for production.
+    environment: Mapped[str] = mapped_column(String(16), default="staging", index=True)
+    promoted_from_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("deployments.id", ondelete="SET NULL"), index=True
+    )
     # what to deploy (ADR-025) and how (ingress CIDRs, OpenTofu variables snapshot)
     image_uri: Mapped[str | None] = mapped_column(Text)
     config: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))

@@ -36,6 +36,7 @@ def generate_tf_template(
         "  }\n}\n",
         'provider "aws" {\n  region = var.aws_region\n}\n',
         f'variable "aws_region" {{\n  type    = string\n  default = "{plan.region}"\n}}\n',
+        'variable "environment" {\n  type    = string\n  default = "production"\n}\n',
     ]
 
     bindings = ecs_bindings(plan)
@@ -167,7 +168,10 @@ def generate_tf_template(
                 + "}"
             )
             blocks.append(
-                f'variable "{binding.tf_image_tag}" {{\n  type = string\n  default = "latest"\n}}\n'
+                f'variable "{binding.tf_image_tag}" {{\n'
+                '  type    = string\n  default = "latest"\n}\n\n'
+                f'variable "{binding.tf_image_digest}" {{\n'
+                '  type    = string\n  default = ""\n}\n'
             )
             port = int(comp.config.get("port") or 8000)
             cpu = int(comp.config.get("cpu") or 256)
@@ -212,7 +216,8 @@ def generate_tf_template(
                 '  runtime_platform {\n    operating_system_family = "LINUX"\n'
                 f'    cpu_architecture = "{binding.architecture}"\n  }}\n'
                 f'  container_definitions = jsonencode([{{\n    name         = "{comp.id}"\n'
-                f'    image        = "{image}"\n'
+                f'    image        = var.{binding.tf_image_digest} != "" ? '
+                f'var.{binding.tf_image_digest} : "{image}"\n'
                 f"    portMappings = [{{ containerPort = {port} }}]\n"
                 "  }])\n}\n\n"
                 f'resource "aws_ecs_service" "{name}" {{\n  name            = "{comp.id}"\n'

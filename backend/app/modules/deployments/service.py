@@ -29,6 +29,7 @@ from app.core.permissions import check_team_role
 from app.core.ratelimit import client_ip, limit_team
 from app.deploy import aws
 from app.deploy.onboarding import OnboardingNames, render_template
+from app.deploy.preflight import validate_deployment_request
 from app.models import (
     Approval,
     ArchitectureVersion,
@@ -54,6 +55,7 @@ from app.modules.deployments.schemas import (
     EgressIpRead,
     InfrastructureResourceRead,
     OnboardingRead,
+    PromoteDeploymentRequest,
 )
 
 STEPS = ["PLAN", "POLICY_CHECK", "APPROVAL", "APPLY", "HEALTH_CHECK", "DESTROY", "VERIFY_CLEAN"]
@@ -295,6 +297,7 @@ def _variables(
         "tags": {
             "cloudpilot:team-id": str(project.team_id),
             "cloudpilot:project-id": str(project.id),
+            "cloudpilot:environment": deployment.environment,
         },
     }
 
@@ -305,6 +308,7 @@ def create_deployment_plan(
     user: User,
     data: DeploymentCreateRequest,
     request: Request | None = None,
+    promotion_source_id: uuid.UUID | None = None,
 ) -> DeploymentRead:
     project = db.get(Project, project_id)
     if project is None:
@@ -338,6 +342,15 @@ def create_deployment_plan(
             f"The plan is for {plan.get('region')}; "
             f"the account deploys to {account.default_region}."
         )
+    preflight = validate_deployment_request(
+        plan,
+        environment=data.environment,
+        account_region=account.default_region,
+        image_uri=data.image_uri,
+        ingress_cidrs=data.ingress_cidrs,
+    )
+    if preflight:
+        raise BadRequest("Deployment preflight failed: " + "; ".join(preflight))
     limit_team(db, project.team_id, "deploy_plan")
 
     deployment = Deployment(
@@ -349,6 +362,8 @@ def create_deployment_plan(
         aws_account_id=account.id,
         status="QUEUED",
         trigger_type="MANUAL",
+        environment=data.environment,
+        promoted_from_id=promotion_source_id,
         created_by=user.id,
         image_uri=data.image_uri,
     )
@@ -358,6 +373,7 @@ def create_deployment_plan(
         ),
         "stack": "container-postgres",
         "archetype": plan.get("archetype"),
+        "environment": data.environment,
     }
     db.add(deployment)
     db.flush()
@@ -383,6 +399,64 @@ def create_deployment_plan(
     )
     db.commit()
     return _read(db, deployment)
+
+
+def promote_deployment(
+    db: Session,
+    deployment_id: uuid.UUID,
+    user: User,
+    data: PromoteDeploymentRequest,
+    request: Request | None = None,
+) -> DeploymentRead:
+    """Create a new production plan from a successful staging deployment.
+
+    The image digest and architecture version are copied; production still receives a fresh
+    plan hash and its own approval, so promotion cannot bypass the existing safety gates.
+    """
+    source, project = _deployment_for(db, deployment_id, user, "ADMIN")
+    if source.environment != "staging" or source.status != "SUCCESS":
+        raise Conflict("Only a successful staging deployment can be promoted.")
+    in_flight = db.scalar(
+        select(Deployment.id).where(
+            Deployment.promoted_from_id == source.id,
+            Deployment.environment == data.target_environment,
+            Deployment.status.in_(["QUEUED", "PLANNING", "AWAITING_APPROVAL", "APPLYING"]),
+        )
+    )
+    if in_flight is not None:
+        raise Conflict("A production promotion for this staging deployment is already in progress.")
+    variables = (source.config or {}).get("variables", {})
+    cidrs = variables.get("ingress_cidrs") or []
+    if not source.image_uri or not cidrs:
+        raise BadRequest("The staging deployment is missing its immutable image or ingress policy.")
+    promoted = create_deployment_plan(
+        db,
+        project.id,
+        user,
+        DeploymentCreateRequest(
+            architecture_version_id=source.architecture_version_id,
+            aws_account_id=source.aws_account_id,
+            image_uri=source.image_uri,
+            ingress_cidrs=cidrs,
+            environment=data.target_environment,
+        ),
+        request,
+        promotion_source_id=source.id,
+    )
+    audit.record(
+        db,
+        team_id=project.team_id,
+        action="DEPLOYMENT_PROMOTION_REQUESTED",
+        target_type="deployment",
+        target_id=promoted.id,
+        actor_user_id=user.id,
+        details={
+            "source_deployment_id": str(source.id),
+            "target_environment": data.target_environment,
+        },
+    )
+    db.commit()
+    return get_deployment_details(db, promoted.id, user)
 
 
 def _project_of(db: Session, analysis: RepositoryAnalysis) -> uuid.UUID | None:
@@ -593,6 +667,8 @@ def _read(db: Session, deployment: Deployment) -> DeploymentRead:
         architecture_version_id=deployment.architecture_version_id,
         aws_account_id=deployment.aws_account_id,
         status=deployment.status,
+        environment=deployment.environment,
+        promoted_from_id=deployment.promoted_from_id,
         trigger_type=deployment.trigger_type,
         created_at=deployment.created_at,
         started_at=deployment.started_at,

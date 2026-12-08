@@ -16,6 +16,7 @@ from app.modules.deployments.schemas import (
     DestroyRequest,
     EgressIpRead,
     OnboardingRead,
+    PromoteDeploymentRequest,
 )
 
 router = APIRouter(tags=["deployments"])
@@ -114,6 +115,18 @@ def apply_deployment(
     deployment_id: UUID, db: DbSession, user: CurrentUser, request: Request
 ) -> DeploymentRead:
     return service.apply_deployment(db, deployment_id, user, request)
+
+
+@router.post("/deployments/{deployment_id}/promote", response_model=DeploymentRead)
+def promote_deployment(
+    deployment_id: UUID,
+    data: PromoteDeploymentRequest,
+    db: DbSession,
+    user: CurrentUser,
+    request: Request,
+) -> DeploymentRead:
+    """Create a production plan from a successful staging deployment."""
+    return service.promote_deployment(db, deployment_id, user, data, request)
 
 
 @router.post("/deployments/{deployment_id}/destroy", response_model=DeploymentRead)
