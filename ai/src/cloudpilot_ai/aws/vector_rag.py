@@ -332,6 +332,44 @@ def _bm25_rank(
     return scored
 
 
+_INJECTION_RE = re.compile(
+    r"(?:ignore\s+(?:all\s+)?previous\s+instructions|"
+    r"disregard\s+(?:all\s+)?(?:prior|above)|"
+    r"</?policy[^>]*>|"
+    r"\bsystem\s*:|\bassistant\s*:)",
+    re.IGNORECASE,
+)
+
+
+def sanitize_rag_query(query: str) -> str:
+    """Strip prompt-injection directives and bound query length before RAG retrieval."""
+    cleaned = _INJECTION_RE.sub(" ", query)
+    return re.sub(r"\s+", " ", cleaned).strip()[:500]
+
+
+def format_grounded_policy_context(docs: list[PolicyDoc]) -> str:
+    """Render verified policy cards inside strict XML boundaries for LLM grounding."""
+    if not docs:
+        return (
+            '<retrieved_policies count="0">\n'
+            "No grounded policy cards matched this query. Do NOT cite any [POLICY-ID].\n"
+            "</retrieved_policies>"
+        )
+    lines = [
+        f'<retrieved_policies count="{len(docs)}" '
+        'rule="ONLY cite policy IDs listed below; never invent policy IDs or sources.">'
+    ]
+    for d in docs:
+        if d.policy_id not in FULL_VALID_POLICY_IDS or not d.source_ref.strip():
+            continue
+        lines.append(
+            f'  <policy id="{d.policy_id}" pillar="{d.pillar}" source="{d.source_ref}">'
+            f"{d.title}: {d.guidance}</policy>"
+        )
+    lines.append("</retrieved_policies>")
+    return "\n".join(lines)
+
+
 def build_query_text_and_terms(
     components: list[Component],
     *,
@@ -362,12 +400,14 @@ def build_query_text_and_terms(
             terms.extend(["scale", "redis", "read_replica"])
             parts.append("high scale caching redis read replicas")
     if query:
-        # Prioritize explicit architectural intent over generic component boilerplate
-        parts.insert(0, f"{query} {query}")
-        q_toks = _tokenize(query)
-        terms.extend(q_toks)
-        terms.extend(q_toks)
-    return " ".join(parts).strip() or "aws architecture best practices", terms
+        safe_q = sanitize_rag_query(query)
+        if safe_q:
+            # Prioritize explicit architectural intent over generic component boilerplate
+            parts.insert(0, f"{safe_q} {safe_q}")
+            q_toks = _tokenize(safe_q)
+            terms.extend(q_toks)
+            terms.extend(q_toks)
+    return " ".join(parts).strip(), terms
 
 
 def retrieve_policies_hybrid(
@@ -381,23 +421,37 @@ def retrieve_policies_hybrid(
     rrf_k: int = 10,
     bm25_weight: float = 0.35,
     vector_weight: float = 0.65,
+    min_vector_similarity: float = 0.08,
+    min_bm25_score: float = 0.1,
 ) -> list[PolicyDoc]:
-    """Retrieve top-k policy cards via BM25, ChromaDB VectorDB, or Hybrid score+RRF fusion."""
+    """Retrieve grounded top-k policy cards with relevance-floor abstention & provenance checks."""
     corpus = store.corpus if store is not None else FULL_POLICY_CORPUS
     q_text, q_terms = build_query_text_and_terms(
         components, workload_profile=workload_profile, query=query
     )
+    if not q_text:
+        return []
 
+    def _verified(docs: list[PolicyDoc]) -> list[PolicyDoc]:
+        return [d for d in docs if d.policy_id in FULL_VALID_POLICY_IDS and d.source_ref.strip()]
+
+    bm25_ranked = [(d, sc) for d, sc in _bm25_rank(q_terms, corpus) if sc >= min_bm25_score]
     if mode == "bm25":
-        return [d for d, _ in _bm25_rank(q_terms, corpus)[:top_k]]
+        return _verified([d for d, _ in bm25_ranked[:top_k]])
 
     vec_store = store or ChromaPolicyVectorStore(corpus=corpus, embedding_backend="tfidf_dense")
-    vec_ranked = vec_store.query_vector(q_text, top_k=max(top_k * 3, 12))
+    vec_ranked = [
+        (d, sim)
+        for d, sim in vec_store.query_vector(q_text, top_k=max(top_k * 3, 12))
+        if sim >= min_vector_similarity
+    ]
     if mode == "vector":
-        return [d for d, _ in vec_ranked[:top_k]]
+        return _verified([d for d, _ in vec_ranked[:top_k]])
+
+    if not bm25_ranked and not vec_ranked:
+        return []
 
     # Score-normalized weighted Hybrid Fusion + sharp RRF tie-breaking
-    bm25_ranked = _bm25_rank(q_terms, corpus)
     max_b = bm25_ranked[0][1] if bm25_ranked else 1.0
     max_v = max((s for _, s in vec_ranked), default=1.0) or 1.0
 
@@ -417,4 +471,4 @@ def retrieve_policies_hybrid(
         doc_map[doc.policy_id] = doc
 
     ordered = sorted(fused.items(), key=lambda item: item[1], reverse=True)
-    return [doc_map[pid] for pid, _ in ordered[:top_k]]
+    return _verified([doc_map[pid] for pid, _ in ordered[:top_k]])
