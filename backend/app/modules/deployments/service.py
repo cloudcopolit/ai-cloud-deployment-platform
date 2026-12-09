@@ -338,16 +338,22 @@ def create_deployment_plan(
             "This architecture is not automated: CloudPilot can deploy only priced, module-backed "
             "archetypes (today: one HTTP service with a Dockerfile plus PostgreSQL)."
         )
-    # The only module stack today is container-postgres: one ECS service plus PostgreSQL. A plan
-    # without a database (e.g. the user kept SQLite) is priced and drawn, but not deployable yet.
-    types = {c.get("type") for c in plan.get("components", [])}
-    missing = sorted({"ecs_service", "rds"} - types)
-    if missing:
+    # The only module stack today is container-postgres: exactly one ECS service plus PostgreSQL.
+    # Any other plan (no database because the user kept SQLite, or several services, Redis...)
+    # is priced and drawn but not deployable yet; deploying it would silently drop parts.
+    types = [c.get("type") for c in plan.get("components", [])]
+    if (
+        plan.get("archetype") != "container-postgres"
+        or types.count("ecs_service") != 1
+        or "rds" not in types
+    ):
         raise BadRequest(
             "This architecture cannot be deployed yet: CloudPilot's module library has one stack "
-            "(an ECS service plus PostgreSQL) and the plan has no "
-            + " or ".join(missing)
-            + " component. If the analysis asked about SQLite, answer 'postgresql' and re-run it."
+            "(one ECS service plus PostgreSQL). This plan has "
+            f"{types.count('ecs_service')} service(s)"
+            + (", no database" if "rds" not in types else "")
+            + (", other data stores" if "elasticache" in types else "")
+            + ". If the analysis asked about SQLite, answer 'postgresql' and re-run it."
         )
     account = db.get(AWSAccount, data.aws_account_id)
     if account is None or account.team_id != project.team_id:

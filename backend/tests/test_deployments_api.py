@@ -567,6 +567,47 @@ def test_a_plan_without_a_database_is_refused_with_a_reason(
     assert "postgresql" in res.json()["error"]["message"]
 
 
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda d: d.update(archetype=None),  # e.g. a multi-service plan the Architect priced
+        lambda d: d.update(
+            components=[
+                *d["components"],
+                next(c for c in d["components"] if c["type"] == "ecs_service"),
+            ]
+        ),
+    ],
+)
+def test_plans_the_stack_cannot_deploy_are_refused(
+    mutate,
+    client: TestClient,
+    db_session: Session,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Seen live: a 3-service + ElastiCache plan was 'automated' and would deploy one service."""
+    w = _world(client, db_session, fake_github, monkeypatch)
+    version = db_session.get(ArchitectureVersion, uuid.UUID(w["version"]["id"]))
+    assert version is not None
+    data = dict(version.architecture_data)
+    mutate(data)
+    version.architecture_data = data
+    db_session.flush()
+    res = client.post(
+        f"/projects/{w['project'].id}/deployments",
+        json={
+            "architecture_version_id": w["version"]["id"],
+            "aws_account_id": w["account"]["id"],
+            "image_uri": IMAGE,
+            "ingress_cidrs": [MY_IP],
+        },
+        headers=w["h"],
+    )
+    assert res.status_code == 400
+    assert "one ECS service plus PostgreSQL" in res.json()["error"]["message"]
+
+
 def test_an_admin_can_ask_for_a_public_deployment_and_it_is_recorded(
     client: TestClient,
     db_session: Session,
