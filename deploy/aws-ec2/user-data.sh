@@ -35,6 +35,8 @@ POSTGRES_PASSWORD=$(openssl rand -hex 24)
 JWT_SECRET_KEY=$(openssl rand -hex 32)
 GITHUB_CLIENT_ID=$(param github_client_id)
 GITHUB_CLIENT_SECRET=$(param github_client_secret)
+CLOUDPILOT_AWS_ACCESS_KEY_ID=$(param platform_aws_access_key_id)
+CLOUDPILOT_AWS_SECRET_ACCESS_KEY=$(param platform_aws_secret_access_key)
 ENV
 chmod 600 deploy/aws-ec2/.env
 sh deploy/aws-ec2/deploy.sh

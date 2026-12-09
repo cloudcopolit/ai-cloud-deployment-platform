@@ -22,7 +22,7 @@ from app.deploy import runner
 from app.deploy.aws import TempCredentials, Verification
 from app.deploy.tofu import RunResult, TofuError
 from app.deploy.verify import CleanCheck, HealthResult
-from app.models import Approval, AuditLog, AWSAccount, Deployment
+from app.models import Approval, ArchitectureVersion, AuditLog, AWSAccount, Deployment
 from tests.factories import (
     connected_repository,
     headers_for,
@@ -537,6 +537,34 @@ def test_unverified_account_and_non_automated_plans_cannot_be_planned(
     )
     assert res.status_code == 400
     assert "verify" in res.json()["error"]["message"]
+
+
+def test_a_plan_without_a_database_is_refused_with_a_reason(
+    client: TestClient,
+    db_session: Session,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only container-postgres exists: a plan without RDS gets a 400, not a 500."""
+    w = _world(client, db_session, fake_github, monkeypatch)
+    version = db_session.get(ArchitectureVersion, uuid.UUID(w["version"]["id"]))
+    assert version is not None
+    data = dict(version.architecture_data)
+    data["components"] = [c for c in data["components"] if c["type"] != "rds"]
+    version.architecture_data = data
+    db_session.flush()
+    res = client.post(
+        f"/projects/{w['project'].id}/deployments",
+        json={
+            "architecture_version_id": w["version"]["id"],
+            "aws_account_id": w["account"]["id"],
+            "image_uri": IMAGE,
+            "ingress_cidrs": [MY_IP],
+        },
+        headers=w["h"],
+    )
+    assert res.status_code == 400
+    assert "postgresql" in res.json()["error"]["message"]
 
 
 def test_a_policy_violation_blocks_the_plan(
