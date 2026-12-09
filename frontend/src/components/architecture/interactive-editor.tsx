@@ -301,7 +301,11 @@ export function InteractiveArchitectureWorkspace({
                 <span className="text-muted-foreground">Region: {template.region}</span>
               </div>
 
-              <pre className="max-h-72 overflow-auto rounded-xl border bg-muted/40 p-3 font-mono text-[11px] leading-relaxed">
+              <pre
+                tabIndex={0}
+                aria-label="Generated infrastructure template"
+                className="max-h-72 overflow-auto rounded-xl border bg-muted/40 p-3 font-mono text-[11px] leading-relaxed"
+              >
                 {template.template_yaml}
               </pre>
 
@@ -313,6 +317,7 @@ export function InteractiveArchitectureWorkspace({
                 {template.deploy_commands.map((cmd) => (
                   <pre
                     key={cmd}
+                    tabIndex={0}
                     className="overflow-x-auto rounded-lg border bg-background px-2.5 py-1.5 font-mono text-[11px]"
                   >
                     {cmd}

@@ -31,6 +31,7 @@ dev = [
     "pytest-cov==7.1.0",
     "types-PyYAML==6.0.12.20260906",
     "cfn-lint>=1.22.0",
+    "chromadb>=1.5,<2",
 ]
 
 [tool.setuptools.packages.find]
