@@ -379,10 +379,11 @@ class ChromaPolicyVectorStore:
             metas.append(meta)
         for offset in range(0, len(ids), 128):
             batch = slice(offset, offset + 128)
+            batch_metas: Any = metas[batch]
             self._collection.upsert(
                 ids=ids[batch],
                 documents=docs[batch],
-                metadatas=metas[batch],
+                metadatas=batch_metas,
                 embeddings=self._embedder.embed(docs[batch]),
             )
 
@@ -396,13 +397,13 @@ class ChromaPolicyVectorStore:
         n_res = min(top_k, len(self.corpus) if allowed_ids is None else len(allowed_ids))
         if n_res <= 0:
             return []
-        filters = (
-            {"where": {"chunk_id": {"$in": sorted(allowed_ids)}}} if allowed_ids is not None else {}
+        where_clause: Any = (
+            {"chunk_id": {"$in": sorted(allowed_ids)}} if allowed_ids is not None else None
         )
         res = self._collection.query(
             query_embeddings=self._embedder.embed([query_text]),
             n_results=n_res,
-            **filters,
+            where=where_clause,
         )
         out: list[tuple[PolicyDoc, float]] = []
         ids = (res.get("ids") or [[]])[0]
