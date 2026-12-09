@@ -44,6 +44,7 @@ def gateway_config() -> GatewayConfig:
         prices=prices,
         max_calls_per_job=settings.llm_max_calls_per_job,
         max_tokens_per_job=settings.llm_max_tokens_per_job,
+        fallback_on_invalid_output=settings.llm_fallback_on_invalid_output,
     )
 
 

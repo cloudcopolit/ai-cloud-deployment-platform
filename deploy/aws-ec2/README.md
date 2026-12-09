@@ -32,7 +32,8 @@ first boot, plus the GitHub OAuth app read from SSM Parameter Store
 CloudPilot's own AWS identity (`/cloudpilot/v1/platform_aws_access_key_id`,
 `/cloudpilot/v1/platform_aws_secret_access_key`): the IAM user `cloudpilot-platform`, which may only
 call `sts:AssumeRole` on customer `CloudPilotDeployRole-*` roles (ADR-028). Language-model keys
-(`/cloudpilot/v1/groq_api_key`) are optional; without them the providers stay MOCKED-ONLY.
+(`/cloudpilot/v1/anthropic_api_key`, `/cloudpilot/v1/groq_api_key`; Claude first, Groq as the
+fallback) are optional; without them the providers stay MOCKED-ONLY.
 The workflow only changes `IMAGE_TAG`.
 
 ## Recreate the host

@@ -23,6 +23,12 @@ x-backend-env: &backend-env
   GITHUB_TOKEN: ${GITHUB_TOKEN:-}
   FRONTEND_URL: https://${APP_HOST}
   # Language models (ADR-022): empty = MOCKED-ONLY. Values come from SSM via .env.
+  # Claude first, Groq as the fallback; a provider whose output fails the schema falls through.
+  LLM_PROVIDER_PRIORITY: ${LLM_PROVIDER_PRIORITY:-anthropic,groq,openai,gemini,xai}
+  LLM_MODEL_ANTHROPIC: ${LLM_MODEL_ANTHROPIC:-}
+  LLM_PRICE_ANTHROPIC: ${LLM_PRICE_ANTHROPIC:-}
+  LLM_MODEL_GROQ: ${LLM_MODEL_GROQ:-}
+  LLM_PRICE_GROQ: ${LLM_PRICE_GROQ:-}
   GROQ_API_KEY: ${GROQ_API_KEY:-}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   OPENAI_API_KEY: ${OPENAI_API_KEY:-}
