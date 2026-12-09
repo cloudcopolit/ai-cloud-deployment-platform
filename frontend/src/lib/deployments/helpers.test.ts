@@ -88,6 +88,17 @@ describe('deployment environment, promotion, and rollback helpers', () => {
       environment: 'production'
     })
     expect(prodPayload.environment).toBe('production')
+    expect(prodPayload.public).toBe(false)
+    const publicPayload = buildCreateDeploymentPayload({
+      architectureVersionId: 'v',
+      awsAccountId: 'a',
+      imageUri: 'img',
+      cidrText: '203.0.113.7/32',
+      environment: 'staging',
+      isPublic: true
+    })
+    expect(publicPayload.public).toBe(true)
+    expect(publicPayload.ingress_cidrs).toEqual(['203.0.113.7/32'])
   })
 
   it('controls promote button visibility by env, status, permission, and in-flight promotion', () => {

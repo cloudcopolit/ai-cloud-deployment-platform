@@ -290,6 +290,7 @@ def run_plan(job: Job) -> None:
         region=job.region,
         deployment_id=str(d.id),
         ingress_cidrs=list(job.variables.get("ingress_cidrs", [])),
+        public_ingress=bool(job.variables.get("public_ingress")),
         monthly_cost=cost["monthly_total"],
         monthly_cap=settings.deploy_monthly_cost_cap_usd,
     )

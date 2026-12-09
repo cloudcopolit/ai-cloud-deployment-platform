@@ -56,6 +56,10 @@ class DeploymentCreateRequest(BaseModel):
     image_uri: str = Field(..., max_length=300, pattern=IMAGE_DIGEST)
     ingress_cidrs: list[str] = Field(..., min_length=1, max_length=5)
     environment: Literal["development", "staging", "production"] = "staging"
+    # Public deployment (ADR-034): the load balancer also takes HTTP from anyone. Explicit opt-in
+    # by an ADMIN or OWNER, audited; ingress_cidrs stay required (and are what the runner's own
+    # health check comes from).
+    public: bool = False
 
     @field_validator("ingress_cidrs")
     @classmethod
@@ -171,6 +175,7 @@ class DeploymentRead(BaseModel):
     created_by: UUID | None = None
     image_uri: str | None = None
     ingress_cidrs: list[str] = []
+    public: bool = False
     region: str | None = None
     plan_hash: str | None = None
     plan_summary: dict | None = None

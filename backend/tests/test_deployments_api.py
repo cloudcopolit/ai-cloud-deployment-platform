@@ -567,6 +567,61 @@ def test_a_plan_without_a_database_is_refused_with_a_reason(
     assert "postgresql" in res.json()["error"]["message"]
 
 
+def test_an_admin_can_ask_for_a_public_deployment_and_it_is_recorded(
+    client: TestClient,
+    db_session: Session,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    w = _world(client, db_session, fake_github, monkeypatch)
+    res = client.post(
+        f"/projects/{w['project'].id}/deployments",
+        json={
+            "architecture_version_id": w["version"]["id"],
+            "aws_account_id": w["account"]["id"],
+            "image_uri": IMAGE,
+            "ingress_cidrs": [MY_IP],
+            "public": True,
+        },
+        headers=w["h"],
+    )
+    assert res.status_code == 201, res.text
+    body = res.json()
+    assert body["public"] is True
+    assert body["ingress_cidrs"] == [MY_IP]  # explicit CIDRs are still required and kept
+    deployment = db_session.get(Deployment, uuid.UUID(body["id"]))
+    assert deployment is not None
+    assert deployment.config["variables"]["public_ingress"] is True
+    entry = db_session.scalars(
+        select(AuditLog).where(
+            AuditLog.target_id == str(deployment.id),
+            AuditLog.action == "DEPLOYMENT_PLAN_REQUESTED",
+        )
+    ).one()
+    assert entry.details["public"] is True
+
+
+def test_public_still_refuses_open_cidrs_in_ingress_cidrs(
+    client: TestClient,
+    db_session: Session,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    w = _world(client, db_session, fake_github, monkeypatch)
+    res = client.post(
+        f"/projects/{w['project'].id}/deployments",
+        json={
+            "architecture_version_id": w["version"]["id"],
+            "aws_account_id": w["account"]["id"],
+            "image_uri": IMAGE,
+            "ingress_cidrs": ["0.0.0.0/0"],
+            "public": True,
+        },
+        headers=w["h"],
+    )
+    assert res.status_code == 422
+
+
 def test_a_policy_violation_blocks_the_plan(
     client: TestClient,
     db_session: Session,

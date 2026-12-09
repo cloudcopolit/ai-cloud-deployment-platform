@@ -99,6 +99,20 @@ def summarize(plan: dict[str, Any]) -> PlanSummary:
     return PlanSummary(counts["add"], counts["change"], counts["destroy"], rows)
 
 
+PUBLIC_ALB_RULE = "aws_vpc_security_group_ingress_rule.alb_http_public[0]"
+
+
+def _is_public_alb_http(rc: dict[str, Any], after: dict[str, Any]) -> bool:
+    """The public-deployment rule exactly: HTTP (tcp/80) from 0.0.0.0/0 on our ALB rule."""
+    return (
+        rc.get("address") == PUBLIC_ALB_RULE
+        and after.get("cidr_ipv4") == "0.0.0.0/0"
+        and after.get("ip_protocol") == "tcp"
+        and after.get("from_port") == 80
+        and after.get("to_port") == 80
+    )
+
+
 def check_plan(
     plan: dict[str, Any],
     *,
@@ -107,6 +121,7 @@ def check_plan(
     ingress_cidrs: list[str],
     monthly_cost: float,
     monthly_cap: float,
+    public_ingress: bool = False,
 ) -> list[Check]:
     changes = [rc for rc in _changes(plan) if rc["change"]["actions"] != ["no-op"]]
     checks: list[Check] = []
@@ -127,6 +142,8 @@ def check_plan(
         after = _after(rc)
         if rc["type"] == "aws_vpc_security_group_ingress_rule":
             cidr = after.get("cidr_ipv4")
+            if public_ingress and _is_public_alb_http(rc, after):
+                continue  # ADR-034: the one rule a public deployment may add
             if cidr == "0.0.0.0/0" or (cidr and cidr not in ingress_cidrs):
                 open_ingress.append(f"{rc['address']} ({cidr})")
         if rc["type"] == "aws_security_group":
@@ -137,7 +154,12 @@ def check_plan(
         Check(
             "no_open_ingress",
             not open_ingress,
-            "Ingress only from the allowed CIDRs and between our own security groups."
+            (
+                "Ingress only from the allowed CIDRs, HTTP from anyone on the load balancer "
+                "(public deployment), and between our own security groups."
+                if public_ingress
+                else "Ingress only from the allowed CIDRs and between our own security groups."
+            )
             if not open_ingress
             else f"Ingress wider than allowed: {', '.join(open_ingress)}",
         )

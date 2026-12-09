@@ -32,6 +32,7 @@ export function DeployForm({
   const [confirmDirectProd, setConfirmDirectProd] = useState(false)
   const [image, setImage] = useState('')
   const [cidr, setCidr] = useState('')
+  const [isPublic, setIsPublic] = useState(false)
   const [busy, setBusy] = useState(false)
   const [detecting, setDetecting] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
@@ -59,7 +60,8 @@ export function DeployForm({
         awsAccountId: accountId,
         imageUri: image,
         cidrText: cidr,
-        environment
+        environment,
+        isPublic
       })
     })
     if (!res.ok) {
@@ -190,8 +192,22 @@ export function DeployForm({
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          IPv4 CIDRs, comma-separated, no wider than /16. The whole internet (0.0.0.0/0) is refused.
+          IPv4 CIDRs, comma-separated, no wider than /16. The whole internet (0.0.0.0/0) is refused here; use the public
+          option below instead.
         </p>
+        <label className="mt-2 flex items-start gap-2 rounded-lg border p-3 text-xs">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={isPublic}
+            onChange={(e) => setIsPublic(e.target.checked)}
+          />
+          <span>
+            <strong>Public:</strong> anyone on the internet may open the app over HTTP (port 80 on the load balancer
+            only). Use it to share the app with clients. The choice is recorded in the audit log; the CIDRs above still
+            apply and the runner&apos;s health check uses them.
+          </span>
+        </label>
       </div>
 
       <div className="rounded-xl border bg-muted/30 p-3 text-xs text-muted-foreground">
