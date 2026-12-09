@@ -177,7 +177,7 @@ jobs:
 
       - name: Smoke test from the internet
         run: |
-          for i in $(seq 1 12); do
+          for _ in $(seq 1 12); do
             if curl -fsS -o /dev/null "https://$APP_HOST/" && curl -fsS "https://$APP_HOST:8443/health/db"; then
               echo; echo "Live: https://$APP_HOST ($IMAGE_TAG)" >> "$GITHUB_STEP_SUMMARY"; exit 0
             fi
