@@ -924,30 +924,6 @@ def _build_architecture(
             )
         )
 
-    if not grounded and llm is not None and llm.available:
-        complete_structured = getattr(llm, "complete_structured", None)
-        if callable(complete_structured):
-            try:
-                comp_summary = ", ".join(f"{c.id}:{c.type.value}" for c in components)
-                resp = complete_structured(
-                    system=(
-                        "You are an AWS Solutions Architect. Provide concise architecture "
-                        "assumptions for the recommended components."
-                    ),
-                    user=(
-                        f"Repository summary: {report.summary}\n"
-                        f"Components: {comp_summary}\n"
-                        "Return ArchitectureRefinement JSON."
-                    ),
-                    schema=ArchitectureRefinement,
-                )
-                if isinstance(resp.data, ArchitectureRefinement):
-                    for stmt in resp.data.additional_assumptions[:3]:
-                        if stmt.strip():
-                            assumptions.append(Assumption(statement=stmt[:450], impact=Impact.LOW))
-            except Exception as exc:
-                logging.getLogger(__name__).warning("LLM arch refinement skipped: %s", exc)
-
     confidence = min(0.85, max(0.5, report.overall_confidence))
     if grounded:
         cost = CostEstimate(monthly_total=0, pricing_as_of="unknown", confidence=confidence)
@@ -997,6 +973,56 @@ def _build_architecture(
     )
 
 
+def _refine_with_llm(
+    plan: ArchitecturePlan, report: AnalysisReport, llm: LLMGateway | None
+) -> ArchitecturePlan:
+    """Optional model step for every non-grounded plan: up to three extra assumptions.
+
+    Uses the LLMGateway port (complete_json). Components, sizes and costs stay deterministic;
+    any failure keeps the plan as it is and is logged, never raised.
+    """
+    if llm is None or not llm.available:
+        return plan
+    log = logging.getLogger(__name__)
+    try:
+        comp_summary = ", ".join(f"{c.id}:{c.type.value}" for c in plan.components)
+        resp = llm.complete_json(
+            task="architecture_refinement",
+            system=(
+                "You are an AWS Solutions Architect. Provide concise architecture "
+                "assumptions for the recommended components. Never include secrets."
+            ),
+            user=(
+                f"Repository summary: {report.summary}\n"
+                f"Components: {comp_summary}\n"
+                "Return ArchitectureRefinement JSON."
+            ),
+            schema=ArchitectureRefinement,
+        )
+    except Exception as exc:
+        log.warning("LLM arch refinement skipped: %s", exc)
+        return plan
+    if not isinstance(resp.data, ArchitectureRefinement):
+        return plan
+    added = [
+        Assumption(statement=stmt.strip()[:450], impact=Impact.LOW)
+        for stmt in resp.data.additional_assumptions[:3]
+        if stmt.strip()
+    ]
+    usage = resp.usage
+    log.info(
+        "llm_architecture_refinement provider=%s model=%s in=%s out=%s added=%s",
+        getattr(usage, "provider", None),
+        getattr(usage, "model", None),
+        getattr(usage, "input_tokens", None),
+        getattr(usage, "output_tokens", None),
+        len(added),
+    )
+    if not added:
+        return plan
+    return plan.model_copy(update={"assumptions": [*plan.assumptions, *added]})
+
+
 def recommend_architecture(
     report: AnalysisReport,
     *,
@@ -1027,7 +1053,7 @@ def recommend_architecture(
         grounded=grounded,
     )
     if not grounded:
-        return plan
+        return _refine_with_llm(plan, report, llm)
     docs = retrieve_policies_hybrid(
         plan.components,
         workload_profile=workload_profile,

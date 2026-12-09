@@ -47,3 +47,10 @@ def test_health_cli_without_keys_exits_nonzero(monkeypatch, capsys) -> None:
     assert llm_health.main(["--json"]) == 1
     out = capsys.readouterr().out
     assert '"mode": "MOCKED-ONLY"' in out
+
+
+def test_the_gateway_falls_back_on_invalid_output_by_default() -> None:
+    """One provider's schema failure tries the next configured provider (seen live with Groq)."""
+    from app.integrations.llm import gateway_config
+
+    assert gateway_config().fallback_on_invalid_output is True

@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     llm_price_gemini: str | None = None
     llm_price_xai: str | None = None
     llm_max_calls_per_job: int = Field(6, ge=0)
+    # When one provider's output fails the schema after its repair attempt, try the next
+    # configured provider instead of failing the whole step (ADR-022).
+    llm_fallback_on_invalid_output: bool = True
     llm_max_tokens_per_job: int = Field(60_000, ge=0)
 
 
