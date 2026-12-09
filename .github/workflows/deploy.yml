@@ -67,9 +67,19 @@ jobs:
           - component: backend
             context: .
             file: backend/Dockerfile
+            target: runtime
           - component: frontend
             context: frontend
             file: frontend/Dockerfile
+            target: runtime
+          - component: deploy-runner
+            context: .
+            file: backend/Dockerfile
+            target: deploy-runner
+          - component: egress-proxy
+            context: docker/egress-proxy
+            file: docker/egress-proxy/Dockerfile
+            target: ""
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,7 +103,7 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
-          target: runtime
+          target: ${{ matrix.target }}
           platforms: linux/amd64
           push: true
           provenance: false
@@ -131,7 +141,7 @@ jobs:
 
       - name: Check the images exist in ECR
         run: |
-          for c in backend frontend; do
+          for c in backend frontend deploy-runner egress-proxy; do
             aws ecr describe-images --repository-name "cloudpilot/$c" --image-ids imageTag="$IMAGE_TAG" \
               --query 'imageDetails[0].imageTags' --output text
           done

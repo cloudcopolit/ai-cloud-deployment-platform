@@ -1,7 +1,7 @@
 # CloudPilot v1 on a single EC2 host: PostgreSQL, API, worker, frontend, and Caddy for HTTPS.
 # The frontend is served on https://$APP_HOST and the API on https://$APP_HOST:8443. Same host,
 # different port, so the API's host-only auth cookie is also sent to the frontend (as on localhost).
-# Deployments to customer AWS accounts (deploy-runner) are not part of v1.
+# The deploy runner (OpenTofu) reaches AWS only through the egress proxy (ADR-026).
 # Images are built by .github/workflows/deploy.yml and pulled from ECR ($REGISTRY, $IMAGE_TAG).
 name: cloudpilot
 
@@ -27,8 +27,11 @@ x-backend-env: &backend-env
   LANGSMITH_TRACING: "false"
   LANGCHAIN_TRACING_V2: "false"
   ARCHITECT_AUTOMATED_ARCHETYPES: ${ARCHITECT_AUTOMATED_ARCHETYPES:-true}
-  CLOUDPILOT_AWS_ACCESS_KEY_ID: ""
-  CLOUDPILOT_AWS_SECRET_ACCESS_KEY: ""
+  # CloudPilot's own AWS identity (ADR-028): an IAM user that may only call sts:AssumeRole on
+  # customer CloudPilotDeployRole-* roles. Empty = deployments disabled.
+  CLOUDPILOT_AWS_ACCESS_KEY_ID: ${CLOUDPILOT_AWS_ACCESS_KEY_ID:-}
+  CLOUDPILOT_AWS_SECRET_ACCESS_KEY: ${CLOUDPILOT_AWS_SECRET_ACCESS_KEY:-}
+  CLOUDPILOT_AWS_REGION: ${CLOUDPILOT_AWS_REGION:-us-east-1}
 
 services:
   db:
@@ -39,6 +42,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: cloudpilot
     volumes: [db-data:/var/lib/postgresql/data]
+    networks: [default, deploy-net]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cloudpilot -d cloudpilot"]
       interval: 5s
@@ -74,6 +78,32 @@ services:
       DEV_LOGIN_ENABLED: "false"
     depends_on: { backend: { condition: service_healthy } }
 
+  # One OpenTofu job per container lifetime; restarted fresh for the next job. Read-only root,
+  # work dir on tmpfs, no Docker socket, and no direct internet (deploy-net is internal).
+  deploy-runner:
+    <<: *hardening
+    image: ${REGISTRY}/cloudpilot/deploy-runner:${IMAGE_TAG}
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "false"
+      HTTPS_PROXY: http://egress-proxy:3128
+      HTTP_PROXY: http://egress-proxy:3128
+      NO_PROXY: db,localhost,127.0.0.1
+    networks: [deploy-net]
+    read_only: true
+    tmpfs: ["/tmp:size=3g,mode=1777"]
+    restart: always
+    stop_grace_period: 120s
+    depends_on:
+      backend: { condition: service_healthy }
+      egress-proxy: { condition: service_started }
+
+  # The runner's only way out: *.amazonaws.com and nothing else.
+  egress-proxy:
+    <<: *hardening
+    image: ${REGISTRY}/cloudpilot/egress-proxy:${IMAGE_TAG}
+    networks: [default, deploy-net]
+
   caddy:
     <<: *hardening
     image: caddy:2
@@ -83,6 +113,11 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     depends_on: [frontend, backend]
+
+networks:
+  default: {}
+  deploy-net:
+    internal: true
 
 volumes:
   db-data:

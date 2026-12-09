@@ -8,7 +8,7 @@ The v1 deployment of CloudPilot itself: one EC2 host in `eu-central-1` running D
 |---|---|
 | App | `https://<APP_HOST>` (frontend) |
 | API | `https://<APP_HOST>:8443` (same host, so the auth cookie is shared, as on localhost) |
-| Images | ECR `cloudpilot/backend`, `cloudpilot/frontend`, tagged with the commit SHA and the branch |
+| Images | ECR `cloudpilot/backend`, `cloudpilot/frontend`, `cloudpilot/deploy-runner`, `cloudpilot/egress-proxy`, tagged with the commit SHA and the branch |
 | Host | EC2 tagged `project=cloudpilot-v1`, instance profile `cloudpilot-v1-ec2`, no SSH (SSM only) |
 
 ## Pipeline (`.github/workflows/deploy.yml`)
@@ -28,7 +28,10 @@ push to dev ─► Backend checks ─┐
 
 Secrets live only in `deploy/aws-ec2/.env` on the host (`chmod 600`, git-ignored): generated at
 first boot, plus the GitHub OAuth app read from SSM Parameter Store
-(`/cloudpilot/v1/github_client_id`, `/cloudpilot/v1/github_client_secret`, SecureString).
+(`/cloudpilot/v1/github_client_id`, `/cloudpilot/v1/github_client_secret`, SecureString), and
+CloudPilot's own AWS identity (`/cloudpilot/v1/platform_aws_access_key_id`,
+`/cloudpilot/v1/platform_aws_secret_access_key`): the IAM user `cloudpilot-platform`, which may only
+call `sts:AssumeRole` on customer `CloudPilotDeployRole-*` roles (ADR-028).
 The workflow only changes `IMAGE_TAG`.
 
 ## Recreate the host
@@ -40,5 +43,5 @@ name, update the GitHub OAuth app URLs, and rerun the workflow (the frontend bak
 
 ## Limits (v1)
 
-No database backups, the IP changes on stop/start (no Elastic IP), and deployments to customer
-AWS accounts (the deploy runner) are not enabled.
+No database backups and the IP changes on stop/start (no Elastic IP). The deploy runner and its
+egress proxy run on the same host; the only deployable stack is `container-postgres`.

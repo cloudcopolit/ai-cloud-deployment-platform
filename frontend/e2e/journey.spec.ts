@@ -69,6 +69,8 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await page.getByRole('button', { name: 'About the Architect agent' }).first().click()
   await expect(page.getByRole('dialog')).toContainText('Writes Terraform')
   await page.keyboard.press('Escape')
+  // wait for the exit animation: axe measures contrast through a fading backdrop otherwise
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expectAccessible(page, 'architecture')
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectAccessible(page, 'architecture-black')
