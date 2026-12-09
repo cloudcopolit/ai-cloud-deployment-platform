@@ -2,6 +2,7 @@
 # The frontend is served on https://$APP_HOST and the API on https://$APP_HOST:8443. Same host,
 # different port, so the API's host-only auth cookie is also sent to the frontend (as on localhost).
 # Deployments to customer AWS accounts (deploy-runner) are not part of v1.
+# Images are built by .github/workflows/deploy.yml and pulled from ECR ($REGISTRY, $IMAGE_TAG).
 name: cloudpilot
 
 x-hardening: &hardening
@@ -45,7 +46,7 @@ services:
 
   backend:
     <<: *hardening
-    build: { context: ../.., dockerfile: backend/Dockerfile, target: runtime }
+    image: ${REGISTRY}/cloudpilot/backend:${IMAGE_TAG}
     environment: *backend-env
     depends_on: { db: { condition: service_healthy } }
     healthcheck:
@@ -56,7 +57,7 @@ services:
 
   worker:
     <<: *hardening
-    build: { context: ../.., dockerfile: backend/Dockerfile, target: runtime }
+    image: ${REGISTRY}/cloudpilot/backend:${IMAGE_TAG}
     environment:
       <<: *backend-env
       RUN_MIGRATIONS: "false"
@@ -65,11 +66,8 @@ services:
 
   frontend:
     <<: *hardening
-    build:
-      context: ../../frontend
-      target: runtime
-      args:
-        NEXT_PUBLIC_API_URL: https://${APP_HOST}:8443
+    # NEXT_PUBLIC_API_URL is baked in at build time (GitHub Actions, build-arg); keep it in step.
+    image: ${REGISTRY}/cloudpilot/frontend:${IMAGE_TAG}
     environment:
       API_INTERNAL_URL: http://backend:8000
       NEXT_PUBLIC_API_URL: https://${APP_HOST}:8443
