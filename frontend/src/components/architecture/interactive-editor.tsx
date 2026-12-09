@@ -318,6 +318,17 @@ export function InteractiveArchitectureWorkspace({
                     {cmd}
                   </pre>
                 ))}
+                <div className="rounded-lg border bg-muted/30 p-2.5 text-[11px] text-muted-foreground">
+                  <p className="font-medium text-foreground">CI/CD vs. Web UI rollback</p>
+                  <p className="mt-0.5">
+                    Generated GitHub Actions automated rollback requires{' '}
+                    <code className="font-mono">PREVIOUS_STAGING_IMAGE_DIGEST</code>,{' '}
+                    <code className="font-mono">PREVIOUS_PRODUCTION_IMAGE_DIGEST</code>,{' '}
+                    <code className="font-mono">STAGING_HEALTH_URL</code>, and{' '}
+                    <code className="font-mono">PRODUCTION_HEALTH_URL</code>. Web UI rollback creates an
+                    approval-gated deployment plan instead of mutating AWS automatically.
+                  </p>
+                </div>
               </div>
             </>
           ) : (

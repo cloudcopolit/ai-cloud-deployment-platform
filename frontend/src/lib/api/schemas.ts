@@ -438,6 +438,9 @@ export const ApprovalSchema = z.object({
 
 export const PolicyCheckSchema = z.object({ id: z.string(), passed: z.boolean(), message: z.string() })
 
+export const DeploymentEnvironmentSchema = z.enum(['development', 'staging', 'production'])
+export type DeploymentEnvironment = z.infer<typeof DeploymentEnvironmentSchema>
+
 export const DeploymentSchema = z.object({
   id: z.string(),
   project_id: z.string(),
@@ -445,6 +448,10 @@ export const DeploymentSchema = z.object({
   architecture_version_id: z.string(),
   aws_account_id: z.string(),
   status: z.string(),
+  environment: DeploymentEnvironmentSchema.default('staging'),
+  promoted_from_id: z.string().nullable().optional().default(null),
+  rolled_back_from_id: z.string().nullable().optional().default(null),
+  rollback_target_id: z.string().nullable().optional().default(null),
   created_at: z.string(),
   started_at: z.string().nullable(),
   completed_at: z.string().nullable(),

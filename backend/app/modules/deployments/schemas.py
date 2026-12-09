@@ -85,6 +85,10 @@ class PromoteDeploymentRequest(BaseModel):
     target_environment: Literal["production"] = "production"
 
 
+class RollbackDeploymentRequest(BaseModel):
+    target_deployment_id: UUID | None = None
+
+
 class DeploymentStepRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -156,6 +160,8 @@ class DeploymentRead(BaseModel):
     status: str
     environment: Literal["development", "staging", "production"]
     promoted_from_id: UUID | None = None
+    rolled_back_from_id: UUID | None = None
+    rollback_target_id: UUID | None = None
     trigger_type: str
     created_at: datetime
     started_at: datetime | None = None

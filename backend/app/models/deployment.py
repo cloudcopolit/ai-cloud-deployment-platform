@@ -58,6 +58,16 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
                 "AND status IN ('QUEUED', 'PLANNING', 'AWAITING_APPROVAL', 'APPLYING')"
             ),
         ),
+        Index(
+            "uq_deployments_active_rollback",
+            "rolled_back_from_id",
+            "environment",
+            unique=True,
+            postgresql_where=text(
+                "rolled_back_from_id IS NOT NULL "
+                "AND status IN ('QUEUED', 'PLANNING', 'AWAITING_APPROVAL', 'APPLYING')"
+            ),
+        ),
     )
 
     project_id: Mapped[uuid.UUID] = mapped_column(
@@ -80,6 +90,12 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     # Explicit environment prevents a staging plan from being mistaken for production.
     environment: Mapped[str] = mapped_column(String(16), default="staging", index=True)
     promoted_from_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("deployments.id", ondelete="SET NULL"), index=True
+    )
+    rolled_back_from_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("deployments.id", ondelete="SET NULL"), index=True
+    )
+    rollback_target_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("deployments.id", ondelete="SET NULL"), index=True
     )
     # what to deploy (ADR-025) and how (ingress CIDRs, OpenTofu variables snapshot)

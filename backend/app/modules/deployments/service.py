@@ -57,6 +57,7 @@ from app.modules.deployments.schemas import (
     InfrastructureResourceRead,
     OnboardingRead,
     PromoteDeploymentRequest,
+    RollbackDeploymentRequest,
 )
 
 STEPS = ["PLAN", "POLICY_CHECK", "APPROVAL", "APPLY", "HEALTH_CHECK", "DESTROY", "VERIFY_CLEAN"]
@@ -310,6 +311,8 @@ def create_deployment_plan(
     data: DeploymentCreateRequest,
     request: Request | None = None,
     promotion_source_id: uuid.UUID | None = None,
+    rolled_back_from_id: uuid.UUID | None = None,
+    rollback_target_id: uuid.UUID | None = None,
 ) -> DeploymentRead:
     project = db.get(Project, project_id)
     if project is None:
@@ -366,6 +369,8 @@ def create_deployment_plan(
         trigger_type="MANUAL",
         environment=data.environment,
         promoted_from_id=promotion_source_id,
+        rolled_back_from_id=rolled_back_from_id,
+        rollback_target_id=rollback_target_id,
         created_by=user.id,
         image_uri=data.image_uri,
     )
@@ -465,6 +470,121 @@ def promote_deployment(
     )
     db.commit()
     return get_deployment_details(db, promoted.id, user)
+
+
+_ROLLBACKABLE_STATUSES = frozenset({"FAILED", "TIMED_OUT", "DESTROY_FAILED"})
+_ACTIVE_DEPLOYMENT_STATUSES = frozenset(
+    {"QUEUED", "PLANNING", "APPLY_QUEUED", "APPLYING", "VERIFYING", "DESTROY_QUEUED", "DESTROYING"}
+)
+
+
+def rollback_deployment(
+    db: Session,
+    deployment_id: uuid.UUID,
+    user: User,
+    data: RollbackDeploymentRequest,
+    request: Request | None = None,
+) -> DeploymentRead:
+    """Create a fresh, approval-gated rollback plan restoring a previous successful deployment.
+
+    Never mutates AWS directly: the rollback plan goes through OpenTofu plan, policy checks,
+    plan-hash-bound approval, and explicit apply just like any other deployment.
+    """
+    source, project = _deployment_for(db, deployment_id, user, "ADMIN")
+    if source.status in _ACTIVE_DEPLOYMENT_STATUSES:
+        raise Conflict("Cannot plan a rollback while the deployment is still active.")
+    health_failed = isinstance(source.health, dict) and source.health.get("passed") is False
+    if source.status not in _ROLLBACKABLE_STATUSES and not health_failed:
+        raise Conflict(
+            "Rollback is only available for failed, timed-out, or unhealthy deployments."
+        )
+
+    in_flight = db.scalar(
+        select(Deployment.id).where(
+            Deployment.rolled_back_from_id == source.id,
+            Deployment.environment == source.environment,
+            Deployment.status.in_(["QUEUED", "PLANNING", "AWAITING_APPROVAL", "APPLYING"]),
+        )
+    )
+    if in_flight is not None:
+        raise Conflict("A rollback plan for this deployment is already in progress.")
+
+    if data.target_deployment_id is not None:
+        target = db.get(Deployment, data.target_deployment_id)
+        if target is None or target.project_id != project.id:
+            raise NotFound("Previous successful deployment not found.")
+        if target.id == source.id:
+            raise BadRequest("Cannot roll back a deployment to itself.")
+        if target.status != "SUCCESS":
+            raise BadRequest("Rollback target must be a successful deployment.")
+        if target.environment != source.environment:
+            raise BadRequest("Rollback target must belong to the same environment.")
+        if target.aws_account_id != source.aws_account_id:
+            raise BadRequest("Rollback target must use the same AWS account.")
+    else:
+        target = db.scalar(
+            select(Deployment)
+            .where(
+                Deployment.project_id == project.id,
+                Deployment.environment == source.environment,
+                Deployment.aws_account_id == source.aws_account_id,
+                Deployment.status == "SUCCESS",
+                Deployment.id != source.id,
+            )
+            .order_by(Deployment.created_at.desc())
+            .limit(1)
+        )
+        if target is None:
+            raise Conflict(
+                f"No previous successful {source.environment} deployment is available "
+                "to roll back to."
+            )
+
+    target_vars = (target.config or {}).get("variables", {})
+    source_vars = (source.config or {}).get("variables", {})
+    cidrs = target_vars.get("ingress_cidrs") or source_vars.get("ingress_cidrs") or []
+    if not target.image_uri or not cidrs:
+        raise BadRequest(
+            "The rollback target is missing its immutable image digest or ingress CIDRs."
+        )
+
+    try:
+        planned = create_deployment_plan(
+            db,
+            project.id,
+            user,
+            DeploymentCreateRequest(
+                architecture_version_id=target.architecture_version_id,
+                aws_account_id=target.aws_account_id,
+                image_uri=target.image_uri,
+                ingress_cidrs=cidrs,
+                environment=source.environment,
+            ),
+            request,
+            rolled_back_from_id=source.id,
+            rollback_target_id=target.id,
+        )
+    except IntegrityError as exc:
+        db.rollback()
+        raise Conflict("A rollback plan for this deployment is already in progress.") from exc
+
+    audit.record(
+        db,
+        team_id=project.team_id,
+        action="DEPLOYMENT_ROLLBACK_REQUESTED",
+        target_type="deployment",
+        target_id=planned.id,
+        actor_user_id=user.id,
+        request=_request_info(request),
+        details={
+            "rolled_back_from_id": str(source.id),
+            "rollback_target_id": str(target.id),
+            "environment": source.environment,
+            "image_uri": target.image_uri,
+        },
+    )
+    db.commit()
+    return get_deployment_details(db, planned.id, user)
 
 
 def _project_of(db: Session, analysis: RepositoryAnalysis) -> uuid.UUID | None:
@@ -677,6 +797,8 @@ def _read(db: Session, deployment: Deployment) -> DeploymentRead:
         status=deployment.status,
         environment=deployment.environment,
         promoted_from_id=deployment.promoted_from_id,
+        rolled_back_from_id=deployment.rolled_back_from_id,
+        rollback_target_id=deployment.rollback_target_id,
         trigger_type=deployment.trigger_type,
         created_at=deployment.created_at,
         started_at=deployment.started_at,

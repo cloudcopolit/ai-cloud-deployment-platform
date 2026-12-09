@@ -822,3 +822,108 @@ def test_staging_to_production_promotion_preserves_lineage_and_blocks_duplicates
         headers=w["h"],
     )
     assert dup.status_code == 409
+
+
+def test_rollback_plan_creation_lineage_authorization_and_guards(
+    client: TestClient,
+    db_session: Session,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    w = _world(client, db_session, fake_github, monkeypatch)
+
+    # 1. Failed deployment with NO previous successful deployment -> 409
+    first_fail = plan(client, w)
+    assert run_job(db_session, "plan") == "AWAITING_APPROVAL"
+    first_fail = client.get(f"/deployments/{first_fail['id']}", headers=w["h"]).json()
+    client.post(
+        f"/deployments/{first_fail['id']}/approve",
+        json={"decision": "APPROVED", "plan_hash": first_fail["plan_hash"]},
+        headers=w["h"],
+    )
+    client.post(f"/deployments/{first_fail['id']}/apply", headers=w["h"])
+    FakeWorkspace.fail_apply = True
+    assert run_job(db_session, "apply") == "FAILED"
+    FakeWorkspace.fail_apply = False
+
+    no_prev = client.post(f"/deployments/{first_fail['id']}/rollback", json={}, headers=w["h"])
+    assert no_prev.status_code == 409
+
+    # 2. Complete a successful staging deployment to act as rollback target
+    good = plan(client, w)
+    assert run_job(db_session, "plan") == "AWAITING_APPROVAL"
+    good = client.get(f"/deployments/{good['id']}", headers=w["h"]).json()
+    client.post(
+        f"/deployments/{good['id']}/approve",
+        json={"decision": "APPROVED", "plan_hash": good["plan_hash"]},
+        headers=w["h"],
+    )
+    client.post(f"/deployments/{good['id']}/apply", headers=w["h"])
+    assert run_job(db_session, "apply") == "SUCCESS"
+
+    # 3. Create a subsequent failing staging deployment
+    bad = plan(client, w, environment="staging")
+    # Active deployment cannot be rolled back yet -> 409
+    assert (
+        client.post(f"/deployments/{bad['id']}/rollback", json={}, headers=w["h"]).status_code
+        == 409
+    )
+    assert run_job(db_session, "plan") == "AWAITING_APPROVAL"
+    bad = client.get(f"/deployments/{bad['id']}", headers=w["h"]).json()
+    client.post(
+        f"/deployments/{bad['id']}/approve",
+        json={"decision": "APPROVED", "plan_hash": bad["plan_hash"]},
+        headers=w["h"],
+    )
+    client.post(f"/deployments/{bad['id']}/apply", headers=w["h"])
+    FakeWorkspace.fail_apply = True
+    assert run_job(db_session, "apply") == "FAILED"
+    FakeWorkspace.fail_apply = False
+
+    # 4. Member without ADMIN/OWNER permission is rejected -> 403
+    from app.models import TeamMember
+
+    member = make_user(db_session)
+    db_session.add(TeamMember(team_id=w["team"].id, user_id=member.id, role="MEMBER"))
+    db_session.flush()
+    mh = headers_for(member)
+    assert (
+        client.post(
+            f"/deployments/{bad['id']}/rollback",
+            json={"target_deployment_id": good["id"]},
+            headers=mh,
+        ).status_code
+        == 403
+    )
+
+    # 5. Incompatible target (rolling back to a FAILED deployment) -> 400
+    assert (
+        client.post(
+            f"/deployments/{bad['id']}/rollback",
+            json={"target_deployment_id": first_fail["id"]},
+            headers=w["h"],
+        ).status_code
+        == 400
+    )
+
+    # 6. Valid rollback creates a fresh QUEUED plan with lineage & restores good's digest
+    rb_res = client.post(
+        f"/deployments/{bad['id']}/rollback",
+        json={"target_deployment_id": good["id"]},
+        headers=w["h"],
+    )
+    assert rb_res.status_code == 200
+    rb = rb_res.json()
+    assert rb["status"] == "QUEUED"
+    assert rb["environment"] == "staging"
+    assert rb["image_uri"] == good["image_uri"]
+    assert rb["rolled_back_from_id"] == bad["id"]
+    assert rb["rollback_target_id"] == good["id"]
+
+    # 7. Duplicate in-flight rollback is rejected -> 409
+    dup_rb = client.post(
+        f"/deployments/{bad['id']}/rollback",
+        json={"target_deployment_id": good["id"]},
+        headers=w["h"],
+    )
+    assert dup_rb.status_code == 409

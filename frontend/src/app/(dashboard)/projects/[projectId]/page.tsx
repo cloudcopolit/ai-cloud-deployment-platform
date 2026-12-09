@@ -35,6 +35,14 @@ async function ProjectContent({ params }: { params: Promise<{ projectId: string 
         title={p.name}
         crumbs={[{ label: 'Overview', href: '/dashboard' }, { label: p.team_name ?? 'Team' }, { label: p.name }]}
         description={p.description ?? undefined}
+        actions={
+          <Link
+            href={`/projects/${p.id}/deployments`}
+            className="inline-flex h-9 items-center rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-muted/50"
+          >
+            Deployment history
+          </Link>
+        }
       />
 
       {p.status === 'ARCHIVED' ? (
