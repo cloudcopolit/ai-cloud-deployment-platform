@@ -1,3 +1,4 @@
+import logging
 import secrets
 from urllib.parse import urlencode
 
@@ -12,6 +13,8 @@ from app.integrations import github
 from app.modules.auth import service
 from app.modules.auth.dependencies import CurrentUser
 from app.modules.auth.schemas import DevLoginRequest, EmailLoginRequest, TokenResponse, UserRead
+
+logger = logging.getLogger("cloudpilot.auth")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -55,12 +58,31 @@ def github_callback(
         or not cookie_state
         or not secrets.compare_digest(state, cookie_state)
     ):
+        # Reasons only, never the code or state values.
+        if error:
+            reason = f"github_error:{error}"
+        elif not code or not state:
+            reason = "missing_code_or_state"
+        elif not cookie_state:
+            reason = "missing_state_cookie"
+        else:
+            reason = "state_mismatch"
+        logger.warning("github_login_failed", extra={"context": {"reason": reason}})
         return login_failed
 
     try:
         github_token = github.exchange_code_for_token(code)
         profile = github.fetch_profile(github_token)
-    except (httpx.HTTPError, github.GitHubError):
+    except (httpx.HTTPError, github.GitHubError) as exc:
+        detail = (
+            f"{exc.request.method} {exc.request.url.path} -> {exc.response.status_code}"
+            if isinstance(exc, httpx.HTTPStatusError)
+            else str(exc)[:200]
+        )
+        logger.warning(
+            "github_login_failed",
+            extra={"context": {"reason": type(exc).__name__, "detail": detail}},
+        )
         return login_failed
 
     user = service.upsert_github_user(db, profile)
