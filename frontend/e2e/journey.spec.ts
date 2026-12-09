@@ -58,8 +58,10 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await expect(diagram.locator('img[src="/aws-icons/ecs_service.svg"]')).toBeVisible()
   // the accessible alternative lists every component
   await expect(page.getByRole('table', { name: /Every component/ })).toContainText('Amazon Elastic Container Service')
-  // honest labelling of the prototype
-  await expect(page.getByText('Prototype architect: same template for every repository')).toBeVisible()
+  // honest labelling of the architecture plan mode
+  await expect(
+    page.getByText(/Deterministic plan for the .* archetype|Prototype architect: same template for every repository/)
+  ).toBeVisible()
   await diagram.getByRole('button', { name: /Application Load Balancer/ }).click()
   await expect(page.getByText('Why the Architect chose it')).toBeVisible()
   await page.keyboard.press('Escape')
