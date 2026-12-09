@@ -23,19 +23,20 @@ x-backend-environment: &backend-environment
   GITHUB_APP_PRIVATE_KEY_PATH: /run/cloudpilot-secrets/github-app.pem
   GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
   # Language models (ADR-022). Empty keys = provider is MOCKED-ONLY and never called.
-  LLM_PROVIDER_PRIORITY: ${LLM_PROVIDER_PRIORITY:-anthropic,openai,gemini,xai}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   OPENAI_API_KEY: ${OPENAI_API_KEY:-}
   GEMINI_API_KEY: ${GEMINI_API_KEY:-}
   XAI_API_KEY: ${XAI_API_KEY:-}
+  GROQ_API_KEY: ${GROQ_API_KEY:-}
+  LLM_PROVIDER_PRIORITY: ${LLM_PROVIDER_PRIORITY:-groq,anthropic,openai,gemini,xai}
   # LangGraph ships LangSmith tracing; it stays off so no run data leaves the platform.
   LANGSMITH_TRACING: "false"
   LANGCHAIN_TRACING_V2: "false"
   FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
   # Dev only: owner cloudpilot-examples is served by github-dev-mirror (examples/); empty = off.
   GITHUB_DEV_MIRROR_URL: ${GITHUB_DEV_MIRROR_URL:-}
-  # Priced, deployable architecture patterns (ADR-023); off by default (prototype only).
-  ARCHITECT_AUTOMATED_ARCHETYPES: ${ARCHITECT_AUTOMATED_ARCHETYPES:-false}
+  # Priced, deployable architecture patterns (ADR-023); enabled by default.
+  ARCHITECT_AUTOMATED_ARCHETYPES: ${ARCHITECT_AUTOMATED_ARCHETYPES:-true}
   # CloudPilot's own AWS identity (ADR-028), never the LocalStack values below. Empty =
   # deployments are disabled.
   CLOUDPILOT_AWS_ACCESS_KEY_ID: ${CLOUDPILOT_AWS_ACCESS_KEY_ID:-}

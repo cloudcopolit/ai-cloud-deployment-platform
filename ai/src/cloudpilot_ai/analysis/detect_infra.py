@@ -11,6 +11,7 @@ import yaml
 
 from cloudpilot_ai.analysis.facts import ConfigKind, Facts, directory_of, line_of
 from cloudpilot_ai.analysis.files import Kind, in_non_service_dir, is_tooling_dockerfile
+from cloudpilot_ai.analysis.secrets import redact
 from cloudpilot_ai.contracts import ServiceType, Severity
 
 # image name fragment -> data store engine (compose "image:" services are infrastructure)
@@ -102,7 +103,9 @@ PORT_IN_CODE = [
     re.compile(r"""(?:environ\.get|getenv|Getenv)\(\s*["']PORT["']\s*,\s*["']?(\d{2,5})"""),
     re.compile(r"""\.listen\(\s*(?:process\.env\.PORT\s*(?:\|\||\?\?)\s*)?(\d{2,5})"""),
     re.compile(r"""PORT\s*(?:\|\||\?\?|or)\s*["']?(\d{2,5})"""),
-    re.compile(r"""\bport\s*=\s*(\d{2,5})\b"""),
+    re.compile(
+        r"""\b(?:uvicorn\.run|app\.run|runserver|serve|createServer|HTTPServer)\b[^\n]*\bport\s*=\s*(\d{2,5})\b"""
+    ),
     re.compile(r"""(?:--port|-p)\s+(\d{2,5})\b"""),
     re.compile(r"""ListenAndServe\(\s*":(\d{2,5})\""""),
     re.compile(r"""\.Run\(\s*":(\d{2,5})\""""),
@@ -160,14 +163,24 @@ def detect_dockerfiles(facts: Facts) -> None:
             if any(s in last for s in ("nginx", "httpd", "caddy")) and svc.service_type is None:
                 svc.service_type = ServiceType.WEB
                 svc.static_site = True
-        exposed = re.findall(r"^\s*EXPOSE\s+(\d{2,5})", text, re.M | re.I)
-        if exposed:
-            line = line_of(text, text.upper().find("EXPOSE"))
+        # Parse EXPOSE from the final stage in multi-stage Dockerfiles (fallback to all stages).
+        stage_chunks = re.split(r"(?mi)^\s*FROM\s+", text)
+        final_stage_text = stage_chunks[-1] if len(stage_chunks) > 1 else text
+        expose_re = re.compile(r"^\s*EXPOSE\s+(\d{2,5})", re.M | re.I)
+        exposed_match = expose_re.search(final_stage_text) or expose_re.search(text)
+        exposed = [exposed_match.group(1)] if exposed_match else []
+        if exposed_match:
+            offset = (
+                text.rfind(final_stage_text) + exposed_match.start()
+                if exposed_match.re.search(final_stage_text)
+                else exposed_match.start()
+            )
+            line = line_of(text, offset)
             svc.set_port(int(exposed[0]), 0.9, f"EXPOSE in {path}")
             svc.add_evidence(facts.evidence(path, "dockerfile_expose", line))
         cmd = re.findall(r"^\s*(CMD|ENTRYPOINT)\s+(.+)$", text, re.M | re.I)
         if cmd:
-            command = cmd[-1][1].strip()
+            command = redact(cmd[-1][1].strip())
             facts.entry(path, command, 0.9, "dockerfile_cmd")
             svc.entry_command = svc.entry_command or command[:255]
             port = re.search(
@@ -412,7 +425,10 @@ def detect_code_signals(facts: Facts) -> None:
         name = path.rsplit("/", 1)[-1]
         if name.startswith("application.") or name.startswith("bootstrap."):
             port = re.search(r"server\.port\s*[=:]\s*(\d{2,5})", text) or re.search(
-                r"^server:\s*\n(?:\s+.*\n)*?\s+port:\s*\$?\{?(?:[A-Z_]+:)?(\d{2,5})", text, re.M
+                r"^server:[ \t]*\r?\n(?:[ \t]+[^\n]*\n)*?"
+                r"[ \t]+port:[ \t]*\$?\{?(?:[A-Z_]+:)?(\d{2,5})",
+                text,
+                re.M,
             )
             if port:
                 svc.set_port(int(port.group(1)), 0.9, f"server.port in {path}")
@@ -421,8 +437,9 @@ def detect_code_signals(facts: Facts) -> None:
         if name == "Procfile":
             web = re.search(r"^web:\s*(.+)$", text, re.M)
             if web:
-                facts.entry(path, web.group(1).strip(), 0.9, "procfile")
-                svc.entry_command = svc.entry_command or web.group(1).strip()[:255]
+                web_cmd = redact(web.group(1).strip())
+                facts.entry(path, web_cmd, 0.9, "procfile")
+                svc.entry_command = svc.entry_command or web_cmd[:255]
             continue
         for pattern in PORT_IN_CODE:
             m = pattern.search(text)

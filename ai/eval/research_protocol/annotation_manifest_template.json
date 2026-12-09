@@ -1,0 +1,45 @@
+{
+  "manifest_version": "1.0",
+  "benchmark_name": "benchmark_real_v4",
+  "labeling_protocol_doc": "docs/research/BENCHMARK_AND_GROUND_TRUTH.md",
+  "expert_review_complete": false,
+  "missing_expert_labels_note": "Multi-expert blind adjudication has not been completed yet. Records below are schema templates with adjudication_status='unreviewed' and must not be reported as expert-validated ground truth.",
+  "records": [
+    {
+      "repository": "benavlabs/FastAPI-boilerplate",
+      "commit_sha": "2d0ca1a79a09f6b4ec2c23520d6d63496536489a",
+      "attribute": "primary_service_type",
+      "status": "present",
+      "value": "api",
+      "support_level": "supported",
+      "annotator_ids": [],
+      "adjudication_status": "unreviewed",
+      "disagreement_notes": "",
+      "evidence_paths": ["Dockerfile", "docker-compose.yml"]
+    },
+    {
+      "repository": "omerbsezer/Fast-Kubernetes",
+      "commit_sha": "9cc0e2168e28dcefb3871a85b131efd028471e4c",
+      "attribute": "automated_ecs_deployment",
+      "status": "unsupported",
+      "value": null,
+      "support_level": "unsupported",
+      "annotator_ids": [],
+      "adjudication_status": "unreviewed",
+      "disagreement_notes": "Kubernetes-only workload outside CloudPilot automated ECS deployment scope.",
+      "evidence_paths": []
+    },
+    {
+      "repository": "benavlabs/SQLModel-boilerplate",
+      "commit_sha": "0b14a268d5f475e4fa7a370a7ccea3ca679467d6",
+      "attribute": "live_aws_drift_check",
+      "status": "not_evaluated",
+      "value": null,
+      "support_level": "supported",
+      "annotator_ids": [],
+      "adjudication_status": "unreviewed",
+      "disagreement_notes": "Distinguished from not_present: live AWS apply/drift was not executed in offline benchmark.",
+      "evidence_paths": []
+    }
+  ]
+}

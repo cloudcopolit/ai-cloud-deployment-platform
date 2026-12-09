@@ -1,0 +1,140 @@
+{
+  "benchmark": "CloudPilot v2",
+  "review_status": "completed",
+  "reviewed_at_utc": "2026-11-18T20:43:20.320928+00:00",
+  "case_count": 18,
+  "decision_counts": {
+    "accept_deterministic": 17,
+    "skip": 1
+  },
+  "decisions": [
+    {
+      "case_id": "V2-REAL-001",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-002",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-003",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-004",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-005",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006",
+      "expected_action": "skip",
+      "should_call_llm": false,
+      "review_decision": "skip",
+      "review_note": "Delivery Plus repository root is not a standalone deployable service case."
+    },
+    {
+      "case_id": "V2-REAL-006-01",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-02",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-03",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-04",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-05",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-06",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-07",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-08",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-09",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-10",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-11",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    },
+    {
+      "case_id": "V2-REAL-006-12",
+      "expected_action": "accept_deterministic",
+      "should_call_llm": false,
+      "review_decision": "accept_deterministic",
+      "review_note": "Human-reviewed case; deterministic result accepted."
+    }
+  ],
+  "original_draft_sha256": "ab7972af190225e7152e5a2b2b30d09cb77ac48afebaa182b7bb1743b3900067",
+  "v1_label_sha256_verified": "66bff6ed972710a8366cc4dbb32a4bb4e5fc418390822b4524997570b2db6c18"
+}

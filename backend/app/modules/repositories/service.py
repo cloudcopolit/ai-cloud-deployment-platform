@@ -61,6 +61,10 @@ def _sync_branches(db: Session, github: GitHubClient, repo: Repository) -> bool:
     """Mirror GitHub's branch list (adds new, removes vanished non-deployment branches)."""
     branches, truncated = github.list_branches(repo.owner, repo.name)
     remote = {b.name for b in branches}
+    if truncated and repo.default_branch:
+        # GitHub lists branches alphabetically and truncates at 300; ensure the default branch
+        # reported by repository metadata is always present when the list is truncated.
+        remote.add(repo.default_branch)
     existing = {
         b.name: b for b in db.scalars(select(Branch).where(Branch.repository_id == repo.id))
     }

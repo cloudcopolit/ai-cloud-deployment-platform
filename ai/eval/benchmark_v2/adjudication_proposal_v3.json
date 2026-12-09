@@ -1,0 +1,28 @@
+{
+  "benchmark": "CloudPilot v2",
+  "proposal_status": "pending_project_owner_confirmation",
+  "case_id": "V2-REAL-001",
+  "original_review_decision": {
+    "case_id": "V2-REAL-001",
+    "expected_action": "accept_deterministic",
+    "should_call_llm": false,
+    "review_decision": "accept_deterministic",
+    "review_note": "Human-reviewed case; deterministic result accepted."
+  },
+  "observed_pilot": {
+    "deterministic_prediction": "other",
+    "groq_prediction": "worker",
+    "expected_service_type": "worker"
+  },
+  "proposed_decision": {
+    "expected_action": "ask_llm",
+    "should_call_llm": true,
+    "expected_service_type": "worker"
+  },
+  "reason": "The deterministic prediction conflicts with the evidence-supported expected label. The case is suitable for a selective-rescue evaluation.",
+  "limitations": [
+    "The existing human-review decision remains unchanged.",
+    "This proposal is not an independent human adjudication.",
+    "The original benchmark and pilot remain unchanged."
+  ]
+}

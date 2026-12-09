@@ -156,6 +156,7 @@ export const ReportSchema = z.object({
     analyzer_version: z.string(),
     files_scanned: z.number(),
     files_skipped: z.number(),
+    skip_reasons: z.record(z.string(), z.number()).optional(),
     truncated: z.boolean(),
     duration_ms: z.number(),
     model: z.string().nullable().optional()
@@ -182,8 +183,8 @@ export const AnalysisJobSchema = z.object({
   error_code: z.string().nullable(),
   error_message: z.string().nullable(),
   warnings: z.array(z.object({ code: z.string(), message: z.string() }).passthrough()).default([]),
-  services_count: z.number(),
-  report: ReportSchema.nullable()
+  services_count: z.number().nullish().transform((v) => v ?? 0),
+  report: ReportSchema.nullish().transform((v) => v ?? null)
 })
 export type AnalysisJob = z.infer<typeof AnalysisJobSchema>
 
@@ -201,16 +202,18 @@ const TaskSchema = z.object({
 })
 export type AgentTask = z.infer<typeof TaskSchema>
 
-const UsageSchema = z.object({
-  provider: z.string().nullable().optional(),
-  model: z.string().nullable().optional(),
-  calls: z.number().default(0),
-  input_tokens: z.number().default(0),
-  output_tokens: z.number().default(0),
-  cost_usd: z.number().default(0),
-  latency_ms: z.number().default(0),
-  mocked: z.boolean().default(false)
-})
+const UsageSchema = z
+  .object({
+    provider: z.string().nullish(),
+    model: z.string().nullish(),
+    calls: z.number().nullish().transform((v) => v ?? 0),
+    input_tokens: z.number().nullish().transform((v) => v ?? 0),
+    output_tokens: z.number().nullish().transform((v) => v ?? 0),
+    cost_usd: z.number().nullish().transform((v) => v ?? 0),
+    latency_ms: z.number().nullish().transform((v) => v ?? 0),
+    mocked: z.boolean().nullish().transform((v) => v ?? false)
+  })
+  .passthrough()
 
 const RunSchema = z.object({
   id: z.string(),
@@ -252,12 +255,27 @@ export const PlanComponentSchema = z.object({
 })
 export type PlanComponent = z.infer<typeof PlanComponentSchema>
 
-const CostLineSchema = z.object({ component_id: z.string(), monthly_usd: z.number(), basis: z.string() })
+const CostLineSchema = z.object({
+  component_id: z.string(),
+  monthly_usd: z.number(),
+  basis: z.string(),
+  pricing_source: z.enum(['price_table', 'fallback', 'fallback_baseline']).default('price_table')
+})
+
+export const WorkloadProfileSchema = z.object({
+  expected_users: z.number(),
+  peak_to_avg_ratio: z.number(),
+  region: z.string(),
+  monthly_data_growth_gb: z.number(),
+  availability_target: z.number(),
+  avg_requests_per_user_per_day: z.number().default(10)
+})
 
 export const ArchitecturePlanSchema = z.object({
   schema_version: z.string(),
   source_analysis_id: z.string(),
   region: z.string(),
+  workload_profile: WorkloadProfileSchema.nullable().optional(),
   archetype: z.string().nullable().optional(),
   automated: z.boolean().default(false),
   components: z.array(PlanComponentSchema),
@@ -307,6 +325,45 @@ export const ArchitectureSchema = z.object({
   latest_version: ArchitectureVersionSchema.nullable()
 })
 export type Architecture = z.infer<typeof ArchitectureSchema>
+
+export const TemplateValidationSchema = z.object({
+  valid: z.boolean(),
+  format: z.string(),
+  validator: z.enum(['cfn-lint', 'builtin']).default('builtin'),
+  issues: z
+    .array(
+      z.object({
+        severity: z.string(),
+        code: z.string(),
+        resource_id: z.string().nullable().optional(),
+        message: z.string()
+      })
+    )
+    .default([]),
+  cfn_lint_ran: z.boolean().default(false)
+})
+
+export const ArchitectureTemplateSchema = z.object({
+  format: z.string(),
+  stack_name: z.string(),
+  region: z.string(),
+  network_mode: z.string(),
+  template_yaml: z.string(),
+  validation: TemplateValidationSchema,
+  deploy_commands: z.array(z.string()).default([])
+})
+export type ArchitectureTemplate = z.infer<typeof ArchitectureTemplateSchema>
+
+export const ArchitectureEditResponseSchema = z.object({
+  version: ArchitectureVersionSchema,
+  applied_ops: z.array(z.record(z.string(), z.unknown())).default([]),
+  conflicts: z.array(z.string()).default([]),
+  diff_summary: z.array(z.string()).default([]),
+  template_yaml: z.string(),
+  validation: TemplateValidationSchema,
+  deploy_commands: z.array(z.string()).default([])
+})
+export type ArchitectureEditResponse = z.infer<typeof ArchitectureEditResponseSchema>
 
 export const LlmProviderSchema = z.object({
   provider: z.string(),
@@ -381,6 +438,9 @@ export const ApprovalSchema = z.object({
 
 export const PolicyCheckSchema = z.object({ id: z.string(), passed: z.boolean(), message: z.string() })
 
+export const DeploymentEnvironmentSchema = z.enum(['development', 'staging', 'production'])
+export type DeploymentEnvironment = z.infer<typeof DeploymentEnvironmentSchema>
+
 export const DeploymentSchema = z.object({
   id: z.string(),
   project_id: z.string(),
@@ -388,6 +448,10 @@ export const DeploymentSchema = z.object({
   architecture_version_id: z.string(),
   aws_account_id: z.string(),
   status: z.string(),
+  environment: DeploymentEnvironmentSchema.default('staging'),
+  promoted_from_id: z.string().nullable().optional().default(null),
+  rolled_back_from_id: z.string().nullable().optional().default(null),
+  rollback_target_id: z.string().nullable().optional().default(null),
   created_at: z.string(),
   started_at: z.string().nullable(),
   completed_at: z.string().nullable(),

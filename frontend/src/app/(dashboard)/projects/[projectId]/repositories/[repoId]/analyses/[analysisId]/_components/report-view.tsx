@@ -95,12 +95,22 @@ function Paged<T>({ items, render, page = 60 }: { items: T[]; render: (item: T, 
 export function ReportView({ report }: { report: Report }) {
   const rec = report.recommendation
   const runtimeDeps = report.dependencies.filter((d) => !d.dev_only)
+  const skipReasonLabels: Record<string, string> = {
+    binary_or_generated: 'binary/generated',
+    low_signal: 'low-signal',
+    budget_or_unreadable: 'budget/unreadable'
+  }
+  const skipBreakdown = Object.entries(report.meta.skip_reasons ?? {})
+    .filter(([, count]) => count > 0)
+    .map(([key, count]) => `${count} ${skipReasonLabels[key] ?? key}`)
+    .join(', ')
   return (
     <div className="space-y-8">
       <Section title="Summary">
         <p className="text-sm">{report.summary}</p>
         <p className="text-xs text-muted-foreground">
           {report.meta.files_scanned} files read, {report.meta.files_skipped} skipped
+          {skipBreakdown ? ` (${skipBreakdown})` : ''}
           {report.meta.truncated ? ' (limit reached: results may be incomplete)' : ''} ·{' '}
           {report.meta.model ? `model ${report.meta.model}` : 'deterministic detectors, no language model'} · overall
           confidence {Math.round(report.overall_confidence * 100)}% · {report.meta.analyzer_version}

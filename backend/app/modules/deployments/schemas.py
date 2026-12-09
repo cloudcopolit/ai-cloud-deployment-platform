@@ -55,6 +55,7 @@ class DeploymentCreateRequest(BaseModel):
     aws_account_id: UUID
     image_uri: str = Field(..., max_length=300, pattern=IMAGE_DIGEST)
     ingress_cidrs: list[str] = Field(..., min_length=1, max_length=5)
+    environment: Literal["development", "staging", "production"] = "staging"
 
     @field_validator("ingress_cidrs")
     @classmethod
@@ -78,6 +79,14 @@ class ApprovalDecisionRequest(BaseModel):
 
 class DestroyRequest(BaseModel):
     confirm: Literal["destroy"]
+
+
+class PromoteDeploymentRequest(BaseModel):
+    target_environment: Literal["production"] = "production"
+
+
+class RollbackDeploymentRequest(BaseModel):
+    target_deployment_id: UUID | None = None
 
 
 class DeploymentStepRead(BaseModel):
@@ -149,6 +158,10 @@ class DeploymentRead(BaseModel):
     architecture_version_id: UUID
     aws_account_id: UUID
     status: str
+    environment: Literal["development", "staging", "production"]
+    promoted_from_id: UUID | None = None
+    rolled_back_from_id: UUID | None = None
+    rollback_target_id: UUID | None = None
     trigger_type: str
     created_at: datetime
     started_at: datetime | None = None

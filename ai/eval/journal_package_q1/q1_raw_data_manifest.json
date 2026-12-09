@@ -1,0 +1,20 @@
+{
+  "package": "eval/journal_package_q1",
+  "result_generation_commits": ["c901cc4", "1dd978e", "fd430df"],
+  "packaging_and_parser_fix_commit": "af79b0f",
+  "tables": {
+    "t01": "eval/journal_package/corrected_results/provenance_audit.json",
+    "t02": "eval/benchmark_240/results_360_test_offline.json",
+    "t03": "eval/journal_package_q1/q1_corrected_results/q1_live_30_corrected.json",
+    "t04": "eval/benchmark_240/results_360_live_multimodel_r3.json",
+    "t05": "eval/journal_package_q1/q1_corrected_results/q1_live_180_b1_a3_b5.json",
+    "t06_t07": "eval/journal_package/corrected_results/c8_detailed_analysis.json",
+    "t08": "eval/journal_package_q1/q1_corrected_results/grounding_gate_52_adversarial.json",
+    "t09": "eval/benchmark_real_v4/trivy_vs_cloudpilot_v4.json",
+    "t10": "eval/journal_package_q1/q1_corrected_results/real_repo_block_level_results.json",
+    "t11": "eval/journal_package_q1/q1_corrected_results/parser_coverage_10_cases.json",
+    "t12": "eval/benchmark_real_v4/trivy_vs_cloudpilot_v4.json",
+    "t13": "eval/journal_package_q1/q1_corrected_results/q1_cost_sensitivity.json",
+    "t14": "eval/journal_package_q1/q1_corrected_results/q1_statistical_reanalysis.json"
+  }
+}

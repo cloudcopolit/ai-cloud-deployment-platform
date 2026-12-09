@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CloudPilot Benchmark V3 case",
+  "type": "object",
+  "required": [
+    "case_id",
+    "repository",
+    "commit_sha",
+    "service_path",
+    "task",
+    "split",
+    "gold",
+    "gold_evidence",
+    "annotation_status"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string"
+    },
+    "repository": {
+      "type": "string",
+      "description": "Repository identifier; repository must be assigned to only one split."
+    },
+    "commit_sha": {
+      "type": "string"
+    },
+    "service_path": {
+      "type": "string"
+    },
+    "task": {
+      "enum": [
+        "service_type",
+        "port"
+      ]
+    },
+    "split": {
+      "enum": [
+        "development",
+        "validation",
+        "test"
+      ]
+    },
+    "gold": {
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "gold_evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path",
+          "start_line",
+          "end_line",
+          "rationale"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "start_line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "end_line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "rationale": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "annotation_status": {
+      "enum": [
+        "draft",
+        "independently_annotated",
+        "adjudicated",
+        "frozen"
+      ]
+    },
+    "annotator_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "adjudication_rationale": {
+      "type": "string"
+    },
+    "case_stratum": {
+      "type": "string"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,168 @@
+{
+  "benchmark": "CloudPilot v2",
+  "status": "draft_pending_human_review",
+  "cases": [
+    {
+      "case_id": "V2-REAL-001",
+      "repository": "dockersamples/example-voting-app",
+      "commit_sha": "63e9150ca17af4ed05880d4245e486481f73fcb4",
+      "service_path": "worker",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-002",
+      "repository": "mdn/beginner-html-site",
+      "commit_sha": "6cf801f2ce32e60e3be46038b85f0ee5f9dd0ef9",
+      "service_path": ".",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-003",
+      "repository": "mdn/todo-react",
+      "commit_sha": "d28218cfb353d474c0cb51b495325db6eb908622",
+      "service_path": ".",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-004",
+      "repository": "spring-projects/spring-petclinic",
+      "commit_sha": "500158f732419217507c7656904b8e6aa1bcc0d6",
+      "service_path": ".",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-005",
+      "repository": "vercel/commerce",
+      "commit_sha": "f7521d57d29f0eb3d23c1399cf9bb299d61fcd21",
+      "service_path": ".",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": ".",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "skip"
+    },
+    {
+      "case_id": "V2-REAL-006-01",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/api-gateway/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-02",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/auth-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-03",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/user-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-04",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/restaurant-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-05",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/menu-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-06",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/cart-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-07",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/order-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-08",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/payment-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-09",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/delivery-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-10",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/driver-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-11",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/tracking-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    },
+    {
+      "case_id": "V2-REAL-006-12",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/notification-service/",
+      "source_type": "real_repository",
+      "annotation_status": "draft_pending_human_review",
+      "expected_action": "accept_deterministic"
+    }
+  ]
+}

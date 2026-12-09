@@ -1,0 +1,810 @@
+{
+  "benchmark": "CloudPilot v2 selective rescue candidate",
+  "status": "draft_pending_adjudication",
+  "cases": [
+    {
+      "case_id": "V2-REAL-001",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "dockersamples/example-voting-app",
+      "commit_sha": "63e9150ca17af4ed05880d4245e486481f73fcb4",
+      "service_path": "worker",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "worker",
+        "port": "not_applicable",
+        "port_value": null,
+        "port_evidence_kind": [
+          "not_applicable"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "worker/Worker.csproj",
+          "start_line": 1,
+          "end_line": 5,
+          "excerpt": "1: <Project Sdk=\"Microsoft.NET.Sdk\">\n2: \n3:   <PropertyGroup>\n4:     <OutputType>Exe</OutputType>\n5:     <TargetFramework>net7.0</TargetFramework>",
+          "supports": "service_type"
+        },
+        {
+          "path": "worker/Dockerfile",
+          "start_line": 25,
+          "end_line": 28,
+          "excerpt": "25: FROM mcr.microsoft.com/dotnet/runtime:7.0\n26: WORKDIR /app\n27: COPY --from=build /app .\n28: ENTRYPOINT [\"dotnet\", \"Worker.dll\"]",
+          "supports": "deployment_role"
+        },
+        {
+          "path": "worker/Program.cs",
+          "start_line": 15,
+          "end_line": 21,
+          "excerpt": "15:         public static int Main(string[] args)\n16:         {\n17:             try\n18:             {\n19:                 var pgsql = OpenDbConnection(\"Server=db;Username=postgres;Password=postgres;\");\n20:                 var redisConn = OpenRedisConnection(\"redis\");\n21:                 var redis = redisConn.GetDatabase();",
+          "supports": "deployment_role"
+        },
+        {
+          "path": "worker/Program.cs",
+          "start_line": 40,
+          "end_line": 60,
+          "excerpt": "40:                     string json = redis.ListLeftPopAsync(\"votes\").Result;\n41:                     if (json != null)\n42:                     {\n43:                         var vote = JsonConvert.DeserializeAnonymousType(json, definition);\n44:                         Console.WriteLine($\"Processing vote for '{vote.vote}' by '{vote.voter_id}'\");\n45:                         // Reconnect DB if down\n46:                         if (!pgsql.State.Equals(System.Data.ConnectionState.Open))\n47:                         {\n48:                             Console.WriteLine(\"Reconnecting DB\");\n49:                             pgsql = OpenDbConnection(\"Server=db;Username=postgres;Password=postgres;\");\n50:                         }\n51:                         else\n52:                         { // Normal +1 vote requested\n53:                             UpdateVote(pgsql, vote.voter_id, vote.vote);\n54:                         }\n55:                     }\n56:                     else\n57:                     {\n58:                         keepAliveCommand.ExecuteNonQuery();\n59:                     }\n60:                 }",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": true,
+      "expected_action": "ask_llm",
+      "rationale": "The pinned repository evidence identifies an executable background worker that consumes Redis messages and updates the database. The deterministic system predicts OTHER rather than worker, so this case tests whether selective LLM resolution can recover the supported worker classification.",
+      "annotator_notes": "Proposed adjudication: retain worker as the expected service type and route to the LLM because deterministic classification is OTHER. The previous review record accepted the deterministic result despite that mismatch. This proposal requires project-owner confirmation; it is not represented as an independently completed human review."
+    },
+    {
+      "case_id": "V2-REAL-002",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "mdn/beginner-html-site",
+      "commit_sha": "6cf801f2ce32e60e3be46038b85f0ee5f9dd0ef9",
+      "service_path": ".",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "static_site",
+        "port": "not_applicable",
+        "port_value": null,
+        "port_evidence_kind": [
+          "not_applicable"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "index.html",
+          "start_line": 1,
+          "end_line": 25,
+          "excerpt": "1: <!DOCTYPE html>\n2: <html>\n3:   <head>\n4:     <meta charset=\"utf-8\">\n5:     <title>My test page</title>\n6:     <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n7:   </head>\n8:   <body>\n9:     <h1>Mozilla is cool</h1>\n10:     <img src=\"images/firefox-icon.png\" alt=\"The Firefox logo: a flaming fox surrounding the Earth.\">\n11: \n12:     <p>At Mozilla, we\u2019re a global community of</p>\n13: \n14:     <ul> <!-- changed to list in the tutorial -->\n15:       <li>technologists</li>\n16:       <li>thinkers</li>\n17:       <li>builders</li>\n18:     </ul>\n19: \n20:     <p>working together to keep the Internet alive and accessible, so people worldwide can be informed contributors and creators of the Web. \n21:       We believe this act of human collaboration across an open platform is essential to individual growth and our collective future.</p>\n22: \n23:     <p>Read the <a href=\"https://www.mozilla.org/en-US/about/manifesto/\">Mozilla Manifesto</a> \n24:       to learn even more about the values and principles that guide the pursuit of our mission.</p>\n25:   </body>",
+          "supports": "service_type"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "The pinned repository evidence is a static HTML page with no application runtime or listener configuration in the inspected entry page.",
+      "annotator_notes": "Hosting infrastructure may expose a network port; this annotation concerns an application listener defined by the repository."
+    },
+    {
+      "case_id": "V2-REAL-003",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "mdn/todo-react",
+      "commit_sha": "d28218cfb353d474c0cb51b495325db6eb908622",
+      "service_path": ".",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "static_site",
+        "port": "not_applicable",
+        "port_value": null,
+        "port_evidence_kind": [
+          "not_applicable"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "package.json",
+          "start_line": 5,
+          "end_line": 11,
+          "excerpt": "5:   \"homepage\": \"https://mdn.github.io/todo-react/\",\n6:   \"type\": \"module\",\n7:   \"scripts\": {\n8:     \"dev\": \"vite --port 3000 --open\",\n9:     \"build\": \"vite build\",\n10:     \"lint\": \"eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0\",\n11:     \"preview\": \"vite preview\"",
+          "supports": "deployment_role"
+        },
+        {
+          "path": "package.json",
+          "start_line": 26,
+          "end_line": 26,
+          "excerpt": "26:     \"vite\": \"5.4.21\"",
+          "supports": "service_type"
+        },
+        {
+          "path": "vite.config.js",
+          "start_line": 5,
+          "end_line": 8,
+          "excerpt": "5: export default defineConfig({\n6:   plugins: [react()],\n7:   base: \"https://mdn.github.io/todo-react/\"\n8: })",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "The repository defines a Vite static build and a GitHub Pages homepage/base path. The explicit port 3000 is for the development server only, not the deployed static site.",
+      "annotator_notes": "Do not annotate Vite's development port as the production site's listener port."
+    },
+    {
+      "case_id": "V2-REAL-004",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "spring-projects/spring-petclinic",
+      "commit_sha": "500158f732419217507c7656904b8e6aa1bcc0d6",
+      "service_path": ".",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 8080,
+        "port_evidence_kind": [
+          "framework_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "pom.xml",
+          "start_line": 5,
+          "end_line": 9,
+          "excerpt": "5:   <parent>\n6:     <groupId>org.springframework.boot</groupId>\n7:     <artifactId>spring-boot-starter-parent</artifactId>\n8:     <version>4.1.0</version>\n9:   </parent>",
+          "supports": "service_type"
+        },
+        {
+          "path": "pom.xml",
+          "start_line": 61,
+          "end_line": 65,
+          "excerpt": "61:     </dependency>\n62:     <dependency>\n63:       <groupId>org.springframework.boot</groupId>\n64:       <artifactId>spring-boot-starter-webmvc</artifactId>\n65:     </dependency>",
+          "supports": "service_type"
+        },
+        {
+          "path": "src/main/resources/application.properties",
+          "start_line": 1,
+          "end_line": 29,
+          "excerpt": "1: # database init, supports mysql too\n2: database=h2\n3: spring.sql.init.schema-locations=classpath*:db/${database}/schema.sql\n4: spring.sql.init.data-locations=classpath*:db/${database}/data.sql\n5: \n6: # Web\n7: spring.thymeleaf.mode=HTML\n8: \n9: # JPA\n10: spring.jpa.hibernate.ddl-auto=none\n11: spring.jpa.open-in-view=false\n12: spring.jpa.hibernate.naming.physical-strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl\n13: spring.jpa.properties.hibernate.default_batch_fetch_size=16\n14: \n15: # Internationalization\n16: spring.messages.basename=messages/messages\n17: \n18: # Actuator\n19: # Expose all actuator endpoints for monitoring and management purposes\n20: # Don't do this in production, only for development and testing\n21: management.endpoints.web.exposure.include=*\n22: \n23: # Logging\n24: logging.level.org.springframework=INFO\n25: # logging.level.org.springframework.web=DEBUG\n26: # logging.level.org.springframework.context.annotation=TRACE\n27: \n28: # Maximum time static resources should be cached\n29: spring.web.resources.cache.cachecontrol.max-age=12h",
+          "supports": "port"
+        },
+        {
+          "path": "src/main/java/org/springframework/samples/petclinic/PetClinicApplication.java",
+          "start_line": 28,
+          "end_line": 34,
+          "excerpt": "28: @SpringBootApplication\n29: @ImportRuntimeHints(PetClinicRuntimeHints.class)\n30: public class PetClinicApplication {\n31: \n32: \tpublic static void main(String[] args) {\n33: \t\tSpringApplication.run(PetClinicApplication.class, args);\n34: \t}",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "Spring Boot WebMVC application with no server.port override in the inspected application properties; 8080 is the Spring Boot framework default.",
+      "annotator_notes": "Framework-default value must be checked against the official documentation for the pinned Spring Boot version before promotion from draft. Repository evidence establishes framework and absence of a visible override, not the numeric default itself."
+    },
+    {
+      "case_id": "V2-REAL-005",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "vercel/commerce",
+      "commit_sha": "f7521d57d29f0eb3d23c1399cf9bb299d61fcd21",
+      "service_path": ".",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3000,
+        "port_evidence_kind": [
+          "framework_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "package.json",
+          "start_line": 3,
+          "end_line": 9,
+          "excerpt": "3:   \"scripts\": {\n4:     \"dev\": \"next dev --turbopack\",\n5:     \"build\": \"next build\",\n6:     \"start\": \"next start\",\n7:     \"prettier\": \"prettier --write --ignore-unknown .\",\n8:     \"prettier:check\": \"prettier --check --ignore-unknown .\",\n9:     \"test\": \"pnpm prettier:check\"",
+          "supports": "deployment_role"
+        },
+        {
+          "path": "package.json",
+          "start_line": 16,
+          "end_line": 16,
+          "excerpt": "16:     \"next\": \"15.6.0-canary.60\",",
+          "supports": "service_type"
+        },
+        {
+          "path": "next.config.ts",
+          "start_line": 1,
+          "end_line": 17,
+          "excerpt": "1: export default {\n2:   experimental: {\n3:     ppr: true,\n4:     inlineCss: true,\n5:     useCache: true,\n6:   },\n7:   images: {\n8:     formats: [\"image/avif\", \"image/webp\"],\n9:     remotePatterns: [\n10:       {\n11:         protocol: \"https\",\n12:         hostname: \"cdn.shopify.com\",\n13:         pathname: \"/s/files/**\",\n14:       },\n15:     ],\n16:   },\n17: };",
+          "supports": "deployment_role"
+        },
+        {
+          "path": ".env.example",
+          "start_line": 1,
+          "end_line": 5,
+          "excerpt": "1: COMPANY_NAME=\"Vercel Inc.\"\n2: SITE_NAME=\"Next.js Commerce\"\n3: SHOPIFY_REVALIDATION_SECRET=\"\"\n4: SHOPIFY_STOREFRONT_ACCESS_TOKEN=\"\"\n5: SHOPIFY_STORE_DOMAIN=\"[your-shopify-store-subdomain].myshopify.com\"",
+          "supports": "port"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "The repository uses Next.js with dev and start scripts and no port override in the inspected configuration; 3000 is the Next.js default.",
+      "annotator_notes": "Framework-default value must be checked against official documentation matching Next.js 15.6.0-canary.60 before promotion from draft. Repository evidence establishes framework and launch scripts, not the numeric default itself."
+    },
+    {
+      "case_id": "V2-REAL-006",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": ".",
+      "decision": {
+        "service_type": "not_applicable",
+        "service_type_value": null,
+        "port": "not_applicable",
+        "port_value": null,
+        "port_evidence_kind": [
+          "not_applicable"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "Dockerfile",
+          "start_line": 28,
+          "end_line": 43,
+          "excerpt": "28: # Accept service to build as argument\n29: ARG SERVICE_NAME\n30: \n31: # Build target service\n32: RUN npm run build --workspace=@food-delivery/${SERVICE_NAME}\n33: \n34: FROM node:22-alpine AS production\n35: \n36: WORKDIR /app\n37: ARG SERVICE_NAME\n38: ENV NODE_ENV=production\n39: ENV SERVICE_NAME=${SERVICE_NAME}\n40: \n41: COPY package*.json ./\n42: COPY shared/package.json ./shared/\n43: COPY services/${SERVICE_NAME}/package.json ./services/${SERVICE_NAME}/",
+          "supports": "deployment_role"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 92,
+          "end_line": 100,
+          "excerpt": "92:   api-gateway:\n93:     build:\n94:       context: .\n95:       args:\n96:         SERVICE_NAME: api-gateway\n97:     restart: unless-stopped\n98:     ports:\n99:       - '3000:3000'\n100:     environment:",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "skip",
+      "rationale": "The root Dockerfile is parameterized by SERVICE_NAME and builds/runs a selected workspace service; the repository root is not one independently deployable application service.",
+      "annotator_notes": "Negative-control/filtering case. The Compose file also contains infrastructure services; do not count those as application services in the 12-service set."
+    },
+    {
+      "case_id": "V2-REAL-006-01",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/api-gateway/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3000,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/api-gateway/src/main.ts",
+          "start_line": 97,
+          "end_line": 99,
+          "excerpt": "97:   const app = await NestFactory.create(AppModule);\n98: \n99:   const PORT = process.env.PORT || 3000;",
+          "supports": "port"
+        },
+        {
+          "path": "services/api-gateway/src/main.ts",
+          "start_line": 145,
+          "end_line": 147,
+          "excerpt": "145:   });\n146: \n147:   await app.listen(PORT);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 92,
+          "end_line": 100,
+          "excerpt": "92:   api-gateway:\n93:     build:\n94:       context: .\n95:       args:\n96:         SERVICE_NAME: api-gateway\n97:     restart: unless-stopped\n98:     ports:\n99:       - '3000:3000'\n100:     environment:",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "api-gateway has a concrete application listener and an environment-overridable default port of 3000.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-02",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/auth-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3001,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/auth-service/src/config/app-config.ts",
+          "start_line": 53,
+          "end_line": 53,
+          "excerpt": "53:     port: parseInt(process.env.PORT || '3001', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/auth-service/src/main.ts",
+          "start_line": 33,
+          "end_line": 33,
+          "excerpt": "33:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 142,
+          "end_line": 160,
+          "excerpt": "142:   auth-service:\n143:     build:\n144:       context: .\n145:       args:\n146:         SERVICE_NAME: auth-service\n147:     restart: unless-stopped\n148:     environment:\n149:       - NODE_ENV=production\n150:       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/auth_service\n151:       - REDIS_URL=redis://redis:6379\n152:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n153:       - INTERNAL_AUTH_SECRET=${INTERNAL_AUTH_SECRET:-local-internal-auth-development-only}\n154:       - USER_SERVICE_URL=http://user-service:3002\n155:     healthcheck:\n156:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3001/health/ready']\n157:       interval: 5s\n158:       timeout: 5s\n159:       retries: 10\n160:     depends_on:",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "auth-service has a concrete application listener and an environment-overridable default port of 3001.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-03",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/user-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3002,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/user-service/src/config/app-config.ts",
+          "start_line": 33,
+          "end_line": 33,
+          "excerpt": "33:     port: parseInt(process.env.PORT || '3002', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/user-service/src/main.ts",
+          "start_line": 33,
+          "end_line": 33,
+          "excerpt": "33:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 164,
+          "end_line": 182,
+          "excerpt": "164:   user-service:\n165:     build:\n166:       context: .\n167:       args:\n168:         SERVICE_NAME: user-service\n169:     restart: unless-stopped\n170:     environment:\n171:       - NODE_ENV=production\n172:       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/user_service\n173:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n174:       - SYSTEM_JWT_SECRET=${SYSTEM_JWT_SECRET:?SYSTEM_JWT_SECRET must be set, this stack runs with NODE_ENV=production}\n175:       - REDIS_URL=redis://redis:6379\n176:       - INTERNAL_AUTH_SECRET=${INTERNAL_AUTH_SECRET:-local-internal-auth-development-only}\n177:       - ORDER_SERVICE_URL=http://order-service:3006\n178:     healthcheck:\n179:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3002/health/ready']\n180:       interval: 5s\n181:       timeout: 5s\n182:       retries: 10",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "user-service has a concrete application listener and an environment-overridable default port of 3002.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-04",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/restaurant-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3003,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/restaurant-service/src/config/app-config.ts",
+          "start_line": 22,
+          "end_line": 22,
+          "excerpt": "22:     port: parseInt(process.env.PORT || '3003', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/restaurant-service/src/main.ts",
+          "start_line": 26,
+          "end_line": 26,
+          "excerpt": "26:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 189,
+          "end_line": 207,
+          "excerpt": "189:   restaurant-service:\n190:     build:\n191:       context: .\n192:       args:\n193:         SERVICE_NAME: restaurant-service\n194:     restart: unless-stopped\n195:     environment:\n196:       - NODE_ENV=production\n197:       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/restaurant_service\n198:       - REDIS_URL=redis://redis:6379\n199:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n200:       - INTERNAL_AUTH_SECRET=${INTERNAL_AUTH_SECRET:-local-internal-auth-development-only}\n201:       - INTERNAL_AUTH_ALLOWED_SERVICES=${INTERNAL_AUTH_ALLOWED_SERVICES:-menu-service,order-service}\n202:     healthcheck:\n203:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3003/health/ready']\n204:       interval: 5s\n205:       timeout: 5s\n206:       retries: 10\n207:     depends_on:",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "restaurant-service has a concrete application listener and an environment-overridable default port of 3003.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-05",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/menu-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3004,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/menu-service/src/config/app-config.ts",
+          "start_line": 23,
+          "end_line": 23,
+          "excerpt": "23:     port: parseInt(process.env.PORT || '3004', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/menu-service/src/main.ts",
+          "start_line": 26,
+          "end_line": 26,
+          "excerpt": "26:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 211,
+          "end_line": 232,
+          "excerpt": "211:   menu-service:\n212:     build:\n213:       context: .\n214:       args:\n215:         SERVICE_NAME: menu-service\n216:     restart: unless-stopped\n217:     environment:\n218:       - NODE_ENV=production\n219:       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/menu_service\n220:       - REDIS_URL=redis://redis:6379\n221:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n222:       - RESTAURANT_SERVICE_URL=http://restaurant-service:3003\n223:       - INTERNAL_AUTH_SECRET=${INTERNAL_AUTH_SECRET:-local-internal-auth-development-only}\n224:       - INTERNAL_AUTH_SERVICE=menu-service\n225:     healthcheck:\n226:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3004/health/ready']\n227:       interval: 5s\n228:       timeout: 5s\n229:       retries: 10\n230:     depends_on:\n231:       postgres:\n232:         condition: service_healthy",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "menu-service has a concrete application listener and an environment-overridable default port of 3004.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-06",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/cart-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3005,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/cart-service/src/config/app-config.ts",
+          "start_line": 22,
+          "end_line": 22,
+          "excerpt": "22:     port: parseInt(process.env.PORT || '3005', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/cart-service/src/main.ts",
+          "start_line": 26,
+          "end_line": 26,
+          "excerpt": "26:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 236,
+          "end_line": 254,
+          "excerpt": "236:   cart-service:\n237:     build:\n238:       context: .\n239:       args:\n240:         SERVICE_NAME: cart-service\n241:     restart: unless-stopped\n242:     environment:\n243:       - NODE_ENV=production\n244:       - REDIS_URL=redis://redis:6379\n245:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n246:       - MENU_SERVICE_URL=http://menu-service:3004\n247:     healthcheck:\n248:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3005/health/ready']\n249:       interval: 5s\n250:       timeout: 5s\n251:       retries: 10\n252:     depends_on:\n253:       redis:\n254:         condition: service_healthy",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "cart-service has a concrete application listener and an environment-overridable default port of 3005.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-07",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/order-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3006,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/order-service/src/config/app-config.ts",
+          "start_line": 34,
+          "end_line": 34,
+          "excerpt": "34:     port: parseInt(process.env.PORT || '3006', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/order-service/src/main.ts",
+          "start_line": 26,
+          "end_line": 26,
+          "excerpt": "26:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 258,
+          "end_line": 287,
+          "excerpt": "258:   order-service:\n259:     build:\n260:       context: .\n261:       args:\n262:         SERVICE_NAME: order-service\n263:     restart: unless-stopped\n264:     environment:\n265:       - NODE_ENV=production\n266:       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/order_service\n267:       - REDIS_URL=redis://redis:6379\n268:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n269:       - SYSTEM_JWT_SECRET=${SYSTEM_JWT_SECRET:?SYSTEM_JWT_SECRET must be set, this stack runs with NODE_ENV=production}\n270:       - KAFKA_BROKER=kafka:29092\n271:       - CART_SERVICE_URL=http://cart-service:3005\n272:       - RESTAURANT_SERVICE_URL=http://restaurant-service:3003\n273:       - USER_SERVICE_URL=http://user-service:3002\n274:       - INTERNAL_AUTH_SECRET=${INTERNAL_AUTH_SECRET:-local-internal-auth-development-only}\n275:       - INTERNAL_AUTH_SERVICE=order-service\n276:     healthcheck:\n277:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3006/health/ready']\n278:       interval: 5s\n279:       timeout: 5s\n280:       retries: 10\n281:     depends_on:\n282:       postgres:\n283:         condition: service_healthy\n284:       kafka:\n285:         condition: service_healthy\n286:       cart-service:\n287:         condition: service_healthy",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "order-service has a concrete application listener and an environment-overridable default port of 3006.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-08",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/payment-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3007,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/payment-service/src/config/app-config.ts",
+          "start_line": 80,
+          "end_line": 80,
+          "excerpt": "80:     port: parseInt(process.env.PORT || '3007', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/payment-service/src/main.ts",
+          "start_line": 34,
+          "end_line": 34,
+          "excerpt": "34:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 291,
+          "end_line": 317,
+          "excerpt": "291:   payment-service:\n292:     build:\n293:       context: .\n294:       args:\n295:         SERVICE_NAME: payment-service\n296:     restart: unless-stopped\n297:     environment:\n298:       - NODE_ENV=production\n299:       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/payment_service\n300:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n301:       - SYSTEM_JWT_SECRET=${SYSTEM_JWT_SECRET:?SYSTEM_JWT_SECRET must be set, this stack runs with NODE_ENV=production}\n302:       - KAFKA_BROKER=kafka:29092\n303:       - ORDER_SERVICE_URL=http://order-service:3006\n304:       # #201: payment-service refuses to start in production with only the payment simulator.\n305:       # This all-in-one local stack is a closed demo, so it opts in explicitly (startup logs a warning).\n306:       # docker-compose.prod.yml does not: a real deployment stays blocked until a real provider exists.\n307:       - PAYMENT_SIMULATOR_IN_PRODUCTION=true\n308:     healthcheck:\n309:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3007/health/ready']\n310:       interval: 5s\n311:       timeout: 5s\n312:       retries: 10\n313:     depends_on:\n314:       postgres:\n315:         condition: service_healthy\n316:       kafka:\n317:         condition: service_healthy",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "payment-service has a concrete application listener and an environment-overridable default port of 3007.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-09",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/delivery-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3008,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/delivery-service/src/config/app-config.ts",
+          "start_line": 38,
+          "end_line": 38,
+          "excerpt": "38:     port: parseInt(process.env.PORT || '3008', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/delivery-service/src/main.ts",
+          "start_line": 26,
+          "end_line": 26,
+          "excerpt": "26:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 321,
+          "end_line": 351,
+          "excerpt": "321:   delivery-service:\n322:     build:\n323:       context: .\n324:       args:\n325:         SERVICE_NAME: delivery-service\n326:     restart: unless-stopped\n327:     environment:\n328:       - NODE_ENV=production\n329:       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/delivery_service\n330:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n331:       - SYSTEM_JWT_SECRET=${SYSTEM_JWT_SECRET:?SYSTEM_JWT_SECRET must be set, this stack runs with NODE_ENV=production}\n332:       - REDIS_URL=redis://redis:6379\n333:       - KAFKA_BROKER=kafka:29092\n334:       - ORDER_SERVICE_URL=http://order-service:3006\n335:       - DRIVER_SERVICE_URL=http://driver-service:3009\n336:       - RESTAURANT_SERVICE_URL=http://restaurant-service:3003\n337:       - USER_SERVICE_URL=http://user-service:3002\n338:     healthcheck:\n339:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3008/health/ready']\n340:       interval: 5s\n341:       timeout: 5s\n342:       retries: 10\n343:     depends_on:\n344:       postgres:\n345:         condition: service_healthy\n346:       redis:\n347:         condition: service_healthy\n348:       kafka:\n349:         condition: service_healthy\n350:       order-service:\n351:         condition: service_healthy",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "delivery-service has a concrete application listener and an environment-overridable default port of 3008.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-10",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/driver-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3009,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/driver-service/src/config/app-config.ts",
+          "start_line": 30,
+          "end_line": 30,
+          "excerpt": "30:     port: parseInt(process.env.PORT || '3009', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/driver-service/src/main.ts",
+          "start_line": 26,
+          "end_line": 26,
+          "excerpt": "26:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 355,
+          "end_line": 375,
+          "excerpt": "355:   driver-service:\n356:     build:\n357:       context: .\n358:       args:\n359:         SERVICE_NAME: driver-service\n360:     restart: unless-stopped\n361:     environment:\n362:       - NODE_ENV=production\n363:       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/driver_service\n364:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n365:       - SYSTEM_JWT_SECRET=${SYSTEM_JWT_SECRET:?SYSTEM_JWT_SECRET must be set, this stack runs with NODE_ENV=production}\n366:       - USER_SERVICE_URL=http://user-service:3002\n367:       - KAFKA_BROKER=kafka:29092\n368:     healthcheck:\n369:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3009/health/ready']\n370:       interval: 5s\n371:       timeout: 5s\n372:       retries: 10\n373:     depends_on:\n374:       postgres:\n375:         condition: service_healthy",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "driver-service has a concrete application listener and an environment-overridable default port of 3009.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-11",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/tracking-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3010,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/tracking-service/src/config/app-config.ts",
+          "start_line": 32,
+          "end_line": 32,
+          "excerpt": "32:     port: parseInt(process.env.PORT || '3010', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/tracking-service/src/main.ts",
+          "start_line": 26,
+          "end_line": 26,
+          "excerpt": "26:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 379,
+          "end_line": 404,
+          "excerpt": "379:   tracking-service:\n380:     build:\n381:       context: .\n382:       args:\n383:         SERVICE_NAME: tracking-service\n384:     restart: unless-stopped\n385:     environment:\n386:       - NODE_ENV=production\n387:       - REDIS_URL=redis://redis:6379\n388:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n389:       - SYSTEM_JWT_SECRET=${SYSTEM_JWT_SECRET:?SYSTEM_JWT_SECRET must be set, this stack runs with NODE_ENV=production}\n390:       - DELIVERY_SERVICE_URL=http://delivery-service:3008\n391:       - DRIVER_SERVICE_URL=http://driver-service:3009\n392:       - KAFKA_BROKER=kafka:29092\n393:     healthcheck:\n394:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3010/health/ready']\n395:       interval: 5s\n396:       timeout: 5s\n397:       retries: 10\n398:     depends_on:\n399:       kafka:\n400:         condition: service_healthy\n401:       redis:\n402:         condition: service_healthy\n403:       delivery-service:\n404:         condition: service_healthy",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "tracking-service has a concrete application listener and an environment-overridable default port of 3010.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    },
+    {
+      "case_id": "V2-REAL-006-12",
+      "annotation_status": "draft_pending_human_review",
+      "source_type": "real_repository",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "service_path": "services/notification-service/",
+      "decision": {
+        "service_type": "known",
+        "service_type_value": "http",
+        "port": "known",
+        "port_value": 3011,
+        "port_evidence_kind": [
+          "listener_binding",
+          "environment_default"
+        ]
+      },
+      "evidence": [
+        {
+          "path": "services/notification-service/src/config/app-config.ts",
+          "start_line": 20,
+          "end_line": 20,
+          "excerpt": "20:     port: parseInt(process.env.PORT || '3011', 10),",
+          "supports": "port"
+        },
+        {
+          "path": "services/notification-service/src/main.ts",
+          "start_line": 26,
+          "end_line": 26,
+          "excerpt": "26:   await app.listen(config.port);",
+          "supports": "port"
+        },
+        {
+          "path": "docker-compose.yml",
+          "start_line": 408,
+          "end_line": 430,
+          "excerpt": "408:   notification-service:\n409:     build:\n410:       context: .\n411:       args:\n412:         SERVICE_NAME: notification-service\n413:     restart: unless-stopped\n414:     environment:\n415:       - NODE_ENV=production\n416:       - DATABASE_URL=postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/notification_service\n417:       - JWT_SECRET=${JWT_SECRET:-local-development-only}\n418:       - REDIS_URL=redis://redis:6379\n419:       - KAFKA_BROKER=kafka:29092\n420:     healthcheck:\n421:       test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:3011/health/ready']\n422:       interval: 5s\n423:       timeout: 5s\n424:       retries: 10\n425:     depends_on:\n426:       postgres:\n427:         condition: service_healthy\n428:       redis:\n429:         condition: service_healthy\n430:       kafka:",
+          "supports": "deployment_role"
+        }
+      ],
+      "should_call_llm": false,
+      "expected_action": "accept_deterministic",
+      "rationale": "notification-service has a concrete application listener and an environment-overridable default port of 3011.",
+      "annotator_notes": "The numeric value is a default, not an immutable runtime value: PORT can override it. Compose excerpts are included to ground service identity; host port publication must be annotated separately from the internal listener port."
+    }
+  ]
+}

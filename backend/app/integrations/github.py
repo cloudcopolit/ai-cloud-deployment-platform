@@ -1,9 +1,12 @@
+import logging
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
 import httpx
 
 from app.core.config import settings
+
+logger = logging.getLogger("cloudpilot.auth")
 
 AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
 TOKEN_URL = "https://github.com/login/oauth/access_token"  # noqa: S105 - endpoint URL, not a secret
@@ -66,12 +69,19 @@ def fetch_profile(access_token: str) -> GitHubProfile:
 
         email = data.get("email")
         if not email:  # the email is hidden on the public profile
+            # A GitHub App user token can read /user/emails only with the "Email addresses"
+            # permission (403 otherwise). The email is optional, so sign-in goes on without it.
             emails = client.get("/user/emails")
-            emails.raise_for_status()
-            email = next(
-                (e["email"] for e in emails.json() if e["primary"] and e["verified"]),
-                None,
-            )
+            if emails.is_success:
+                email = next(
+                    (e["email"] for e in emails.json() if e["primary"] and e["verified"]),
+                    None,
+                )
+            else:
+                logger.warning(
+                    "github_emails_unavailable",
+                    extra={"context": {"status_code": emails.status_code}},
+                )
 
     return GitHubProfile(
         github_id=str(data["id"]),  # the numeric id never changes; login names can

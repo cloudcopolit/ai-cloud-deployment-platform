@@ -84,9 +84,15 @@ def eligibility(report: AnalysisReport) -> Eligibility:
     return Eligibility(service, reasons)
 
 
+_RESERVED_COMPONENT_IDS = frozenset({"vpc", "alb", "db", "secrets", "logs"})
+
+
 def _slug(name: str) -> str:
     slug = re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-")[:40] or "app"
-    return slug if slug[0].isalpha() else f"app-{slug}"[:40]
+    base = slug if slug[0].isalpha() else f"app-{slug}"[:40]
+    if base in _RESERVED_COMPONENT_IDS:
+        return f"svc-{base}"[:40]
+    return base
 
 
 def design(

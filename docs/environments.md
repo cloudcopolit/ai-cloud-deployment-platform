@@ -128,3 +128,38 @@ request: each `docker-compose.<env>.yml` overlay is merged with
 `docker-compose.yml` and checked with `docker compose config`, using
 `.env.example` for placeholder values. Hadolint and Trivy scan both
 Dockerfiles. CI does not build or start the images.
+
+## AWS deployment environments
+
+Deployment requests carry an explicit `development`, `staging`, or `production` environment. New
+requests default to `staging`; production must be selected explicitly. The value is persisted in
+the deployment response and applied as the `cloudpilot:environment` AWS resource tag.
+
+A successful staging deployment can be promoted through
+`POST /deployments/{deployment_id}/promote`. CloudPilot copies the immutable image digest and
+architecture version, creates a fresh production plan hash, and requires normal production plan
+approval before apply. Staging approval is never reused.
+
+Generated GitHub Actions workflows can require staging with
+`generate_github_actions(..., include_staging=True)`. The workflow builds and pushes once in a
+`build` job (using `AWS_BUILD_ROLE_ARN`), deploys the resulting immutable ECR digest to `staging`
+(using `AWS_STAGING_DEPLOY_ROLE_ARN`), and promotes that exact digest to `production` (using
+`AWS_DEPLOY_ROLE_ARN`) only after both `test` and `deploy_staging` succeed. Failure-triggered
+rollbacks target environment-scoped previous digest variables (`PREVIOUS_STAGING_IMAGE_DIGEST` and
+`PREVIOUS_PRODUCTION_IMAGE_DIGEST`) using the declared IaC digest variables/parameters.
+
+Before queueing, deterministic preflight checks verify the environment, target region, immutable
+image digest, IPv4 ingress CIDRs (no wider than `/16`, disallowing `0.0.0.0/0`), and supported
+automated archetype. AWS calls are not made when these checks fail.
+
+### Web UI rollback plans vs. GitHub Actions automated rollback
+
+- **Web UI (`POST /deployments/{deployment_id}/rollback`):** Available for failed, timed-out, or
+  unhealthy deployments. Creates a **new approval-gated rollback plan** restoring an explicitly
+  selected previous successful deployment's immutable image digest and architecture version in the
+  same environment and AWS account. Nothing in AWS changes until the rollback plan is reviewed,
+  approved by plan hash, and applied.
+- **Generated GitHub Actions rollback:** Automated failure-triggered rollback inside CI/CD requires
+  configuring `PREVIOUS_STAGING_IMAGE_DIGEST`, `PREVIOUS_PRODUCTION_IMAGE_DIGEST`,
+  `STAGING_HEALTH_URL`, and `PRODUCTION_HEALTH_URL` as GitHub repository/environment variables. The
+  web UI does not trigger or mutate GitHub Actions rollback automatically.

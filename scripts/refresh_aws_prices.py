@@ -54,7 +54,21 @@ SELECTORS: dict[str, tuple[str, bool, dict[str, str]]] = {
     "mq_rabbitmq_storage_gb_month": ("AmazonMQ", True, {"usagetype": "{P}TimedStorage-RabbitMQ-ByteHrs"}),
     "opensearch_t3_small_hour": ("AmazonES", True, {"usagetype": "{P}ESInstance:t3.small"}),
     "s3_standard_gb_month": ("AmazonS3", True, {"usagetype": "{P}TimedStorage-ByteHrs", "volumeType": "Standard"}),
-    "secretsmanager_secret_month": ("AWSSecretsManager", True, {"usagetype": "{P}AWSSecretsManager-Secrets"}),
+    "secretsmanager_secret_month": (
+        "AWSSecretsManager",
+        True,
+        {"usagetype": "{P}AWSSecretsManager-Secrets|{P}AWSSecretsManager-Secret"},
+    ),
+    "dynamodb_write_request_unit": (
+        "AmazonDynamoDB",
+        True,
+        {"usagetype": "{P}WriteRequestUnits"},
+    ),
+    "dynamodb_storage_gb_month": (
+        "AmazonDynamoDB",
+        True,
+        {"usagetype": "{P}TimedStorage-ByteHrs"},
+    ),
     # CloudWatch lists a "Legacy" and a "Current" SKU for the same usage; price the current one.
     "cloudwatch_logs_ingest_gb": (
         "AmazonCloudWatch",
@@ -69,9 +83,30 @@ SELECTORS: dict[str, tuple[str, bool, dict[str, str]]] = {
     "ecr_storage_gb_month": ("AmazonECR", True, {"usagetype": "{P}TimedStorage-ByteHrs"}),
     "cloudfront_us_transfer_out_gb": ("AmazonCloudFront", False, {"usagetype": "US-DataTransfer-Out-Bytes"}),
     "route53_hosted_zone_month": ("AmazonRoute53", False, {"usagetype": "HostedZone"}),
+    "aurora_serverless_v2_acu_hour": (
+        "AmazonRDS",
+        True,
+        {"usagetype": "{P}Aurora:ServerlessV2Usage", "databaseEngine": "Aurora PostgreSQL"},
+    ),
+    "lambda_request": ("AWSLambda", True, {"usagetype": "{P}Request"}),
+    "lambda_gb_second": ("AWSLambda", True, {"usagetype": "{P}Lambda-GB-Second"}),
+    "apigateway_http_million_requests": (
+        "AmazonApiGateway",
+        True,
+        {"usagetype": "{P}ApiGatewayHttpRequest"},
+    ),
+    "sqs_standard_million_requests": (
+        "AWSQueueService",
+        True,
+        {"usagetype": "{P}Requests-RBP|{P}Requests-Tier1"},
+    ),
 }
-# us-east-1 usage types carry no prefix for some services and "USE1-" for others; both tried.
-REGION_PREFIX = {"us-east-1": ["", "USE1-"]}
+# Regional usage-type prefixes across AWS Price List offers.
+REGION_PREFIX = {
+    "us-east-1": ["", "USE1-"],
+    "eu-west-1": ["", "EU-", "EUW1-"],
+    "ap-southeast-1": ["", "APS1-"],
+}
 
 
 def _download(offer: str, region: str | None) -> dict:
@@ -83,10 +118,13 @@ def _download(offer: str, region: str | None) -> dict:
 def _match(product: dict, filters: dict[str, str], prefixes: list[str]) -> bool:
     attributes = {**product.get("attributes", {}), "productFamily": product.get("productFamily")}
     for key, wanted in filters.items():
-        if "{P}" in wanted:
-            if attributes.get(key) not in {wanted.replace("{P}", p) for p in prefixes}:
-                return False
-        elif attributes.get(key) != wanted:
+        choices = wanted.split("|")
+        expanded = (
+            {c.replace("{P}", p) for c in choices for p in prefixes}
+            if "{P}" in wanted
+            else set(choices)
+        )
+        if attributes.get(key) not in expanded:
             return False
     return True
 

@@ -30,6 +30,13 @@ discovers it with `.github/scripts/discover_ai_projects.py`, then from `ai/` run
 Tests are deterministic and offline: GitHub, LLM providers and AWS are replaced by fakes.
 Tests that need a live model are marked `@pytest.mark.live_llm` and never run in CI.
 
+## Phase 2–4 Pipeline Schemas & Semantics
+
+- **`ArchitecturePlan` (`contracts.py`):** Canonical state with unique `Component.id`s, cycle-free `depends_on`, `CostEstimate` (`monthly_total == sum(lines)`), and `requires_human_approval: Literal[True]`. Each `CostLine` carries `pricing_source: "price_table" | "fallback"` so downstream consumers can flag fallback estimates.
+- **`EditOperation` & `CanvasEvent` (`architecture/editor.py`):** Decoupled schemas for chat intent (`add_component`, `remove_component`, `update_config`, `connect`, `disconnect`, `replace_type`) and drag-and-drop canvas events (`resource_added`, `resource_removed`, `resource_updated`, `resources_connected`, `resources_disconnected`).
+- **Merge & Conflict Rules:** Operations sort by `(timestamp_seq, source_rank)` where `canvas` (`1`) overrides `chat` (`0`) on same-timestamp ties. `remove_component` strips dangling `depends_on` edges and records a conflict note if it supersedes an earlier `update_config`; `connect` rejects self-loops and cycles via DFS; `CostEstimate` is recomputed after every merged batch.
+- **`DeploymentArtifact` (`deployment/cfn_generator.py`):** Generates CloudFormation (`network_mode="managed" | "external"`) or SAM YAML across `container`, `static_site`, and `serverless` archetypes, plus non-executing CLI commands. `TemplateValidationResult.validator` reports `"cfn-lint"` when `cfn-lint` runs or `"builtin"` when falling back to the built-in YAML/DAG validator.
+
 ## Running the checks locally
 
 ```bash

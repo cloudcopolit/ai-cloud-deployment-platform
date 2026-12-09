@@ -25,21 +25,30 @@ from cloudpilot_ai.llm.providers import (
     GeminiProvider,
     Provider,
     ProviderError,
+    groq_provider,
+    ollama_provider,
     openai_provider,
+    openrouter_provider,
     parse_json,
     xai_provider,
 )
 from cloudpilot_ai.ports import LLMResponse
 
-KNOWN_PROVIDERS = ("anthropic", "openai", "gemini", "xai")
+KNOWN_PROVIDERS = ("groq", "anthropic", "openai", "gemini", "xai", "openrouter", "ollama")
+DEFAULT_PROVIDER_PRIORITY = ("groq", "anthropic", "openai", "gemini", "xai")
 MAX_PROMPT_CHARS = 24_000
 MODEL_CACHE_S = 600
 
 FACTORIES: dict[str, Callable[[str], Provider]] = {
+    "groq": lambda key: groq_provider(key),
     "anthropic": lambda key: AnthropicProvider(key),
     "openai": lambda key: openai_provider(key),
     "gemini": lambda key: GeminiProvider(key),
     "xai": lambda key: xai_provider(key),
+    "openrouter": lambda key: openrouter_provider(key),
+    "ollama": lambda key: ollama_provider(
+        key if key.startswith("http") else "http://localhost:11434/v1"
+    ),
 }
 
 
@@ -51,12 +60,13 @@ class GatewayConfig:
     prices: Mapping[str, tuple[float, float]] = field(default_factory=dict)  # $ per 1M in/out
     max_calls_per_job: int = 6
     max_tokens_per_job: int = 60_000
+    fallback_on_invalid_output: bool = False
 
     @staticmethod
     def parse_priority(value: str | None) -> list[str]:
         names = [p.strip().lower() for p in (value or "").split(",") if p.strip()]
         ordered = [p for p in names if p in KNOWN_PROVIDERS]
-        return ordered or list(KNOWN_PROVIDERS)
+        return ordered or list(DEFAULT_PROVIDER_PRIORITY)
 
 
 @dataclass
@@ -100,24 +110,27 @@ class MultiProviderGateway:
         return bool(self.configured)
 
     def _provider(self, name: str) -> Provider:
-        if name not in self._providers:
-            key = self._config.keys.get(name)
-            if not key:
-                raise ProviderError("auth", f"{name} has no API key.")
-            self._providers[name] = self._factories[name](key)
-        return self._providers[name]
+        with self._lock:
+            if name not in self._providers:
+                key = self._config.keys.get(name)
+                if not key:
+                    raise ProviderError("auth", f"{name} has no API key.")
+                self._providers[name] = self._factories[name](key)
+            return self._providers[name]
 
     def _model(self, name: str) -> str:
-        cached = self._models.get(name)
-        if cached and cached[1] > self._clock():
-            if cached[0] is None:
-                raise ProviderError("invalid_request", f"{name} lists no usable model.")
-            return cached[0]
+        with self._lock:
+            cached = self._models.get(name)
+            if cached and cached[1] > self._clock():
+                if cached[0] is None:
+                    raise ProviderError("invalid_request", f"{name} lists no usable model.")
+                return cached[0]
         provider = self._provider(name)
         chosen = provider.choose_model(
             provider.list_models(), self._config.model_overrides.get(name)
         )
-        self._models[name] = (chosen, self._clock() + MODEL_CACHE_S)
+        with self._lock:
+            self._models[name] = (chosen, self._clock() + MODEL_CACHE_S)
         if chosen is None:
             raise ProviderError("invalid_request", f"{name} lists no usable model.")
         return chosen
@@ -128,17 +141,18 @@ class MultiProviderGateway:
             return self._usage.model_copy()
 
     def _check_budget(self) -> None:
-        u = self._usage
-        if u.calls >= self._config.max_calls_per_job or (
-            u.input_tokens + u.output_tokens >= self._config.max_tokens_per_job
-        ):
-            raise AgentError.of(
-                ErrorCode.LLM_UNAVAILABLE,
-                "The language-model budget for this job is used up.",
-                stage=Stage.ANALYZE,
-                calls=u.calls,
-                tokens=u.input_tokens + u.output_tokens,
-            )
+        with self._lock:
+            u = self._usage
+            if u.calls >= self._config.max_calls_per_job or (
+                u.input_tokens + u.output_tokens >= self._config.max_tokens_per_job
+            ):
+                raise AgentError.of(
+                    ErrorCode.LLM_UNAVAILABLE,
+                    "The language-model budget for this job is used up.",
+                    stage=Stage.ANALYZE,
+                    calls=u.calls,
+                    tokens=u.input_tokens + u.output_tokens,
+                )
 
     def _record(
         self, provider: str, model: str, input_tokens: int, output_tokens: int, latency_ms: int
@@ -162,6 +176,7 @@ class MultiProviderGateway:
             )
 
     # ───────────────────────── completion ─────────────────────────
+
     def complete_json(
         self, *, task: str, system: str, user: str, schema: type[BaseModel]
     ) -> LLMResponse:
@@ -169,34 +184,55 @@ class MultiProviderGateway:
             raise AgentError.of(
                 ErrorCode.LLM_UNAVAILABLE, "No language-model provider is configured."
             )
+
         system_text = redact(system)
         user_text = redact(user)[:MAX_PROMPT_CHARS]
         failures: list[str] = []
+        retryable_failures: list[bool] = []
+        last_invalid_error: AgentError | None = None
+
+        def record_failure(name: str, exc: ProviderError) -> None:
+            detail = f"{name}:{exc.kind}"
+            if exc.status_code is not None:
+                detail += f":http={exc.status_code}"
+            if exc.request_bytes is not None:
+                detail += f":bytes={exc.request_bytes}"
+            failures.append(detail)
+            retryable_failures.append(exc.kind in {"timeout", "unavailable", "rate_limit"})
+
         for name in self.configured:
             try:
                 model = self._model(name)
             except ProviderError as exc:
-                failures.append(f"{name}:{exc.kind}")
+                record_failure(name, exc)
                 continue
+
             prompt = user_text
-            for attempt in (1, 2):  # second attempt = the one repair (06 §3.5)
+
+            for attempt in (1, 2):  # second attempt = one error-informed repair
                 self._check_budget()
+
                 try:
                     completion = self._provider(name).complete(
                         model, system=system_text, user=prompt, schema=schema
                     )
                 except ProviderError as exc:
-                    failures.append(f"{name}:{exc.kind}")
+                    record_failure(name, exc)
+
                     if exc.kind == "invalid_output" and attempt == 1:
                         prompt = user_text + REPAIR_NOTE
                         continue
+
                     if exc.kind == "invalid_output":
-                        raise AgentError.of(
+                        last_invalid_error = AgentError.of(
                             ErrorCode.LLM_INVALID_OUTPUT,
-                            f"{name} output failed validation after one repair attempt.",
+                            f"{name} output failed validation after one repair attempt: {exc}",
                             stage=Stage.VALIDATE_REPORT,
-                        ) from None
-                    break  # next provider
+                        )
+                        break
+
+                    break  # try the next provider
+
                 self._record(
                     name,
                     model,
@@ -204,26 +240,61 @@ class MultiProviderGateway:
                     completion.output_tokens,
                     completion.latency_ms,
                 )
+
                 try:
                     data = completion.parsed or parse_json(completion.text, schema)
                     data = schema.model_validate(data.model_dump())
-                except (ProviderError, ValidationError):
+
+                except ProviderError as exc:
                     failures.append(f"{name}:invalid_output")
+
                     if attempt == 1:
-                        prompt = user_text + REPAIR_NOTE
+                        prompt = user_text + REPAIR_NOTE + f" Validation hint: {str(exc)[:180]}"
                         continue
-                    raise AgentError.of(
+
+                    last_invalid_error = AgentError.of(
                         ErrorCode.LLM_INVALID_OUTPUT,
-                        f"{name} output failed validation after one repair attempt.",
+                        f"{name} output failed validation after one repair attempt: {exc}",
                         stage=Stage.VALIDATE_REPORT,
-                    ) from None
-                self.last_provider = name
+                    )
+                    if not self._config.fallback_on_invalid_output:
+                        raise last_invalid_error from None
+                    break
+
+                except ValidationError as exc:
+                    failures.append(f"{name}:schema_validation")
+                    error_summary = "; ".join(
+                        f"location={'.'.join(str(part) for part in error['loc'])}, "
+                        f"type={error['type']}"
+                        for error in exc.errors(include_input=False)
+                    )
+
+                    if attempt == 1:
+                        prompt = user_text + REPAIR_NOTE + f" Schema errors: {error_summary[:180]}"
+                        continue
+
+                    last_invalid_error = AgentError.of(
+                        ErrorCode.LLM_INVALID_OUTPUT,
+                        f"{name} output failed schema validation after one repair "
+                        f"attempt: {error_summary[:300]}",
+                        stage=Stage.VALIDATE_REPORT,
+                    )
+                    if not self._config.fallback_on_invalid_output:
+                        raise last_invalid_error from None
+                    break
+
+                with self._lock:
+                    self.last_provider = name
                 return LLMResponse(data=data, usage=self.usage())
+
+        if last_invalid_error is not None and not retryable_failures:
+            raise last_invalid_error
+
         raise AgentError.of(
             ErrorCode.LLM_UNAVAILABLE,
             "Every configured language-model provider failed.",
             stage=Stage.ANALYZE,
-            retryable=True,
+            retryable=any(retryable_failures),
             attempts=";".join(failures)[:255],
         )
 

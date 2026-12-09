@@ -147,29 +147,54 @@ def analyze(
 def score_repo(report: AnalysisReport, label: dict[str, Any], totals: Totals) -> dict[str, Any]:
     expected_services: dict[str, dict[str, Any]] = {s["path"]: s for s in label.get("services", [])}
     predicted = {s.path: s for s in report.services}
+
+    # Service detection: unchanged
     totals.services.add(set(predicted), set(expected_services))
-    expected_frameworks = {s["framework"] for s in expected_services.values() if s.get("framework")}
-    predicted_frameworks = {str(s.framework) for s in predicted.values() if s.framework}
-    totals.frameworks.add(predicted_frameworks, expected_frameworks)
+
+    # Framework evaluation: associate each framework with its service path.
+    expected_frameworks = {
+        (path, svc["framework"]) for path, svc in expected_services.items() if svc.get("framework")
+    }
+    predicted_frameworks = {
+        (path, str(svc.framework)) for path, svc in predicted.items() if svc.framework
+    }
+    totals.frameworks.add(
+        {f"{path}:{fw}" for path, fw in predicted_frameworks},
+        {f"{path}:{fw}" for path, fw in expected_frameworks},
+    )
+
+    # Data stores: unchanged
     stores: set[str] = {str(d.engine) for d in report.data_stores}
     totals.data_stores.add(stores, set(label.get("data_stores", [])))
+
+    # Ports: every labeled port is part of the denominator.
     port_misses = []
     for path, svc in expected_services.items():
-        if "port" in svc and path in predicted:
-            totals.ports.total += 1
-            if predicted[path].port == svc["port"]:
-                totals.ports.right += 1
-            else:
-                port_misses.append(f"{path}: {predicted[path].port} != {svc['port']}")
+        if "port" not in svc:
+            continue
+
+        totals.ports.total += 1
+        predicted_port = predicted[path].port if path in predicted else None
+
+        if predicted_port == svc["port"]:
+            totals.ports.right += 1
+        else:
+            port_misses.append(f"{path}: predicted {predicted_port!r}, expected {svc['port']!r}")
+
     method = report.recommendation.method if report.recommendation else None
     if "recommendation" in label:
         totals.recommendation.total += 1
         totals.recommendation.right += int(method == label["recommendation"])
+
     return {
         "services_missing": sorted(set(expected_services) - set(predicted)),
         "services_extra": sorted(set(predicted) - set(expected_services)),
-        "frameworks_missing": sorted(expected_frameworks - predicted_frameworks),
-        "frameworks_extra": sorted(predicted_frameworks - expected_frameworks),
+        "frameworks_missing": sorted(
+            f"{path}:{framework}" for path, framework in expected_frameworks - predicted_frameworks
+        ),
+        "frameworks_extra": sorted(
+            f"{path}:{framework}" for path, framework in predicted_frameworks - expected_frameworks
+        ),
         "stores_missing": sorted(set(label.get("data_stores", [])) - stores),
         "stores_extra": sorted(stores - set(label.get("data_stores", []))),
         "port_misses": port_misses,

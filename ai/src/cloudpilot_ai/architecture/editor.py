@@ -1,0 +1,674 @@
+"""Phase 3: Chat intent parser, drag-and-drop event adapter, canonical merge, and live diff."""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import Literal
+
+from pydantic import Field
+
+from cloudpilot_ai.architecture.recommender import recompute_cost
+from cloudpilot_ai.aws.policy_rag import retrieve_policies
+from cloudpilot_ai.contracts import (
+    ArchitecturePlan,
+    Component,
+    ComponentType,
+    Strict,
+    WorkloadProfile,
+)
+from cloudpilot_ai.deployment.cfn_generator import (
+    TemplateValidationResult,
+    generate_cfn_template,
+    validate_cfn_template,
+)
+from cloudpilot_ai.ports import LLMGateway
+
+EditOpKind = Literal[
+    "add_component",
+    "remove_component",
+    "update_config",
+    "connect",
+    "disconnect",
+    "replace_type",
+]
+
+
+class EditOperation(Strict):
+    """Canonical edit operation produced by either chat parsing or drag-and-drop canvas events."""
+
+    op: EditOpKind
+    component_id: str
+    component_type: ComponentType | None = None
+    target_id: str | None = None
+    config_patch: dict[str, str | int | float | bool | list[str] | None] = Field(
+        default_factory=dict
+    )
+    rationale: str | None = None
+    source: Literal["chat", "canvas"] = "chat"
+    timestamp_seq: int = 0
+
+
+class CanvasEvent(Strict):
+    """Structured drag-and-drop event emitted by the frontend architecture canvas."""
+
+    event_type: Literal[
+        "resource_added",
+        "resource_removed",
+        "resource_updated",
+        "resources_connected",
+        "resources_disconnected",
+    ]
+    resource_id: str
+    resource_type: ComponentType | None = None
+    target_id: str | None = None
+    config: dict[str, str | int | float | bool | list[str] | None] = Field(default_factory=dict)
+    rationale: str | None = None
+    timestamp_seq: int = 0
+
+
+class ClarificationNeeded(Strict):
+    """High-signal follow-up questions when workload requirements are incomplete."""
+
+    questions: list[str]
+    inferred_partial: dict[str, str | int | float] = Field(default_factory=dict)
+
+
+def clarify_workload(
+    conversation_history: list[str] | str,
+    *,
+    llm: LLMGateway | None = None,
+) -> WorkloadProfile | ClarificationNeeded:
+    """Elicit or extract a WorkloadProfile from conversation history before Phase 2.
+
+    Asks at most 3 high-signal questions (expected users, region, availability target)
+    when key parameters are missing, instead of presenting a full form.
+    """
+    text = (
+        "\n".join(conversation_history)
+        if isinstance(conversation_history, list)
+        else conversation_history
+    )
+    low = text.lower()
+    inferred: dict[str, str | int | float] = {}
+
+    # 1. Expected user count (e.g., "10k users", "100K", "500 users")
+    u_match = re.search(r"(\d+(?:\.\d+)?)\s*([km])?\s*(?:users|dau|mau|customers)?", low)
+    if u_match and any(
+        k in low for k in ("user", "dau", "mau", "customer", "k ", "k,", "m ", "traffic")
+    ):
+        num = float(u_match.group(1))
+        suffix = u_match.group(2)
+        if suffix == "k":
+            num *= 1_000
+        elif suffix == "m":
+            num *= 1_000_000
+        inferred["expected_users"] = max(1, int(num))
+
+    # 2. AWS Region
+    r_match = re.search(r"\b([a-z]{2}-[a-z]+-\d)\b", low)
+    if r_match:
+        inferred["region"] = r_match.group(1)
+
+    # 3. Availability target
+    sla_match = re.search(r"\b(99\.\d{1,3})\s*%?", low)
+    if sla_match:
+        inferred["availability_target"] = float(sla_match.group(1))
+    elif "multi-az" in low or "high availability" in low:
+        inferred["availability_target"] = 99.99
+
+    # 4. Peak-to-average ratio
+    peak_match = re.search(r"(\d+(?:\.\d+)?)\s*x\b", low)
+    if peak_match:
+        inferred["peak_to_avg_ratio"] = float(peak_match.group(1))
+
+    # 5. Monthly data growth
+    gb_match = re.search(r"(\d+(?:\.\d+)?)\s*gb(?:/mo|/month|\s*per\s*month)?", low)
+    if gb_match:
+        inferred["monthly_data_growth_gb"] = float(gb_match.group(1))
+
+    if llm is not None and llm.available and len(inferred) < 2:
+        complete_structured = getattr(llm, "complete_structured", None)
+        if callable(complete_structured):
+            try:
+                resp = complete_structured(
+                    system=(
+                        "Extract WorkloadProfile fields (expected_users, peak_to_avg_ratio, "
+                        "region, monthly_data_growth_gb, availability_target) "
+                        "from the conversation."
+                    ),
+                    user=text,
+                    schema=WorkloadProfile,
+                )
+                if isinstance(resp.data, WorkloadProfile):
+                    return resp.data
+            except Exception as exc:
+                logging.getLogger(__name__).warning("LLM clarify_workload fallback: %s", exc)
+
+    questions: list[str] = []
+    if "expected_users" not in inferred:
+        questions.append("Roughly how many active users do you expect (e.g., 1K, 10K, 100K)?")
+    if "region" not in inferred:
+        questions.append("Which AWS region should we target (e.g., us-east-1, eu-west-1)?")
+    if "availability_target" not in inferred and len(questions) < 3:
+        questions.append(
+            "What availability SLA do you need (e.g., 99.9% standard vs 99.99% Multi-AZ)?"
+        )
+
+    if "expected_users" not in inferred or "region" not in inferred:
+        return ClarificationNeeded(questions=questions[:3], inferred_partial=inferred)
+
+    return WorkloadProfile(
+        expected_users=int(inferred["expected_users"]),
+        region=str(inferred["region"]),
+        peak_to_avg_ratio=float(inferred.get("peak_to_avg_ratio", 3.0)),
+        monthly_data_growth_gb=float(inferred.get("monthly_data_growth_gb", 5.0)),
+        availability_target=float(inferred.get("availability_target", 99.9)),
+    )
+
+
+class ChatEditIntent(Strict):
+    """Structured LLM or rule-parsed edit operations from a natural-language chat turn."""
+
+    operations: list[EditOperation] = Field(default_factory=list)
+    explanation: str = ""
+    requires_clarification: bool = False
+    clarification_question: str | None = None
+
+
+class EditSessionResult(Strict):
+    """Canonical output of one Phase 3 turn: merged state, diff, and regenerated YAML."""
+
+    plan: ArchitecturePlan
+    applied_ops: list[EditOperation]
+    conflicts: list[str] = Field(default_factory=list)
+    diff_summary: list[str] = Field(default_factory=list)
+    template_yaml: str
+    template_validation: TemplateValidationResult
+
+
+def canvas_event_to_op(event: CanvasEvent) -> EditOperation:
+    """Convert a frontend drag-and-drop CanvasEvent into a canonical EditOperation."""
+    mapping: dict[str, EditOpKind] = {
+        "resource_added": "add_component",
+        "resource_removed": "remove_component",
+        "resource_updated": "update_config",
+        "resources_connected": "connect",
+        "resources_disconnected": "disconnect",
+    }
+    return EditOperation(
+        op=mapping[event.event_type],
+        component_id=event.resource_id,
+        component_type=event.resource_type,
+        target_id=event.target_id,
+        config_patch=dict(event.config),
+        rationale=event.rationale or f"Added via canvas ({event.event_type})",
+        source="canvas",
+        timestamp_seq=event.timestamp_seq,
+    )
+
+
+def _deterministic_chat_parse(message: str, plan: ArchitecturePlan, seq: int) -> ChatEditIntent:
+    """Rule-based fallback parser for common architecture editing commands."""
+    low = message.lower().strip()
+    ops: list[EditOperation] = []
+    comp_ids = {c.id for c in plan.components}
+    vpc_id = next((c.id for c in plan.components if c.type == ComponentType.VPC), None)
+
+    # 1. "add an ALB in front of <target>" / "add alb"
+    if "add" in low and ("alb" in low or "load balancer" in low):
+        alb_id = "alb" if "alb" not in comp_ids else f"alb-{len(comp_ids) + 1}"
+        ops.append(
+            EditOperation(
+                op="add_component",
+                component_id=alb_id,
+                component_type=ComponentType.ALB,
+                config_patch={"scheme": "internet-facing", "listener": "HTTP:80"},
+                rationale="Added Application Load Balancer per user chat request.",
+                source="chat",
+                timestamp_seq=seq,
+            )
+        )
+        if vpc_id:
+            ops.append(
+                EditOperation(
+                    op="connect",
+                    component_id=alb_id,
+                    target_id=vpc_id,
+                    source="chat",
+                    timestamp_seq=seq + 1,
+                )
+            )
+        for c in plan.components:
+            if c.type in {ComponentType.ECS_SERVICE, ComponentType.OTHER} and (
+                c.id in low or "ec2" in low or "ecs" in low or "service" in low
+            ):
+                ops.append(
+                    EditOperation(
+                        op="connect",
+                        component_id=c.id,
+                        target_id=alb_id,
+                        source="chat",
+                        timestamp_seq=seq + 2,
+                    )
+                )
+
+    # 2. "switch the DB to Aurora" / "change rds to aurora"
+    if ("switch" in low or "change" in low or "migrate" in low) and "aurora" in low:
+        db_comp = next((c for c in plan.components if c.type == ComponentType.RDS), None)
+        if db_comp:
+            ops.append(
+                EditOperation(
+                    op="update_config",
+                    component_id=db_comp.id,
+                    config_patch={"engine": "aurora-postgresql", "instance_class": "db.serverless"},
+                    rationale="Switched RDS database engine to Amazon Aurora PostgreSQL.",
+                    source="chat",
+                    timestamp_seq=seq,
+                )
+            )
+
+    # 3. "add redis" / "add elasticache"
+    if "add" in low and ("redis" in low or "elasticache" in low or "cache" in low):
+        cid = "cache-redis" if "cache-redis" not in comp_ids else f"cache-{len(comp_ids) + 1}"
+        ops.append(
+            EditOperation(
+                op="add_component",
+                component_id=cid,
+                component_type=ComponentType.ELASTICACHE,
+                config_patch={"engine": "redis", "node_type": "cache.t4g.micro"},
+                rationale="Added Amazon ElastiCache Redis node per user chat request.",
+                source="chat",
+                timestamp_seq=seq,
+            )
+        )
+        if vpc_id:
+            ops.append(
+                EditOperation(
+                    op="connect",
+                    component_id=cid,
+                    target_id=vpc_id,
+                    source="chat",
+                    timestamp_seq=seq + 1,
+                )
+            )
+
+    # 4. "add ec2"
+    if "add" in low and "ec2" in low:
+        ec2_id = "ec2-app" if "ec2-app" not in comp_ids else f"ec2-{len(comp_ids) + 1}"
+        ops.append(
+            EditOperation(
+                op="add_component",
+                component_id=ec2_id,
+                component_type=ComponentType.OTHER,
+                config_patch={"instance_type": "t4g.micro"},
+                rationale="Added Amazon EC2 compute instance per user chat request.",
+                source="chat",
+                timestamp_seq=seq,
+            )
+        )
+
+    # 5. "scale ... to N"
+    scale_match = re.search(r"scale\s+.*?\bto\s+(\d+)", low)
+    if scale_match:
+        desired = int(scale_match.group(1))
+        for c in plan.components:
+            if c.type == ComponentType.ECS_SERVICE:
+                ops.append(
+                    EditOperation(
+                        op="update_config",
+                        component_id=c.id,
+                        config_patch={"desired_count": desired},
+                        rationale=f"Scaled {c.id} desired_count to {desired}.",
+                        source="chat",
+                        timestamp_seq=seq,
+                    )
+                )
+
+    # 6. "connect <src> to <dst>" / "attach <src> to <dst>"
+    conn_match = re.search(
+        r"(?:connect|attach|link)\s+([a-z][a-z0-9_-]*)\s+(?:to|with)\s+([a-z][a-z0-9_-]*)",
+        low,
+    )
+    if conn_match:
+        src_id, dst_id = conn_match.group(1), conn_match.group(2)
+        if src_id in comp_ids and dst_id in comp_ids:
+            ops.append(
+                EditOperation(
+                    op="connect",
+                    component_id=src_id,
+                    target_id=dst_id,
+                    source="chat",
+                    timestamp_seq=seq,
+                )
+            )
+
+    # 7. "disconnect <src> from <dst>" / "detach <src> from <dst>"
+    disc_match = re.search(
+        r"(?:disconnect|detach|unlink)\s+([a-z][a-z0-9_-]*)\s+from\s+([a-z][a-z0-9_-]*)",
+        low,
+    )
+    if disc_match:
+        src_id, dst_id = disc_match.group(1), disc_match.group(2)
+        if src_id in comp_ids and dst_id in comp_ids:
+            ops.append(
+                EditOperation(
+                    op="disconnect",
+                    component_id=src_id,
+                    target_id=dst_id,
+                    source="chat",
+                    timestamp_seq=seq,
+                )
+            )
+
+    # 8. "replace <id> with <type>" / "convert <id> to <type>"
+    rep_match = re.search(
+        r"(?:replace|convert)\s+([a-z][a-z0-9_-]*)\s+(?:with|to)\s+([a-z_]+)",
+        low,
+    )
+    if rep_match and rep_match.group(1) in comp_ids:
+        cid = rep_match.group(1)
+        raw_type = rep_match.group(2).strip()
+        type_aliases = {
+            "lambda": ComponentType.LAMBDA,
+            "ecs": ComponentType.ECS_SERVICE,
+            "ecs_service": ComponentType.ECS_SERVICE,
+            "ec2": ComponentType.OTHER,
+            "sqs": ComponentType.SQS,
+            "rds": ComponentType.RDS,
+            "elasticache": ComponentType.ELASTICACHE,
+            "redis": ComponentType.ELASTICACHE,
+            "s3": ComponentType.S3,
+            "alb": ComponentType.ALB,
+        }
+        if raw_type in type_aliases:
+            ops.append(
+                EditOperation(
+                    op="replace_type",
+                    component_id=cid,
+                    component_type=type_aliases[raw_type],
+                    rationale=f"Replaced {cid} component type with {type_aliases[raw_type].value}.",
+                    source="chat",
+                    timestamp_seq=seq,
+                )
+            )
+
+    # 9. "remove <id>"
+    rem_match = re.search(r"(?:remove|delete)\s+([a-z][a-z0-9_-]*)", low)
+    if rem_match and rem_match.group(1) in comp_ids:
+        target = rem_match.group(1)
+        ops.append(
+            EditOperation(
+                op="remove_component",
+                component_id=target,
+                source="chat",
+                timestamp_seq=seq,
+            )
+        )
+
+    if not ops:
+        return ChatEditIntent(
+            operations=[],
+            explanation="Could not map message to an architecture edit.",
+            requires_clarification=True,
+            clarification_question=(
+                "Which component ID and change would you like (e.g., add ALB, switch DB to Aurora)?"
+            ),
+        )
+    return ChatEditIntent(
+        operations=ops,
+        explanation=f"Parsed {len(ops)} architecture edit operation(s) from chat.",
+    )
+
+
+def parse_chat_edits(
+    message: str,
+    current_plan: ArchitecturePlan,
+    *,
+    llm: LLMGateway | None = None,
+    base_seq: int = 1,
+) -> ChatEditIntent:
+    """Parse a natural-language edit request into structured EditOperations."""
+    if llm is not None and llm.available:
+        complete_structured = getattr(llm, "complete_structured", None)
+        if callable(complete_structured):
+            comp_desc = ", ".join(
+                f"{c.id} ({c.type.value}, deps={c.depends_on})" for c in current_plan.components
+            )
+            try:
+                resp = complete_structured(
+                    system=(
+                        "You convert user architecture chat instructions into EditOperation JSON. "
+                        "Use existing component_ids when modifying/connecting. "
+                        "Allowed op values: add_component, remove_component, update_config, "
+                        "connect, disconnect, replace_type. "
+                        "Allowed component_type values: ecs_service, lambda, alb, rds, "
+                        "elasticache, s3, cloudfront, ecr, secrets_manager, vpc, route53, "
+                        "cloudwatch, sqs, other."
+                    ),
+                    user=f"Current components: {comp_desc}\nUser message: {message}",
+                    schema=ChatEditIntent,
+                )
+                if isinstance(resp.data, ChatEditIntent) and (
+                    resp.data.operations or resp.data.requires_clarification
+                ):
+                    fixed_ops = [
+                        op.model_copy(update={"source": "chat", "timestamp_seq": base_seq + idx})
+                        for idx, op in enumerate(resp.data.operations)
+                    ]
+                    return resp.data.model_copy(update={"operations": fixed_ops})
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "LLM chat parse failed, using fallback: %s", exc
+                )
+    return _deterministic_chat_parse(message, current_plan, base_seq)
+
+
+def _would_create_cycle(components: dict[str, Component], source: str, target: str) -> bool:
+    if source == target:
+        return True
+    # Adding edge source -> target creates a cycle iff source is reachable from target
+    stack = [target]
+    seen: set[str] = set()
+    while stack:
+        cur = stack.pop()
+        if cur == source:
+            return True
+        if cur in seen:
+            continue
+        seen.add(cur)
+        comp = components.get(cur)
+        if comp:
+            stack.extend(comp.depends_on)
+    return False
+
+
+def apply_edits_and_merge(
+    plan: ArchitecturePlan,
+    *,
+    chat_ops: list[EditOperation] = (),  # type: ignore[assignment]
+    canvas_events: list[CanvasEvent] = (),  # type: ignore[assignment]
+) -> tuple[ArchitecturePlan, list[EditOperation], list[str], list[str]]:
+    """Merge chat operations and drag-and-drop canvas events into a canonical ArchitecturePlan.
+
+    Conflict-resolution rules:
+    1. Sort operations by (timestamp_seq, source_rank) where canvas (rank 1) overrides chat (rank 0)
+       on identical timestamp_seq.
+    2. Removing a component strips dangling depends_on references and cost lines.
+    3. Connecting two components rejects self-loops and dependency cycles.
+    4. CostEstimate is recomputed deterministically after every merged batch.
+    """
+    all_ops = list(chat_ops) + [canvas_event_to_op(ev) for ev in canvas_events]
+    all_ops.sort(key=lambda op: (op.timestamp_seq, 1 if op.source == "canvas" else 0))
+
+    comp_map: dict[str, Component] = {c.id: c.model_copy(deep=True) for c in plan.components}
+    applied: list[EditOperation] = []
+    conflicts: list[str] = []
+    diff: list[str] = []
+    updated_in_batch: set[str] = set()
+
+    for op in all_ops:
+        if op.op == "add_component":
+            if op.component_id in comp_map:
+                conflicts.append(
+                    f"add_component({op.component_id}) skipped: component already exists."
+                )
+                continue
+            ctype = op.component_type or ComponentType.OTHER
+            comp_map[op.component_id] = Component(
+                id=op.component_id,
+                type=ctype,
+                config=dict(op.config_patch),
+                depends_on=[],
+                rationale=(op.rationale or f"Added {ctype.value} via {op.source}.")[:500],
+            )
+            applied.append(op)
+            diff.append(f"+ Added {op.component_id} ({ctype.value}) via {op.source}")
+
+        elif op.op == "remove_component":
+            if op.component_id not in comp_map:
+                conflicts.append(
+                    f"remove_component({op.component_id}) skipped: component not found."
+                )
+                continue
+            if op.component_id in updated_in_batch:
+                conflicts.append(
+                    f"update_config({op.component_id}) superseded by {op.source} "
+                    f"remove_component({op.component_id})."
+                )
+            del comp_map[op.component_id]
+            for other in comp_map.values():
+                if op.component_id in other.depends_on:
+                    other.depends_on = [d for d in other.depends_on if d != op.component_id]
+            applied.append(op)
+            diff.append(f"- Removed {op.component_id} via {op.source}")
+
+        elif op.op == "update_config":
+            comp = comp_map.get(op.component_id)
+            if comp is None:
+                conflicts.append(f"update_config({op.component_id}) skipped: component not found.")
+                continue
+            merged_cfg = {**comp.config, **op.config_patch}
+            comp_map[op.component_id] = comp.model_copy(
+                update={
+                    "config": merged_cfg,
+                    "rationale": (op.rationale or comp.rationale)[:500],
+                }
+            )
+            updated_in_batch.add(op.component_id)
+            applied.append(op)
+            diff.append(f"~ Updated {op.component_id} config {op.config_patch} via {op.source}")
+
+        elif op.op == "replace_type":
+            comp = comp_map.get(op.component_id)
+            if comp is None or op.component_type is None:
+                conflicts.append(
+                    f"replace_type({op.component_id}) skipped: missing component or type."
+                )
+                continue
+            merged_cfg = {**comp.config, **op.config_patch}
+            comp_map[op.component_id] = comp.model_copy(
+                update={
+                    "type": op.component_type,
+                    "config": merged_cfg,
+                    "rationale": (op.rationale or comp.rationale)[:500],
+                }
+            )
+            applied.append(op)
+            diff.append(
+                f"~ Replaced {op.component_id} type -> {op.component_type.value} via {op.source}"
+            )
+
+        elif op.op == "connect":
+            if not op.target_id or op.component_id not in comp_map or op.target_id not in comp_map:
+                conflicts.append(
+                    f"connect({op.component_id} -> {op.target_id}) skipped: unknown endpoint."
+                )
+                continue
+            if _would_create_cycle(comp_map, op.component_id, op.target_id):
+                conflicts.append(
+                    f"connect({op.component_id} -> {op.target_id}) rejected: introduces cycle."
+                )
+                continue
+            src = comp_map[op.component_id]
+            if op.target_id not in src.depends_on:
+                src.depends_on = [*src.depends_on, op.target_id]
+                applied.append(op)
+                diff.append(
+                    f"-> Connected {op.component_id} depends_on {op.target_id} ({op.source})"
+                )
+
+        elif op.op == "disconnect":
+            disc_src = comp_map.get(op.component_id)
+            if disc_src is None or not op.target_id:
+                conflicts.append(
+                    f"disconnect({op.component_id} -> {op.target_id}) skipped: unknown endpoint."
+                )
+                continue
+            if op.target_id in disc_src.depends_on:
+                disc_src.depends_on = [d for d in disc_src.depends_on if d != op.target_id]
+                applied.append(op)
+                diff.append(f"x Disconnected {op.component_id} from {op.target_id} ({op.source})")
+
+    new_components = list(comp_map.values())
+    new_cost = recompute_cost(
+        new_components,
+        pricing_as_of=plan.cost.pricing_as_of,
+        region=plan.region,
+        confidence=plan.cost.confidence,
+    )
+    cost_delta = round(new_cost.monthly_total - plan.cost.monthly_total, 2)
+    if cost_delta != 0:
+        sign = "+" if cost_delta > 0 else ""
+        diff.append(
+            f"$ Monthly cost: ${plan.cost.monthly_total:.2f} -> ${new_cost.monthly_total:.2f} "
+            f"({sign}${cost_delta:.2f}/mo)"
+        )
+
+    updated_plan = plan.model_copy(
+        update={
+            "components": new_components,
+            "cost": new_cost,
+        }
+    )
+    return updated_plan, applied, conflicts, diff
+
+
+def edit_architecture_turn(
+    plan: ArchitecturePlan,
+    *,
+    chat_message: str | None = None,
+    canvas_events: list[CanvasEvent] = (),  # type: ignore[assignment]
+    llm: LLMGateway | None = None,
+    use_sam: bool = False,
+) -> EditSessionResult:
+    """Execute one Phase 3 editing turn: parse chat + merge canvas + regenerate & validate YAML."""
+    chat_ops: list[EditOperation] = []
+    if chat_message and chat_message.strip():
+        intent = parse_chat_edits(chat_message, plan, llm=llm, base_seq=1)
+        chat_ops = intent.operations
+
+    updated_plan, applied, conflicts, diff = apply_edits_and_merge(
+        plan,
+        chat_ops=chat_ops,
+        canvas_events=list(canvas_events),
+    )
+    if applied:
+        policies = retrieve_policies(
+            updated_plan.components,
+            workload_profile=updated_plan.workload_profile,
+            query=chat_message,
+            top_k=1,
+        )
+        for p in policies:
+            diff.append(f"Policy [{p.policy_id}] ({p.source_ref}): {p.guidance}")
+    template_yaml = generate_cfn_template(updated_plan, use_sam=use_sam)
+    validation = validate_cfn_template(template_yaml)
+    return EditSessionResult(
+        plan=updated_plan,
+        applied_ops=applied,
+        conflicts=conflicts,
+        diff_summary=diff,
+        template_yaml=template_yaml,
+        template_validation=validation,
+    )

@@ -167,8 +167,13 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
 
       {job.status === 'BLOCKED' ? <AnswersForm job={job} basePath={basePath} /> : null}
 
-      {job.status === 'SUCCESS' ? (
-        <ArchitectHandoff analysisId={job.id} projectId={projectId} existingHref={architectureHref} />
+      {job.status === 'SUCCESS' || (job.status === 'BLOCKED' && job.report) ? (
+        <ArchitectHandoff
+          analysisId={job.id}
+          projectId={projectId}
+          existingHref={architectureHref}
+          allowBlocked={job.status === 'BLOCKED'}
+        />
       ) : null}
 
       {job.report ? (

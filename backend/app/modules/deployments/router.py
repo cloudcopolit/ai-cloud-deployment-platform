@@ -16,6 +16,8 @@ from app.modules.deployments.schemas import (
     DestroyRequest,
     EgressIpRead,
     OnboardingRead,
+    PromoteDeploymentRequest,
+    RollbackDeploymentRequest,
 )
 
 router = APIRouter(tags=["deployments"])
@@ -114,6 +116,30 @@ def apply_deployment(
     deployment_id: UUID, db: DbSession, user: CurrentUser, request: Request
 ) -> DeploymentRead:
     return service.apply_deployment(db, deployment_id, user, request)
+
+
+@router.post("/deployments/{deployment_id}/promote", response_model=DeploymentRead)
+def promote_deployment(
+    deployment_id: UUID,
+    data: PromoteDeploymentRequest,
+    db: DbSession,
+    user: CurrentUser,
+    request: Request,
+) -> DeploymentRead:
+    """Create a production plan from a successful staging deployment."""
+    return service.promote_deployment(db, deployment_id, user, data, request)
+
+
+@router.post("/deployments/{deployment_id}/rollback", response_model=DeploymentRead)
+def rollback_deployment(
+    deployment_id: UUID,
+    data: RollbackDeploymentRequest,
+    db: DbSession,
+    user: CurrentUser,
+    request: Request,
+) -> DeploymentRead:
+    """Create an approval-gated rollback plan restoring a previous successful deployment."""
+    return service.rollback_deployment(db, deployment_id, user, data, request)
 
 
 @router.post("/deployments/{deployment_id}/destroy", response_model=DeploymentRead)

@@ -1,3 +1,4 @@
+import hashlib
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -8,42 +9,51 @@ from app.integrations.github import GitHubProfile
 from app.models import Plan, Subscription, Team, TeamMember, User
 
 
-def upsert_github_user(db: Session, profile: GitHubProfile) -> User:
-    """Create the user on first login, refresh their profile on later logins."""
-    user = db.scalar(select(User).where(User.github_user_id == profile.github_id))
+def upsert_external_user(
+    db: Session,
+    *,
+    external_id: str,
+    name: str | None,
+    email: str | None,
+    avatar_url: str | None = None,
+) -> User:
+    """Create the user on first login (GitHub, Google, or Email), refresh profile on return."""
+    user = db.scalar(select(User).where(User.github_user_id == external_id))
+    if user is None and email and external_id.startswith("email:"):
+        user = db.scalar(select(User).where(User.email == email))
     is_new = user is None
     if user is None:
-        candidate = User(github_user_id=profile.github_id)
+        candidate = User(github_user_id=external_id[:50])
         try:
-            # Savepoint: a concurrent first login may insert the same github_user_id (I7).
             with db.begin_nested():
                 db.add(candidate)
                 db.flush()
             user = candidate
         except IntegrityError:
-            user = db.scalar(select(User).where(User.github_user_id == profile.github_id))
-            if user is None:  # pragma: no cover - the conflicting row must exist
+            user = db.scalar(select(User).where(User.github_user_id == external_id[:50]))
+            if user is None:  # pragma: no cover
                 raise
             is_new = False
 
-    user.name = profile.name
-    user.avatar_url = profile.avatar_url
+    if name:
+        user.name = name
+    if not external_id.startswith("email:") or avatar_url:
+        user.avatar_url = avatar_url
 
-    # email is UNIQUE, so only set it if no other user already has it
-    if profile.email:
+    if email:
         taken = (
-            db.scalar(select(User.id).where(User.email == profile.email, User.id != user.id))
+            db.scalar(select(User.id).where(User.email == email, User.id != user.id))
             if user.id
-            else db.scalar(select(User.id).where(User.email == profile.email))
+            else db.scalar(select(User.id).where(User.email == email))
         )
         if taken is None:
-            user.email = profile.email
+            user.email = email
 
     if is_new:
         has_team = db.scalar(select(TeamMember.team_id).where(TeamMember.user_id == user.id))
         if not has_team:
-            team_name = f"{profile.name or profile.github_id}'s Team"
-            team = Team(name=team_name)
+            team_name = f"{name or email or external_id}'s Team"
+            team = Team(name=team_name[:255])
             db.add(team)
             db.flush()
 
@@ -66,6 +76,29 @@ def upsert_github_user(db: Session, profile: GitHubProfile) -> User:
     db.commit()
     db.refresh(user)
     return user
+
+
+def upsert_email_user(db: Session, *, email: str, name: str | None = None) -> User:
+    normalized = email.strip().lower()
+    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:32]
+    display = (name or normalized.split("@", 1)[0]).strip()
+    return upsert_external_user(
+        db,
+        external_id=f"email:{digest}",
+        name=display,
+        email=normalized,
+    )
+
+
+def upsert_github_user(db: Session, profile: GitHubProfile) -> User:
+    """Create the user on first login, refresh their profile on later logins."""
+    return upsert_external_user(
+        db,
+        external_id=profile.github_id,
+        name=profile.name,
+        email=profile.email,
+        avatar_url=profile.avatar_url,
+    )
 
 
 def get_user_by_github_id(db: Session, github_user_id: str) -> User | None:

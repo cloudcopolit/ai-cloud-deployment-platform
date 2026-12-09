@@ -1,0 +1,49 @@
+{
+  "price_lookup_date": "2026-12-06",
+  "aws_price_table_as_of": "2026-09-11",
+  "b4_calls_20repos": 109,
+  "b5_calls_20repos": 23,
+  "call_reduction_pct": 78.9,
+  "tiers": [
+    {
+      "price_tier": "Groq_Qwen3_27B_Tier",
+      "in_usd_per_1m": 0.2,
+      "out_usd_per_1m": 0.6,
+      "b4_20repos_usd": 0.02907,
+      "b5_20repos_usd": 0.01279,
+      "b4_per_repo_usd": 0.001454,
+      "b5_per_repo_usd": 0.00064,
+      "cost_reduction_pct": 56.0
+    },
+    {
+      "price_tier": "GPT_OSS_120B_Tier",
+      "in_usd_per_1m": 0.15,
+      "out_usd_per_1m": 0.75,
+      "b4_20repos_usd": 0.02424,
+      "b5_20repos_usd": 0.01315,
+      "b4_per_repo_usd": 0.001212,
+      "b5_per_repo_usd": 0.000657,
+      "cost_reduction_pct": 45.76
+    },
+    {
+      "price_tier": "Mid_Cloud_API_Tier",
+      "in_usd_per_1m": 0.5,
+      "out_usd_per_1m": 1.5,
+      "b4_20repos_usd": 0.07268,
+      "b5_20repos_usd": 0.03198,
+      "b4_per_repo_usd": 0.003634,
+      "b5_per_repo_usd": 0.001599,
+      "cost_reduction_pct": 56.0
+    },
+    {
+      "price_tier": "Frontier_API_Tier",
+      "in_usd_per_1m": 3.0,
+      "out_usd_per_1m": 15.0,
+      "b4_20repos_usd": 0.48484,
+      "b5_20repos_usd": 0.26296,
+      "b4_per_repo_usd": 0.024242,
+      "b5_per_repo_usd": 0.013148,
+      "cost_reduction_pct": 45.76
+    }
+  ]
+}

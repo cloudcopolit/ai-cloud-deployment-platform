@@ -1,7 +1,9 @@
 'use client'
 
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useCallback, useState } from 'react'
-import { Check, ChevronRight, ExternalLink, Loader2, Minus, X } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronRight, ExternalLink, Loader2, Minus, RotateCcw, X } from 'lucide-react'
 
 import { AgentPortrait } from '@/components/agents/agent-avatar'
 import { ErrorState } from '@/components/app/states'
@@ -20,6 +22,15 @@ import {
   type DeployStep
 } from '@/lib/api/schemas'
 import { formatDuration, formatUsd } from '@/lib/format'
+import {
+  canPlanRollback,
+  canPromoteToProduction,
+  environmentLabel,
+  hasInFlightPromotion,
+  rollbackCandidates,
+  shortDigest,
+  shortId
+} from '@/lib/deployments/helpers'
 import { useNow } from '@/lib/use-now'
 import { usePoll } from '@/lib/use-poll'
 import { cn } from '@/lib/utils'
@@ -61,6 +72,20 @@ const STEP_COPY: Record<string, { title: string; icon: `ui-${string}` }> = {
   HEALTH_CHECK: { title: 'Real HTTP health check', icon: 'ui-activity' },
   DESTROY: { title: 'Destroy', icon: 'ui-trash' },
   VERIFY_CLEAN: { title: 'Prove nothing tagged remains', icon: 'ui-search' }
+}
+
+function EnvBadge({ environment }: { environment: string }) {
+  const tone =
+    environment === 'production'
+      ? 'border-warning/60 bg-warning/10 text-warning'
+      : environment === 'staging'
+        ? 'border-info/50 bg-info/10 text-info'
+        : 'border-border-strong bg-muted text-muted-foreground'
+  return (
+    <span className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold', tone)}>
+      {environmentLabel(environment)}
+    </span>
+  )
 }
 
 function Badge({ status }: { status: string }) {
@@ -180,26 +205,35 @@ function Card({ title, children, className, id }: { title: string; children: Rea
 export function DeploymentLive({
   initial,
   initialAudit,
+  projectDeployments = [],
   canAdmin
 }: {
   initial: Deployment
   initialAudit: AuditEntry[]
+  projectDeployments?: Deployment[]
   canAdmin: boolean
 }) {
+  const router = useRouter()
   const [d, setD] = useState(initial)
   const [audit, setAudit] = useState(initialAudit)
+  const [allDeployments, setAllDeployments] = useState<Deployment[]>(projectDeployments)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
+  const [actionNotice, setActionNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [reviewed, setReviewed] = useState(false)
   const [confirm, setConfirm] = useState('')
+  const [showPromoteConfirm, setShowPromoteConfirm] = useState(false)
+  const candidates = rollbackCandidates(d, allDeployments)
+  const [rollbackTargetId, setRollbackTargetId] = useState<string>(candidates[0]?.id ?? '')
   const active = ACTIVE.has(d.status)
   const now = useNow(active)
 
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
-      const [dep, trail] = await Promise.all([
+      const [dep, trail, list] = await Promise.all([
         apiFetch(`/deployments/${d.id}`, DeploymentSchema, { signal }),
-        apiFetch(`/deployments/${d.id}/audit`, AuditEntrySchema.array(), { signal })
+        apiFetch(`/deployments/${d.id}/audit`, AuditEntrySchema.array(), { signal }),
+        apiFetch(`/projects/${d.project_id}/deployments`, DeploymentSchema.array(), { signal })
       ])
       if (!dep.ok) {
         setFailure(dep)
@@ -209,15 +243,17 @@ export function DeploymentLive({
       const changed = dep.data.status !== d.status || JSON.stringify(dep.data.steps) !== JSON.stringify(d.steps)
       setD(dep.data)
       if (trail.ok) setAudit(trail.data)
+      if (list.ok) setAllDeployments(list.data)
       return { done: !ACTIVE.has(dep.data.status), changed }
     },
-    [d.id, d.status, d.steps]
+    [d.id, d.project_id, d.status, d.steps]
   )
   usePoll(refresh, { enabled: active })
 
   async function act(name: string, path: string, body?: unknown) {
     setBusy(name)
     setFailure(null)
+    setActionNotice(null)
     const res =
       name === 'approve' || name === 'reject'
         ? await apiFetch(path, ApprovalSchema, { method: 'POST', body })
@@ -227,11 +263,57 @@ export function DeploymentLive({
     await refresh()
   }
 
+  async function promoteToProduction() {
+    setBusy('promote')
+    setFailure(null)
+    setActionNotice(null)
+    const res = await apiFetch(`/deployments/${d.id}/promote`, DeploymentSchema, {
+      method: 'POST',
+      body: { target_environment: 'production' }
+    })
+    setBusy(null)
+    if (!res.ok) {
+      if (res.status === 409) {
+        setActionNotice(
+          res.message || 'A production promotion for this staging deployment is already in progress.'
+        )
+        await refresh()
+        return
+      }
+      return setFailure(res)
+    }
+    router.push(`/projects/${d.project_id}/deployments/${res.data.id}`)
+  }
+
+  async function planRollback() {
+    setBusy('rollback')
+    setFailure(null)
+    setActionNotice(null)
+    const selectedTarget = rollbackTargetId || candidates[0]?.id || null
+    const res = await apiFetch(`/deployments/${d.id}/rollback`, DeploymentSchema, {
+      method: 'POST',
+      body: selectedTarget ? { target_deployment_id: selectedTarget } : {}
+    })
+    setBusy(null)
+    if (!res.ok) {
+      if (res.status === 409) {
+        setActionNotice(res.message || 'A rollback plan for this deployment is already in progress.')
+        await refresh()
+        return
+      }
+      return setFailure(res)
+    }
+    router.push(`/projects/${d.project_id}/deployments/${res.data.id}`)
+  }
+
   const status = STATUS[d.status] ?? { label: d.status, sentence: '', tone: 'muted' as const }
   const done = d.steps.filter((s) => s.status === 'SUCCESS' || s.status === 'SKIPPED').length
   const started = d.started_at ? Date.parse(d.started_at) : null
   const approved = d.approval?.status === 'APPROVED' && d.approval.plan_hash === d.plan_hash
   const failedChecks = (d.policy_results ?? []).filter((c) => !c.passed)
+  const promotionInFlight = hasInFlightPromotion(d.id, allDeployments)
+  const showPromote = canPromoteToProduction(d, canAdmin, allDeployments)
+  const showRollback = canPlanRollback(d, canAdmin)
 
   return (
     <div className="space-y-6">
@@ -243,14 +325,39 @@ export function DeploymentLive({
               {status.sentence}
             </p>
             <p className="font-mono text-xs text-muted-foreground">
-              image {d.image_uri?.split('@')[0]}@…{d.image_uri?.slice(-12)} · allowed {d.ingress_cidrs.join(', ')}
+              env {environmentLabel(d.environment)} · image {d.image_uri?.split('@')[0]}@…{d.image_uri?.slice(-12)} ·
+              allowed {d.ingress_cidrs.join(', ')}
             </p>
+            {d.promoted_from_id ? (
+              <p className="mt-1 text-xs text-info">
+                Promoted from staging deployment{' '}
+                <Link
+                  href={`/projects/${d.project_id}/deployments/${d.promoted_from_id}`}
+                  className="font-mono underline underline-offset-4 hover:opacity-80"
+                >
+                  {shortId(d.promoted_from_id)}
+                </Link>
+              </p>
+            ) : null}
+            {d.rolled_back_from_id ? (
+              <p className="mt-1 text-xs text-warning">
+                Rollback of deployment{' '}
+                <Link
+                  href={`/projects/${d.project_id}/deployments/${d.rolled_back_from_id}`}
+                  className="font-mono underline underline-offset-4 hover:opacity-80"
+                >
+                  {shortId(d.rolled_back_from_id)}
+                </Link>{' '}
+                using image digest <span className="font-mono">{shortDigest(d.image_uri)}</span>
+              </p>
+            ) : null}
           </div>
           {started ? (
             <span className="font-mono text-sm tabular-nums text-muted-foreground" title="Since the runner first started">
               {formatDuration((d.completed_at && !active ? Date.parse(d.completed_at) : now) - started)}
             </span>
           ) : null}
+          <EnvBadge environment={d.environment} />
           <Badge status={d.status} />
         </div>
         <div
@@ -269,6 +376,11 @@ export function DeploymentLive({
       </div>
 
       {failure ? <ErrorState failure={failure} /> : null}
+      {actionNotice ? (
+        <div role="status" className="rounded-xl border border-warning/50 bg-warning/10 p-4 text-sm text-warning">
+          {actionNotice}
+        </div>
+      ) : null}
       {d.error_message ? (
         <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
           <p className="font-medium text-destructive">{d.error_code}</p>
@@ -290,6 +402,59 @@ export function DeploymentLive({
           </a>
           <p className="mt-1 text-xs text-muted-foreground">Reachable only from {d.ingress_cidrs.join(', ')} (HTTP, no TLS yet).</p>
         </section>
+      ) : null}
+
+      {showPromote || (d.environment === 'staging' && d.status === 'SUCCESS' && promotionInFlight) ? (
+        <Card title="Promote to production" className="border-info/50">
+          {showPromote ? (
+            !showPromoteConfirm ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">
+                  Staging succeeded. Promote this exact immutable digest (
+                  <span className="font-mono">{shortDigest(d.image_uri)}</span>) to a fresh production plan.
+                </p>
+                <Button type="button" disabled={busy !== null} onClick={() => setShowPromoteConfirm(true)}>
+                  <ArrowUpRight className="size-4" aria-hidden />
+                  Promote to production
+                </Button>
+              </div>
+            ) : (
+              <div
+                role="dialog"
+                aria-label="Confirm promotion to production"
+                className="space-y-3 rounded-xl border border-warning/50 bg-warning/5 p-4 text-sm"
+              >
+                <p className="font-semibold">Confirm staging-to-production promotion</p>
+                <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                  <li>
+                    The exact immutable image digest (<span className="font-mono">{shortDigest(d.image_uri)}</span>)
+                    and architecture version will be reused.
+                  </li>
+                  <li>Production receives a fresh OpenTofu plan with its own plan hash.</li>
+                  <li>Production still requires separate human approval and apply before AWS changes.</li>
+                  <li>Promotion never bypasses policy checks.</li>
+                </ul>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" disabled={busy !== null} onClick={promoteToProduction}>
+                    {busy === 'promote' ? 'Creating production plan…' : 'Create production plan'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy !== null}
+                    onClick={() => setShowPromoteConfirm(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              A production promotion from this staging deployment is already in flight.
+            </p>
+          )}
+        </Card>
       ) : null}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
@@ -448,6 +613,52 @@ export function DeploymentLive({
           {d.health.body_excerpt ? (
             <pre className="overflow-x-auto rounded-lg bg-black p-3 font-mono text-xs text-zinc-200 ring-1 ring-white/10">{d.health.body_excerpt}</pre>
           ) : null}
+        </Card>
+      ) : null}
+
+      {showRollback ? (
+        <Card title="Plan rollback" className="border-warning/60">
+          <p className="text-sm text-muted-foreground">
+            Rollback from the web UI creates a <strong>new deployment plan</strong> restoring a previous successful{' '}
+            <span className="font-mono">{environmentLabel(d.environment)}</span> image digest. It never mutates AWS
+            automatically—you still review, approve by plan hash, and apply the rollback plan.
+          </p>
+          {candidates.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No previous successful {d.environment} deployment exists in this project and AWS account to roll back to.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label htmlFor="rollback-target" className="text-xs font-medium text-foreground">
+                  Previous successful {d.environment} deployment to restore
+                </label>
+                <select
+                  id="rollback-target"
+                  value={rollbackTargetId || candidates[0]?.id || ''}
+                  onChange={(e) => setRollbackTargetId(e.target.value)}
+                  className="h-9 w-full rounded-md border border-input bg-background px-3 font-mono text-xs"
+                >
+                  {candidates.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {shortId(c.id)} · {shortDigest(c.image_uri)} · {new Date(c.created_at).toLocaleString()}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <Button type="button" variant="outline" disabled={busy !== null} onClick={planRollback}>
+                <RotateCcw className="size-4" aria-hidden />
+                {busy === 'rollback' ? 'Creating rollback plan…' : 'Plan rollback'}
+              </Button>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Note: Automated failure-triggered rollback only runs inside generated GitHub Actions workflows when{' '}
+            <span className="font-mono">PREVIOUS_STAGING_IMAGE_DIGEST</span>,{' '}
+            <span className="font-mono">PREVIOUS_PRODUCTION_IMAGE_DIGEST</span>,{' '}
+            <span className="font-mono">STAGING_HEALTH_URL</span>, and{' '}
+            <span className="font-mono">PRODUCTION_HEALTH_URL</span> are configured in GitHub.
+          </p>
         </Card>
       ) : null}
 

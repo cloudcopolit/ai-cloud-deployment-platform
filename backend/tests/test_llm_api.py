@@ -17,6 +17,7 @@ def test_providers_without_keys_are_mocked_only(
     user = make_user(db_session)
     rows = client.get("/llm/providers?refresh=true", headers=headers_for(user)).json()
     assert [(r["provider"], r["mode"], r["configured"]) for r in rows] == [
+        ("groq", "MOCKED-ONLY", False),
         ("anthropic", "MOCKED-ONLY", False),
         ("openai", "MOCKED-ONLY", False),
         ("gemini", "MOCKED-ONLY", False),
@@ -30,10 +31,14 @@ def test_priority_prices_and_overrides_come_from_settings(monkeypatch) -> None:
     monkeypatch.setattr(settings, "llm_price_openai", "1.5,6")
     monkeypatch.setattr(settings, "llm_price_xai", "not-a-price")
     monkeypatch.setattr(settings, "llm_model_openai", "some-model")
+    monkeypatch.setattr(settings, "llm_max_calls_per_job", 9)
+    monkeypatch.setattr(settings, "llm_max_tokens_per_job", 42_000)
     config = llm.gateway_config()
     assert config.priority == ["xai", "openai"]
     assert config.prices == {"openai": (1.5, 6.0)}
     assert config.model_overrides["openai"] == "some-model"
+    assert config.max_calls_per_job == 9
+    assert config.max_tokens_per_job == 42_000
 
 
 def test_health_cli_without_keys_exits_nonzero(monkeypatch, capsys) -> None:

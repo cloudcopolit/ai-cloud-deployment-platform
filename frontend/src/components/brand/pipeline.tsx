@@ -38,7 +38,7 @@ const STEPS: Step[] = [
   {
     title: 'You approve',
     caption: 'The exact Terraform plan, by hash',
-    level: 'MISSING',
+    level: 'REAL',
     visual: <SpriteIcon name="ui-user-check" className="size-7" />
   },
   {
@@ -50,7 +50,7 @@ const STEPS: Step[] = [
   {
     title: 'Your AWS account',
     caption: 'Cross-account role, External ID',
-    level: 'MISSING',
+    level: 'REAL',
     visual: <TechLogo name="aws" label="" className="size-8" />
   }
 ]

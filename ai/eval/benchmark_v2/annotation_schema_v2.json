@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cloudpilot.invalid/schemas/benchmark-v2-annotation.schema.json",
+  "title": "CloudPilot benchmark v2 draft annotation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "case_id",
+    "annotation_status",
+    "source_type",
+    "repository",
+    "commit_sha",
+    "service_path",
+    "decision",
+    "evidence",
+    "should_call_llm",
+    "expected_action",
+    "rationale"
+  ],
+  "properties": {
+    "case_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "annotation_status": {
+      "const": "draft_pending_human_review"
+    },
+    "source_type": {
+      "enum": [
+        "real_repository",
+        "synthetic_fixture"
+      ]
+    },
+    "repository": {
+      "type": "string",
+      "minLength": 1
+    },
+    "commit_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "service_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service_type",
+        "service_type_value",
+        "port",
+        "port_value",
+        "port_evidence_kind"
+      ],
+      "properties": {
+        "service_type": {
+          "enum": [
+            "known",
+            "uncertain",
+            "missing",
+            "not_applicable"
+          ]
+        },
+        "service_type_value": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "http",
+            "worker",
+            "static_site",
+            "unknown",
+            null
+          ]
+        },
+        "port": {
+          "enum": [
+            "known",
+            "uncertain",
+            "missing",
+            "not_applicable"
+          ]
+        },
+        "port_value": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "port_evidence_kind": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "listener_binding",
+              "container_declaration",
+              "framework_default",
+              "environment_default",
+              "none",
+              "not_applicable"
+            ]
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "start_line",
+          "end_line",
+          "excerpt",
+          "supports"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start_line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "end_line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "excerpt": {
+            "type": "string",
+            "minLength": 1
+          },
+          "supports": {
+            "enum": [
+              "service_type",
+              "port",
+              "negative_evidence",
+              "deployment_role"
+            ]
+          }
+        }
+      }
+    },
+    "should_call_llm": {
+      "type": "boolean"
+    },
+    "expected_action": {
+      "enum": [
+        "accept_deterministic",
+        "ask_llm",
+        "ask_user",
+        "skip"
+      ]
+    },
+    "rationale": {
+      "type": "string",
+      "minLength": 1
+    },
+    "annotator_notes": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "expected_action": {
+            "const": "ask_llm"
+          }
+        },
+        "required": [
+          "expected_action"
+        ]
+      },
+      "then": {
+        "properties": {
+          "should_call_llm": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_action": {
+            "enum": [
+              "accept_deterministic",
+              "ask_user",
+              "skip"
+            ]
+          }
+        },
+        "required": [
+          "expected_action"
+        ]
+      },
+      "then": {
+        "properties": {
+          "should_call_llm": {
+            "const": false
+          }
+        }
+      }
+    }
+  ]
+}

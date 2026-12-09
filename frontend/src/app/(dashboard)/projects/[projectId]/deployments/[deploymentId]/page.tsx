@@ -7,6 +7,7 @@ import { apiGet } from '@/lib/api/server'
 import { AuditEntrySchema, DeploymentSchema, ProjectSchema, TeamSchema } from '@/lib/api/schemas'
 import { formatRelative } from '@/lib/format'
 import { DeploymentLive } from './_components/deployment-live'
+import { environmentLabel } from '@/lib/deployments/helpers'
 
 export const metadata = { title: 'Deployment' }
 
@@ -22,11 +23,12 @@ export default function DeploymentPage({ params }: { params: Params }) {
 
 async function DeploymentContent({ params }: { params: Params }) {
   const { projectId, deploymentId } = await params
-  const [deployment, audit, project, teams] = await Promise.all([
+  const [deployment, audit, project, teams, projectDeployments] = await Promise.all([
     apiGet(`/deployments/${deploymentId}`, DeploymentSchema),
     apiGet(`/deployments/${deploymentId}/audit`, AuditEntrySchema.array()),
     apiGet(`/projects/${projectId}`, ProjectSchema),
-    apiGet('/teams', TeamSchema.array())
+    apiGet('/teams', TeamSchema.array()),
+    apiGet(`/projects/${projectId}/deployments`, DeploymentSchema.array())
   ])
   if (!deployment.ok) return <ErrorState failure={deployment} />
   if (!project.ok) return <ErrorState failure={project} />
@@ -39,10 +41,14 @@ async function DeploymentContent({ params }: { params: Params }) {
         crumbs={[
           { label: 'Overview', href: '/dashboard' },
           { label: project.data.name, href: `/projects/${projectId}` },
-          { label: 'Deployment' }
+          { label: 'Deployments', href: `/projects/${projectId}/deployments` },
+          { label: deployment.data.id.slice(0, 8) }
         ]}
         description={
           <span className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-border-strong px-2 py-0.5 font-mono text-[11px] font-semibold">
+              {environmentLabel(deployment.data.environment)}
+            </span>
             {deployment.data.region} · requested {formatRelative(deployment.data.created_at)} · real AWS, through an
             assumed role
             <CapabilityBadge level="REAL" />
@@ -52,6 +58,7 @@ async function DeploymentContent({ params }: { params: Params }) {
       <DeploymentLive
         initial={deployment.data}
         initialAudit={audit.ok ? audit.data : []}
+        projectDeployments={projectDeployments.ok ? projectDeployments.data : []}
         canAdmin={role === 'OWNER' || role === 'ADMIN'}
       />
     </>

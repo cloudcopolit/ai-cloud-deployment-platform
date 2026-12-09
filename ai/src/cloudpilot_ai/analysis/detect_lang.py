@@ -10,6 +10,7 @@ from typing import Any, Literal
 
 from cloudpilot_ai.analysis.facts import Facts, directory_of, line_of
 from cloudpilot_ai.analysis.files import Kind, in_non_service_dir
+from cloudpilot_ai.analysis.secrets import redact
 from cloudpilot_ai.contracts import Dependency, ServiceType, Severity
 
 Ecosystem = Literal[
@@ -365,7 +366,7 @@ def detect_node(facts: Facts) -> None:
             svc.service_type = ServiceType.API
         svc.confidence = max(svc.confidence, 0.85 if found else 0.6)
         if start:
-            facts.entry(path, f"npm start  ({start[:200]})", 0.8, "package_json_scripts")
+            facts.entry(path, f"npm start  ({redact(start[:200])})", 0.8, "package_json_scripts")
             port_flag = re.search(r"(?:-p|--port)[ =](\d{2,5})", start)
             if port_flag:
                 svc.set_port(int(port_flag.group(1)), 0.85, "start script")
@@ -539,6 +540,5 @@ def detect_other(facts: Facts) -> None:
         svc = facts.service(directory_of(path))
         svc.language = svc.language or "csharp"
         svc.framework = svc.framework or ".NET"
-        svc.service_type = svc.service_type or ServiceType.API
         svc.confidence = max(svc.confidence, 0.6)
         svc.add_evidence(facts.evidence(path, "csproj"))

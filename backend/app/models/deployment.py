@@ -5,6 +5,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -47,6 +48,26 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
             "trigger_type IN ('MANUAL','AUTO','RETRY','HEALING')",
             name="ck_deployments_trigger_type",
         ),
+        Index(
+            "uq_deployments_active_promotion",
+            "promoted_from_id",
+            "environment",
+            unique=True,
+            postgresql_where=text(
+                "promoted_from_id IS NOT NULL "
+                "AND status IN ('QUEUED', 'PLANNING', 'AWAITING_APPROVAL', 'APPLYING')"
+            ),
+        ),
+        Index(
+            "uq_deployments_active_rollback",
+            "rolled_back_from_id",
+            "environment",
+            unique=True,
+            postgresql_where=text(
+                "rolled_back_from_id IS NOT NULL "
+                "AND status IN ('QUEUED', 'PLANNING', 'AWAITING_APPROVAL', 'APPLYING')"
+            ),
+        ),
     )
 
     project_id: Mapped[uuid.UUID] = mapped_column(
@@ -66,6 +87,17 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     )
     status: Mapped[str] = mapped_column(String(24), default="QUEUED", index=True)
     trigger_type: Mapped[str] = mapped_column(String(16), default="MANUAL")
+    # Explicit environment prevents a staging plan from being mistaken for production.
+    environment: Mapped[str] = mapped_column(String(16), default="staging", index=True)
+    promoted_from_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("deployments.id", ondelete="SET NULL"), index=True
+    )
+    rolled_back_from_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("deployments.id", ondelete="SET NULL"), index=True
+    )
+    rollback_target_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("deployments.id", ondelete="SET NULL"), index=True
+    )
     # what to deploy (ADR-025) and how (ingress CIDRs, OpenTofu variables snapshot)
     image_uri: Mapped[str | None] = mapped_column(Text)
     config: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))

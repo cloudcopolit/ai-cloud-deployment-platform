@@ -125,3 +125,27 @@ def test_fetch_profile_falls_back_to_primary_verified_email_and_login(mock_githu
     assert profile.name == "octocat"
     assert profile.email == "primary@example.com"
     assert profile.avatar_url is None
+
+
+def test_fetch_profile_signs_in_without_email_when_emails_are_forbidden(mock_github) -> None:
+    """GitHub App without the "Email addresses" permission: /user/emails answers 403."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/user":
+            return httpx.Response(200, json={"id": 9, "login": "private-mail", "name": None})
+        return httpx.Response(403, json={"message": "Resource not accessible by integration"})
+
+    requests = mock_github(handler)
+
+    profile = github.fetch_profile("ghu_test")
+
+    assert profile.github_id == "9"
+    assert profile.email is None
+    assert [r.url.path for r in requests] == ["/user", "/user/emails"]
+
+
+def test_fetch_profile_still_fails_when_the_user_endpoint_fails(mock_github) -> None:
+    mock_github(lambda request: httpx.Response(401, json={"message": "Bad credentials"}))
+
+    with pytest.raises(httpx.HTTPStatusError):
+        github.fetch_profile("ghu_bad")

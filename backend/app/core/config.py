@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     database_url: str
     environment: Literal["development", "test", "staging", "production"] = "development"
 
+    groq_api_key: str | None = None
+    llm_model_groq: str | None = None
+    llm_price_groq: str | None = None
+
     jwt_secret_key: str = Field(..., min_length=32)
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
@@ -16,6 +20,9 @@ class Settings(BaseSettings):
     github_client_id: str
     github_client_secret: str
     github_redirect_uri: str = "http://localhost:8000/auth/github/callback"
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    google_redirect_uri: str = "http://localhost:8000/auth/google/callback"
 
     # Repository access (ADR-021). All optional: without them only public repositories are
     # reachable, anonymously (60 requests/hour).
@@ -39,8 +46,8 @@ class Settings(BaseSettings):
     job_max_attempts: int = Field(2, ge=1)  # a lost job is re-queued until this many attempts
     max_active_jobs_per_team: int = Field(5, ge=1)
 
-    # Architecture (ADR-023): priced, deployable patterns; off = prototype template only.
-    architect_automated_archetypes: bool = False
+    # Architecture (ADR-023): priced, deployable patterns.
+    architect_automated_archetypes: bool = True
 
     # CloudPilot's own AWS identity (ADR-028). Never the ambient AWS_* (LocalStack) values.
     cloudpilot_aws_access_key_id: str | None = None
@@ -60,7 +67,7 @@ class Settings(BaseSettings):
     trusted_proxies: str = ""  # comma-separated peer IPs whose X-Forwarded-For is trusted
 
     # Language models (ADR-022). A provider without a key is never called (MOCKED-ONLY).
-    llm_provider_priority: str = "anthropic,openai,gemini,xai"
+    llm_provider_priority: str = "groq,anthropic,openai,gemini,xai"
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
     gemini_api_key: str | None = None

@@ -1,0 +1,8 @@
+{
+  "static_for_each_keys": [
+    "us-east-1a"
+  ],
+  "static_count": 2,
+  "static_resources_parsed": 2,
+  "dynamic_resources_parsed": 2
+}

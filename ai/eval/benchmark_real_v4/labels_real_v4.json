@@ -1,0 +1,122 @@
+{
+  "benavlabs_FastAPI-boilerplate": {
+    "expected_service_type": "http",
+    "expected_port": 8000,
+    "expected_abstain": false,
+    "evidence_note": "backend/Dockerfile: fastapi run --port 8000"
+  },
+  "benavlabs_SQLModel-boilerplate": {
+    "expected_service_type": "http",
+    "expected_port": 8000,
+    "expected_abstain": false,
+    "evidence_note": "Dockerfile & docker-compose.yml: uvicorn --port 8000"
+  },
+  "nickjj_docker-django-example": {
+    "expected_service_type": "http",
+    "expected_port": 8000,
+    "expected_abstain": false,
+    "evidence_note": "compose.yaml + Django gunicorn default port 8000"
+  },
+  "nickjj_docker-flask-example": {
+    "expected_service_type": "http",
+    "expected_port": 8000,
+    "expected_abstain": false,
+    "evidence_note": "compose.yaml + Flask gunicorn port 8000"
+  },
+  "thetechnocrat-dev_GoDoRP": {
+    "expected_service_type": "http",
+    "expected_port": 8080,
+    "expected_abstain": false,
+    "evidence_note": "api/Dockerfile: EXPOSE 8080"
+  },
+  "amerkurev_django-docker-template": {
+    "expected_service_type": "http",
+    "expected_port": 8000,
+    "expected_abstain": false,
+    "evidence_note": "Dockerfile: ARG GUNICORN_PORT=8000"
+  },
+  "GregaVrbancic_fastapi-celery": {
+    "expected_service_type": "http",
+    "expected_port": 8000,
+    "expected_abstain": false,
+    "evidence_note": "Dockerfile: EXPOSE 8000 (FastAPI + Celery)"
+  },
+  "mattkohl_docker-flask-celery-redis": {
+    "expected_service_type": "http",
+    "expected_port": 5001,
+    "expected_abstain": false,
+    "evidence_note": "api/Dockerfile: EXPOSE 5001 & gunicorn 0.0.0.0:5001"
+  },
+  "chrisk314_django-celery-docker-example": {
+    "expected_service_type": "http",
+    "expected_port": 8000,
+    "expected_abstain": false,
+    "evidence_note": "Dockerfile: EXPOSE 8000 & gunicorn 0:8000"
+  },
+  "arminc_terraform-ecs": {
+    "expected_service_type": null,
+    "expected_port": null,
+    "expected_abstain": false,
+    "evidence_note": "Pure Terraform AWS ECS module without application runtime"
+  },
+  "terraform-aws-modules_terraform-aws-ecs": {
+    "expected_service_type": null,
+    "expected_port": null,
+    "expected_abstain": false,
+    "evidence_note": "Pure Terraform AWS ECS module without application runtime"
+  },
+  "brikis98_infrastructure-as-code-talk": {
+    "expected_service_type": "http",
+    "expected_port": 3000,
+    "expected_abstain": false,
+    "evidence_note": "rails-frontend/Dockerfile: EXPOSE 3000"
+  },
+  "turnerlabs_terraform-ecs-fargate": {
+    "expected_service_type": null,
+    "expected_port": null,
+    "expected_abstain": false,
+    "evidence_note": "Pure Terraform ECS Fargate IaC without application runtime"
+  },
+  "maddevsio_aws-eks-base": {
+    "expected_service_type": "other",
+    "expected_port": null,
+    "expected_abstain": true,
+    "evidence_note": "EKS Terraform + utility scripts (backup.py, bash) with no HTTP service"
+  },
+  "omerbsezer_Fast-Kubernetes": {
+    "expected_service_type": "static_site",
+    "expected_port": null,
+    "expected_abstain": false,
+    "evidence_note": "Kubernetes tutorial repo with static docs/HTML and YAML labs"
+  },
+  "Manoj-engineer_k8squest": {
+    "expected_service_type": "other",
+    "expected_port": null,
+    "expected_abstain": true,
+    "evidence_note": "Dockerfile: CMD [\"python\", \"engine/engine.py\"] CLI game"
+  },
+  "retracedhq_retraced": {
+    "expected_service_type": "http",
+    "expected_port": 3000,
+    "expected_abstain": false,
+    "evidence_note": "Retraced API service listening on port 3000"
+  },
+  "nathanpeck_ecs-cloudformation": {
+    "expected_service_type": null,
+    "expected_port": null,
+    "expected_abstain": false,
+    "evidence_note": "Pure AWS CloudFormation ECS templates without application runtime"
+  },
+  "aws-samples_aws-ecs-devops-using-aws-cdk": {
+    "expected_service_type": "other",
+    "expected_port": null,
+    "expected_abstain": true,
+    "evidence_note": "Multi-service CDK workshop without single root service port"
+  },
+  "dwchiang_laravel-on-aws-ecs-workshops": {
+    "expected_service_type": "other",
+    "expected_port": null,
+    "expected_abstain": true,
+    "evidence_note": "Multi-section ECS workshop without single root service port"
+  }
+}
