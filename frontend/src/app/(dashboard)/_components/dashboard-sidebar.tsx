@@ -29,7 +29,7 @@ export function DashboardSidebar({ user, teams, projects }: DashboardSidebarProp
   const link = (href: string, active: boolean) =>
     `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${
       active
-        ? 'bg-primary/10 font-medium text-primary shadow-[inset_2px_0_0_var(--primary)]'
+        ? 'bg-primary/10 font-medium text-foreground shadow-[inset_2px_0_0_var(--primary)]'
         : 'text-muted-foreground hover:bg-muted hover:text-foreground'
     }`
 

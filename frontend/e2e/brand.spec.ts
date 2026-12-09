@@ -9,7 +9,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     for (const section of ['How It Works', 'Features', 'Control']) {
       await expect(page.getByRole('heading', { name: section, level: 2 })).toBeVisible()
     }
-    await expect(page.getByRole('link', { name: /GitHub/ }).first()).toBeVisible()
+    await expect(page.getByRole('link', { name: /log in/i }).first()).toBeVisible()
     await expectAccessible(page, `landing-${colorScheme}`)
   })
 
