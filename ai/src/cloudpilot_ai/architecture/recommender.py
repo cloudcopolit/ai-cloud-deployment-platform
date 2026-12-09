@@ -973,50 +973,99 @@ def _build_architecture(
     )
 
 
+# A child of the backend's "cloudpilot" logger, so these lines reach its handlers.
+_REFINE_LOG = logging.getLogger("cloudpilot.ai.architect")
+_HEALTH_PATH = re.compile(r"(?<![\w])/health[\w/-]*")
+_TLS_WORDS = re.compile(r"\b(https|tls|ssl|acm|certificate)\b", re.IGNORECASE)
+_NAT_WORDS = re.compile(r"\bnat\b", re.IGNORECASE)
+
+
+def _plan_facts(plan: ArchitecturePlan) -> str:
+    """The plan as the model must take it: components with their config, and the known risks."""
+    lines = [f"Region: {plan.region}"]
+    for c in plan.components:
+        config = ", ".join(
+            f"{k}={v}" for k, v in sorted(c.config.items()) if not isinstance(v, dict)
+        )
+        lines.append(f"- {c.id} ({c.type.value}): {config}"[:400])
+    for r in plan.risks:
+        lines.append(f"Risk {r.code}: {r.message}"[:300])
+    return "\n".join(lines)
+
+
+def _contradicts_plan(statement: str, plan: ArchitecturePlan) -> str | None:
+    """Reject assumptions that contradict facts of the deterministic plan (seen live)."""
+    http_only = any(r.code == "HTTP_ONLY" for r in plan.risks)
+    if http_only and _TLS_WORDS.search(statement):
+        return "claims TLS/HTTPS on an HTTP-only plan"
+    has_nat = any("nat" in str(v).lower() for c in plan.components for v in c.config.values())
+    if not has_nat and _NAT_WORDS.search(statement) and "no nat" not in statement.lower():
+        return "claims a NAT gateway the plan does not have"
+    health_paths = {
+        str(c.config["health_path"]) for c in plan.components if c.config.get("health_path")
+    }
+    if health_paths:
+        mentioned = set(_HEALTH_PATH.findall(statement))
+        if mentioned - health_paths:
+            return "names a health path the plan does not use"
+    return None
+
+
 def _refine_with_llm(
     plan: ArchitecturePlan, report: AnalysisReport, llm: LLMGateway | None
 ) -> ArchitecturePlan:
     """Optional model step for every non-grounded plan: up to three extra assumptions.
 
-    Uses the LLMGateway port (complete_json). Components, sizes and costs stay deterministic;
-    any failure keeps the plan as it is and is logged, never raised.
+    The model sees the full plan (components, config, risks) and may only add what the plan
+    leaves open. Components, sizes and costs stay deterministic; statements that contradict the
+    plan are dropped; any failure keeps the plan as it is and is logged, never raised.
     """
     if llm is None or not llm.available:
         return plan
-    log = logging.getLogger(__name__)
     try:
-        comp_summary = ", ".join(f"{c.id}:{c.type.value}" for c in plan.components)
         resp = llm.complete_json(
             task="architecture_refinement",
             system=(
-                "You are an AWS Solutions Architect. Provide concise architecture "
-                "assumptions for the recommended components. Never include secrets."
+                "You are an AWS Solutions Architect reviewing a FIXED architecture plan. "
+                "Do not change it and never contradict it: no components, networking, TLS, "
+                "ports or paths that the plan does not state. Add at most three short "
+                "assumptions about the application or its operation that the plan leaves "
+                "open. Never include secrets. Return ArchitectureRefinement JSON."
             ),
             user=(
                 f"Repository summary: {report.summary}\n"
-                f"Components: {comp_summary}\n"
-                "Return ArchitectureRefinement JSON."
+                f"The plan (authoritative):\n{_plan_facts(plan)}\n"
+                "Existing assumptions (do not repeat):\n"
+                + "\n".join(f"- {a.statement[:200]}" for a in plan.assumptions[:12])
             ),
             schema=ArchitectureRefinement,
         )
     except Exception as exc:
-        log.warning("LLM arch refinement skipped: %s", exc)
+        _REFINE_LOG.warning("llm_architecture_refinement_skipped: %s", exc)
         return plan
     if not isinstance(resp.data, ArchitectureRefinement):
         return plan
-    added = [
-        Assumption(statement=stmt.strip()[:450], impact=Impact.LOW)
-        for stmt in resp.data.additional_assumptions[:3]
-        if stmt.strip()
-    ]
+    added: list[Assumption] = []
+    dropped: list[str] = []
+    existing = {a.statement.strip().lower() for a in plan.assumptions}
+    for stmt in resp.data.additional_assumptions[:3]:
+        text = stmt.strip()[:450]
+        if not text or text.lower() in existing:
+            continue
+        reason = _contradicts_plan(text, plan)
+        if reason:
+            dropped.append(reason)
+            continue
+        added.append(Assumption(statement=text, impact=Impact.LOW))
     usage = resp.usage
-    log.info(
-        "llm_architecture_refinement provider=%s model=%s in=%s out=%s added=%s",
+    _REFINE_LOG.info(
+        "llm_architecture_refinement provider=%s model=%s in=%s out=%s added=%s dropped=%s",
         getattr(usage, "provider", None),
         getattr(usage, "model", None),
         getattr(usage, "input_tokens", None),
         getattr(usage, "output_tokens", None),
         len(added),
+        dropped,
     )
     if not added:
         return plan

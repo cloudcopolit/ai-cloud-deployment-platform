@@ -36,7 +36,11 @@ class RecordingGateway:
 def test_the_architect_calls_the_gateway_port_and_keeps_its_assumptions() -> None:
     gw = RecordingGateway(
         ArchitectureRefinement(
-            additional_assumptions=["Traffic peaks during business hours.", "  ", "Use HTTPS."]
+            additional_assumptions=[
+                "Traffic peaks during business hours.",
+                "  ",
+                "Sessions are stateless.",
+            ]
         )
     )
     baseline = recommend_architecture(_report(), source_analysis_id=uuid4())
@@ -49,7 +53,7 @@ def test_the_architect_calls_the_gateway_port_and_keeps_its_assumptions() -> Non
     assert "FastAPI + PostgreSQL" in call["user"]
     statements = [a.statement for a in plan.assumptions]
     assert "Traffic peaks during business hours." in statements
-    assert "Use HTTPS." in statements
+    assert "Sessions are stateless." in statements
     assert len(plan.assumptions) == len(baseline.assumptions) + 2  # the blank one is dropped
     assert [c.id for c in plan.components] == [c.id for c in baseline.components]
 
@@ -67,3 +71,38 @@ def test_an_unavailable_gateway_is_not_called() -> None:
     gw = RecordingGateway(ArchitectureRefinement(), available=False)
     recommend_architecture(_report(), source_analysis_id=uuid4(), llm=gw)
     assert gw.calls == []
+
+
+def test_statements_that_contradict_the_plan_are_dropped() -> None:
+    """Seen live: HTTPS/ACM on an HTTP-only plan, a NAT gateway, and /health instead of /healthz."""
+    baseline = recommend_architecture(_report(), source_analysis_id=uuid4())
+    assert any(r.code == "HTTP_ONLY" for r in baseline.risks)
+    health = next(c.config["health_path"] for c in baseline.components if "health_path" in c.config)
+    gw = RecordingGateway(
+        ArchitectureRefinement(
+            additional_assumptions=[
+                "The ALB terminates HTTPS using an ACM certificate.",
+                "Outbound traffic goes through a NAT gateway.",
+                f"The health check uses {health}x for readiness.",
+            ]
+        )
+    )
+    plan = recommend_architecture(_report(), source_analysis_id=uuid4(), llm=gw)
+    assert [a.statement for a in plan.assumptions] == [a.statement for a in baseline.assumptions]
+
+    ok = RecordingGateway(
+        ArchitectureRefinement(
+            additional_assumptions=[f"The app answers {health} within 5 seconds."]
+        )
+    )
+    kept = recommend_architecture(_report(), source_analysis_id=uuid4(), llm=ok)
+    assert kept.assumptions[-1].statement == f"The app answers {health} within 5 seconds."
+
+
+def test_the_model_sees_the_whole_plan() -> None:
+    gw = RecordingGateway(ArchitectureRefinement())
+    recommend_architecture(_report(), source_analysis_id=uuid4(), llm=gw)
+    user = gw.calls[0]["user"]
+    assert "Risk HTTP_ONLY" in user
+    assert "health_path=" in user
+    assert "never contradict" in gw.calls[0]["system"]
