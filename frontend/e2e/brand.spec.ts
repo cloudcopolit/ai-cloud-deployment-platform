@@ -9,7 +9,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByRole('img', { name: 'CloudPilot' }).first()).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Meet the agents' })).toBeVisible()
     // capability honesty is part of the pitch
-    await expect(page.getByRole('table', { name: /Capability status/ })).toContainText('NOT BUILT')
+    await expect(page.getByRole('table', { name: /Capability status/ })).toContainText('REAL')
     await expectAccessible(page, `landing-${colorScheme}`)
   })
 

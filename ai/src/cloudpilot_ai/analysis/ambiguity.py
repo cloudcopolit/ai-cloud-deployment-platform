@@ -185,7 +185,7 @@ def build_prompt(
     return "\n\n".join(blocks), shown
 
 
-APPLY_FILL_UNRESOLVED = "fill_unresolved_only"
+APPLY_FILL_UNRESOLVED: Literal["fill_unresolved_only"] = "fill_unresolved_only"
 APPLY_VALIDATED_OVERRIDE = "evidence_validated_override"
 ApplyRule = Literal["fill_unresolved_only", "evidence_validated_override"]
 

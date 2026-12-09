@@ -128,19 +128,22 @@ def clarify_workload(
         inferred["monthly_data_growth_gb"] = float(gb_match.group(1))
 
     if llm is not None and llm.available and len(inferred) < 2:
-        try:
-            resp = llm.complete_structured(
-                system=(
-                    "Extract WorkloadProfile fields (expected_users, peak_to_avg_ratio, region, "
-                    "monthly_data_growth_gb, availability_target) from the conversation."
-                ),
-                user=text,
-                schema=WorkloadProfile,
-            )
-            if isinstance(resp.data, WorkloadProfile):
-                return resp.data
-        except Exception as exc:
-            logging.getLogger(__name__).warning("LLM clarify_workload fallback: %s", exc)
+        complete_structured = getattr(llm, "complete_structured", None)
+        if callable(complete_structured):
+            try:
+                resp = complete_structured(
+                    system=(
+                        "Extract WorkloadProfile fields (expected_users, peak_to_avg_ratio, "
+                        "region, monthly_data_growth_gb, availability_target) "
+                        "from the conversation."
+                    ),
+                    user=text,
+                    schema=WorkloadProfile,
+                )
+                if isinstance(resp.data, WorkloadProfile):
+                    return resp.data
+            except Exception as exc:
+                logging.getLogger(__name__).warning("LLM clarify_workload fallback: %s", exc)
 
     questions: list[str] = []
     if "expected_users" not in inferred:
@@ -427,32 +430,37 @@ def parse_chat_edits(
 ) -> ChatEditIntent:
     """Parse a natural-language edit request into structured EditOperations."""
     if llm is not None and llm.available:
-        comp_desc = ", ".join(
-            f"{c.id} ({c.type.value}, deps={c.depends_on})" for c in current_plan.components
-        )
-        try:
-            resp = llm.complete_structured(
-                system=(
-                    "You convert user architecture chat instructions into EditOperation JSON. "
-                    "Use existing component_ids when modifying/connecting. "
-                    "Allowed op values: add_component, remove_component, update_config, "
-                    "connect, disconnect, replace_type. "
-                    "Allowed component_type values: ecs_service, lambda, alb, rds, elasticache, "
-                    "s3, cloudfront, ecr, secrets_manager, vpc, route53, cloudwatch, sqs, other."
-                ),
-                user=f"Current components: {comp_desc}\nUser message: {message}",
-                schema=ChatEditIntent,
+        complete_structured = getattr(llm, "complete_structured", None)
+        if callable(complete_structured):
+            comp_desc = ", ".join(
+                f"{c.id} ({c.type.value}, deps={c.depends_on})" for c in current_plan.components
             )
-            if isinstance(resp.data, ChatEditIntent) and (
-                resp.data.operations or resp.data.requires_clarification
-            ):
-                fixed_ops = [
-                    op.model_copy(update={"source": "chat", "timestamp_seq": base_seq + idx})
-                    for idx, op in enumerate(resp.data.operations)
-                ]
-                return resp.data.model_copy(update={"operations": fixed_ops})
-        except Exception as exc:
-            logging.getLogger(__name__).warning("LLM chat parse failed, using fallback: %s", exc)
+            try:
+                resp = complete_structured(
+                    system=(
+                        "You convert user architecture chat instructions into EditOperation JSON. "
+                        "Use existing component_ids when modifying/connecting. "
+                        "Allowed op values: add_component, remove_component, update_config, "
+                        "connect, disconnect, replace_type. "
+                        "Allowed component_type values: ecs_service, lambda, alb, rds, "
+                        "elasticache, s3, cloudfront, ecr, secrets_manager, vpc, route53, "
+                        "cloudwatch, sqs, other."
+                    ),
+                    user=f"Current components: {comp_desc}\nUser message: {message}",
+                    schema=ChatEditIntent,
+                )
+                if isinstance(resp.data, ChatEditIntent) and (
+                    resp.data.operations or resp.data.requires_clarification
+                ):
+                    fixed_ops = [
+                        op.model_copy(update={"source": "chat", "timestamp_seq": base_seq + idx})
+                        for idx, op in enumerate(resp.data.operations)
+                    ]
+                    return resp.data.model_copy(update={"operations": fixed_ops})
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "LLM chat parse failed, using fallback: %s", exc
+                )
     return _deterministic_chat_parse(message, current_plan, base_seq)
 
 
@@ -591,14 +599,14 @@ def apply_edits_and_merge(
                 )
 
         elif op.op == "disconnect":
-            src = comp_map.get(op.component_id)
-            if src is None or not op.target_id:
+            disc_src = comp_map.get(op.component_id)
+            if disc_src is None or not op.target_id:
                 conflicts.append(
                     f"disconnect({op.component_id} -> {op.target_id}) skipped: unknown endpoint."
                 )
                 continue
-            if op.target_id in src.depends_on:
-                src.depends_on = [d for d in src.depends_on if d != op.target_id]
+            if op.target_id in disc_src.depends_on:
+                disc_src.depends_on = [d for d in disc_src.depends_on if d != op.target_id]
                 applied.append(op)
                 diff.append(f"x Disconnected {op.component_id} from {op.target_id} ({op.source})")
 

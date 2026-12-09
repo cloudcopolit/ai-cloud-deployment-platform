@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import posixpath
 from collections import Counter
+from typing import Literal
 
 from cloudpilot_ai.analysis.candidate_selection import reportable_service_candidates
 from cloudpilot_ai.analysis.facts import Facts, ServiceCandidate
@@ -492,22 +493,26 @@ def assemble(
         for s in services[:50]
     ]
 
+    def _fw_kind(
+        raw: str,
+    ) -> Literal["backend", "frontend", "fullstack", "worker", "test", "other"]:
+        if raw == "backend":
+            return "backend"
+        if raw == "frontend":
+            return "frontend"
+        if raw == "fullstack":
+            return "fullstack"
+        if raw == "worker":
+            return "worker"
+        if raw == "test":
+            return "test"
+        return "other"
+
     frameworks = [
         Framework(
             name=h.name,
             version=h.version,
-            kind=(
-                h.kind
-                if h.kind
-                in {
-                    "backend",
-                    "frontend",
-                    "fullstack",
-                    "worker",
-                    "test",
-                }
-                else "other"
-            ),  # type: ignore[arg-type]
+            kind=_fw_kind(h.kind),
             confidence=round(h.confidence, 2),
             evidence=h.evidence[:10],
         )

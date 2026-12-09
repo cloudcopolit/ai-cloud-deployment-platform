@@ -347,9 +347,9 @@ def price_component(
             and "fargate_vcpu_hour" in items
             and "fargate_gb_hour" in items
         ):
-            vcpu = float(comp.config.get("cpu") or 256) / 1024.0
-            mem_gb = float(comp.config.get("memory") or 512) / 1024.0
-            count = float(comp.config.get("desired_count") or 1)
+            vcpu = float(str(comp.config.get("cpu") or 256)) / 1024.0
+            mem_gb = float(str(comp.config.get("memory") or 512)) / 1024.0
+            count = float(str(comp.config.get("desired_count") or 1))
             usd = round(
                 count
                 * (
@@ -378,12 +378,12 @@ def price_component(
             )
         if comp.type == ComponentType.RDS:
             engine = str(comp.config.get("engine") or "postgres").lower()
-            storage_gb = float(comp.config.get("storage_gb") or 20)
+            storage_gb = float(str(comp.config.get("storage_gb") or 20))
             multi_az = bool(comp.config.get("multi_az"))
             read_replica = bool(comp.config.get("read_replica"))
             inst_mult = (2.0 if multi_az else 1.0) + (1.0 if read_replica else 0.0)
             if "aurora" in engine and "aurora_serverless_v2_acu_hour" in items:
-                acus = float(comp.config.get("min_acu") or 0.5)
+                acus = float(str(comp.config.get("min_acu") or 0.5))
                 usd = round(
                     monthly(prices["aurora_serverless_v2_acu_hour"], acus * inst_mult, hourly=True)
                     + monthly(prices["rds_gp3_gb_month"], storage_gb, hourly=False),
@@ -431,12 +431,19 @@ def price_component(
             )
         if comp.type == ComponentType.LAMBDA and "lambda_gb_second" in items:
             reqs = float(
-                comp.config.get("monthly_requests")
-                or float(comp.config.get("monthly_millions") or 1.0) * 1_000_000
+                str(
+                    comp.config.get("monthly_requests")
+                    or float(str(comp.config.get("monthly_millions") or 1.0)) * 1_000_000
+                )
             )
             gb_sec = float(
-                comp.config.get("monthly_gb_seconds")
-                or max(100_000.0, reqs * 0.1 * (float(comp.config.get("memory_mb") or 512) / 1024))
+                str(
+                    comp.config.get("monthly_gb_seconds")
+                    or max(
+                        100_000.0,
+                        reqs * 0.1 * (float(str(comp.config.get("memory_mb") or 512)) / 1024),
+                    )
+                )
             )
             req_usd = (
                 monthly(prices["lambda_request"], reqs, hourly=False)
@@ -451,7 +458,7 @@ def price_component(
                 pricing_source="price_table",
             )
         if comp.type == ComponentType.S3 and "s3_standard_gb_month" in items:
-            gb = float(comp.config.get("storage_gb") or 20)
+            gb = float(str(comp.config.get("storage_gb") or 20))
             usd = monthly(prices["s3_standard_gb_month"], gb, hourly=False)
             return CostLine(
                 component_id=comp.id,
@@ -460,7 +467,7 @@ def price_component(
                 pricing_source="price_table",
             )
         if comp.type == ComponentType.CLOUDFRONT and "cloudfront_us_transfer_out_gb" in items:
-            gb = float(comp.config.get("egress_gb") or 10)
+            gb = float(str(comp.config.get("egress_gb") or 10))
             usd = monthly(prices["cloudfront_us_transfer_out_gb"], gb, hourly=False)
             return CostLine(
                 component_id=comp.id,
@@ -469,7 +476,7 @@ def price_component(
                 pricing_source="price_table",
             )
         if comp.type == ComponentType.ECR and "ecr_storage_gb_month" in items:
-            gb = float(comp.config.get("storage_gb") or 10)
+            gb = float(str(comp.config.get("storage_gb") or 10))
             usd = monthly(prices["ecr_storage_gb_month"], gb, hourly=False)
             return CostLine(
                 component_id=comp.id,
@@ -534,7 +541,7 @@ def price_component(
             and comp.config.get("kind") == "dynamodb"
             and "dynamodb_storage_gb_month" in items
         ):
-            gb = float(comp.config.get("storage_gb") or 5)
+            gb = float(str(comp.config.get("storage_gb") or 5))
             wru_usd = (
                 monthly(prices["dynamodb_write_request_unit"], 1_000_000, hourly=False)
                 if "dynamodb_write_request_unit" in items
@@ -918,26 +925,28 @@ def _build_architecture(
         )
 
     if not grounded and llm is not None and llm.available:
-        try:
-            comp_summary = ", ".join(f"{c.id}:{c.type.value}" for c in components)
-            resp = llm.complete_structured(
-                system=(
-                    "You are an AWS Solutions Architect. Provide concise architecture assumptions "
-                    "for the recommended components."
-                ),
-                user=(
-                    f"Repository summary: {report.summary}\n"
-                    f"Components: {comp_summary}\n"
-                    "Return ArchitectureRefinement JSON."
-                ),
-                schema=ArchitectureRefinement,
-            )
-            if isinstance(resp.data, ArchitectureRefinement):
-                for stmt in resp.data.additional_assumptions[:3]:
-                    if stmt.strip():
-                        assumptions.append(Assumption(statement=stmt[:450], impact=Impact.LOW))
-        except Exception as exc:
-            logging.getLogger(__name__).warning("LLM arch refinement skipped: %s", exc)
+        complete_structured = getattr(llm, "complete_structured", None)
+        if callable(complete_structured):
+            try:
+                comp_summary = ", ".join(f"{c.id}:{c.type.value}" for c in components)
+                resp = complete_structured(
+                    system=(
+                        "You are an AWS Solutions Architect. Provide concise architecture "
+                        "assumptions for the recommended components."
+                    ),
+                    user=(
+                        f"Repository summary: {report.summary}\n"
+                        f"Components: {comp_summary}\n"
+                        "Return ArchitectureRefinement JSON."
+                    ),
+                    schema=ArchitectureRefinement,
+                )
+                if isinstance(resp.data, ArchitectureRefinement):
+                    for stmt in resp.data.additional_assumptions[:3]:
+                        if stmt.strip():
+                            assumptions.append(Assumption(statement=stmt[:450], impact=Impact.LOW))
+            except Exception as exc:
+                logging.getLogger(__name__).warning("LLM arch refinement skipped: %s", exc)
 
     confidence = min(0.85, max(0.5, report.overall_confidence))
     if grounded:

@@ -15,6 +15,7 @@ FAILED = {
     ),
 }
 
+
 def run(cmd, cwd=None, timeout=150):
     return subprocess.run(
         cmd,
@@ -25,10 +26,11 @@ def run(cmd, cwd=None, timeout=150):
         timeout=timeout,
     )
 
+
 def recover(name, url, sha):
     target = BASE / name
 
-    print(f"\n{'='*60}\n{name}\nExpected SHA: {sha}")
+    print(f"\n{'=' * 60}\n{name}\nExpected SHA: {sha}")
 
     for attempt in range(1, 3):
         print(f"\nAttempt {attempt}/2")
@@ -40,8 +42,7 @@ def recover(name, url, sha):
                     shutil.rmtree(target)
 
                 result = run(
-                    ["git", "clone", "--filter=blob:none",
-                     "--no-checkout", url, str(target)],
+                    ["git", "clone", "--filter=blob:none", "--no-checkout", url, str(target)],
                     timeout=150,
                 )
 
@@ -102,16 +103,18 @@ def recover(name, url, sha):
 
     return "FAILED"
 
+
 def main():
     results = {}
 
     for name, (url, sha) in FAILED.items():
         results[name] = recover(name, url, sha)
 
-    print("\n" + "="*60)
+    print("\n" + "=" * 60)
     print("RETRY SUMMARY")
     for name, status in results.items():
         print(f"{status:12} {name}")
+
 
 if __name__ == "__main__":
     main()

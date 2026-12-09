@@ -118,11 +118,13 @@ def _parse_compose_port_entry(item: Any) -> ComposePortMapping | None:
         target = item.get("target")
         published = item.get("published")
         proto = str(item.get("protocol") or "tcp").lower()
-        if str(target).isdigit():
+        if target is not None and str(target).isdigit():
             return ComposePortMapping(
                 host_ip=str(item.get("host_ip")) if item.get("host_ip") else None,
-                host_port=int(published) if str(published).isdigit() else None,
-                container_port=int(target),
+                host_port=int(str(published))
+                if published is not None and str(published).isdigit()
+                else None,
+                container_port=int(str(target)),
                 protocol=proto,
             )
         return None

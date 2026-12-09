@@ -140,13 +140,10 @@ def generate_github_actions(
         steps = oidc_steps(role_arn_key)
         iac_args = _iac_args(bindings, tool=iac_tool, tag=image_ref, use_digest=use_digest)
         if has_ecs and image_ref == tag:
+            if any(binding.architecture == "ARM64" for binding in bindings.values()):
+                steps.append({"uses": "docker/setup-qemu-action@v3"})
             steps.extend(
                 [
-                    *(
-                        [{"uses": "docker/setup-qemu-action@v3"}]
-                        if any(binding.architecture == "ARM64" for binding in bindings.values())
-                        else []
-                    ),
                     {"uses": "docker/setup-buildx-action@v3"},
                     {
                         "name": "Login to Amazon ECR",
@@ -546,7 +543,7 @@ def generate_hardened_dockerfile(
     )
 
 
-def _validate_oidc(parsed: dict[str, Any], issues: list[str]) -> None:
+def _validate_oidc(parsed: dict[Any, Any], issues: list[str]) -> None:
     events = parsed.get("on", parsed.get(True))
     if not isinstance(events, dict) or not events or set(events) - {"push", "workflow_dispatch"}:
         issues.append("Production workflow triggers must be restricted to push or manual dispatch.")
@@ -642,6 +639,7 @@ def _validate_trust(policy: dict[str, Any], expected_subject: str, issues: list[
         or not re.fullmatch(
             r"arn:aws:iam::[0-9]{12}:oidc-provider/token.actions.githubusercontent.com", federated
         )
+        or not isinstance(principal, dict)
         or set(principal) != {"Federated"}
         or statement.get("Condition") != conditions
     ):

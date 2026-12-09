@@ -18,6 +18,8 @@ from cloudpilot_ai.contracts import ServiceType
 
 
 class _FakeLLM:
+    available = True
+
     def __init__(self, answer: AmbiguityAnswer) -> None:
         self.answer = answer
 

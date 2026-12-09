@@ -100,7 +100,7 @@ def parse_cloudformation_file(path: str, text: str) -> list[IaCResource]:
                 resource_type=res_type,
                 logical_name=str(logical_name),
                 file_path=path,
-                attributes=props,
+                attributes=props if isinstance(props, dict) else {},
                 references=sorted(refs),
                 depends_on=depends_on,
             )

@@ -197,7 +197,7 @@ def evaluate_aws_rules(cir: CloudPilotIR, graphs: ArchitectureGraphs) -> list[Di
                 pass
     for i, (s1, n1) in enumerate(parsed_subnets):
         for s2, n2 in parsed_subnets[i + 1 :]:
-            if n1.version == n2.version and n1.overlaps(n2):  # type: ignore[arg-type]
+            if n1.version == n2.version and n1.overlaps(n2):
                 findings.append(
                     DiagnosticFinding(
                         finding_id=_fid("CP-AWS-NET-001", s1.id, s2.id),

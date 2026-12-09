@@ -215,9 +215,9 @@ def build_graphs(cir: CloudPilotIR) -> ArchitectureGraphs:
             targets.append((tid, "explicit_depends_on"))
         for ref in res.references:
             prefix = ".".join(ref.split(".")[:2]) if "." in ref else ref
-            tid = by_tf_ref.get(prefix) or by_logical.get(ref)
-            if tid and tid != res.id:
-                targets.append((tid, "references"))
+            ref_tid = by_tf_ref.get(prefix) or by_logical.get(ref)
+            if ref_tid and ref_tid != res.id:
+                targets.append((ref_tid, "references"))
             elif "." in ref and not ref.startswith(("var.", "local.", "data.", "AWS::")):
                 graphs.deployment_dependency.anomalies.append(
                     f"missing_reference: {res.id} references unknown {ref}"

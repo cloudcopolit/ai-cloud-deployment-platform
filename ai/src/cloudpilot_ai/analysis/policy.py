@@ -145,10 +145,10 @@ def _conflicting_ports(facts: Facts, files: list[str]) -> list[int]:
 
 
 def _decide_one(facts: Facts, svc: ServiceCandidate, params: PolicyParams) -> ServiceDecision:
-    base = {"root": svc.root, "name": svc.name}
     if svc.static_site:
         return ServiceDecision(
-            **base,
+            root=svc.root,
+            name=svc.name,
             action=PolicyAction.SKIP,
             reason_code="static_site",
             reason="Static sites have no listener or worker question to resolve.",
@@ -158,7 +158,8 @@ def _decide_one(facts: Facts, svc: ServiceCandidate, params: PolicyParams) -> Se
 
     if params.mode is PolicyMode.DETERMINISTIC_ONLY:
         return ServiceDecision(
-            **base,
+            root=svc.root,
+            name=svc.name,
             action=PolicyAction.ACCEPT_DETERMINISTIC,
             reason_code="mode_deterministic_only",
             reason="Policy mode never calls a model; the deterministic result is kept.",
@@ -168,7 +169,8 @@ def _decide_one(facts: Facts, svc: ServiceCandidate, params: PolicyParams) -> Se
 
     if params.mode is PolicyMode.SELECTIVE and unresolved is None:
         return ServiceDecision(
-            **base,
+            root=svc.root,
+            name=svc.name,
             action=PolicyAction.ACCEPT_DETERMINISTIC,
             reason_code="deterministic_resolved",
             reason="Deterministic analysis resolved type and port; no model needed.",
@@ -178,7 +180,8 @@ def _decide_one(facts: Facts, svc: ServiceCandidate, params: PolicyParams) -> Se
     # From here the model is a candidate (selective: unresolved; always: every service).
     if params.require_evidence_files and not files:
         return ServiceDecision(
-            **base,
+            root=svc.root,
+            name=svc.name,
             action=PolicyAction.ASK_USER,
             reason_code="no_citable_evidence",
             reason="No Dockerfile, entry, platform or config file exists to cite; "
@@ -189,7 +192,8 @@ def _decide_one(facts: Facts, svc: ServiceCandidate, params: PolicyParams) -> Se
         conflict = _conflicting_ports(facts, files)
         if conflict:
             return ServiceDecision(
-                **base,
+                root=svc.root,
+                name=svc.name,
                 action=PolicyAction.ASK_USER,
                 reason_code="conflicting_port_evidence",
                 reason=f"Files declare several different ports {conflict}; choosing one is a "
@@ -199,7 +203,8 @@ def _decide_one(facts: Facts, svc: ServiceCandidate, params: PolicyParams) -> Se
                 conflicting_ports=conflict,
             )
     return ServiceDecision(
-        **base,
+        root=svc.root,
+        name=svc.name,
         action=PolicyAction.ASK_LLM,
         reason_code=unresolved or "mode_always_llm",
         reason=(

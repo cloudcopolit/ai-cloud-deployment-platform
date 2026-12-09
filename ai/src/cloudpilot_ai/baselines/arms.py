@@ -109,7 +109,12 @@ def run_arm(
             enable_grounding_gate=True,
         )
         st, pt = _extract_primary(out.report)
-        u = llm.usage() if (llm is not None and arm != "B1_deterministic_only") else None
+        u_fn = (
+            getattr(llm, "usage", None)
+            if (llm is not None and arm != "B1_deterministic_only")
+            else None
+        )
+        u = u_fn() if callable(u_fn) else None
         ev_valid = (
             1.0 if out.comprehensive.findings or not out.comprehensive.unverified_findings else 0.0
         )
@@ -173,7 +178,8 @@ def run_arm(
             1 for p in proposals if all(loc.file_path in known for loc in p.locations)
         )
         ev_rate = (valid_count / len(proposals)) if proposals else None
-        u = llm.usage() if llm is not None else None
+        u_fn2 = getattr(llm, "usage", None) if llm is not None else None
+        u = u_fn2() if callable(u_fn2) else None
         return ArmOutcome(
             arm=arm,
             predicted_service_type=st,
@@ -207,7 +213,8 @@ def run_arm(
         enable_remediation_advisor=(arm == "B4_fixed_multi_agent"),
     )
     st, pt = _extract_primary(out.report)
-    u = llm.usage() if llm is not None else None
+    u_fn3 = getattr(llm, "usage", None) if llm is not None else None
+    u = u_fn3() if callable(u_fn3) else None
     total_f = len(out.comprehensive.findings) + len(out.comprehensive.unverified_findings)
     ev_rate = (len(out.comprehensive.findings) / total_f) if total_f else 1.0
     return ArmOutcome(

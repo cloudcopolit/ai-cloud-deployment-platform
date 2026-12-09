@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+from functools import partial
 
 from cloudpilot_ai.analysis.facts import Facts, directory_of
 from cloudpilot_ai.analysis.files import Kind
@@ -93,14 +94,14 @@ def build_cir(
                 path=path,
                 content_sha256=sha,
                 parser_version=_PARSER_VER,
-                parse_fn=lambda p=path, t=text: parse_dockerfile(p, t),
+                parse_fn=partial(parse_dockerfile, path, text),
             )
         elif kind is Kind.COMPOSE:
             parsed_comp = cache.get_or_parse(
                 path=path,
                 content_sha256=sha,
                 parser_version=_PARSER_VER,
-                parse_fn=lambda p=path, t=text: parse_compose_file(p, t),
+                parse_fn=partial(parse_compose_file, path, text),
             )
             for cname, cspec in parsed_comp.items():
                 compose_services[cname] = (path, cspec)
@@ -128,7 +129,7 @@ def build_cir(
                 path=path,
                 content_sha256=sha,
                 parser_version=_PARSER_VER,
-                parse_fn=lambda p=path, t=text: parse_terraform_file(p, t),
+                parse_fn=partial(parse_terraform_file, path, text),
             )
             iac_resources.extend(tf_items)
             for res in tf_items:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from cloudpilot_ai.baselines import run_arm
 from eval.benchmark_240.validator import validate_cases
@@ -49,24 +50,25 @@ def test_compose_image_host_port_collision_detected() -> None:
 
 
 def test_baselines_b1_b2_b5_and_scorer_integration() -> None:
-    case = {
+    files: dict[str, str] = {
+        "Worker.csproj": '<Project Sdk="Microsoft.NET.Sdk.Worker"></Project>\n',
+        "Dockerfile": (
+            "FROM mcr.microsoft.com/dotnet/runtime:8.0\n"
+            'USER app\nENTRYPOINT ["dotnet", "Worker.dll"]\n'
+        ),
+    }
+    case: dict[str, Any] = {
         "case_id": "C8-TEST",
         "family_id": "C8_fam",
         "category": "C8",
         "split": "test",
-        "files": {
-            "Worker.csproj": '<Project Sdk="Microsoft.NET.Sdk.Worker"></Project>\n',
-            "Dockerfile": (
-                "FROM mcr.microsoft.com/dotnet/runtime:8.0\n"
-                'USER app\nENTRYPOINT ["dotnet", "Worker.dll"]\n'
-            ),
-        },
+        "files": files,
         "expected_rules": [],
         "expected_service_type": "worker",
         "expected_port": None,
         "expected_abstain": False,
     }
-    repo = MemoryRepo(case["files"])
+    repo = MemoryRepo(files)
     b1 = run_arm("B1_deterministic_only", repo_name="c8", commit_sha=SHA, repository=repo, llm=None)
     b5 = run_arm(
         "B5_proposed_conditional_graph",

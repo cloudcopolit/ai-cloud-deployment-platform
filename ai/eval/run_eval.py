@@ -145,9 +145,7 @@ def analyze(
 
 
 def score_repo(report: AnalysisReport, label: dict[str, Any], totals: Totals) -> dict[str, Any]:
-    expected_services: dict[str, dict[str, Any]] = {
-        s["path"]: s for s in label.get("services", [])
-    }
+    expected_services: dict[str, dict[str, Any]] = {s["path"]: s for s in label.get("services", [])}
     predicted = {s.path: s for s in report.services}
 
     # Service detection: unchanged
@@ -155,16 +153,15 @@ def score_repo(report: AnalysisReport, label: dict[str, Any], totals: Totals) ->
 
     # Framework evaluation: associate each framework with its service path.
     expected_frameworks = {
-        (path, svc["framework"])
-        for path, svc in expected_services.items()
-        if svc.get("framework")
+        (path, svc["framework"]) for path, svc in expected_services.items() if svc.get("framework")
     }
     predicted_frameworks = {
-        (path, str(svc.framework))
-        for path, svc in predicted.items()
-        if svc.framework
+        (path, str(svc.framework)) for path, svc in predicted.items() if svc.framework
     }
-    totals.frameworks.add(predicted_frameworks, expected_frameworks)
+    totals.frameworks.add(
+        {f"{path}:{fw}" for path, fw in predicted_frameworks},
+        {f"{path}:{fw}" for path, fw in expected_frameworks},
+    )
 
     # Data stores: unchanged
     stores: set[str] = {str(d.engine) for d in report.data_stores}
@@ -182,9 +179,7 @@ def score_repo(report: AnalysisReport, label: dict[str, Any], totals: Totals) ->
         if predicted_port == svc["port"]:
             totals.ports.right += 1
         else:
-            port_misses.append(
-                f"{path}: predicted {predicted_port!r}, expected {svc['port']!r}"
-            )
+            port_misses.append(f"{path}: predicted {predicted_port!r}, expected {svc['port']!r}")
 
     method = report.recommendation.method if report.recommendation else None
     if "recommendation" in label:
@@ -195,12 +190,10 @@ def score_repo(report: AnalysisReport, label: dict[str, Any], totals: Totals) ->
         "services_missing": sorted(set(expected_services) - set(predicted)),
         "services_extra": sorted(set(predicted) - set(expected_services)),
         "frameworks_missing": sorted(
-            f"{path}:{framework}"
-            for path, framework in expected_frameworks - predicted_frameworks
+            f"{path}:{framework}" for path, framework in expected_frameworks - predicted_frameworks
         ),
         "frameworks_extra": sorted(
-            f"{path}:{framework}"
-            for path, framework in predicted_frameworks - expected_frameworks
+            f"{path}:{framework}" for path, framework in predicted_frameworks - expected_frameworks
         ),
         "stores_missing": sorted(set(label.get("data_stores", [])) - stores),
         "stores_extra": sorted(stores - set(label.get("data_stores", []))),
@@ -208,6 +201,7 @@ def score_repo(report: AnalysisReport, label: dict[str, Any], totals: Totals) ->
         "recommendation": method,
         "recommendation_expected": label.get("recommendation"),
     }
+
 
 def fmt(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.2f}"

@@ -25,7 +25,9 @@ class FakeGateway:
 
 
 def test_run_case_serializes_provider_failure_details(monkeypatch) -> None:
-    failure_details = {"attempts": "groq:invalid_request:http=413:bytes=123456"}
+    failure_details: dict[str, str | int | float | bool | None] = {
+        "attempts": "groq:invalid_request:http=413:bytes=123456"
+    }
 
     baseline_report = report()
     experimental_report = report()
@@ -88,7 +90,7 @@ def test_run_case_serializes_provider_failure_details(monkeypatch) -> None:
         case=case,
         arm="always_llm",
         repository=MemoryRepo({}),
-        llm=gateway,
+        llm=gateway,  # type: ignore[arg-type]
     )
 
     assert len(calls) == 2

@@ -74,11 +74,14 @@ def test_shared_mapping_matches_the_historical_pilot_function() -> None:
     source = (ROOT / "eval" / "run_v2_pilot.py").read_text()
     tree = ast.parse(source)
     wanted = {"normalized_service_type", "enum_value"}
-    funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in wanted]
-    assert {f.name for f in funcs} == wanted
+    funcs: list[ast.stmt] = [
+        n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in wanted
+    ]
+    assert {f.name for f in funcs if isinstance(f, ast.FunctionDef)} == wanted
     namespace: dict[str, object] = {"Any": object}
     exec(compile(ast.Module(body=funcs, type_ignores=[]), "pilot", "exec"), namespace)  # noqa: S102
     legacy = namespace["normalized_service_type"]
+    assert callable(legacy)
     for raw in ("api", "web", "worker", "cron", "database", "other", "weird"):
         for static in (False, True):
             service = {"service_type": raw, "metadata": {"static_site": static}}

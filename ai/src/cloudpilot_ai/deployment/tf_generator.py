@@ -53,9 +53,9 @@ def generate_tf_template(
             ]
         )
         min_cap = int(
-            ecs_comp.config.get("min_capacity") or ecs_comp.config.get("desired_count") or 1
+            str(ecs_comp.config.get("min_capacity") or ecs_comp.config.get("desired_count") or 1)
         )
-        max_cap = int(ecs_comp.config.get("max_capacity") or max(min_cap, 2))
+        max_cap = int(str(ecs_comp.config.get("max_capacity") or max(min_cap, 2)))
         blocks.append(
             f'variable "min_capacity" {{\n  type    = number\n  default = {min_cap}\n}}\n\n'
             f'variable "max_capacity" {{\n  type    = number\n  default = {max_cap}\n}}\n'
@@ -120,7 +120,7 @@ def generate_tf_template(
             '    cidr_blocks = ["0.0.0.0/0"]\n  }\n}\n'
         )
     if ecs_comp is not None and vpc_comp is not None:
-        app_port = int(ecs_comp.config.get("port") or 8000)
+        app_port = int(str(ecs_comp.config.get("port") or 8000))
         sg_src = (
             "security_groups = [aws_security_group.alb.id]"
             if has_alb
@@ -140,7 +140,7 @@ def generate_tf_template(
             continue
         name = _tf_name(comp.id)
         if comp.type == ComponentType.ALB:
-            tport = int(comp.config.get("target_port") or 8000)
+            tport = int(str(comp.config.get("target_port") or 8000))
             path = json.dumps(health_path(comp))
             blocks.append(
                 f'resource "aws_lb" "{name}" {{\n  name               = "{name}"\n'
@@ -173,9 +173,9 @@ def generate_tf_template(
                 f'variable "{binding.tf_image_digest}" {{\n'
                 '  type    = string\n  default = ""\n}\n'
             )
-            port = int(comp.config.get("port") or 8000)
-            cpu = int(comp.config.get("cpu") or 256)
-            mem = int(comp.config.get("memory") or 512)
+            port = int(str(comp.config.get("port") or 8000))
+            cpu = int(str(comp.config.get("cpu") or 256))
+            mem = int(str(comp.config.get("memory") or 512))
             alb = next(
                 (
                     _tf_name(dep)
@@ -240,7 +240,7 @@ def generate_tf_template(
                 )
             else:
                 pg_engine = "postgres" if engine == "postgresql" else engine
-                sgb = int(comp.config.get("storage_gb") or 20)
+                sgb = int(str(comp.config.get("storage_gb") or 20))
                 blocks.append(
                     f'resource "aws_db_instance" "{name}" {{\n  identifier        = "{name}"\n'
                     f'  engine            = "{pg_engine}"\n'
@@ -282,7 +282,7 @@ def generate_tf_template(
                 f'  name = "cloudpilot/{comp.id}"\n}}\n'
             )
         elif comp.type == ComponentType.CLOUDWATCH:
-            ret = int(comp.config.get("retention_days") or 14)
+            ret = int(str(comp.config.get("retention_days") or 14))
             blocks.append(
                 f'resource "aws_cloudwatch_log_group" "{name}" {{\n'
                 f'  name              = "/cloudpilot/{comp.id}"\n'
@@ -291,7 +291,7 @@ def generate_tf_template(
         elif comp.type == ComponentType.SQS:
             blocks.append(f'resource "aws_sqs_queue" "{name}" {{\n  name = "{comp.id}"\n}}\n')
         elif comp.type == ComponentType.LAMBDA:
-            mem_mb = int(comp.config.get("memory_mb") or 512)
+            mem_mb = int(str(comp.config.get("memory_mb") or 512))
             blocks.append(
                 f'resource "aws_lambda_function" "{name}" {{\n  function_name = "{comp.id}"\n'
                 '  runtime       = "python3.12"\n  handler       = "app.handler"\n'

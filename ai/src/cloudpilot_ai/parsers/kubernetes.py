@@ -21,7 +21,8 @@ def parse_kubernetes_manifests(path: str, text: str) -> list[IaCResource]:
             continue
         kind = doc.get("kind")
         api_version = doc.get("apiVersion")
-        meta = doc.get("metadata") if isinstance(doc.get("metadata"), dict) else {}
+        meta_raw = doc.get("metadata")
+        meta: dict[str, Any] = meta_raw if isinstance(meta_raw, dict) else {}
         if not kind or not api_version:
             continue
         name = str(meta.get("name") or f"unnamed-{idx}")

@@ -53,7 +53,7 @@ for policy, rows in policies.items():
         if r["cost_usd"] is not None
     ]
 
-    skipped = defaultdict(int)
+    skipped: defaultdict[str, int] = defaultdict(int)
 
     for r in rows:
         reason = r.get("llm_skipped_reason")

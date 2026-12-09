@@ -541,7 +541,11 @@ def run_offline_experiment(output_dir: Path | None = None) -> dict[str, Any]:
         },
         "real_repo_iac": {
             k: v
-            for k, v in summary_payload["real_repo_iac_and_retrieval_summary"].items()
+            for k, v in (
+                summary_payload["real_repo_iac_and_retrieval_summary"].items()
+                if isinstance(summary_payload["real_repo_iac_and_retrieval_summary"], dict)
+                else ()
+            )
             if k != "per_repo"
         },
         "output_dir": str(out_dir),

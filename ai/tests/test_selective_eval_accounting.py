@@ -7,6 +7,8 @@ SPEC = importlib.util.spec_from_file_location(
     "selective_eval",
     Path(__file__).parents[1] / "eval" / "selective_eval.py",
 )
+assert SPEC is not None
+assert SPEC.loader is not None
 mod = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mod)
 

@@ -238,8 +238,7 @@ def evaluate(
 
         group["repository_count"] = len(repo_names)
         group["final_accuracy_repository_cluster_bootstrap_95ci"] = (
-            [_percentile(boot, 0.025), _percentile(boot, 0.975)]
-            if boot else None
+            [_percentile(boot, 0.025), _percentile(boot, 0.975)] if boot else None  # type: ignore[assignment]
         )
         out["groups"][f"{policy}::{task}"] = group
 

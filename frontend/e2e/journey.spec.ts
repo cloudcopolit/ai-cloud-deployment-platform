@@ -47,7 +47,7 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await page.emulateMedia({ colorScheme: 'light' })
 
   // hand the report to the Architect agent; its proposal is drawn with official AWS icons
-  await page.getByRole('button', { name: 'Propose an architecture' }).click()
+  await page.getByRole('button', { name: /Propose (an )?architecture/ }).click()
   await expect(page.getByRole('heading', { name: /Architecture · version \d+/ })).toBeVisible({ timeout: 30_000 })
   // the board builds itself while the Architect's reasoning streams in, then settles
   await expect(page.getByText('Thinking…')).toBeVisible()

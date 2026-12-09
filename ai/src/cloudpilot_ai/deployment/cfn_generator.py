@@ -87,7 +87,9 @@ def _construct_cfn_tag(loader: yaml.SafeLoader, tag_suffix: str, node: yaml.Node
         return {f"Fn::{tag_suffix}": loader.construct_scalar(node)}
     if isinstance(node, yaml.SequenceNode):
         return {f"Fn::{tag_suffix}": loader.construct_sequence(node)}
-    return {f"Fn::{tag_suffix}": loader.construct_mapping(node)}
+    if isinstance(node, yaml.MappingNode):
+        return {f"Fn::{tag_suffix}": loader.construct_mapping(node)}
+    return {f"Fn::{tag_suffix}": str(node)}
 
 
 _CFNLoader.add_multi_constructor("!", _construct_cfn_tag)
@@ -251,7 +253,7 @@ def _component_to_cfn_resources(
                 "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
                 "Properties": {
                     "VpcId": vpc_ref,
-                    "Port": int(comp.config.get("target_port") or 8000),
+                    "Port": int(str(comp.config.get("target_port") or 8000)),
                     "Protocol": "HTTP",
                     "TargetType": "ip",
                     "HealthCheckPath": health_path(comp),
@@ -272,10 +274,10 @@ def _component_to_cfn_resources(
         return out
 
     if comp.type == ComponentType.ECS_SERVICE:
-        port = int(comp.config.get("port") or 8000)
+        port = int(str(comp.config.get("port") or 8000))
         cpu = str(comp.config.get("cpu") or 256)
         mem = str(comp.config.get("memory") or 512)
-        count = int(comp.config.get("desired_count") or 1)
+        count = int(str(comp.config.get("desired_count") or 1))
         if ecs_binding is None:
             raise ValueError("Missing ECS deployment binding")
         cluster_id = f"{lid}Cluster"
@@ -439,7 +441,7 @@ def _component_to_cfn_resources(
                         "Runtime": runtime,
                         "Handler": "app.handler",
                         "CodeUri": "./src",
-                        "MemorySize": int(comp.config.get("memory_mb") or 512),
+                        "MemorySize": int(str(comp.config.get("memory_mb") or 512)),
                     },
                 }
             }
@@ -456,7 +458,7 @@ def _component_to_cfn_resources(
                     "Runtime": runtime,
                     "Handler": "app.handler",
                     "Role": role_ref,
-                    "MemorySize": int(comp.config.get("memory_mb") or 512),
+                    "MemorySize": int(str(comp.config.get("memory_mb") or 512)),
                     "Code": {"ZipFile": "def handler(event, context): return {'statusCode': 200}"},
                 },
             }
@@ -547,7 +549,9 @@ def _component_to_cfn_resources(
             lid: {
                 "Type": "AWS::Logs::LogGroup",
                 **base_kwargs,
-                "Properties": {"RetentionInDays": int(comp.config.get("retention_days") or 14)},
+                "Properties": {
+                    "RetentionInDays": int(str(comp.config.get("retention_days") or 14))
+                },
             }
         }
 
@@ -557,7 +561,7 @@ def _component_to_cfn_resources(
                 "Type": "AWS::SQS::Queue",
                 **base_kwargs,
                 "Properties": {
-                    "VisibilityTimeout": int(comp.config.get("visibility_timeout_sec") or 30)
+                    "VisibilityTimeout": int(str(comp.config.get("visibility_timeout_sec") or 30))
                 },
             }
         }
@@ -681,7 +685,7 @@ def generate_cfn_template(
         }
     if service_sg_id and vpc_ref is not None:
         ecs_comp = next((c for c in plan.components if c.type == ComponentType.ECS_SERVICE), None)
-        app_port = int(ecs_comp.config.get("port") or 8000) if ecs_comp else 8000
+        app_port = int(str(ecs_comp.config.get("port") or 8000)) if ecs_comp else 8000
         ingress_rule: dict[str, Any] = {
             "IpProtocol": "tcp",
             "FromPort": app_port,
@@ -728,9 +732,9 @@ def generate_cfn_template(
     if has_ecs:
         ecs_comp = next(c for c in plan.components if c.type == ComponentType.ECS_SERVICE)
         min_cap = int(
-            ecs_comp.config.get("min_capacity") or ecs_comp.config.get("desired_count") or 1
+            str(ecs_comp.config.get("min_capacity") or ecs_comp.config.get("desired_count") or 1)
         )
-        max_cap = int(ecs_comp.config.get("max_capacity") or max(min_cap, 2))
+        max_cap = int(str(ecs_comp.config.get("max_capacity") or max(min_cap, 2)))
         parameters["MinCapacity"] = {
             "Type": "Number",
             "Default": min_cap,

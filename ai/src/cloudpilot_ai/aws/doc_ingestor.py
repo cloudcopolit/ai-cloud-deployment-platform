@@ -269,7 +269,7 @@ def ingest_pdf(
         raise ValueError("PDF page range falls outside the pinned snapshot")
 
     def pages() -> Iterable[Block]:
-        heading = (PDFS[source].rsplit("/", 1)[-1],)
+        heading: tuple[str, ...] = (PDFS[source].rsplit("/", 1)[-1],)
         for number in range(first, last + 1):
             text = reader.pages[number - 1].extract_text(extraction_mode="layout")
             for block in _markdown_blocks(text, pdf_page=number):

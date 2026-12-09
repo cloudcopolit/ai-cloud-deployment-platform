@@ -178,7 +178,7 @@ def test_conditional_diagnostic_graph_handles_partial_llm_failure() -> None:
     class _FailingLLM:
         available = True
 
-        def complete_json(self, **kwargs):  # type: ignore[no-untyped-def]
+        def complete_json(self, **kwargs):
             raise AgentError.of(ErrorCode.LLM_TIMEOUT, "timed out")
 
     repo = MemoryRepo(

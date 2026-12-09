@@ -231,3 +231,84 @@ def test_with_the_rollout_flag_off_the_prototype_template_is_used(
     data = resp.json()["architecture_data"]
     assert data["automated"] is False
     assert data["archetype"] is None
+
+
+def test_architecture_clarify_edit_and_template_endpoints(
+    client: TestClient, db_session: Session, fake_github: FakeGitHub
+) -> None:
+    import uuid
+
+    *_, token, analysis_id = _setup_analyzed_repo(client, db_session, fake_github)
+    headers = {"Authorization": f"Bearer {token}", "Origin": "http://localhost:3000"}
+
+    # Clarify endpoint
+    clarify = client.post(
+        "/architectures/clarify",
+        json={"conversation_history": ["10K users, 3x peak, us-east-1, 99.9% SLA"]},
+        headers=headers,
+    )
+    assert clarify.status_code == 200
+    assert clarify.json()["status"] == "ready"
+
+    # Generate base architecture
+    created = client.post(f"/analyses/{analysis_id}/architectures", json={}, headers=headers)
+    assert created.status_code == 201
+    arch_id = created.json()["architecture_id"]
+
+    # Template export across CloudFormation, SAM, Terraform, and Ansible
+    for params in (
+        {"format": "cloudformation"},
+        {"format": "sam", "use_sam": "true"},
+        {"format": "terraform", "network_mode": "external"},
+        {"format": "ansible"},
+    ):
+        tpl = client.get(
+            f"/architectures/{arch_id}/versions/1/template",
+            params=params,
+            headers=headers,
+        )
+        assert tpl.status_code == 200
+        assert tpl.json()["template_yaml"]
+
+    # Edit architecture version across formats
+    edit_tf = client.post(
+        f"/architectures/{arch_id}/versions/1/edit",
+        json={"chat_message": "add redis cache", "format": "terraform"},
+        headers=headers,
+    )
+    assert edit_tf.status_code == 200
+    assert edit_tf.json()["version"]["version_number"] == 2
+
+    edit_ans = client.post(
+        f"/architectures/{arch_id}/versions/2/edit",
+        json={"chat_message": "keep stack", "format": "ansible"},
+        headers=headers,
+    )
+    assert edit_ans.status_code == 200
+    assert edit_ans.json()["version"]["version_number"] == 3
+
+    edit_cfn = client.post(
+        f"/architectures/{arch_id}/versions/3/edit",
+        json={"chat_message": "keep stack", "format": "cloudformation"},
+        headers=headers,
+    )
+    assert edit_cfn.status_code == 200
+    assert edit_cfn.json()["version"]["version_number"] == 4
+
+    # Unknown architecture / version returns 404
+    assert (
+        client.post(
+            f"/architectures/{uuid.uuid4()}/versions/1/edit",
+            json={"chat_message": "add redis"},
+            headers=headers,
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/architectures/{arch_id}/versions/999/edit",
+            json={"chat_message": "add redis"},
+            headers=headers,
+        ).status_code
+        == 404
+    )

@@ -64,6 +64,7 @@ REPOS = {
     ),
 }
 
+
 def run(cmd, cwd=None, timeout=180):
     return subprocess.run(
         cmd,
@@ -74,6 +75,7 @@ def run(cmd, cwd=None, timeout=180):
         timeout=timeout,
     )
 
+
 def has_commit(repo_dir, sha):
     result = run(
         ["git", "cat-file", "-e", f"{sha}^{{commit}}"],
@@ -81,6 +83,7 @@ def has_commit(repo_dir, sha):
         timeout=30,
     )
     return result.returncode == 0
+
 
 def recover(name, url, sha):
     target = BASE / name
@@ -155,6 +158,7 @@ def recover(name, url, sha):
         print(f"ERROR: {exc}")
         return "FAILED"
 
+
 def main():
     BASE.mkdir(parents=True, exist_ok=True)
 
@@ -183,10 +187,7 @@ def main():
     for name, status in results.items():
         print(f"{status:24} {name}")
 
-    successes = sum(
-        status.startswith("SUCCESS")
-        for status in results.values()
-    )
+    successes = sum(status.startswith("SUCCESS") for status in results.values())
 
     print(f"\nVerified repositories: {successes}/{len(results)}")
     print(f"Failed/incomplete: {len(results) - successes}")
@@ -198,6 +199,7 @@ def main():
             f.write(f"{status}\t{name}\n")
 
     print(f"Report saved to: {report}")
+
 
 if __name__ == "__main__":
     main()

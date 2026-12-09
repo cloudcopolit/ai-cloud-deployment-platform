@@ -88,7 +88,7 @@ def ecs_bindings(plan: ArchitecturePlan) -> dict[str, EcsBinding]:
             namespace=namespace,
             build_context=context,
         )
-    images = {}
+    images: dict[str, tuple[str, str]] = {}
     for binding in result.values():
         spec = (binding.architecture, binding.build_context)
         if images.setdefault(binding.repository, spec) != spec:

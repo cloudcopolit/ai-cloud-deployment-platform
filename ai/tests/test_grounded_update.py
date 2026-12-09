@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime
 from io import BytesIO
+from typing import Any
 
 import pytest
 import yaml
@@ -142,7 +143,7 @@ def test_pdf_digest_and_physical_pages():
         page_range=(2, 2),
     )
     assert docs
-    assert all(doc.provenance.page_range == (2, 2) for doc in docs)
+    assert all(doc.provenance is not None and doc.provenance.page_range == (2, 2) for doc in docs)
     assert "FARGATE_SPOT" in docs[0].guidance
     with pytest.raises(ValueError, match=r"digest|SHA-256"):
         ingest_pdf("ecs", data, expected_sha256="0" * 64, retrieved_at=WHEN)
@@ -155,17 +156,31 @@ def test_shared_ids_and_filters_precede_ranking(tmp_path):
         persist_dir=tmp_path,
         embedding_backend="hashed_ngram",
     )
-    for mode in ("bm25", "vector", "hybrid"):
-        args = {
-            "store": store,
-            "mode": mode,
-            "query": "FARGATE_SPOT ECS capacity interruption",
-            "service": "ecs_service",
-        }
-        assert retrieve_policies_hybrid([], **args, version="2") == []
-        assert retrieve_policies_hybrid([], **args, version="1") == []
+    from typing import Literal
+
+    modes: tuple[Literal["bm25", "vector", "hybrid"], ...] = ("bm25", "vector", "hybrid")
+    for mode in modes:
+        q = "FARGATE_SPOT ECS capacity interruption"
+        assert (
+            retrieve_policies_hybrid(
+                [], store=store, mode=mode, query=q, service="ecs_service", version="2"
+            )
+            == []
+        )
+        assert (
+            retrieve_policies_hybrid(
+                [], store=store, mode=mode, query=q, service="ecs_service", version="1"
+            )
+            == []
+        )
         found = retrieve_policies_hybrid(
-            [], **args, version="1", applicability=frozenset({"worker"})
+            [],
+            store=store,
+            mode=mode,
+            query=q,
+            service="ecs_service",
+            version="1",
+            applicability=frozenset({"worker"}),
         )
         assert [hit.policy_id for hit in found] == [doc.policy_id]
     assert "&lt;/policy&gt;" in format_grounded_policy_context(
@@ -205,12 +220,15 @@ def test_apprunner_eligibility_fails_closed():
     store = ChromaPolicyVectorStore(
         corpus=app_runner_policy_cards(), embedding_backend="hashed_ngram"
     )
-    args = {"query": "App Runner closed to new customers", "mode": "bm25", "store": store}
-    denied = retrieve_policies_hybrid([], **args)
+    denied = retrieve_policies_hybrid(
+        [], query="App Runner closed to new customers", mode="bm25", store=store
+    )
     assert all(doc.policy_id != "CP.APPRUNNER.EXISTING_CUSTOMER" for doc in denied)
     allowed = retrieve_policies_hybrid(
         [],
-        **args,
+        query="App Runner closed to new customers",
+        mode="bm25",
+        store=store,
         applicability=frozenset({"existing_apprunner_customer"}),
     )
     assert "CP.APPRUNNER.EXISTING_CUSTOMER" in {doc.policy_id for doc in allowed}
@@ -234,9 +252,11 @@ def test_dual_cost_evidence_rejects_tampering_and_missing_inputs():
         ground_cost_line(comp, region=plan.region, retrieved_docs=docs, rate_catalog=catalog)
         for comp in plan.components
     ]
+    assert lines[0].grounding is not None
     assert lines[0].grounding.status == "unknown"
     line = lines[1]
     assert line.monthly_usd == 9.13
+    assert line.grounding is not None
     assert line.grounding.status == "verified"
     assert line.grounding.design_chunk_id == docs[0].policy_id
     assert len(line.grounding.rates) == 2
@@ -247,14 +267,18 @@ def test_dual_cost_evidence_rejects_tampering_and_missing_inputs():
         pricing_as_of=WHEN,
         total_is_partial=True,
     )
-    kwargs = {"retrieved_docs": docs, "rate_catalog": catalog, "require_grounded_cost": True}
-    assert verify_architecture_guardrails(plan, **kwargs).passed
+    assert verify_architecture_guardrails(
+        plan, retrieved_docs=docs, rate_catalog=catalog, require_grounded_cost=True
+    ).passed
     line.grounding.rates[0] = line.grounding.rates[0].model_copy(update={"region": "us-west-2"})
-    assert not verify_architecture_guardrails(plan, **kwargs).passed
+    assert not verify_architecture_guardrails(
+        plan, retrieved_docs=docs, rate_catalog=catalog, require_grounded_cost=True
+    ).passed
     missing = ground_cost_line(
         plan.components[1], region="us-west-2", retrieved_docs=[], rate_catalog=catalog
     )
     assert missing.monthly_usd == 0
+    assert missing.grounding is not None
     assert missing.grounding.status == "unknown"
     assert len(missing.grounding.missing_inputs) == 3
     assert "task_hours" in missing.grounding.formula
@@ -277,12 +301,19 @@ def test_iac_pipeline_uses_exact_repo_cluster_tag_and_arm_platform():
     assert "app-images:${var.image_tag_api}" in tf
     assert 'cpu_architecture = "ARM64"' in tf
     assert 'path = "/health/ready"' in tf
-    for target, tag in (
+    from typing import Literal
+
+    targets: tuple[tuple[Literal["github_actions", "jenkins", "gitlab_ci"], str], ...] = (
         ("github_actions", "$GITHUB_SHA"),
         ("jenkins", "$BUILD_NUMBER"),
         ("gitlab_ci", "$CI_COMMIT_SHA"),
-    ):
-        for tool, var in (("terraform", "image_tag_api"), ("cloudformation", "ApiImageTag")):
+    )
+    tools: tuple[tuple[Literal["terraform", "cloudformation"], str], ...] = (
+        ("terraform", "image_tag_api"),
+        ("cloudformation", "ApiImageTag"),
+    )
+    for target, tag in targets:
+        for tool, var in tools:
             result = build_cicd_artifact(
                 plan, target=target, iac_tool=tool, service_name="different"
             )
@@ -296,7 +327,7 @@ def test_iac_pipeline_uses_exact_repo_cluster_tag_and_arm_platform():
 def test_oidc_rejects_wildcard_trust_static_credentials_and_excess_permissions():
     workflow = build_cicd_artifact(_sample_plan()).content
     subject = "repo:example/cloudpilot:environment:production"
-    statement = {
+    statement: dict[str, Any] = {
         "Effect": "Allow",
         "Principal": {
             "Federated": (
@@ -362,7 +393,10 @@ def test_b5_path_passes_retrieval_and_cost_through_the_guardrail():
     )
     assert plan.cost.total_is_partial
     assert all(line.grounding is not None for line in plan.cost.lines)
-    assert any(line.grounding.status == "verified" for line in plan.cost.lines)
+    assert any(
+        line.grounding is not None and line.grounding.status == "verified"
+        for line in plan.cost.lines
+    )
     assert any("[CP.CHUNK." in assumption.statement for assumption in plan.assumptions)
 
 
@@ -442,9 +476,17 @@ def test_lambda_first_tier_requires_account_usage_and_does_not_cross_range():
         config={"monthly_requests": 1_000_000, "monthly_gb_seconds": 60_000},
     )
     rates = {"lambda_gb_second": rate, "lambda_request": request}
-    kwargs = {"region": "us-east-1", "retrieved_docs": docs, "rate_catalog": rates}
-    assert ground_cost_line(comp, **kwargs).grounding.status == "unknown"
+    res1 = ground_cost_line(comp, region="us-east-1", retrieved_docs=docs, rate_catalog=rates)
+    assert res1.grounding is not None
+    assert res1.grounding.status == "unknown"
     comp.config["account_prior_tier_usage_gb_seconds"] = 40_000
-    assert ground_cost_line(comp, **kwargs).monthly_usd == 1.4
+    assert (
+        ground_cost_line(
+            comp, region="us-east-1", retrieved_docs=docs, rate_catalog=rates
+        ).monthly_usd
+        == 1.4
+    )
     comp.config["account_prior_tier_usage_gb_seconds"] = 40_001
-    assert ground_cost_line(comp, **kwargs).grounding.status == "unknown"
+    res2 = ground_cost_line(comp, region="us-east-1", retrieved_docs=docs, rate_catalog=rates)
+    assert res2.grounding is not None
+    assert res2.grounding.status == "unknown"

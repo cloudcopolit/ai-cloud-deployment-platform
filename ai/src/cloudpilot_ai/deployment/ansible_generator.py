@@ -21,7 +21,7 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
     ]
     ports = sorted(
         {
-            int(c.config.get("port") or 8000)
+            int(str(c.config.get("port") or 8000))
             for c in ecs_or_other
             if c.config.get("port") is not None
         }
