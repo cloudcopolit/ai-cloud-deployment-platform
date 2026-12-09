@@ -5,19 +5,19 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`landing page explains the product and passes axe (${colorScheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme })
     await page.goto('/')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('From GitHub repository to')
-    await expect(page.getByRole('img', { name: 'CloudPilot' }).first()).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Meet the agents' })).toBeVisible()
-    // capability honesty is part of the pitch
-    await expect(page.getByRole('table', { name: /Capability status/ })).toContainText('REAL')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('From GitHub to AWS')
+    for (const section of ['How It Works', 'Features', 'Control']) {
+      await expect(page.getByRole('heading', { name: section, level: 2 })).toBeVisible()
+    }
+    await expect(page.getByRole('link', { name: /GitHub/ }).first()).toBeVisible()
     await expectAccessible(page, `landing-${colorScheme}`)
   })
 
   test(`sign-in page carries the brand and passes axe (${colorScheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme })
     await page.goto('/login')
-    await expect(page.getByRole('heading', { name: 'Sign in to CloudPilot' })).toBeVisible()
-    await expect(page.getByRole('link', { name: /Continue with GitHub/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Connect your GitHub account' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Continue with GitHub/i })).toBeVisible()
     await expect(page.getByText(/graduation/i)).toHaveCount(0)
     await expectAccessible(page, `login-${colorScheme}`)
   })

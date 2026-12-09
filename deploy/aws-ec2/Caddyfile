@@ -1,0 +1,10 @@
+# Automatic Let's Encrypt certificate for APP_HOST (e.g. 3-121-4-5.sslip.io).
+{$APP_HOST} {
+	encode gzip
+	reverse_proxy frontend:3000
+}
+
+{$APP_HOST}:8443 {
+	encode gzip
+	reverse_proxy backend:8000
+}

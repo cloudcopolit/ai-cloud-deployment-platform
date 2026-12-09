@@ -6,12 +6,14 @@ on:
   push:
     branches: [main, dev, testing]
   workflow_dispatch:
+  # reused as the quality gate of deploy.yml
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-frontend-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

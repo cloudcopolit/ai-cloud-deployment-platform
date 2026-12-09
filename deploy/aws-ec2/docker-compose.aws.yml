@@ -1,0 +1,89 @@
+# CloudPilot v1 on a single EC2 host: PostgreSQL, API, worker, frontend, and Caddy for HTTPS.
+# The frontend is served on https://$APP_HOST and the API on https://$APP_HOST:8443. Same host,
+# different port, so the API's host-only auth cookie is also sent to the frontend (as on localhost).
+# Deployments to customer AWS accounts (deploy-runner) are not part of v1.
+# Images are built by .github/workflows/deploy.yml and pulled from ECR ($REGISTRY, $IMAGE_TAG).
+name: cloudpilot
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://cloudpilot:${POSTGRES_PASSWORD}@db:5432/cloudpilot
+  ENVIRONMENT: production
+  SEED_DEV_DATA: "false"
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+  GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-not-configured}
+  GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-not-configured}
+  GITHUB_REDIRECT_URI: https://${APP_HOST}:8443/auth/github/callback
+  GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+  FRONTEND_URL: https://${APP_HOST}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  LANGSMITH_TRACING: "false"
+  LANGCHAIN_TRACING_V2: "false"
+  ARCHITECT_AUTOMATED_ARCHETYPES: ${ARCHITECT_AUTOMATED_ARCHETYPES:-true}
+  CLOUDPILOT_AWS_ACCESS_KEY_ID: ""
+  CLOUDPILOT_AWS_SECRET_ACCESS_KEY: ""
+
+services:
+  db:
+    <<: *hardening
+    image: postgres:16
+    environment:
+      POSTGRES_USER: cloudpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: cloudpilot
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cloudpilot -d cloudpilot"]
+      interval: 5s
+      retries: 20
+
+  backend:
+    <<: *hardening
+    image: ${REGISTRY}/cloudpilot/backend:${IMAGE_TAG}
+    environment: *backend-env
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/db', timeout=3)"]
+      interval: 10s
+      retries: 12
+      start_period: 20s
+
+  worker:
+    <<: *hardening
+    image: ${REGISTRY}/cloudpilot/backend:${IMAGE_TAG}
+    environment:
+      <<: *backend-env
+      RUN_MIGRATIONS: "false"
+    command: ["python", "-m", "app.jobs.worker"]
+    depends_on: { backend: { condition: service_healthy } }
+
+  frontend:
+    <<: *hardening
+    # NEXT_PUBLIC_API_URL is baked in at build time (GitHub Actions, build-arg); keep it in step.
+    image: ${REGISTRY}/cloudpilot/frontend:${IMAGE_TAG}
+    environment:
+      API_INTERNAL_URL: http://backend:8000
+      NEXT_PUBLIC_API_URL: https://${APP_HOST}:8443
+      DEV_LOGIN_ENABLED: "false"
+    depends_on: { backend: { condition: service_healthy } }
+
+  caddy:
+    <<: *hardening
+    image: caddy:2
+    environment: { APP_HOST: "${APP_HOST}" }
+    ports: ["80:80", "443:443", "8443:8443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [frontend, backend]
+
+volumes:
+  db-data:
+  caddy-data:
