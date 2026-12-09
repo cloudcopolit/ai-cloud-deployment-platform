@@ -62,6 +62,12 @@ variable "ingress_cidrs" {
   }
 }
 
+variable "public_ingress" {
+  description = "Also admit HTTP from anyone on the load balancer (a public deployment, ADR-034)."
+  type        = bool
+  default     = false
+}
+
 variable "environment" {
   type        = map(string)
   default     = {}

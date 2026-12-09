@@ -43,6 +43,51 @@ def test_a_clean_plan_passes_every_check() -> None:
     assert all(checks(plan_json(DID)).values())
 
 
+def _public_rule(**after: object) -> dict:
+    return {
+        "address": "aws_vpc_security_group_ingress_rule.alb_http_public[0]",
+        "mode": "managed",
+        "type": "aws_vpc_security_group_ingress_rule",
+        "change": {
+            "actions": ["create"],
+            "after": {
+                "cidr_ipv4": "0.0.0.0/0",
+                "ip_protocol": "tcp",
+                "from_port": 80,
+                "to_port": 80,
+            }
+            | after,
+        },
+    }
+
+
+def test_a_public_deployment_may_open_http_on_the_load_balancer_only() -> None:
+    """ADR-034: 0.0.0.0/0 is allowed on the one public ALB rule, and only when public."""
+    plan = plan_json(DID)
+    plan["resource_changes"].append(_public_rule())
+    assert all(checks(plan, public_ingress=True).values())
+    assert checks(plan)["no_open_ingress"] is False  # the same plan, not public: refused
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        {"from_port": 22, "to_port": 22},  # another port
+        {"cidr_ipv4": "0.0.0.0/1"},  # another range on the public address
+    ],
+)
+def test_a_public_deployment_still_refuses_anything_wider(tamper: dict) -> None:
+    plan = plan_json(DID)
+    plan["resource_changes"].append(_public_rule(**tamper))
+    assert checks(plan, public_ingress=True)["no_open_ingress"] is False
+
+
+def test_public_does_not_open_other_rules() -> None:
+    plan = plan_json(DID)
+    plan["resource_changes"][2]["change"]["after"].update(cidr_ipv4="0.0.0.0/0")
+    assert checks(plan, public_ingress=True)["no_open_ingress"] is False
+
+
 @pytest.mark.parametrize(
     ("mutate", "failing"),
     [

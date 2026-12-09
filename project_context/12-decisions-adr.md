@@ -180,6 +180,13 @@
 ## ADR-033 · Policy checks and cost delta in code — Accepted (2026-10-26)
 **Decision.** Plan policy checks are plain Python over `tofu show -json` (allowed resource types, no `0.0.0.0/0` ingress except the ALB listener CIDR given, no IAM wildcard actions, required tags, region, size caps, monthly cost within the team cap). The cost delta of a plan is computed from the same price table as the architecture. No OPA, no Infracost.
 
+
+## ADR-034 · Public deployments by explicit opt-in — Accepted (2026-12-09)
+**Context.** ADR-024 and ADR-033 limit the load balancer to the CIDRs given at deploy time. Teams also need to share a deployed app with clients and customers, whose IPs are unknown, and the only way today would be to weaken the CIDR rules for everyone.
+**Decision.** A deployment request may set `public: true` (ADMIN or OWNER, like every deployment). It is stored in the deployment's variables and in the audit log. The stack then adds one rule, `aws_vpc_security_group_ingress_rule.alb_http_public[0]`: TCP 80 from `0.0.0.0/0` on the ALB security group. The policy check allows `0.0.0.0/0` on that address only, only for TCP 80, and only when the deployment is public; `ingress_cidrs` still refuse `0.0.0.0/0` and stay required (the runner's health check comes from them). Promotion and rollback keep the flag.
+**Alternatives.** Allowing `0.0.0.0/0` in `ingress_cidrs` (silent, easy to choose by mistake, and opens nothing narrower); CloudFront or an API gateway in front (more cost and a new archetype).
+**Consequences.** Public apps are reachable by anyone over plain HTTP (the HTTP_ONLY risk on every plan still applies until a domain and certificate exist). The task and the database stay reachable only from the load balancer and the task.
+
 ---
 
 ## Template

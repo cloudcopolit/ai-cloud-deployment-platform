@@ -69,6 +69,21 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   description       = "HTTP from an allowed CIDR"
 }
 
+# Public deployments only (ADR-034): an ADMIN or OWNER chose "public" for this deployment, so the
+# load balancer takes HTTP from anyone. Port 80 on the ALB only; the task and the database stay
+# reachable only from the load balancer and the task. The policy check allows 0.0.0.0/0 on this
+# one address and only when the deployment is public.
+# trivy:ignore:AWS-0107
+resource "aws_vpc_security_group_ingress_rule" "alb_http_public" {
+  count             = var.public_ingress ? 1 : 0
+  security_group_id = aws_security_group.alb.id
+  cidr_ipv4         = "0.0.0.0/0" # nosemgrep: terraform.aws.security.aws-ec2-security-group-allows-public-ingress.aws-ec2-security-group-allows-public-ingress
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+  description       = "HTTP from anyone (public deployment)"
+}
+
 resource "aws_vpc_security_group_egress_rule" "alb_to_task" {
   security_group_id            = aws_security_group.alb.id
   referenced_security_group_id = aws_security_group.task.id

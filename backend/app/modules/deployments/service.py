@@ -273,6 +273,7 @@ def _variables(
     project: Project,
     image: str,
     cidrs: list[str],
+    public: bool = False,
 ) -> dict:
     components = plan.get("components", [])
     app = next(c for c in components if c["type"] == "ecs_service")
@@ -291,6 +292,7 @@ def _variables(
         "memory": int(app["config"]["memory"]),
         "desired_count": int(app["config"]["desired_count"]),
         "ingress_cidrs": cidrs,
+        "public_ingress": public,
         "db_instance_class": str(db_c["config"]["instance_class"]),
         "db_engine_version": str(db_c["config"]["engine_version"]),
         "db_storage_gb": int(db_c["config"]["storage_gb"]),
@@ -387,7 +389,7 @@ def create_deployment_plan(
     )
     deployment.config = {
         "variables": _variables(
-            deployment, plan, account, project, data.image_uri, data.ingress_cidrs
+            deployment, plan, account, project, data.image_uri, data.ingress_cidrs, data.public
         ),
         "stack": "container-postgres",
         "archetype": plan.get("archetype"),
@@ -412,6 +414,7 @@ def create_deployment_plan(
         details={
             "image_uri": data.image_uri,
             "ingress_cidrs": data.ingress_cidrs,
+            "public": data.public,
             "account": account.aws_account_id,
         },
     )
@@ -457,6 +460,7 @@ def promote_deployment(
                 aws_account_id=source.aws_account_id,
                 image_uri=source.image_uri,
                 ingress_cidrs=cidrs,
+                public=bool(variables.get("public_ingress")),
                 environment=data.target_environment,
             ),
             request,
@@ -569,6 +573,7 @@ def rollback_deployment(
                 aws_account_id=target.aws_account_id,
                 image_uri=target.image_uri,
                 ingress_cidrs=cidrs,
+                public=bool(target_vars.get("public_ingress")),
                 environment=source.environment,
             ),
             request,
@@ -819,6 +824,7 @@ def _read(db: Session, deployment: Deployment) -> DeploymentRead:
         created_by=deployment.created_by,
         image_uri=deployment.image_uri,
         ingress_cidrs=variables.get("ingress_cidrs", []),
+        public=bool(variables.get("public_ingress")),
         region=variables.get("region"),
         plan_hash=deployment.plan_hash,
         plan_summary=deployment.plan_summary,

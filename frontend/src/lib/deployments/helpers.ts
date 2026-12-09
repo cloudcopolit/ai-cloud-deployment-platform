@@ -93,6 +93,7 @@ export function buildCreateDeploymentPayload(input: {
   imageUri: string
   cidrText: string
   environment: 'staging' | 'production'
+  isPublic?: boolean
 }) {
   return {
     architecture_version_id: input.architectureVersionId,
@@ -102,6 +103,7 @@ export function buildCreateDeploymentPayload(input: {
       .split(',')
       .map((c) => c.trim())
       .filter(Boolean),
-    environment: input.environment
+    environment: input.environment,
+    public: input.isPublic ?? false
   }
 }

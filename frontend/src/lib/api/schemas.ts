@@ -460,6 +460,7 @@ export const DeploymentSchema = z.object({
   created_by: z.string().nullable(),
   image_uri: z.string().nullable(),
   ingress_cidrs: z.array(z.string()).default([]),
+  public: z.boolean().default(false),
   region: z.string().nullable(),
   plan_hash: z.string().nullable(),
   plan_summary: z
