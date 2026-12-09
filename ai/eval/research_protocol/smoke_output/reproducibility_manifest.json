@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.1",
+  "timestamp_utc": "2026-12-08T18:06:28.430925+00:00",
+  "execution_mode": "offline",
+  "deployment_environment": null,
+  "aws_region": null,
+  "aws_account_class": null,
+  "source_branch": "feat/hybrid-vectordb-rag",
+  "source_commit": "e2d9047935b018fd12253c46ea788d8ec9755df5",
+  "repository_commit_shas": {
+    "GregaVrbancic/fastapi-celery": "2e582ff961a5255e69fbc91820796b158282528d",
+    "Manoj-engineer/k8squest": "8ea33816ec885a5033476083e88ca9695c69e82",
+    "amerkurev/django-docker-template": "e20efc254dc5992c352e9d4c4dfa07eaa2cc099b",
+    "arminc/terraform-ecs": "38f562cee06f95048565c557a7b698ab5e31da94",
+    "aws-samples/aws-ecs-devops-using-aws-cdk": "252cd647d2ca64cd382dc1d4dc25a29702cd4240",
+    "benavlabs/FastAPI-boilerplate": "2d0ca1a79a09f6b4ec2c23520d6d63496536489a",
+    "benavlabs/SQLModel-boilerplate": "0b14a268d5f475e4fa7a370a7ccea3ca679467d6",
+    "brikis98/infrastructure-as-code-talk": "6135d272ab33c7add55bb06ab508fd4a68f24304",
+    "chrisk314/django-celery-docker-example": "7df984e8eafa44b5b4a915ba6dfb9dca3a470bd6",
+    "dwchiang/laravel-on-aws-ecs-workshops": "4e04896fc4ce1565ac50bd0d5d7290ce796e288e",
+    "maddevsio/aws-eks-base": "a1ee242ebd12d75615dbab2cd5e9961ee33a1773",
+    "mattkohl/docker-flask-celery-redis": "ac095dc96c5e343290eddb742582648fa2a93583",
+    "nathanpeck/ecs-cloudformation": "6d274b43bbff12ba6960f0557270d2de85a0c8ce",
+    "nickjj/docker-django-example": "da55035564eb42d6e267b9c0974e6358839c8f05",
+    "nickjj/docker-flask-example": "d651354e46b536e8fc33a755333e220526bfa2fe",
+    "omerbsezer/Fast-Kubernetes": "9cc0e2168e28dcefb3871a85b131efd028471e4c",
+    "retracedhq/retraced": "e0d4f6e4ad28e2b59afc0bb74c01b9cd7cdb8658",
+    "terraform-aws-modules/terraform-aws-ecs": "6d187ac6f1449af60ff83eabff9f96bc24274cef",
+    "thetechnocrat-dev/GoDoRP": "62a0b9bca90d9b540f134ca92802df6816a6cf09",
+    "turnerlabs/terraform-ecs-fargate": "e51d5f3bafdaa7cb29527da979a006d0b7bb1dfb"
+  },
+  "benchmark_version": "real_v4_2026-12-08",
+  "policy_corpus_version": "aws-waf-2026-12",
+  "policy_corpus_commit": null,
+  "aws_price_snapshot": "aws-us-east-1-rate-evidence.json",
+  "pricing_snapshot_sha256": null,
+  "iac_tool_version": null,
+  "provider_versions": {},
+  "container_image_digest": null,
+  "llm_provider": "deterministic",
+  "llm_model": "none",
+  "prompt_version": "v1",
+  "temperature": 0.0,
+  "decoding_settings": {
+    "deterministic": true
+  },
+  "random_seed": 42,
+  "python_version": "3.12.3",
+  "package_versions": {
+    "pydantic": "2.14.0",
+    "langgraph": "1.2.17",
+    "PyYAML": "6.0.3",
+    "httpx": "0.28.1",
+    "chromadb": "1.5.9",
+    "scikit-learn": "1.9.1"
+  },
+  "lockfile_hashes": {},
+  "generated_artifact_hashes": {},
+  "config_hash": "460a96784a9a9c57cbf871448464910a77b4f862133b7641c3d150f03b7f5831",
+  "output_artifact_hashes": {
+    "research_smoke_summary": "8a587f1841f6237d2a9b5875532a569a52abec736f08fbeb60de385b8fddb8c5"
+  }
+}

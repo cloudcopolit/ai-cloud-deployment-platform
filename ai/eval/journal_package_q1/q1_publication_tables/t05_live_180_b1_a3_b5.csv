@@ -1,0 +1,4 @@
+Arm,n,Micro-F1,Task Acc (95% CI),C8 Rescue,C9 Abstain,Unsupp,Calls,In/Out Tok,p95 ms
+B1_deterministic_only,180,0.9796,"0.9 [0.8, 1.0]",0.0,1.0,0.0,0,0/0,8.0
+A3_no_grounding_gate,180,0.9796,"0.9389 [0.8611, 0.9944]",0.4444,0.9444,0.0,19,5040/1752,732.45
+B5_proposed_conditional_graph,180,0.9796,"0.9444 [0.8778, 1.0]",0.4444,1.0,0.0,20,5273/1697,840.75

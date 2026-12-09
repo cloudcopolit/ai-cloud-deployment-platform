@@ -1,0 +1,21 @@
+{
+  "manifest_version": "v1-pinned-commits",
+  "note": "Independent immutable commit manifest. Do not edit eval/labels.yaml to add SHAs.",
+  "repositories": {
+    "Delivery-Plus0/delivery-plus": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+    "fastapi/full-stack-fastapi-template": "b1125d8839482cb7bbae603ddc6d0081bf87532e",
+    "heroku/nodejs-getting-started": "8b8dec11fcf027522a857e0c831ee01b7124f673",
+    "mdn/beginner-html-site": "6cf801f2ce32e60e3be46038b85f0ee5f9dd0ef9",
+    "spring-projects/spring-petclinic": "500158f732419217507c7656904b8e6aa1bcc0d6",
+    "dockersamples/example-voting-app": "63e9150ca17af4ed05880d4245e486481f73fcb4",
+    "pallets/flask": "d086db856be187255b8ec61ef409357393020f32",
+    "expressjs/express": "1c6f1b0fe4000977b9a7b4f34097e4d527dd9824",
+    "heroku/python-getting-started": "561bc55e4aaf22f98c040611fd613994547b31bb",
+    "brocoders/nestjs-boilerplate": "9620f159eefe38f47747d02ab162852367c5472c",
+    "vercel/commerce": "f7521d57d29f0eb3d23c1399cf9bb299d61fcd21",
+    "GoogleCloudPlatform/microservices-demo": "38e7348eb289eb5b87c0c6e8cb19ced0449dc389",
+    "testdrivenio/fastapi-tdd-docker": "16433b6621e9afd801de8eba9738a6bfefb1f601",
+    "gothinkster/golang-gin-realworld-example-app": "626c372d259472148d93303f74aa9b9a1cdcef24",
+    "mdn/todo-react": "d28218cfb353d474c0cb51b495325db6eb908622"
+  }
+}

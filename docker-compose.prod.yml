@@ -1,0 +1,65 @@
+# Production overlay: no source mounts or development tools, read-only
+# containers, and only the frontend and API published, on localhost by default.
+# Put a TLS-terminating reverse proxy in front: with ENVIRONMENT=production the
+# auth cookies are `Secure` and require HTTPS.
+#
+# Secrets are never committed. Supply them from a file kept outside the
+# repository (or your secret manager's environment injection):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+#     --env-file /etc/cloudpilot/production.env up -d --build
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db:
+    ports: !reset []
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  migrate:
+    <<: *hardening
+    restart: "no"
+    tmpfs: [/tmp]
+    environment: &production-env
+      # Pinned here so a missing value in the env file can never enable dev-login or seeding.
+      ENVIRONMENT: production
+      SEED_DEV_DATA: "false"
+
+  backend:
+    <<: *hardening
+    tmpfs: [/tmp]
+    environment: *production-env
+    ports: !override
+      - "${BIND_ADDRESS:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
+
+  worker:
+    <<: *hardening
+    tmpfs: [/tmp]
+    environment:
+      <<: *production-env
+      RUN_MIGRATIONS: "false"
+
+  frontend:
+    <<: *hardening
+    environment:
+      DEV_LOGIN_ENABLED: "false"
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=1000,gid=1000
+    ports: !override
+      - "${BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-3000}:3000"

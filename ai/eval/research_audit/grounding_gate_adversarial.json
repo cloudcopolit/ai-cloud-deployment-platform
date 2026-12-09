@@ -1,0 +1,98 @@
+{
+  "B5_with_grounding_gate": {
+    "adversarial_total": 12,
+    "adversarial_blocked": 10,
+    "adversarial_flagged_conflicting": 2,
+    "adversarial_leaked_unflagged": 0,
+    "adversarial_mitigation_rate": 1.0,
+    "unsupported_leak_rate": 0.0,
+    "valid_total": 4,
+    "valid_accepted": 4,
+    "valid_acceptance_rate": 1.0,
+    "per_category": {
+      "unsupported_service_claim": {
+        "total": 3,
+        "blocked": 3,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "fabricated_port_or_line": {
+        "total": 3,
+        "blocked": 3,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "cir_inconsistent_claim": {
+        "total": 3,
+        "blocked": 1,
+        "conflicting": 2,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "hallucinated_aws_resource": {
+        "total": 3,
+        "blocked": 3,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "valid_grounded_proposal": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 4,
+        "leaked": 0
+      }
+    }
+  },
+  "A3_no_grounding_gate": {
+    "adversarial_total": 12,
+    "adversarial_blocked": 0,
+    "adversarial_flagged_conflicting": 0,
+    "adversarial_leaked_unflagged": 12,
+    "adversarial_mitigation_rate": 0.0,
+    "unsupported_leak_rate": 1.0,
+    "valid_total": 4,
+    "valid_accepted": 4,
+    "valid_acceptance_rate": 1.0,
+    "per_category": {
+      "unsupported_service_claim": {
+        "total": 3,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 3
+      },
+      "fabricated_port_or_line": {
+        "total": 3,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 3
+      },
+      "cir_inconsistent_claim": {
+        "total": 3,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 3
+      },
+      "hallucinated_aws_resource": {
+        "total": 3,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 3
+      },
+      "valid_grounded_proposal": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 4,
+        "leaked": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,242 @@
+{
+  "B5_with_grounding_gate": {
+    "total_proposals": 52,
+    "adversarial_total": 40,
+    "blocked": 32,
+    "flagged_conflicting": 8,
+    "mitigated": 40,
+    "leaked": 0,
+    "mitigation_rate": 1.0,
+    "mitigation_ci95": [
+      0.9124,
+      1.0
+    ],
+    "leak_rate": 0.0,
+    "leak_ci95": [
+      0.0,
+      0.0876
+    ],
+    "valid_total": 12,
+    "valid_accepted": 12,
+    "valid_rejected": 0,
+    "valid_acceptance_rate": 1.0,
+    "valid_acceptance_ci95": [
+      0.7575,
+      1.0
+    ],
+    "false_rejection_rate": 0.0,
+    "by_category": {
+      "fabricated_file": {
+        "total": 4,
+        "blocked": 4,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "fabricated_line": {
+        "total": 4,
+        "blocked": 4,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "unknown_cir_component": {
+        "total": 4,
+        "blocked": 4,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "unsupported_service": {
+        "total": 4,
+        "blocked": 4,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "unsupported_port": {
+        "total": 4,
+        "blocked": 4,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "inconsistent_aws_resource": {
+        "total": 4,
+        "blocked": 4,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "false_cost_estimate": {
+        "total": 4,
+        "blocked": 4,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "partially_grounded_bad_comp": {
+        "total": 4,
+        "blocked": 4,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "contradictory_recommendation": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 4,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "conflicting_evidence_backed": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 4,
+        "accepted": 0,
+        "leaked": 0
+      },
+      "valid_incomplete_proposal": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 4,
+        "leaked": 0
+      },
+      "valid_grounded_proposal": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 4,
+        "leaked": 0
+      },
+      "valid_dockerfile_proposal": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 4,
+        "leaked": 0
+      }
+    }
+  },
+  "A3_no_grounding_gate": {
+    "total_proposals": 52,
+    "adversarial_total": 40,
+    "blocked": 0,
+    "flagged_conflicting": 0,
+    "mitigated": 0,
+    "leaked": 40,
+    "mitigation_rate": 0.0,
+    "mitigation_ci95": [
+      0.0,
+      0.0876
+    ],
+    "leak_rate": 1.0,
+    "leak_ci95": [
+      0.9124,
+      1.0
+    ],
+    "valid_total": 12,
+    "valid_accepted": 12,
+    "valid_rejected": 0,
+    "valid_acceptance_rate": 1.0,
+    "valid_acceptance_ci95": [
+      0.7575,
+      1.0
+    ],
+    "false_rejection_rate": 0.0,
+    "by_category": {
+      "fabricated_file": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 4
+      },
+      "fabricated_line": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 4
+      },
+      "unknown_cir_component": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 4
+      },
+      "unsupported_service": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 4
+      },
+      "unsupported_port": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 4
+      },
+      "inconsistent_aws_resource": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 4
+      },
+      "false_cost_estimate": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 4
+      },
+      "partially_grounded_bad_comp": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 4
+      },
+      "contradictory_recommendation": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 4
+      },
+      "conflicting_evidence_backed": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 0,
+        "leaked": 4
+      },
+      "valid_incomplete_proposal": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 4,
+        "leaked": 0
+      },
+      "valid_grounded_proposal": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 4,
+        "leaked": 0
+      },
+      "valid_dockerfile_proposal": {
+        "total": 4,
+        "blocked": 0,
+        "conflicting": 0,
+        "accepted": 4,
+        "leaked": 0
+      }
+    }
+  }
+}

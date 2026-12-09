@@ -1,0 +1,398 @@
+{
+  "project_root": "/media/bakhom/New Volume/grad_draft/ai-cloud-deployment-platform/ai",
+  "v1_repository_count": 15,
+  "v1_repositories": [
+    {
+      "repository": "Delivery-Plus0/delivery-plus",
+      "expected_commit": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "actual_commit": "0d2fa8a27090beecd39d16472a1412dcf64df775",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": "services/api-gateway",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/auth-service",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/user-service",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/restaurant-service",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/menu-service",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/cart-service",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/order-service",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/payment-service",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/driver-service",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/delivery-service",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/tracking-service",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "services/notification-service",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "fastapi/full-stack-fastapi-template",
+      "expected_commit": "b1125d8839482cb7bbae603ddc6d0081bf87532e",
+      "actual_commit": "b1125d8839482cb7bbae603ddc6d0081bf87532e",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": "backend",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "frontend",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "heroku/nodejs-getting-started",
+      "expected_commit": "8b8dec11fcf027522a857e0c831ee01b7124f673",
+      "actual_commit": "8b8dec11fcf027522a857e0c831ee01b7124f673",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": ".",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "mdn/beginner-html-site",
+      "expected_commit": "6cf801f2ce32e60e3be46038b85f0ee5f9dd0ef9",
+      "actual_commit": "6cf801f2ce32e60e3be46038b85f0ee5f9dd0ef9",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": ".",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "spring-projects/spring-petclinic",
+      "expected_commit": "500158f732419217507c7656904b8e6aa1bcc0d6",
+      "actual_commit": "500158f732419217507c7656904b8e6aa1bcc0d6",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": ".",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "dockersamples/example-voting-app",
+      "expected_commit": "63e9150ca17af4ed05880d4245e486481f73fcb4",
+      "actual_commit": "63e9150ca17af4ed05880d4245e486481f73fcb4",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": "vote",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "result",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "worker",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "pallets/flask",
+      "expected_commit": "d086db856be187255b8ec61ef409357393020f32",
+      "actual_commit": "d086db856be187255b8ec61ef409357393020f32",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": []
+    },
+    {
+      "repository": "expressjs/express",
+      "expected_commit": "1c6f1b0fe4000977b9a7b4f34097e4d527dd9824",
+      "actual_commit": "1c6f1b0fe4000977b9a7b4f34097e4d527dd9824",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": []
+    },
+    {
+      "repository": "heroku/python-getting-started",
+      "expected_commit": "561bc55e4aaf22f98c040611fd613994547b31bb",
+      "actual_commit": "561bc55e4aaf22f98c040611fd613994547b31bb",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": ".",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "brocoders/nestjs-boilerplate",
+      "expected_commit": "9620f159eefe38f47747d02ab162852367c5472c",
+      "actual_commit": "9620f159eefe38f47747d02ab162852367c5472c",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": ".",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "vercel/commerce",
+      "expected_commit": "f7521d57d29f0eb3d23c1399cf9bb299d61fcd21",
+      "actual_commit": "f7521d57d29f0eb3d23c1399cf9bb299d61fcd21",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": ".",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "GoogleCloudPlatform/microservices-demo",
+      "expected_commit": "38e7348eb289eb5b87c0c6e8cb19ced0449dc389",
+      "actual_commit": "38e7348eb289eb5b87c0c6e8cb19ced0449dc389",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": "src/adservice",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "src/cartservice/src",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "src/checkoutservice",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "src/currencyservice",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "src/emailservice",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "src/frontend",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "src/paymentservice",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "src/productcatalogservice",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "src/recommendationservice",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "src/shippingservice",
+          "exists": true,
+          "is_directory": true
+        },
+        {
+          "path": "src/shoppingassistantservice",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "testdrivenio/fastapi-tdd-docker",
+      "expected_commit": "16433b6621e9afd801de8eba9738a6bfefb1f601",
+      "actual_commit": "16433b6621e9afd801de8eba9738a6bfefb1f601",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": "project",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "gothinkster/golang-gin-realworld-example-app",
+      "expected_commit": "626c372d259472148d93303f74aa9b9a1cdcef24",
+      "actual_commit": "626c372d259472148d93303f74aa9b9a1cdcef24",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": ".",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    },
+    {
+      "repository": "mdn/todo-react",
+      "expected_commit": "d28218cfb353d474c0cb51b495325db6eb908622",
+      "actual_commit": "d28218cfb353d474c0cb51b495325db6eb908622",
+      "commit_match": true,
+      "clone_present": true,
+      "service_paths": [
+        {
+          "path": ".",
+          "exists": true,
+          "is_directory": true
+        }
+      ]
+    }
+  ],
+  "v1_commit_match_count": 15,
+  "v1_missing_or_mismatched": [],
+  "v2_freeze_manifest": {
+    "benchmark": "CloudPilot v2",
+    "freeze_status": "frozen",
+    "frozen_at_utc": "2026-11-18T20:43:21.831018+00:00",
+    "case_count": 18,
+    "real_repository_cases": 18,
+    "synthetic_cases": 0,
+    "decision_counts": {
+      "accept_deterministic": 17,
+      "skip": 1
+    },
+    "schema_validation": "passed",
+    "v1_label_sha256_verified": "66bff6ed972710a8366cc4dbb32a4bb4e5fc418390822b4524997570b2db6c18",
+    "artifacts": {
+      "annotations_real_reviewed_v2.json": "7acc89e9c50c7320e35a14e0742160bc2165aed9bb905bc8b9e816f1b7bd1ecb",
+      "human_review_decisions_v2.json": "20c7ebe08a65020ab2baffd987597a501041759642074154900f9de72fe78446",
+      "annotations_real_draft_v2.pre_freeze_backup.json": "ab7972af190225e7152e5a2b2b30d09cb77ac48afebaa182b7bb1743b3900067"
+    },
+    "repository_commits": {
+      "voting": "63e9150ca17af4ed05880d4245e486481f73fcb4",
+      "mdn_html": "6cf801f2ce32e60e3be46038b85f0ee5f9dd0ef9",
+      "mdn_todo": "d28218cfb353d474c0cb51b495325db6eb908622",
+      "spring": "500158f732419217507c7656904b8e6aa1bcc0d6",
+      "vercel": "f7521d57d29f0eb3d23c1399cf9bb299d61fcd21",
+      "delivery": "0d2fa8a27090beecd39d16472a1412dcf64df775"
+    }
+  },
+  "v2_artifact_verification": [
+    {
+      "path": "annotations_real_reviewed_v2.json",
+      "exists": true,
+      "expected_sha256": "7acc89e9c50c7320e35a14e0742160bc2165aed9bb905bc8b9e816f1b7bd1ecb",
+      "actual_sha256": "7acc89e9c50c7320e35a14e0742160bc2165aed9bb905bc8b9e816f1b7bd1ecb",
+      "verified": true
+    },
+    {
+      "path": "human_review_decisions_v2.json",
+      "exists": true,
+      "expected_sha256": "20c7ebe08a65020ab2baffd987597a501041759642074154900f9de72fe78446",
+      "actual_sha256": "20c7ebe08a65020ab2baffd987597a501041759642074154900f9de72fe78446",
+      "verified": true
+    },
+    {
+      "path": "annotations_real_draft_v2.pre_freeze_backup.json",
+      "exists": true,
+      "expected_sha256": "ab7972af190225e7152e5a2b2b30d09cb77ac48afebaa182b7bb1743b3900067",
+      "actual_sha256": "ab7972af190225e7152e5a2b2b30d09cb77ac48afebaa182b7bb1743b3900067",
+      "verified": true
+    }
+  ],
+  "v2_review_consistency": {
+    "case_count_annotation": 18,
+    "case_count_decisions": 18,
+    "decision_ids_missing_annotation": [],
+    "annotation_ids_missing_decision": [],
+    "annotation_status_counts": {
+      "draft_pending_human_review": 18
+    },
+    "top_level_status": "human_review_completed_frozen",
+    "decision_review_status": "completed",
+    "decision_counts": {
+      "accept_deterministic": 17,
+      "skip": 1
+    }
+  },
+  "delivery_driver_port_semantics": {
+    "delivery_env_example_port": 3009,
+    "delivery_application_fallback_port": 3008,
+    "driver_env_example_port": 3008,
+    "driver_application_fallback_port": 3009,
+    "finding": "The benchmark label comment says ports are sourced from .env.example, while the application fallback defaults are reversed. Port ground truth must define its target semantics before changing labels."
+  }
+}

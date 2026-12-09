@@ -5,6 +5,24 @@
 
 target-version = "py312"
 line-length = 100
+extend-exclude = [
+    "**/benchmark_clones",
+    "ai/cloudpilot_batch1_changes",
+    "ai/tools/cloudpilot_eval_verification_tools",
+    "ai/tools/build_benchmark_v2_draft.py",
+    "ai/tools/review_benchmark_v2_batch.py",
+    "ai/tools/verify_benchmark.py",
+    "ai/eval/benchmark_v3",
+    "ai/eval/research_audit",
+    "ai/eval/journal_package_q1/generate_q1_tables_and_figures.py",
+    "ai/eval/run_selective_experiment.py",
+    "ai/eval/run_v2_pilot.py",
+    "ai/eval/selective_eval.py",
+    "ai/eval/selective_eval_compat.py",
+    "ai/eval/diagnose_candidates.py",
+    "ai/eval/analyze_selective_results.py",
+    "cloudpilot_claude_handoff_*",
+]
 
 [lint]
 select = [
@@ -24,8 +42,18 @@ select = [
 [lint.per-file-ignores]
 # Tests use plain asserts and deliberately hard-coded, fake credentials.
 "**/tests/**" = ["S101", "S105", "S106"]
+# Auto-generated migrations can have long lines.
+"**/alembic/versions/**" = ["E501"]
 # CI helper scripts run `git` from PATH with fixed arguments by design.
 ".github/scripts/**" = ["S603", "S607"]
+# Offline research/evaluation scripts invoke local git SHA checks and asserts.
+"ai/eval/**" = ["S101", "S311", "S603", "S607"]
+"ai/tools/**" = ["S101", "S603", "S607"]
+# The AI contracts module keeps its documented `python contracts.py` self-check (asserts),
+# and Generic[T] for pydantic generic models.
+"ai/src/cloudpilot_ai/contracts.py" = ["S101", "PT017", "UP046"]
+"project_context/contracts/ai_contracts.py" = ["S101", "PT017", "UP046", "E501"]
+
 
 [lint.isort]
 # Both the backend and the AI services use `app` as their top-level package.

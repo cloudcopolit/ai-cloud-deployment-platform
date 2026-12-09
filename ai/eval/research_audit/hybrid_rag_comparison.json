@@ -1,0 +1,29 @@
+{
+  "corpus_size": 25,
+  "n_scenarios": 16,
+  "vector_db": "chromadb",
+  "embedding_backend": "tfidf_dense",
+  "modes": {
+    "bm25": {
+      "recall_at_4": 0.9375,
+      "precision_at_4": 0.3281,
+      "mrr": 0.875,
+      "ndcg_at_4": 0.8953,
+      "mean_latency_ms": 0.61
+    },
+    "vector": {
+      "recall_at_4": 0.875,
+      "precision_at_4": 0.6823,
+      "mrr": 0.9062,
+      "ndcg_at_4": 0.8661,
+      "mean_latency_ms": 4.65
+    },
+    "hybrid": {
+      "recall_at_4": 0.9375,
+      "precision_at_4": 0.3281,
+      "mrr": 0.9062,
+      "ndcg_at_4": 0.9094,
+      "mean_latency_ms": 4.48
+    }
+  }
+}

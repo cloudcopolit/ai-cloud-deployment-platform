@@ -27,7 +27,7 @@ def user(db_session: Session) -> User:
 
 
 @pytest.fixture
-def fake_github(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+def fake_github_oauth(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Replace the GitHub HTTP calls; returns the codes that were exchanged."""
     exchanged: list[str] = []
 
@@ -94,15 +94,32 @@ class TestCurrentUser:
 
 class TestDevLogin:
     def test_issues_token_for_seeded_user(self, client: TestClient, user: User) -> None:
-        response = client.post("/auth/dev-login", json={"github_user_id": "1001"})
+        response = client.post(
+            "/auth/dev-login", json={"github_user_id": "1001"}, headers={"Origin": FRONTEND}
+        )
 
         assert response.status_code == 200
         body = response.json()
         assert body["token_type"] == "bearer"
         assert decode_access_token(body["access_token"]) == user.id
 
+    def test_sets_the_same_httponly_cookie_as_github_sign_in(
+        self, client: TestClient, user: User
+    ) -> None:
+        response = client.post(
+            "/auth/dev-login", json={"github_user_id": "1001"}, headers={"Origin": FRONTEND}
+        )
+
+        cookie = response.headers["set-cookie"]
+        assert cookie.startswith(f"{ACCESS_COOKIE}=")
+        assert "HttpOnly" in cookie
+        assert "samesite=lax" in cookie.lower()
+        assert decode_access_token(response.cookies[ACCESS_COOKIE]) == user.id
+
     def test_unknown_user_is_not_found(self, client: TestClient) -> None:
-        response = client.post("/auth/dev-login", json={"github_user_id": "missing"})
+        response = client.post(
+            "/auth/dev-login", json={"github_user_id": "missing"}, headers={"Origin": FRONTEND}
+        )
 
         assert response.status_code == 404
 
@@ -111,13 +128,15 @@ class TestDevLogin:
     ) -> None:
         monkeypatch.setattr(settings, "environment", "production")
 
-        response = client.post("/auth/dev-login", json={"github_user_id": "1001"})
+        response = client.post(
+            "/auth/dev-login", json={"github_user_id": "1001"}, headers={"Origin": FRONTEND}
+        )
 
         assert response.status_code == 404
 
 
 def test_logout_clears_the_access_cookie(client: TestClient) -> None:
-    response = client.post("/auth/logout")
+    response = client.post("/auth/logout", headers={"Origin": FRONTEND})
 
     assert response.status_code == 204
     set_cookie = response.headers["set-cookie"]
@@ -152,7 +171,7 @@ class TestGitHubCallback:
         return client.get("/auth/github/callback", params=params, follow_redirects=False)
 
     def test_creates_user_sets_cookie_and_redirects_to_dashboard(
-        self, client: TestClient, db_session: Session, fake_github: list[str]
+        self, client: TestClient, db_session: Session, fake_github_oauth: list[str]
     ) -> None:
         client.cookies.set(STATE_COOKIE, "expected-state")
 
@@ -160,7 +179,7 @@ class TestGitHubCallback:
 
         assert response.status_code == 302
         assert response.headers["location"] == f"{FRONTEND}/dashboard"
-        assert fake_github == ["the-code"]
+        assert fake_github_oauth == ["the-code"]
         user = db_session.scalar(select(User).where(User.github_user_id == "5005"))
         assert user is not None
         assert user.email == "new@example.com"
@@ -181,7 +200,7 @@ class TestGitHubCallback:
     def test_rejects_invalid_callbacks_without_calling_github(
         self,
         client: TestClient,
-        fake_github: list[str],
+        fake_github_oauth: list[str],
         cookie_state: str | None,
         params: dict[str, str],
     ) -> None:
@@ -193,7 +212,7 @@ class TestGitHubCallback:
         assert response.status_code == 307
         assert response.headers["location"] == f"{FRONTEND}/login?error=github_failed"
         assert ACCESS_COOKIE not in response.cookies
-        assert fake_github == []
+        assert fake_github_oauth == []
 
     def test_github_failure_redirects_to_login(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch
@@ -229,3 +248,162 @@ class TestCors:
 
         assert response.status_code == 400
         assert "access-control-allow-origin" not in response.headers
+
+
+class TestGoogleOAuthAndEmailLogin:
+    def test_google_login_unconfigured_and_configured(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "google_client_id", "")
+        monkeypatch.setattr(settings, "google_client_secret", "")
+        r1 = client.get("/auth/google/login", follow_redirects=False)
+        assert r1.status_code == 307
+        assert r1.headers["location"] == f"{FRONTEND}/login?error=google_not_configured"
+
+        monkeypatch.setattr(settings, "google_client_id", "gid")
+        monkeypatch.setattr(settings, "google_client_secret", "gsecret")
+        r2 = client.get("/auth/google/login", follow_redirects=False)
+        assert r2.status_code == 307
+        assert "accounts.google.com/o/oauth2/v2/auth" in r2.headers["location"]
+        assert STATE_COOKIE in r2.cookies
+
+    def test_google_callback_guards_and_verified_email(
+        self,
+        client: TestClient,
+        db_session: Session,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        import httpx
+        from sqlalchemy import select
+
+        from app.core.config import settings
+        from app.models import User
+
+        monkeypatch.setattr(settings, "google_client_id", "gid")
+        monkeypatch.setattr(settings, "google_client_secret", "gsecret")
+
+        # Missing state cookie -> google_failed
+        r_bad = client.get(
+            "/auth/google/callback",
+            params={"code": "c", "state": "s"},
+            follow_redirects=False,
+        )
+        assert r_bad.headers["location"] == f"{FRONTEND}/login?error=google_failed"
+
+        # HTTP error during token exchange -> google_failed
+        def fail_post(*args, **kwargs):
+            raise httpx.ConnectError("boom")
+
+        monkeypatch.setattr(httpx, "post", fail_post)
+        client.cookies.set(STATE_COOKIE, "st1")
+        r_err = client.get(
+            "/auth/google/callback",
+            params={"code": "c", "state": "st1"},
+            follow_redirects=False,
+        )
+        assert r_err.headers["location"] == f"{FRONTEND}/login?error=google_failed"
+
+        # Unverified Google email must NOT auto-link to an existing account with that email
+        existing = User(github_user_id="gh-existing", name="Existing", email="victim@example.com")
+        db_session.add(existing)
+        db_session.commit()
+
+        class _FakeResp:
+            def __init__(self, payload: dict[str, object]) -> None:
+                self._payload = payload
+
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict[str, object]:
+                return self._payload
+
+        monkeypatch.setattr(httpx, "post", lambda *a, **kw: _FakeResp({"access_token": "at"}))
+        monkeypatch.setattr(
+            httpx,
+            "get",
+            lambda *a, **kw: _FakeResp(
+                {
+                    "sub": "unverified-sub-1",
+                    "name": "Attacker",
+                    "email": "victim@example.com",
+                    "email_verified": False,
+                }
+            ),
+        )
+        client.cookies.set(STATE_COOKIE, "st2")
+        r_unv = client.get(
+            "/auth/google/callback",
+            params={"code": "c", "state": "st2"},
+            follow_redirects=False,
+        )
+        assert r_unv.status_code == 302
+        assert r_unv.headers["location"] == f"{FRONTEND}/dashboard"
+        assert ACCESS_COOKIE in r_unv.cookies
+        unv_user = db_session.scalar(
+            select(User).where(User.github_user_id == "google:unverified-sub-1")
+        )
+        assert unv_user is not None
+        assert unv_user.id != existing.id
+        assert unv_user.email is None
+
+        # Missing sub -> google_failed
+        monkeypatch.setattr(httpx, "get", lambda *a, **kw: _FakeResp({"email": "x@example.com"}))
+        client.cookies.set(STATE_COOKIE, "st3")
+        r_nosub = client.get(
+            "/auth/google/callback",
+            params={"code": "c", "state": "st3"},
+            follow_redirects=False,
+        )
+        assert r_nosub.headers["location"] == f"{FRONTEND}/login?error=google_failed"
+
+        # Verified email succeeds
+        monkeypatch.setattr(
+            httpx,
+            "get",
+            lambda *a, **kw: _FakeResp(
+                {
+                    "sub": "verified-sub-2",
+                    "name": "Verified User",
+                    "email": "verified@example.com",
+                    "email_verified": True,
+                }
+            ),
+        )
+        client.cookies.set(STATE_COOKIE, "st4")
+        r_ok = client.get(
+            "/auth/google/callback",
+            params={"code": "c", "state": "st4"},
+            follow_redirects=False,
+        )
+        assert r_ok.status_code == 302
+        assert r_ok.headers["location"] == f"{FRONTEND}/dashboard"
+
+    def test_email_login_validation_and_env_gate(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from app.core.config import settings
+
+        monkeypatch.setattr(settings, "environment", "development")
+        hdr = {"Origin": FRONTEND}
+        bad = client.post("/auth/email-login", json={"email": "not-an-email"}, headers=hdr)
+        assert bad.status_code == 422
+
+        ok = client.post(
+            "/auth/email-login",
+            json={"email": "dev.user@example.com", "name": "Dev"},
+            headers=hdr,
+        )
+        assert ok.status_code == 200
+        assert ok.json()["access_token"]
+        assert ACCESS_COOKIE in ok.cookies
+
+        monkeypatch.setattr(settings, "environment", "production")
+        denied = client.post(
+            "/auth/email-login",
+            json={"email": "dev.user@example.com"},
+            headers=hdr,
+        )
+        assert denied.status_code == 404

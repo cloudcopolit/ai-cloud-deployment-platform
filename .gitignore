@@ -16,6 +16,7 @@ credentials/
 __pycache__/
 *.py[cod]
 *.pyo
+*.egg-info/
 .venv/
 venv/
 env/
@@ -76,3 +77,39 @@ pgdata/
 *.tmp
 *.temp
 *.bak
+
+# =========================
+# Real-AWS test runs (screenshots show the account id and the owner's IP)
+# =========================
+test-runs/
+
+# AWS credentials exported from the console, wherever they land
+*accessKeys*.csv
+*_credentials.csv
+
+# OpenTofu / Terraform working files
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# =========================
+# Local archives, benchmark clones & scratch dumps
+# =========================
+*.zip
+**/benchmark_clones/
+ai/eval/benchmark_real_v4/clones/
+ai/cloudpilot_batch1_changes/
+ai/tools/cloudpilot_eval_verification_tools/
+cloudpilot_claude_handoff_*/
+cloudpilot_phase1_phase2_*.txt
+cloudpilot_recovery_bundle.txt
+ai/ai_review_dump.txt
+ai/experiment_output.txt
+ai/port_diagnostics.txt
+ai/inspect_cloudpilot_zip.py
+ai/collect_port_diagnostics.sh
+ai/eval/v2_*.txt
+ai/eval/diagnostics_candidates_*/
+ai/eval/results/
+ai/eval/results_*/

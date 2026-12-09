@@ -1,0 +1,66 @@
+{
+  "status": "structural_checks_passed",
+  "case_count": 18,
+  "real_repository_case_count": 18,
+  "v1_labels_sha256_verified": "66bff6ed972710a8366cc4dbb32a4bb4e5fc418390822b4524997570b2db6c18",
+  "synthetic_fixture_case_count": 0,
+  "repositories_verified": {
+    "voting": {
+      "directory": "dockersamples_example-voting-app",
+      "repository": "dockersamples/example-voting-app",
+      "commit_sha": "63e9150ca17af4ed05880d4245e486481f73fcb4"
+    },
+    "mdn_html": {
+      "directory": "mdn_beginner-html-site",
+      "repository": "mdn/beginner-html-site",
+      "commit_sha": "6cf801f2ce32e60e3be46038b85f0ee5f9dd0ef9"
+    },
+    "mdn_todo": {
+      "directory": "mdn_todo-react",
+      "repository": "mdn/todo-react",
+      "commit_sha": "d28218cfb353d474c0cb51b495325db6eb908622"
+    },
+    "spring": {
+      "directory": "spring-projects_spring-petclinic",
+      "repository": "spring-projects/spring-petclinic",
+      "commit_sha": "500158f732419217507c7656904b8e6aa1bcc0d6"
+    },
+    "vercel": {
+      "directory": "vercel_commerce",
+      "repository": "vercel/commerce",
+      "commit_sha": "f7521d57d29f0eb3d23c1399cf9bb299d61fcd21"
+    },
+    "delivery": {
+      "directory": "Delivery-Plus0_delivery-plus",
+      "repository": "Delivery-Plus0/delivery-plus",
+      "commit_sha": "0d2fa8a27090beecd39d16472a1412dcf64df775"
+    }
+  },
+  "case_ids": [
+    "V2-REAL-001",
+    "V2-REAL-002",
+    "V2-REAL-003",
+    "V2-REAL-004",
+    "V2-REAL-005",
+    "V2-REAL-006",
+    "V2-REAL-006-01",
+    "V2-REAL-006-02",
+    "V2-REAL-006-03",
+    "V2-REAL-006-04",
+    "V2-REAL-006-05",
+    "V2-REAL-006-06",
+    "V2-REAL-006-07",
+    "V2-REAL-006-08",
+    "V2-REAL-006-09",
+    "V2-REAL-006-10",
+    "V2-REAL-006-11",
+    "V2-REAL-006-12"
+  ],
+  "notes": [
+    "Draft only; not approved ground truth.",
+    "Spring Boot and Next.js framework defaults require authoritative documentation review.",
+    "No synthetic fixtures are included.",
+    "Original v1 labels SHA-256 was verified before generation.",
+    "Original v1 labels and baseline were not modified."
+  ]
+}
