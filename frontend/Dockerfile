@@ -6,7 +6,7 @@
 #   runtime - production dependencies + build output, runs as `node` (default target)
 # Every stage that runs project code runs as the image's `node` user (uid 1000), never as root.
 
-FROM node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5 AS base
+FROM node:25-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS base
 
 ENV NEXT_TELEMETRY_DISABLED=1
 # Same pnpm version as `packageManager` in package.json.
