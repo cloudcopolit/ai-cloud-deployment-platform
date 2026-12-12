@@ -6,7 +6,7 @@
 #   tofu-tools    - pinned OpenTofu + provider mirror/cache (depends only on provider pins)
 #   deploy-runner - base + tofu-tools + the module library (ADR-026)
 
-FROM python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 AS base
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -47,7 +47,7 @@ CMD ["python", "-m", "pytest", "-p", "no:cacheprovider", "--cov"]
 
 # OpenTofu and its providers, in a stage that depends only on the pinned provider versions, so
 # application or module edits never re-download the (large) AWS provider.
-FROM python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 AS tofu-tools
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS tofu-tools
 
 # OpenTofu, pinned and checked against the release's published SHA-256.
 ADD --checksum=sha256:40c9743977873a6d0ca4f273914588a20fb923c015deb6c4fe36f65575ee2b1c \
