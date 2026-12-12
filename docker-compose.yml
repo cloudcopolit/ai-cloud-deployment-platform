@@ -177,7 +177,7 @@ services:
   # CloudPilot's own reference app can be analyzed without a public repository. It reuses the
   # end-to-end fake GitHub server's code read-only.
   github-dev-mirror:
-    image: python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+    image: python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
     container_name: cloudpilot-github-dev-mirror
     command: ["python", "-I", "/mirror/server.py", "8080"]
     volumes:
