@@ -50,7 +50,7 @@ x-backend-environment: &backend-environment
 
 services:
   db:
-    image: postgres:16
+    image: postgres:19
     container_name: cloudpilot-db
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-cloudpilot}
