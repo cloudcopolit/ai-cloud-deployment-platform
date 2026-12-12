@@ -71,7 +71,7 @@ services:
     networks: [default, deploy-net]
 
   localstack:
-    image: localstack/localstack:3.7.2
+    image: localstack/localstack:4.14.0
     container_name: cloudpilot-localstack
     ports:
       - "4566:4566"
