@@ -21,6 +21,9 @@ paths = [
   # Commit-SHA pin manifests (40-char git SHAs falsely matched by generic-api-key rule).
   '''^ai/eval/benchmark_v2/benchmark_v1_commits\.json$''',
   '''^ai/eval/research_protocol/(?:smoke|experiment)_output/reproducibility_manifest\.json$''',
+  # Secret-detection tests: fake GitHub token (ghp_aaaa…) and fake AWS key id in a CFN template.
+  '''^ai/tests/test_m1_intelligence_and_models\.py$''',
+  '''^ai/tests/test_policy_rag_and_terraform\.py$''',
 ]
 regexes = [
   # Placeholders in example env files ("replace-with-…").
