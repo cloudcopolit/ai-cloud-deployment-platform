@@ -88,10 +88,15 @@ resource "aws_ecs_service" "app" {
   desired_count                      = var.desired_count
   launch_type                        = "FARGATE"
   health_check_grace_period_seconds  = 60
-  deployment_minimum_healthy_percent = 0
-  deployment_maximum_percent         = 100
+  deployment_minimum_healthy_percent = 100
+  deployment_maximum_percent         = 200
   propagate_tags                     = "SERVICE"
   wait_for_steady_state              = false # the runner waits and checks health itself
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
 
   network_configuration {
     subnets          = aws_subnet.public[*].id

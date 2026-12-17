@@ -287,12 +287,28 @@ def _component_to_cfn_resources(
         if alb_listener_id and ecs_binding.health_path is not None:
             svc_deps.append(alb_listener_id)
 
+        min_healthy = int(str(comp.config.get("deployment_minimum_healthy_percent") or 100))
+        max_percent = int(str(comp.config.get("deployment_maximum_percent") or 200))
+        cb_rollback = bool(
+            comp.config.get("circuit_breaker_rollback")
+            if comp.config.get("circuit_breaker_rollback") is not None
+            else True
+        )
         svc_props: dict[str, Any] = {
             "ServiceName": ecs_binding.service,
             "Cluster": _CFNTag("!Ref", cluster_id),
             "TaskDefinition": _CFNTag("!Ref", td_id),
             "DesiredCount": count,
             "LaunchType": "FARGATE",
+            "DeploymentConfiguration": {
+                "MinimumHealthyPercent": min_healthy,
+                "MaximumPercent": max_percent,
+                **(
+                    {"DeploymentCircuitBreaker": {"Enable": True, "Rollback": True}}
+                    if cb_rollback
+                    else {}
+                ),
+            },
         }
         if public_subnets is not None and service_sg_id:
             svc_props["NetworkConfiguration"] = {
@@ -596,6 +612,27 @@ def _component_to_cfn_resources(
                     "BillingMode": "PAY_PER_REQUEST",
                     "AttributeDefinitions": [{"AttributeName": "pk", "AttributeType": "S"}],
                     "KeySchema": [{"AttributeName": "pk", "KeyType": "HASH"}],
+                },
+            }
+        }
+
+    if comp.type == ComponentType.NGINX:
+        return {
+            lid: {
+                "Type": "AWS::EC2::SecurityGroup",
+                **base_kwargs,
+                "Properties": {
+                    "GroupDescription": "Nginx reverse proxy HTTP/HTTPS ingress security group",
+                    **({"VpcId": vpc_ref} if vpc_ref is not None else {}),
+                    "SecurityGroupIngress": [
+                        {"IpProtocol": "tcp", "FromPort": 80, "ToPort": 80, "CidrIp": "0.0.0.0/0"},
+                        {
+                            "IpProtocol": "tcp",
+                            "FromPort": 443,
+                            "ToPort": 443,
+                            "CidrIp": "0.0.0.0/0",
+                        },
+                    ],
                 },
             }
         }

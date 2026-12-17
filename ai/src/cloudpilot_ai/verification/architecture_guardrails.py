@@ -11,7 +11,14 @@ from cloudpilot_ai.architecture.grounded_cost import ground_cost_line
 from cloudpilot_ai.aws.doc_ingestor import CITATION_ID, app_runner_policy_cards
 from cloudpilot_ai.aws.policy_rag import PolicyDoc
 from cloudpilot_ai.aws.vector_rag import FULL_VALID_POLICY_IDS, citation_ids
-from cloudpilot_ai.contracts import ArchitecturePlan, Component, PriceRateEvidence, Strict
+from cloudpilot_ai.contracts import (
+    ArchitecturePlan,
+    Component,
+    ComponentType,
+    PriceRateEvidence,
+    RolloutStrategy,
+    Strict,
+)
 from cloudpilot_ai.deployment.cfn_generator import DeploymentArtifact
 
 _CITATION_RE = re.compile(rf"\[({CITATION_ID})\]")
@@ -184,6 +191,39 @@ def verify_architecture_guardrails(
         _check_citations(risk.message, "risk")
 
     _check_citations(plan.security.model_dump_json(), "security design")
+    if plan.topology is not None:
+        _check_citations(plan.topology.model_dump_json(), "topology design")
+        by_id = {c.id: c for c in plan.components}
+        for spec in plan.topology.scaling:
+            comp = by_id.get(spec.component_id)
+            if comp is not None and isinstance(comp.config.get("desired_count"), int):
+                if comp.config["desired_count"] != spec.desired_instances:
+                    violations.append(
+                        f"ScalingSpec desired_instances ({spec.desired_instances}) does not match "
+                        f"component '{spec.component_id}' desired_count "
+                        f"({comp.config['desired_count']})."
+                    )
+    if plan.deployment_safety is not None:
+        _check_citations(plan.deployment_safety.model_dump_json(), "deployment safety design")
+        if (
+            plan.deployment_safety.zero_downtime_capable
+            and plan.deployment_safety.rollout_strategy == RolloutStrategy.ROLLING
+        ):
+            for comp in plan.components:
+                if comp.type != ComponentType.ECS_SERVICE:
+                    continue
+                min_h = comp.config.get("deployment_minimum_healthy_percent")
+                max_p = comp.config.get("deployment_maximum_percent")
+                if isinstance(min_h, int) and min_h < 100:
+                    violations.append(
+                        f"ECS component '{comp.id}' sets deployment_minimum_healthy_percent="
+                        f"{min_h} (< 100), violating zero-downtime rolling update safety."
+                    )
+                if isinstance(min_h, int) and isinstance(max_p, int) and max_p <= min_h:
+                    violations.append(
+                        f"ECS component '{comp.id}' sets deployment_maximum_percent={max_p} <= "
+                        f"minimum_healthy_percent={min_h}, preventing rolling surge."
+                    )
     for line in plan.cost.lines:
         _check_citations(line.basis, f"cost line '{line.component_id}'")
     if _SECRET_LEAK_RE.search(plan.model_dump_json()):

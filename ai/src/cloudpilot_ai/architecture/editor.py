@@ -240,7 +240,7 @@ def _deterministic_chat_parse(message: str, plan: ArchitecturePlan, seq: int) ->
                 )
             )
         for c in plan.components:
-            if c.type in {ComponentType.ECS_SERVICE, ComponentType.OTHER} and (
+            if c.type in {ComponentType.ECS_SERVICE, ComponentType.EC2, ComponentType.OTHER} and (
                 c.id in low or "ec2" in low or "ecs" in low or "service" in low
             ):
                 ops.append(
@@ -293,16 +293,34 @@ def _deterministic_chat_parse(message: str, plan: ArchitecturePlan, seq: int) ->
                 )
             )
 
-    # 4. "add ec2"
+    # 4. "add ec2" / "add nginx"
     if "add" in low and "ec2" in low:
         ec2_id = "ec2-app" if "ec2-app" not in comp_ids else f"ec2-{len(comp_ids) + 1}"
         ops.append(
             EditOperation(
                 op="add_component",
                 component_id=ec2_id,
-                component_type=ComponentType.OTHER,
+                component_type=ComponentType.EC2,
                 config_patch={"instance_type": "t4g.micro"},
                 rationale="Added Amazon EC2 compute instance per user chat request.",
+                source="chat",
+                timestamp_seq=seq,
+            )
+        )
+
+    if "add" in low and "nginx" in low:
+        nginx_id = "nginx" if "nginx" not in comp_ids else f"nginx-{len(comp_ids) + 1}"
+        ops.append(
+            EditOperation(
+                op="add_component",
+                component_id=nginx_id,
+                component_type=ComponentType.NGINX,
+                config_patch={
+                    "listen_ports": ["80", "443"],
+                    "tls_termination": "lets_encrypt_certbot",
+                    "reload_cmd": "nginx -t && nginx -s reload",
+                },
+                rationale="Added Nginx reverse proxy per user chat request.",
                 source="chat",
                 timestamp_seq=seq,
             )
@@ -373,7 +391,8 @@ def _deterministic_chat_parse(message: str, plan: ArchitecturePlan, seq: int) ->
             "lambda": ComponentType.LAMBDA,
             "ecs": ComponentType.ECS_SERVICE,
             "ecs_service": ComponentType.ECS_SERVICE,
-            "ec2": ComponentType.OTHER,
+            "ec2": ComponentType.EC2,
+            "nginx": ComponentType.NGINX,
             "sqs": ComponentType.SQS,
             "rds": ComponentType.RDS,
             "elasticache": ComponentType.ELASTICACHE,
@@ -442,8 +461,8 @@ def parse_chat_edits(
                         "Use existing component_ids when modifying/connecting. "
                         "Allowed op values: add_component, remove_component, update_config, "
                         "connect, disconnect, replace_type. "
-                        "Allowed component_type values: ecs_service, lambda, alb, rds, "
-                        "elasticache, s3, cloudfront, ecr, secrets_manager, vpc, route53, "
+                        "Allowed component_type values: ecs_service, ec2, nginx, lambda, alb, "
+                        "rds, elasticache, s3, cloudfront, ecr, secrets_manager, vpc, route53, "
                         "cloudwatch, sqs, other."
                     ),
                     user=f"Current components: {comp_desc}\nUser message: {message}",
@@ -625,10 +644,68 @@ def apply_edits_and_merge(
             f"({sign}${cost_delta:.2f}/mo)"
         )
 
+    known = set(comp_map)
+    updated_topology = plan.topology
+    if updated_topology is not None:
+        new_routes = [r for r in updated_topology.ingress_routes if r.target_component_id in known]
+        new_links = [
+            link
+            for link in updated_topology.service_links
+            if link.source_component_id in known and link.target_component_id in known
+        ]
+        new_scaling = []
+        for spec in updated_topology.scaling:
+            if spec.component_id not in known:
+                continue
+            comp_cfg = comp_map[spec.component_id].config
+            des = int(str(comp_cfg.get("desired_count") or spec.desired_instances))
+            min_i = min(des, int(str(comp_cfg.get("min_capacity") or spec.min_instances)))
+            max_i = max(des, int(str(comp_cfg.get("max_capacity") or spec.max_instances)))
+            new_scaling.append(
+                spec.model_copy(
+                    update={
+                        "min_instances": max(1, min_i),
+                        "desired_instances": max(1, des),
+                        "max_instances": max(1, max_i),
+                    }
+                )
+            )
+        new_proxy = updated_topology.reverse_proxy
+        if new_proxy is not None:
+            valid_upstreams = [u for u in new_proxy.upstreams if u.target_component_id in known]
+            new_proxy = (
+                new_proxy.model_copy(update={"upstreams": valid_upstreams})
+                if valid_upstreams
+                else None
+            )
+        updated_topology = updated_topology.model_copy(
+            update={
+                "ingress_routes": new_routes,
+                "service_links": new_links,
+                "scaling": new_scaling,
+                "multi_server": any(
+                    s.max_instances > 1 or s.desired_instances > 1 for s in new_scaling
+                ),
+                "reverse_proxy": new_proxy,
+            }
+        )
+
+    updated_safety = plan.deployment_safety
+    if updated_safety is not None:
+        updated_safety = updated_safety.model_copy(
+            update={
+                "health_checks": [
+                    hc for hc in updated_safety.health_checks if hc.component_id in known
+                ]
+            }
+        )
+
     updated_plan = plan.model_copy(
         update={
             "components": new_components,
             "cost": new_cost,
+            "topology": updated_topology,
+            "deployment_safety": updated_safety,
         }
     )
     return updated_plan, applied, conflicts, diff

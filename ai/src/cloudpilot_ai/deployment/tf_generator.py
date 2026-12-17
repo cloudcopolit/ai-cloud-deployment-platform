@@ -44,6 +44,12 @@ def generate_tf_template(
     ecs_comp = next((c for c in plan.components if c.type == ComponentType.ECS_SERVICE), None)
     rds_comp = next((c for c in plan.components if c.type == ComponentType.RDS), None)
     has_alb = any(c.type == ComponentType.ALB for c in plan.components)
+    has_nginx = any(c.type == ComponentType.NGINX for c in plan.components)
+    safety = plan.deployment_safety
+    dereg_delay = safety.deregistration_delay_sec if safety is not None else 30
+    hc_by_comp = {hc.component_id: hc for hc in safety.health_checks} if safety is not None else {}
+    ingress_routes = plan.topology.ingress_routes if plan.topology is not None else []
+    route_tg_map: dict[str, str] = {}
 
     if ecs_comp is not None:
         blocks.extend(
@@ -140,23 +146,101 @@ def generate_tf_template(
             continue
         name = _tf_name(comp.id)
         if comp.type == ComponentType.ALB:
-            tport = int(str(comp.config.get("target_port") or 8000))
-            path = json.dumps(health_path(comp))
+            default_route = next(
+                (r for r in ingress_routes if r.match_type == "default"),
+                ingress_routes[0] if ingress_routes else None,
+            )
+            tport = (
+                default_route.target_port
+                if default_route is not None
+                else int(str(comp.config.get("target_port") or 8000))
+            )
+            default_hc = (
+                hc_by_comp.get(default_route.target_component_id)
+                if default_route is not None
+                else None
+            )
+            path = json.dumps(
+                default_hc.path
+                if default_hc is not None and default_hc.path
+                else (
+                    default_route.health_check_path
+                    if default_route is not None
+                    else health_path(comp)
+                )
+            )
+            hc_interval = default_hc.interval_sec if default_hc is not None else 15
+            hc_timeout = default_hc.timeout_sec if default_hc is not None else 5
+            hc_healthy = default_hc.healthy_threshold if default_hc is not None else 2
+            hc_unhealthy = default_hc.unhealthy_threshold if default_hc is not None else 3
+            if default_route is not None:
+                route_tg_map[default_route.target_component_id] = f"{name}_tg"
+
             blocks.append(
                 f'resource "aws_lb" "{name}" {{\n  name               = "{name}"\n'
                 '  load_balancer_type = "application"\n'
                 f"  subnets            = {subnet_list_expr}\n"
                 "  security_groups    = [aws_security_group.alb.id]\n}\n\n"
-                f'resource "aws_lb_target_group" "{name}_tg" {{\n  name        = "{name}-tg"\n'
-                f"  port        = {tport}\n"
-                f'  protocol    = "HTTP"\n  target_type = "ip"\n  vpc_id      = {vpc_expr}\n'
-                f"  health_check {{\n    path = {path}\n  }}\n}}\n\n"
+                f'resource "aws_lb_target_group" "{name}_tg" {{\n'
+                f'  name                 = "{name}-tg"\n'
+                f"  port                 = {tport}\n"
+                f'  protocol             = "HTTP"\n  target_type          = "ip"\n'
+                f"  vpc_id               = {vpc_expr}\n"
+                f"  deregistration_delay = {dereg_delay}\n"
+                "  health_check {\n"
+                f"    path = {path}\n"
+                f"    interval = {hc_interval}\n"
+                f"    timeout = {hc_timeout}\n"
+                f"    healthy_threshold = {hc_healthy}\n"
+                f"    unhealthy_threshold = {hc_unhealthy}\n"
+                "  }\n}\n\n"
                 f'resource "aws_lb_listener" "{name}" {{\n'
                 f"  load_balancer_arn = aws_lb.{name}.arn\n"
                 '  port = 80\n  protocol = "HTTP"\n'
                 '  default_action {\n    type = "forward"\n'
                 f"    target_group_arn = aws_lb_target_group.{name}_tg.arn\n  }}\n}}\n"
             )
+            extra_routes = [
+                r
+                for r in ingress_routes
+                if default_route is None
+                or r.target_component_id != default_route.target_component_id
+            ]
+            for route in extra_routes:
+                r_tf = _tf_name(route.target_component_id)
+                tg_res = f"{name}_{r_tf}_tg"
+                route_tg_map[route.target_component_id] = tg_res
+                r_hc = hc_by_comp.get(route.target_component_id)
+                r_path = json.dumps(
+                    r_hc.path if r_hc is not None and r_hc.path else route.health_check_path
+                )
+                r_interval = r_hc.interval_sec if r_hc is not None else 15
+                r_timeout = r_hc.timeout_sec if r_hc is not None else 5
+                r_healthy = r_hc.healthy_threshold if r_hc is not None else 2
+                r_unhealthy = r_hc.unhealthy_threshold if r_hc is not None else 3
+                blocks.append(
+                    f'resource "aws_lb_target_group" "{tg_res}" {{\n'
+                    f'  name                 = "{r_tf[:26]}-tg"\n'
+                    f"  port                 = {route.target_port}\n"
+                    f'  protocol             = "HTTP"\n  target_type          = "ip"\n'
+                    f"  vpc_id               = {vpc_expr}\n"
+                    f"  deregistration_delay = {dereg_delay}\n"
+                    "  health_check {\n"
+                    f"    path = {r_path}\n"
+                    f"    interval = {r_interval}\n"
+                    f"    timeout = {r_timeout}\n"
+                    f"    healthy_threshold = {r_healthy}\n"
+                    f"    unhealthy_threshold = {r_unhealthy}\n"
+                    "  }\n}\n\n"
+                    f'resource "aws_lb_listener_rule" "{name}_{r_tf}" {{\n'
+                    f"  listener_arn = aws_lb_listener.{name}.arn\n"
+                    f"  priority     = {route.priority}\n"
+                    '  action {\n    type             = "forward"\n'
+                    f"    target_group_arn = aws_lb_target_group.{tg_res}.arn\n  }}\n"
+                    "  condition {\n    path_pattern {\n"
+                    f"      values = [{json.dumps(route.path_pattern)}]\n"
+                    "    }\n  }\n}\n"
+                )
         elif comp.type == ComponentType.ECS_SERVICE:
             binding = bindings[comp.id]
             image = (
@@ -176,6 +260,27 @@ def generate_tf_template(
             port = int(str(comp.config.get("port") or 8000))
             cpu = int(str(comp.config.get("cpu") or 256))
             mem = int(str(comp.config.get("memory") or 512))
+            min_healthy = int(
+                str(
+                    comp.config.get("deployment_minimum_healthy_percent")
+                    if comp.config.get("deployment_minimum_healthy_percent") is not None
+                    else (safety.minimum_healthy_percent if safety is not None else 100)
+                )
+            )
+            max_percent = int(
+                str(
+                    comp.config.get("deployment_maximum_percent")
+                    if comp.config.get("deployment_maximum_percent") is not None
+                    else (safety.maximum_percent if safety is not None else 200)
+                )
+            )
+            enable_cb = bool(
+                comp.config.get("circuit_breaker_rollback")
+                if comp.config.get("circuit_breaker_rollback") is not None
+                else (safety.rollback.automatic_rollback if safety is not None else True)
+            )
+            comp_hc = hc_by_comp.get(comp.id)
+            grace_sec = comp_hc.startup_grace_period_sec if comp_hc is not None else 60
             alb = next(
                 (
                     _tf_name(dep)
@@ -184,16 +289,28 @@ def generate_tf_template(
                 ),
                 None,
             )
-            service_network = ""
+            service_network = (
+                f"  deployment_minimum_healthy_percent = {min_healthy}\n"
+                f"  deployment_maximum_percent         = {max_percent}\n"
+            )
+            if enable_cb:
+                service_network += (
+                    "  deployment_circuit_breaker {\n"
+                    "    enable   = true\n"
+                    "    rollback = true\n"
+                    "  }\n"
+                )
             if vpc_comp is not None:
-                service_network = (
+                service_network += (
                     f"  network_configuration {{\n    subnets = {subnet_list_expr}\n"
                     "    security_groups = [aws_security_group.service.id]\n"
                     "    assign_public_ip = true\n  }\n"
                 )
             if alb is not None:
+                tg_ref = route_tg_map.get(comp.id, f"{alb}_tg")
                 service_network += (
-                    f"  load_balancer {{\n    target_group_arn = aws_lb_target_group.{alb}_tg.arn\n"
+                    f"  health_check_grace_period_seconds = {grace_sec}\n"
+                    f"  load_balancer {{\n    target_group_arn = aws_lb_target_group.{tg_ref}.arn\n"
                     f'    container_name = "{binding.service}"\n    container_port = {port}\n'
                     f"  }}\n  depends_on = [aws_lb_listener.{alb}]\n"
                 )
@@ -303,6 +420,31 @@ def generate_tf_template(
                 f'resource "aws_dynamodb_table" "{name}" {{\n  name         = "{comp.id}"\n'
                 '  billing_mode = "PAY_PER_REQUEST"\n  hash_key     = "pk"\n'
                 '  attribute {\n    name = "pk"\n    type = "S"\n  }\n}\n'
+            )
+        elif comp.type == ComponentType.NGINX:
+            if vpc_comp is not None:
+                blocks.append(
+                    f'resource "aws_security_group" "{name}_sg" {{\n'
+                    f'  name   = "cloudpilot-{name}-sg"\n  vpc_id = {vpc_expr}\n'
+                    '  ingress {\n    from_port   = 80\n    to_port     = 80\n'
+                    '    protocol    = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
+                    '  ingress {\n    from_port   = 443\n    to_port     = 443\n'
+                    '    protocol    = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
+                    '  egress {\n    from_port   = 0\n    to_port     = 0\n'
+                    '    protocol    = "-1"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n}\n'
+                )
+        elif comp.type == ComponentType.EC2:
+            itype = str(comp.config.get("instance_type") or "t4g.micro")
+            nginx_comp = next((c for c in plan.components if c.type == ComponentType.NGINX), None)
+            nginx_sg_line = (
+                f"  vpc_security_group_ids = [aws_security_group.{_tf_name(nginx_comp.id)}_sg.id]\n"
+                if (has_nginx and nginx_comp is not None and vpc_comp is not None)
+                else ""
+            )
+            blocks.append(
+                f'resource "aws_instance" "{name}" {{\n  ami           = "ami-0c55b159cbfafe1f0"\n'
+                f'  instance_type = "{itype}"\n'
+                f"{nginx_sg_line}}}\n"
             )
         else:
             itype = str(comp.config.get("instance_type") or "t4g.micro")

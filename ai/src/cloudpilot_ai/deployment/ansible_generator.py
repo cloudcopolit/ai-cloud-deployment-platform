@@ -14,11 +14,81 @@ from cloudpilot_ai.deployment.cfn_generator import (
 )
 
 
+def _render_nginx_conf(plan: ArchitecturePlan) -> str:
+    """Build an idempotent Nginx reverse-proxy config with upstream health params."""
+    proxy = plan.topology.reverse_proxy if plan.topology is not None else None
+    routes = plan.topology.ingress_routes if plan.topology is not None else []
+    upstreams = proxy.upstreams if proxy is not None else []
+    lines: list[str] = []
+    upstream_by_comp: dict[str, str] = {}
+    for up in upstreams:
+        upstream_by_comp[up.target_component_id] = up.name
+        lines.append(f"upstream {up.name} {{")
+        if up.load_balancing != "round_robin":
+            lines.append(f"    {up.load_balancing};")
+        for backend in up.backends:
+            lines.append(
+                f"    server {backend} max_fails={up.max_fails} "
+                f"fail_timeout={up.fail_timeout_sec}s;"
+            )
+        lines.append("}")
+        lines.append("")
+
+    max_body = proxy.client_max_body_size if proxy is not None else "10m"
+    read_timeout = proxy.proxy_read_timeout_sec if proxy is not None else 60
+    lines.extend(
+        [
+            "server {",
+            "    listen 80;",
+            f"    client_max_body_size {max_body};",
+            *(["    gzip on;"] if (proxy is None or proxy.gzip_enabled) else []),
+        ]
+    )
+    if routes and upstream_by_comp:
+        for route in routes:
+            up_name = upstream_by_comp.get(route.target_component_id)
+            if up_name is None:
+                continue
+            loc = "/" if route.path_pattern in {"/*", "/"} else route.path_pattern.rstrip("*")
+            lines.extend(
+                [
+                    f"    location {loc} {{",
+                    f"        proxy_pass http://{up_name};",
+                    "        proxy_set_header Host $host;",
+                    "        proxy_set_header X-Real-IP $remote_addr;",
+                    "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;",
+                    "        proxy_set_header X-Forwarded-Proto $scheme;",
+                    f"        proxy_read_timeout {read_timeout}s;",
+                    "    }",
+                ]
+            )
+    else:
+        fallback_up = upstreams[0].name if upstreams else "app_upstream"
+        lines.extend(
+            [
+                "    location / {",
+                f"        proxy_pass http://{fallback_up};",
+                "        proxy_set_header Host $host;",
+                "        proxy_set_header X-Real-IP $remote_addr;",
+                f"        proxy_read_timeout {read_timeout}s;",
+                "    }",
+            ]
+        )
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
 def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
     """Generate an idempotent Ansible playbook for installing and hardening services on EC2/VMs."""
     ecs_or_other = [
-        c for c in plan.components if c.type in {ComponentType.ECS_SERVICE, ComponentType.OTHER}
+        c
+        for c in plan.components
+        if c.type in {ComponentType.ECS_SERVICE, ComponentType.EC2, ComponentType.OTHER}
     ]
+    has_nginx = (
+        any(c.type == ComponentType.NGINX for c in plan.components)
+        or (plan.topology is not None and plan.topology.reverse_proxy is not None)
+    )
     ports = sorted(
         {
             int(str(c.config.get("port") or 8000))
@@ -29,12 +99,15 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
     )
     app_name = ecs_or_other[0].id if ecs_or_other else "cloudpilot-app"
     primary_port = ports[0]
+    packages = ["docker.io", "docker-compose-v2", "ufw", "curl"]
+    if has_nginx:
+        packages.append("nginx")
 
     tasks: list[dict[str, Any]] = [
         {
             "name": "Install base container and runtime packages",
             "ansible.builtin.apt": {
-                "name": ["docker.io", "docker-compose-v2", "ufw", "curl"],
+                "name": packages,
                 "state": "present",
                 "update_cache": True,
             },
@@ -52,13 +125,32 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
             "community.general.ufw": {"rule": "allow", "port": "22", "proto": "tcp"},
         },
     ]
-    for port in ports:
-        tasks.append(
-            {
-                "name": f"Allow application port {port}/tcp through UFW",
-                "community.general.ufw": {"rule": "allow", "port": str(port), "proto": "tcp"},
-            }
+    if has_nginx:
+        listen_ports = (
+            plan.topology.reverse_proxy.listen_ports
+            if (plan.topology is not None and plan.topology.reverse_proxy is not None)
+            else [80, 443]
         )
+        for lport in listen_ports:
+            tasks.append(
+                {
+                    "name": f"Allow Nginx port {lport}/tcp through UFW",
+                    "community.general.ufw": {"rule": "allow", "port": str(lport), "proto": "tcp"},
+                }
+            )
+    else:
+        for port in ports:
+            tasks.append(
+                {
+                    "name": f"Allow application port {port}/tcp through UFW",
+                    "community.general.ufw": {"rule": "allow", "port": str(port), "proto": "tcp"},
+                }
+            )
+    bind_spec = (
+        f"127.0.0.1:{primary_port}:{primary_port}"
+        if has_nginx
+        else f"{primary_port}:{primary_port}"
+    )
     tasks.extend(
         [
             {
@@ -77,7 +169,7 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
                     "content": (
                         f"[Unit]\nDescription={app_name}\nAfter=docker.service\n\n"
                         f"[Service]\nRestart=always\n"
-                        f"ExecStart=/usr/bin/docker run --rm -p {primary_port}:{primary_port} "
+                        f"ExecStart=/usr/bin/docker run --rm -p {bind_spec} "
                         f"--env-file /etc/cloudpilot/{app_name}.env {app_name}:latest\n\n"
                         "[Install]\nWantedBy=multi-user.target\n"
                     ),
@@ -94,6 +186,36 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
             },
         ]
     )
+    if has_nginx:
+        reload_cmd = (
+            plan.topology.reverse_proxy.zero_downtime_reload_cmd
+            if (plan.topology is not None and plan.topology.reverse_proxy is not None)
+            else "nginx -t && nginx -s reload"
+        )
+        tasks.extend(
+            [
+                {
+                    "name": "Write Nginx reverse-proxy site configuration",
+                    "ansible.builtin.copy": {
+                        "dest": "/etc/nginx/sites-available/cloudpilot.conf",
+                        "mode": "0644",
+                        "content": _render_nginx_conf(plan),
+                    },
+                },
+                {
+                    "name": "Enable CloudPilot Nginx site",
+                    "ansible.builtin.file": {
+                        "src": "/etc/nginx/sites-available/cloudpilot.conf",
+                        "dest": "/etc/nginx/sites-enabled/cloudpilot.conf",
+                        "state": "link",
+                    },
+                },
+                {
+                    "name": "Validate Nginx syntax and perform zero-downtime reload",
+                    "ansible.builtin.shell": reload_cmd,
+                },
+            ]
+        )
 
     playbook = [
         {

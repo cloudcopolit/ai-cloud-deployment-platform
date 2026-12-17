@@ -21,12 +21,21 @@ from cloudpilot_ai.contracts import (
     ComponentType,
     CostEstimate,
     CostLine,
+    DeploymentSafetyDesign,
     DetectedService,
     Finding,
+    HealthCheckSpec,
     Impact,
+    IngressRoute,
+    RollbackSpec,
+    RolloutStrategy,
+    ScalingSpec,
     SecurityDesign,
+    ServiceLink,
     ServiceType,
     Severity,
+    TopologyDesign,
+    TopologyPattern,
 )
 
 ARCHETYPE = "container-postgres"
@@ -134,6 +143,7 @@ def design(
                 "scheme": "internet-facing",
                 "listener": "HTTP:80",
                 "health_check_path": health,
+                "deregistration_delay_sec": 30,
                 "ingress": "only the CIDR you allow at deploy time",
             },
             rationale=(
@@ -182,6 +192,9 @@ def design(
                 "desired_count": DESIRED_COUNT,
                 "container_port": service.port,
                 "health_path": health,
+                "az_spread": 2,
+                "deployment_minimum_healthy_percent": 100,
+                "deployment_maximum_percent": 200,
                 "image": "supplied at deploy time, pinned by digest",
                 "assign_public_ip": True,
                 "env_names": env_names,
@@ -277,6 +290,107 @@ def design(
         archetype=ARCHETYPE,
         automated=True,
         components=components,
+        topology=TopologyDesign(
+            pattern=TopologyPattern.MULTI_INSTANCE_HA,
+            summary=(
+                f"Single HTTP container service ({service.name}) on ECS Fargate behind a 2-AZ "
+                "Application Load Balancer with private RDS PostgreSQL; ready to scale to >=2 "
+                "tasks without code changes."
+            ),
+            multi_service=False,
+            multi_server=False,
+            ingress_routes=[
+                IngressRoute(
+                    priority=10,
+                    match_type="default",
+                    path_pattern="/*",
+                    target_component_id=app_id,
+                    target_port=service.port,
+                    health_check_path=health,
+                )
+            ],
+            service_links=[
+                ServiceLink(
+                    source_component_id="alb",
+                    target_component_id=app_id,
+                    protocol="http",
+                    port=service.port,
+                    discovery="internal_alb",
+                    isolation_note=(
+                        "ALB forwards healthy traffic only; task SG accepts only ALB SG."
+                    ),
+                ),
+                ServiceLink(
+                    source_component_id=app_id,
+                    target_component_id="db",
+                    protocol="postgres",
+                    port=5432,
+                    discovery="managed_endpoint",
+                    isolation_note=(
+                        "Private subnets only; RDS SG allows port 5432 solely from task SG."
+                    ),
+                ),
+            ],
+            scaling=[
+                ScalingSpec(
+                    component_id=app_id,
+                    min_instances=DESIRED_COUNT,
+                    desired_instances=DESIRED_COUNT,
+                    max_instances=DESIRED_COUNT,
+                    availability_zones=2,
+                    placement_strategy="spread_across_az",
+                    scaling_metric="cpu_utilization",
+                    target_value=70.0,
+                    stateless_required=True,
+                    session_state_store="rds",
+                    shared_storage_note=(
+                        "Externalized PostgreSQL and Secrets Manager keep the task stateless so "
+                        "increasing desired_count >= 2 across 2 AZs requires no app changes."
+                    ),
+                )
+            ],
+        ),
+        deployment_safety=DeploymentSafetyDesign(
+            zero_downtime_capable=True,
+            rollout_strategy=RolloutStrategy.ROLLING,
+            minimum_healthy_percent=100,
+            maximum_percent=200,
+            deregistration_delay_sec=30,
+            graceful_shutdown_timeout_sec=30,
+            health_checks=[
+                HealthCheckSpec(
+                    component_id=app_id,
+                    protocol="HTTP",
+                    path=health,
+                    port=service.port,
+                    interval_sec=15,
+                    timeout_sec=5,
+                    healthy_threshold=2,
+                    unhealthy_threshold=3,
+                    startup_grace_period_sec=60,
+                )
+            ],
+            rollback=RollbackSpec(
+                automatic_rollback=True,
+                mechanism="ecs_circuit_breaker",
+                failure_triggers=[
+                    f"New task fails ALB health check on {health}",
+                    "Replacement task crashes before reaching steady state",
+                ],
+                max_rollback_time_sec=180,
+            ),
+            db_migration_policy="expand_and_contract",
+            pre_deploy_checks=[
+                "OpenTofu plan verified and human-approved",
+                "Image pinned by immutable SHA-256 digest",
+                "Database migrations confirmed backward-compatible during rollout overlap",
+            ],
+            operational_notes=[
+                "Rolling update (100% min healthy / 200% max) launches the new task and waits for "
+                f"{health} to pass before draining the old task for 30s.",
+                "Automatic ECS circuit breaker rolls back if the new revision fails health checks.",
+            ],
+        ),
         assumptions=[
             Assumption(
                 statement="Monthly figures assume 730 hours of uptime and on-demand prices.",
