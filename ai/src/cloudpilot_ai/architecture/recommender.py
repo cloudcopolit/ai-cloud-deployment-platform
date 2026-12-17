@@ -26,14 +26,25 @@ from cloudpilot_ai.contracts import (
     ComponentType,
     CostEstimate,
     CostLine,
+    DeploymentSafetyDesign,
     DetectedService,
     Finding,
+    HealthCheckSpec,
     Impact,
+    IngressRoute,
+    NginxProxySpec,
+    NginxUpstream,
     PriceRateEvidence,
+    RollbackSpec,
+    RolloutStrategy,
+    ScalingSpec,
     SecurityDesign,
+    ServiceLink,
     ServiceType,
     Severity,
     Strict,
+    TopologyDesign,
+    TopologyPattern,
     WorkloadProfile,
 )
 from cloudpilot_ai.verification.architecture_guardrails import verify_architecture_guardrails
@@ -173,6 +184,8 @@ def _calculate_fargate_sizing(
 # Fallback monthly USD rates ONLY for genuinely unpriced components (VPC is $0 by AWS design).
 _FALLBACK_UNIT_PRICES: dict[ComponentType, tuple[float, str]] = {
     ComponentType.VPC: (0.0, "VPC, subnets, and route tables carry no base hourly charge"),
+    ComponentType.EC2: (7.59, "1 t4g.micro EC2 host x 730h (fallback)"),
+    ComponentType.NGINX: (0.0, "Open-source Nginx reverse proxy co-hosted on server ($0 license)"),
     ComponentType.OTHER: (7.59, "1 t4g.micro EC2/custom compute baseline x 730h (fallback)"),
 }
 
@@ -598,6 +611,529 @@ def recompute_cost(
     )
 
 
+def _service_route_path(
+    svc: DetectedService, svc_id: str, idx: int, total_http: int
+) -> tuple[str, Literal["path", "default"]]:
+    """Assign deterministic ALB/Nginx routing rules for single- vs multi-service repos."""
+    if total_http == 1:
+        return "/*", "default"
+    if svc.service_type == ServiceType.WEB and idx == total_http - 1:
+        return "/*", "default"
+    if svc.service_type == ServiceType.API and svc_id in {"api", "backend"}:
+        return "/api/*", "path"
+    return f"/{svc_id}/*", "path"
+
+
+def _build_topology_and_safety(
+    *,
+    method: str,
+    hosting_mode: Literal["auto", "single_server_nginx"],
+    components: list[Component],
+    services: list[DetectedService],
+    service_comp_ids: dict[str, str],
+    http_services: list[DetectedService],
+    workload_profile: WorkloadProfile | None,
+    nginx_id: str | None = None,
+) -> tuple[TopologyDesign, DeploymentSafetyDesign]:
+    """Deterministically build v1.2 TopologyDesign and DeploymentSafetyDesign."""
+    has_rds = any(c.type == ComponentType.RDS for c in components)
+    has_redis = any(c.type == ComponentType.ELASTICACHE for c in components)
+    sqs_ids = [c.id for c in components if c.type == ComponentType.SQS]
+    rds_comps = [c for c in components if c.type == ComponentType.RDS]
+    redis_comps = [c for c in components if c.type == ComponentType.ELASTICACHE]
+    alb_comp = next((c for c in components if c.type == ComponentType.ALB), None)
+    by_id = {c.id: c for c in components}
+
+    if method == "static_site":
+        cf = next((c for c in components if c.type == ComponentType.CLOUDFRONT), None)
+        s3 = next((c for c in components if c.type == ComponentType.S3), None)
+        routes = (
+            [
+                IngressRoute(
+                    priority=10,
+                    match_type="default",
+                    path_pattern="/*",
+                    target_component_id=cf.id,
+                    target_port=443,
+                    health_check_path="/",
+                )
+            ]
+            if cf is not None
+            else []
+        )
+        links = (
+            [
+                ServiceLink(
+                    source_component_id=cf.id,
+                    target_component_id=s3.id,
+                    protocol="https",
+                    port=443,
+                    discovery="managed_endpoint",
+                    isolation_note=(
+                        "CloudFront accesses private S3 bucket via Origin Access Control."
+                    ),
+                )
+            ]
+            if cf is not None and s3 is not None
+            else []
+        )
+        topology = TopologyDesign(
+            pattern=TopologyPattern.STATIC_CDN,
+            summary=(
+                "Static assets hosted in private Amazon S3 and served globally over HTTPS "
+                "via CloudFront CDN."
+            ),
+            multi_service=False,
+            multi_server=False,
+            ingress_routes=routes,
+            service_links=links,
+            scaling=[],
+        )
+        safety = DeploymentSafetyDesign(
+            zero_downtime_capable=True,
+            rollout_strategy=RolloutStrategy.IMMUTABLE_STATIC,
+            minimum_healthy_percent=100,
+            maximum_percent=200,
+            deregistration_delay_sec=0,
+            graceful_shutdown_timeout_sec=5,
+            health_checks=[],
+            rollback=RollbackSpec(
+                automatic_rollback=False,
+                mechanism="manual",
+                failure_triggers=["Broken frontend bundle detected after CloudFront invalidation"],
+                max_rollback_time_sec=120,
+            ),
+            db_migration_policy="not_applicable",
+            pre_deploy_checks=[
+                "Build static bundle with content-hashed filenames before upload",
+                "Keep S3 object versioning enabled for instant rollback",
+            ],
+            operational_notes=[
+                "Upload hashed assets before updating index.html and issuing a "
+                "CloudFront invalidation."
+            ],
+        )
+        return topology, safety
+
+    if method == "serverless":
+        lambda_comps = [c for c in components if c.type == ComponentType.LAMBDA]
+        links: list[ServiceLink] = []
+        for lc in lambda_comps:
+            for ds_id in (*sqs_ids, *(c.id for c in rds_comps), *(c.id for c in redis_comps)):
+                if ds_id in lc.depends_on:
+                    proto: Literal["sqs", "redis", "postgres", "mysql", "https"] = (
+                        "sqs"
+                        if ds_id in sqs_ids
+                        else (
+                            "redis"
+                            if by_id[ds_id].type == ComponentType.ELASTICACHE
+                            else "postgres"
+                        )
+                    )
+                    links.append(
+                        ServiceLink(
+                            source_component_id=lc.id,
+                            target_component_id=ds_id,
+                            protocol=proto,
+                            discovery="queue" if proto == "sqs" else "managed_endpoint",
+                            isolation_note=(
+                                "Least-privilege IAM role scoped to target resource ARN."
+                            ),
+                        )
+                    )
+        topology = TopologyDesign(
+            pattern=TopologyPattern.SERVERLESS,
+            summary=(
+                f"Event/HTTP-driven AWS Lambda topology for {len(lambda_comps)} function(s) "
+                "with automatic per-request scaling and zero idle server overhead."
+            ),
+            multi_service=len(services) > 1,
+            multi_server=True,
+            ingress_routes=[],
+            service_links=links,
+            scaling=[],
+        )
+        safety = DeploymentSafetyDesign(
+            zero_downtime_capable=True,
+            rollout_strategy=RolloutStrategy.CANARY,
+            minimum_healthy_percent=100,
+            maximum_percent=200,
+            deregistration_delay_sec=15,
+            graceful_shutdown_timeout_sec=15,
+            health_checks=[],
+            rollback=RollbackSpec(
+                automatic_rollback=True,
+                mechanism="lambda_alias_revert",
+                failure_triggers=[
+                    "CloudWatch error rate alarm breached during weighted alias shift",
+                    "Function throttle or timeout spike",
+                ],
+                max_rollback_time_sec=60,
+            ),
+            db_migration_policy="expand_and_contract" if has_rds else "not_applicable",
+            pre_deploy_checks=[
+                "Publish immutable Lambda version before shifting live alias traffic",
+                "Verify CloudWatch rollback alarm is attached to alias deployment",
+            ],
+            operational_notes=[
+                "Shift traffic progressively across Lambda alias weights "
+                "(e.g. 10% -> 100%) for zero-downtime updates."
+            ],
+        )
+        return topology, safety
+
+    ordered_http = [
+        *[s for s in http_services if s.service_type != ServiceType.WEB],
+        *[s for s in http_services if s.service_type == ServiceType.WEB],
+    ]
+
+    routes = []
+    health_checks: list[HealthCheckSpec] = []
+    for idx, svc in enumerate(ordered_http):
+        cid = service_comp_ids[svc.name]
+        path_pat, match_type = _service_route_path(svc, cid, idx, len(ordered_http))
+        port = svc.port or 8000
+        hpath = svc.health_endpoint or "/"
+        routes.append(
+            IngressRoute(
+                priority=(idx + 1) * 10,
+                match_type=match_type,
+                path_pattern=path_pat,
+                target_component_id=cid,
+                target_port=port,
+                health_check_path=hpath,
+            )
+        )
+        health_checks.append(
+            HealthCheckSpec(
+                component_id=cid,
+                protocol="HTTP",
+                path=hpath,
+                port=port,
+                interval_sec=15,
+                timeout_sec=5,
+                healthy_threshold=2,
+                unhealthy_threshold=3,
+                startup_grace_period_sec=30 if hosting_mode == "single_server_nginx" else 60,
+            )
+        )
+
+    links = []
+    for svc in services:
+        cid = service_comp_ids[svc.name]
+        for rc in rds_comps:
+            eng = str(rc.config.get("engine") or "postgres").lower()
+            is_mysql = "mysql" in eng or "mariadb" in eng
+            links.append(
+                ServiceLink(
+                    source_component_id=cid,
+                    target_component_id=rc.id,
+                    protocol="mysql" if is_mysql else "postgres",
+                    port=3306 if is_mysql else 5432,
+                    discovery="managed_endpoint",
+                    isolation_note=(
+                        "Private subnets only; RDS SG allows ingress strictly from app SG."
+                    ),
+                )
+            )
+        for cc in redis_comps:
+            links.append(
+                ServiceLink(
+                    source_component_id=cid,
+                    target_component_id=cc.id,
+                    protocol="redis",
+                    port=6379,
+                    discovery="managed_endpoint",
+                    isolation_note=(
+                        "Private VPC cache tier; ElastiCache SG restricted to compute SG."
+                    ),
+                )
+            )
+        for qid in sqs_ids:
+            links.append(
+                ServiceLink(
+                    source_component_id=cid,
+                    target_component_id=qid,
+                    protocol="sqs",
+                    discovery="queue",
+                    isolation_note=(
+                        "Decoupled async queue with IAM least-privilege Send/Receive policy."
+                    ),
+                )
+            )
+
+    if hosting_mode == "single_server_nginx" and nginx_id is not None:
+        upstreams: list[NginxUpstream] = []
+        scaling: list[ScalingSpec] = []
+        for svc in services:
+            cid = service_comp_ids[svc.name]
+            port = svc.port or 8000
+            if svc in http_services:
+                upstreams.append(
+                    NginxUpstream(
+                        name=f"{re.sub(r'[^a-z0-9_-]+', '_', cid)}_upstream"[:64],
+                        target_component_id=cid,
+                        backends=[f"127.0.0.1:{port}", f"127.0.0.1:{port + 1}"],
+                        load_balancing="least_conn",
+                        max_fails=3,
+                        fail_timeout_sec=30,
+                    )
+                )
+                links.append(
+                    ServiceLink(
+                        source_component_id=nginx_id,
+                        target_component_id=cid,
+                        protocol="http",
+                        port=port,
+                        discovery="localhost_upstream",
+                        isolation_note=(
+                            "App binds strictly to 127.0.0.1; firewall/SG exposes "
+                            "only Nginx ports 80/443."
+                        ),
+                    )
+                )
+            scaling.append(
+                ScalingSpec(
+                    component_id=cid,
+                    min_instances=1,
+                    desired_instances=1,
+                    max_instances=1,
+                    availability_zones=1,
+                    placement_strategy="single_host",
+                    scaling_metric="none",
+                    target_value=None,
+                    stateless_required=False,
+                    session_state_store=(
+                        "redis_elasticache"
+                        if has_redis
+                        else ("rds" if has_rds else "none_stateless")
+                    ),
+                    shared_storage_note=(
+                        "Single EC2 host: vertical scaling or moving behind an ALB + 2nd host "
+                        "is required for host-level HA."
+                    ),
+                )
+            )
+        reverse_proxy = NginxProxySpec(
+            mode="single_server_reverse_proxy",
+            listen_ports=[80, 443],
+            tls_termination="lets_encrypt_certbot",
+            http_to_https_redirect=True,
+            gzip_enabled=True,
+            client_max_body_size="10m",
+            proxy_read_timeout_sec=60,
+            upstreams=upstreams
+            or [
+                NginxUpstream(
+                    name="app_upstream",
+                    target_component_id=service_comp_ids[services[0].name],
+                    backends=["127.0.0.1:8000", "127.0.0.1:8001"],
+                )
+            ],
+            zero_downtime_reload_cmd="nginx -t && nginx -s reload",
+        )
+        topology = TopologyDesign(
+            pattern=TopologyPattern.SINGLE_SERVER_NGINX,
+            summary=(
+                "Single-server EC2 host running Nginx reverse proxy on ports 80/443 in front of "
+                f"{len(services)} local service(s) with blue/green upstream slots for "
+                "graceful updates."
+            ),
+            multi_service=len(services) > 1,
+            multi_server=False,
+            ingress_routes=routes,
+            service_links=links,
+            scaling=scaling,
+            reverse_proxy=reverse_proxy,
+        )
+        safety = DeploymentSafetyDesign(
+            zero_downtime_capable=True,
+            rollout_strategy=RolloutStrategy.NGINX_RELOAD,
+            minimum_healthy_percent=100,
+            maximum_percent=200,
+            deregistration_delay_sec=30,
+            graceful_shutdown_timeout_sec=30,
+            health_checks=health_checks,
+            rollback=RollbackSpec(
+                automatic_rollback=True,
+                mechanism="nginx_upstream_revert",
+                failure_triggers=[
+                    "New slot fails localhost health probe before Nginx upstream switch",
+                    "nginx -t configuration validation fails",
+                ],
+                max_rollback_time_sec=30,
+            ),
+            db_migration_policy="pre_deploy_backward_compatible" if has_rds else "not_applicable",
+            pre_deploy_checks=[
+                "Start new revision on standby localhost port and verify HTTP 200 health check",
+                "Run `nginx -t` syntax validation before `nginx -s reload`",
+            ],
+            operational_notes=[
+                "Nginx graceful reload drains in-flight requests on old workers while "
+                "routing new requests to the updated upstream port.",
+                "Single-host topology gives zero-downtime app updates; add a second "
+                "EC2 host + ALB for host-failure HA.",
+            ],
+        )
+        return topology, safety
+
+    web_svcs = [s for s in http_services if s.service_type == ServiceType.WEB]
+    api_svcs = [s for s in http_services if s.service_type == ServiceType.API]
+    for web_s in web_svcs:
+        for api_s in api_svcs:
+            links.append(
+                ServiceLink(
+                    source_component_id=service_comp_ids[web_s.name],
+                    target_component_id=service_comp_ids[api_s.name],
+                    protocol="http",
+                    port=api_s.port or 8000,
+                    discovery="ecs_service_connect",
+                    isolation_note=(
+                        "Private VPC communication via ECS Service Connect; API SG "
+                        "restricts ingress to ALB and web SG."
+                    ),
+                )
+            )
+    if alb_comp is not None:
+        for svc in http_services:
+            links.append(
+                ServiceLink(
+                    source_component_id=alb_comp.id,
+                    target_component_id=service_comp_ids[svc.name],
+                    protocol="http",
+                    port=svc.port or 8000,
+                    discovery="internal_alb",
+                    isolation_note=(
+                        "ALB forwards healthy traffic only; ECS task SG accepts "
+                        "ingress solely from ALB SG."
+                    ),
+                )
+            )
+
+    wp_ratio = workload_profile.peak_to_avg_ratio if workload_profile else 1.0
+    scaling = []
+    any_multi_server = False
+    for svc in services:
+        cid = service_comp_ids[svc.name]
+        comp = by_id[cid]
+        min_i = int(str(comp.config.get("min_capacity") or comp.config.get("desired_count") or 1))
+        des_i = int(str(comp.config.get("desired_count") or min_i))
+        max_i = max(des_i, int(str(comp.config.get("max_capacity") or des_i)))
+        if max_i > 1 or des_i > 1:
+            any_multi_server = True
+        is_worker = svc.service_type in {ServiceType.WORKER, ServiceType.CRON}
+        metric: Literal[
+            "cpu_utilization", "memory_utilization", "alb_request_count", "sqs_queue_depth", "none"
+        ] = (
+            "sqs_queue_depth"
+            if (is_worker and sqs_ids)
+            else ("alb_request_count" if (not is_worker and wp_ratio >= 4.0) else "cpu_utilization")
+        )
+        target_val = 100.0 if metric in {"sqs_queue_depth", "alb_request_count"} else 70.0
+        session_store: Literal[
+            "none_stateless", "redis_elasticache", "rds", "alb_sticky_sessions"
+        ] = "redis_elasticache" if has_redis else ("rds" if has_rds else "none_stateless")
+        storage_note = (
+            "Multiple instances/tasks share traffic across 2 AZs: keep containers stateless; store "
+            "uploads in S3 and sessions in Redis/RDS instead of local disk."
+            if max_i > 1
+            else (
+                "Baseline 1-task setup; keep the app stateless so scaling desired_count >= 2 "
+                "across 2 AZs requires no code changes."
+            )
+        )
+        scaling.append(
+            ScalingSpec(
+                component_id=cid,
+                min_instances=min_i,
+                desired_instances=des_i,
+                max_instances=max_i,
+                availability_zones=2,
+                placement_strategy="spread_across_az",
+                scaling_metric=metric,
+                target_value=target_val,
+                scale_out_cooldown_sec=60,
+                scale_in_cooldown_sec=300,
+                stateless_required=True,
+                session_state_store=session_store,
+                shared_storage_note=storage_note,
+            )
+        )
+
+    is_multi_service = len(services) > 1
+    pattern = (
+        TopologyPattern.MULTI_SERVICE_ALB if is_multi_service else TopologyPattern.MULTI_INSTANCE_HA
+    )
+    summary = (
+        f"Multi-service ECS Fargate topology ({len(services)} services: {len(http_services)} HTTP "
+        f"behind ALB path routing + {len(services) - len(http_services)} worker(s)) "
+        "spread across 2 Availability Zones."
+        if is_multi_service
+        else (
+            f"Horizontally scalable ECS Fargate topology for {services[0].name} behind an "
+            "Application Load Balancer across 2 Availability Zones "
+            f"({scaling[0].min_instances}-{scaling[0].max_instances} tasks)."
+        )
+    )
+    topology = TopologyDesign(
+        pattern=pattern,
+        summary=summary[:500],
+        multi_service=is_multi_service,
+        multi_server=any_multi_server,
+        ingress_routes=routes,
+        service_links=links,
+        scaling=scaling,
+        reverse_proxy=None,
+    )
+
+    high_sla = bool(workload_profile and workload_profile.availability_target >= 99.95)
+    rollout = RolloutStrategy.BLUE_GREEN if high_sla else RolloutStrategy.ROLLING
+    notes = [
+        "ECS starts replacement tasks (max 200%), verifies ALB health checks, drains old "
+        "tasks for 30s, then sends SIGTERM (min healthy 100%).",
+    ]
+    if any(s.min_instances == 1 for s in scaling):
+        notes.append(
+            "Zero-downtime updates work with 1 baseline task via 100%/200% rolling surge; "
+            "raise min_instances >= 2 for AZ-failure resilience."
+        )
+    if has_rds:
+        notes.append(
+            "Use expand-and-contract DB migrations so old and new containers can run "
+            "concurrently during rollout."
+        )
+    safety = DeploymentSafetyDesign(
+        zero_downtime_capable=True,
+        rollout_strategy=rollout,
+        minimum_healthy_percent=100,
+        maximum_percent=200,
+        deregistration_delay_sec=30,
+        graceful_shutdown_timeout_sec=30,
+        health_checks=health_checks,
+        rollback=RollbackSpec(
+            automatic_rollback=True,
+            mechanism="alb_target_group_revert" if high_sla else "ecs_circuit_breaker",
+            failure_triggers=[
+                "New task fails ALB health check threshold",
+                "Task exits or crash-loops before reaching steady state",
+            ],
+            max_rollback_time_sec=180,
+        ),
+        db_migration_policy="expand_and_contract" if has_rds else "not_applicable",
+        pre_deploy_checks=[
+            "OpenTofu/Terraform plan verified and human-approved",
+            "Container image pinned by immutable digest",
+            *(
+                ["Schema migration verified backward-compatible with active app version"]
+                if has_rds
+                else []
+            ),
+        ],
+        operational_notes=notes,
+    )
+    return topology, safety
+
+
 def _build_architecture(
     report: AnalysisReport,
     *,
@@ -606,6 +1142,7 @@ def _build_architecture(
     workload_profile: WorkloadProfile | None = None,
     llm: LLMGateway | None = None,
     grounded: bool = False,
+    hosting_mode: Literal["auto", "single_server_nginx"] = "auto",
 ) -> ArchitecturePlan:
     """Phase 2: Convert AnalysisReport (+ optional WorkloadProfile) into an ArchitecturePlan.
 
@@ -624,7 +1161,12 @@ def _build_architecture(
         except PriceTableMissing:
             region_fallback = True
 
-    if not grounded and workload_profile is None and prices is not None:
+    if (
+        not grounded
+        and workload_profile is None
+        and hosting_mode == "auto"
+        and prices is not None
+    ):
         from cloudpilot_ai.architecture import container_postgres
 
         elig = container_postgres.eligibility(report)
@@ -644,10 +1186,16 @@ def _build_architecture(
             )
 
     method = report.recommendation.method if report.recommendation else "container"
-    if workload_profile is not None and method != "static_site":
+    if hosting_mode == "single_server_nginx":
+        method = "single_server_nginx"
+    elif workload_profile is not None and method != "static_site":
         method = "serverless" if workload_profile.expected_users < 1000 else "container"
     used_ids: set[str] = set()
     components: list[Component] = []
+    services: list[DetectedService] = []
+    http_services: list[DetectedService] = []
+    service_comp_ids: dict[str, str] = {}
+    nginx_id: str | None = None
 
     if method == "static_site":
         s3_id = _slug("site-bucket", used_ids)
@@ -807,7 +1355,26 @@ def _build_architecture(
             s for s in services if s.service_type in {ServiceType.API, ServiceType.WEB}
         ]
         alb_id: str | None = None
-        if http_services and method != "serverless":
+        if hosting_mode == "single_server_nginx":
+            nginx_id = _slug("nginx", used_ids)
+            components.append(
+                Component(
+                    id=nginx_id,
+                    type=ComponentType.NGINX,
+                    depends_on=[vpc_id],
+                    config={
+                        "listen_ports": ["80", "443"],
+                        "tls_termination": "lets_encrypt_certbot",
+                        "reload_cmd": "nginx -t && nginx -s reload",
+                    },
+                    rationale=(
+                        "Nginx reverse proxy terminating HTTPS on ports 80/443, serving static "
+                        "assets, and routing traffic to local blue/green app upstream slots."
+                    ),
+                )
+            )
+            public_endpoints = [f"{nginx_id}:443", f"{nginx_id}:80"]
+        elif http_services and method != "serverless":
             alb_id = _slug("alb", used_ids)
             components.append(
                 Component(
@@ -818,15 +1385,51 @@ def _build_architecture(
                         "scheme": "internet-facing",
                         "listener": "HTTP:80",
                         "health_check_path": http_services[0].health_endpoint or "/",
+                        "deregistration_delay_sec": 30,
                     },
-                    rationale="Application Load Balancer terminating public HTTP traffic.",
+                    rationale=(
+                        "Application Load Balancer terminating public HTTP traffic with "
+                        + (
+                            f"path-based routing across {len(http_services)} HTTP services."
+                            if len(http_services) > 1
+                            else "health-checked target draining for zero-downtime rollouts."
+                        )
+                    ),
                 )
             )
-        public_endpoints = [f"{alb_id}:80"] if alb_id else []
+            public_endpoints = [f"{alb_id}:80"]
+        else:
+            public_endpoints = []
 
         for svc in services:
             svc_id = _slug(svc.name, used_ids)
-            if method == "serverless":
+            service_comp_ids[svc.name] = svc_id
+            if hosting_mode == "single_server_nginx":
+                deps = [vpc_id, secrets_id, logs_id, *db_deps]
+                if nginx_id is not None and svc in http_services:
+                    deps.append(nginx_id)
+                itype = "t4g.small" if len(services) > 1 else "t4g.micro"
+                components.append(
+                    Component(
+                        id=svc_id,
+                        type=ComponentType.EC2,
+                        serves_service=svc.name,
+                        depends_on=deps,
+                        config={
+                            "instance_type": itype,
+                            "port": svc.port or 8000,
+                            "standby_port": (svc.port or 8000) + 1,
+                            "bind_address": "127.0.0.1",
+                            "desired_count": 1,
+                        },
+                        rationale=(
+                            f"EC2 server hosting {svc.name} ({svc.language or 'app'}) on localhost "
+                            f"ports {svc.port or 8000}/{(svc.port or 8000) + 1} behind Nginx for "
+                            "zero-downtime blue/green upstream reloads."
+                        ),
+                    )
+                )
+            elif method == "serverless":
                 monthly_reqs = (
                     workload_profile.expected_users
                     * workload_profile.avg_requests_per_user_per_day
@@ -882,6 +1485,9 @@ def _build_architecture(
                             "desired_count": min_cap,
                             "min_capacity": min_cap,
                             "max_capacity": max_cap,
+                            "az_spread": 2,
+                            "deployment_minimum_healthy_percent": 100,
+                            "deployment_maximum_percent": 200,
                             **({"monthly_task_hours": 730.0} if grounded else {}),
                         },
                         rationale=ecs_rationale,
@@ -949,18 +1555,34 @@ def _build_architecture(
             ),
         )
 
+    topology, deployment_safety = _build_topology_and_safety(
+        method=method,
+        hosting_mode=hosting_mode,
+        components=components,
+        services=services,
+        service_comp_ids=service_comp_ids,
+        http_services=http_services,
+        workload_profile=workload_profile,
+        nginx_id=nginx_id,
+    )
+
     return ArchitecturePlan(
-        schema_version="1.1",
+        schema_version="1.2",
         source_analysis_id=source_analysis_id,
         archetype=None,
         automated=not region_fallback,
         region=eff_region,
         workload_profile=workload_profile,
         components=components,
+        topology=topology,
+        deployment_safety=deployment_safety,
         assumptions=assumptions,
         security=SecurityDesign(
             network_isolation=(
-                "Public ingress restricted to ALB/CloudFront; data tier in private subnets."
+                "Only Nginx ports 80/443 exposed publicly; app binds to 127.0.0.1 and "
+                "data tier sits in private subnets."
+                if hosting_mode == "single_server_nginx"
+                else "Public ingress restricted to ALB/CloudFront; data tier in private subnets."
             ),
             encryption_at_rest=True,
             encryption_in_transit=True,
@@ -990,6 +1612,19 @@ def _plan_facts(plan: ArchitecturePlan) -> str:
         lines.append(f"- {c.id} ({c.type.value}): {config}"[:400])
     for r in plan.risks:
         lines.append(f"Risk {r.code}: {r.message}"[:300])
+    if plan.topology is not None:
+        lines.append(
+            f"Topology ({plan.topology.pattern.value}, multi_service={plan.topology.multi_service},"
+            f" multi_server={plan.topology.multi_server}): {plan.topology.summary}"[:400]
+        )
+    if plan.deployment_safety is not None:
+        ds = plan.deployment_safety
+        lines.append(
+            f"Rollout: strategy={ds.rollout_strategy.value}, "
+            f"zero_downtime={ds.zero_downtime_capable}, "
+            f"min_healthy={ds.minimum_healthy_percent}%, max={ds.maximum_percent}%, "
+            f"drain={ds.deregistration_delay_sec}s, rollback={ds.rollback.mechanism}"
+        )
     return "\n".join(lines)
 
 
@@ -1085,6 +1720,7 @@ def recommend_architecture(
     arm64_compatible_services: frozenset[str] = frozenset(),
     policy_version: str | None = None,
     policy_applicability: frozenset[str] = frozenset(),
+    hosting_mode: Literal["auto", "single_server_nginx"] = "auto",
 ) -> ArchitecturePlan:
     """Build the plan and use verified evidence when B5 grounding is enabled."""
     grounded = (
@@ -1100,6 +1736,7 @@ def recommend_architecture(
         workload_profile=workload_profile,
         llm=llm,
         grounded=grounded,
+        hosting_mode=hosting_mode,
     )
     if not grounded:
         return _refine_with_llm(plan, report, llm)
