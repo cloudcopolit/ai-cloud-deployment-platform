@@ -17,6 +17,7 @@ from cloudpilot_ai.contracts import (
     AnalysisReport,
     ArchitecturePlan,
     Assumption,
+    CachingDesign,
     Component,
     ComponentType,
     CostEstimate,
@@ -390,6 +391,15 @@ def design(
                 f"{health} to pass before draining the old task for 30s.",
                 "Automatic ECS circuit breaker rolls back if the new revision fails health checks.",
             ],
+        ),
+        caching=CachingDesign(
+            enabled=False,
+            decision_rationale=(
+                "Baseline single-task container-postgres plan omits ElastiCache/CloudFront to "
+                "minimize fixed cost until read traffic or multi-task sessions justify caching."
+            ),
+            layers=[],
+            invalidation_strategy="not_applicable",
         ),
         assumptions=[
             Assumption(

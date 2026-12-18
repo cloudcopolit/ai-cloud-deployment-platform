@@ -82,6 +82,7 @@ def generate_tf_template(
 
     vpc_expr = "aws_vpc.main.id"
     subnet_list_expr = "[aws_subnet.public_a.id, aws_subnet.public_b.id]"
+    private_subnet_list_expr = "[aws_subnet.private_a.id, aws_subnet.private_b.id]"
     if vpc_comp is not None:
         if network_mode == "managed":
             cidr = str(vpc_comp.config.get("cidr") or "10.42.0.0/16")
@@ -115,6 +116,7 @@ def generate_tf_template(
             )
             vpc_expr = "var.existing_vpc_id"
             subnet_list_expr = "var.existing_subnet_ids"
+            private_subnet_list_expr = "var.existing_subnet_ids"
 
     if has_alb and vpc_comp is not None:
         blocks.append(
@@ -369,28 +371,99 @@ def generate_tf_template(
                     "  storage_encrypted = true\n}\n"
                 )
         elif comp.type == ComponentType.ELASTICACHE:
+            engine = str(comp.config.get("engine") or "redis").lower()
             ntype = str(comp.config.get("node_type") or "cache.t4g.micro")
-            blocks.append(
-                f'resource "aws_elasticache_cluster" "{name}" {{\n'
-                f'  cluster_id      = "{name}"\n'
-                f'  engine          = "redis"\n  node_type       = "{ntype}"\n'
-                "  num_cache_nodes = 1\n}\n"
+            is_multi_az = bool(comp.config.get("multi_az"))
+            num_nodes = max(
+                1, int(str(comp.config.get("num_cache_nodes") or (2 if is_multi_az else 1)))
             )
+            cache_port = 11211 if engine == "memcached" else 6379
+            net_lines = ""
+            if vpc_comp is not None:
+                cache_sg_src = (
+                    "security_groups = [aws_security_group.service.id]"
+                    if ecs_comp is not None
+                    else 'cidr_blocks     = ["10.42.0.0/16"]'
+                )
+                blocks.append(
+                    f'resource "aws_security_group" "{name}_sg" {{\n'
+                    f'  name   = "cloudpilot-{name}-sg"\n  vpc_id = {vpc_expr}\n'
+                    f"  ingress {{\n    from_port       = {cache_port}\n"
+                    f'    to_port         = {cache_port}\n    protocol        = "tcp"\n'
+                    f"    {cache_sg_src}\n  }}\n"
+                    "  egress {\n    from_port   = 0\n    to_port     = 0\n"
+                    '    protocol    = "-1"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n}\n\n'
+                    f'resource "aws_elasticache_subnet_group" "{name}_subnets" {{\n'
+                    f'  name       = "cloudpilot-{name}-subnets"\n'
+                    f"  subnet_ids = {private_subnet_list_expr}\n}}\n"
+                )
+                net_lines = (
+                    f"  subnet_group_name  = aws_elasticache_subnet_group.{name}_subnets.name\n"
+                    f"  security_group_ids = [aws_security_group.{name}_sg.id]\n"
+                )
+            if engine == "redis" and (is_multi_az or num_nodes > 1):
+                blocks.append(
+                    f'resource "aws_elasticache_replication_group" "{name}" {{\n'
+                    f'  replication_group_id       = "{name}"\n'
+                    '  description                = "CloudPilot Multi-AZ Redis replication group"\n'
+                    '  engine                     = "redis"\n'
+                    f'  node_type                  = "{ntype}"\n'
+                    f"  num_cache_clusters         = {max(2, num_nodes)}\n"
+                    "  automatic_failover_enabled = true\n"
+                    "  multi_az_enabled           = true\n"
+                    "  at_rest_encryption_enabled = true\n"
+                    "  transit_encryption_enabled = true\n"
+                    f"{net_lines}}}\n"
+                )
+            else:
+                blocks.append(
+                    f'resource "aws_elasticache_cluster" "{name}" {{\n'
+                    f'  cluster_id      = "{name}"\n'
+                    f'  engine          = "{engine}"\n  node_type       = "{ntype}"\n'
+                    f"  num_cache_nodes = {num_nodes}\n"
+                    f"{net_lines}}}\n"
+                )
         elif comp.type == ComponentType.S3:
             blocks.append(
                 f'resource "aws_s3_bucket" "{name}" {{\n  bucket_prefix = "{name}-"\n}}\n'
             )
         elif comp.type == ComponentType.CLOUDFRONT:
-            blocks.append(
-                f'resource "aws_cloudfront_distribution" "{name}" {{\n  enabled = true\n'
-                '  default_cache_behavior {\n    allowed_methods        = ["GET", "HEAD"]\n'
-                '    cached_methods         = ["GET", "HEAD"]\n'
-                '    target_origin_id       = "s3-origin"\n'
-                '    viewer_protocol_policy = "redirect-to-https"\n  }\n'
-                "  restrictions {\n    geo_restriction {\n"
-                '      restriction_type = "none"\n    }\n  }\n'
-                "  viewer_certificate {\n    cloudfront_default_certificate = true\n  }\n}\n"
-            )
+            origin_type = str(comp.config.get("origin_type") or "s3")
+            default_ttl = int(str(comp.config.get("default_ttl_sec") or 300))
+            alb_comp = next((c for c in plan.components if c.type == ComponentType.ALB), None)
+            if origin_type == "alb" and alb_comp is not None:
+                alb_tf = _tf_name(alb_comp.id)
+                blocks.append(
+                    f'resource "aws_cloudfront_distribution" "{name}" {{\n  enabled = true\n'
+                    f"  origin {{\n    domain_name = aws_lb.{alb_tf}.dns_name\n"
+                    '    origin_id   = "alb-origin"\n'
+                    "    custom_origin_config {\n"
+                    "      http_port              = 80\n"
+                    "      https_port             = 443\n"
+                    '      origin_protocol_policy = "http-only"\n'
+                    '      origin_ssl_protocols   = ["TLSv1.2"]\n'
+                    "    }\n  }\n"
+                    '  default_cache_behavior {\n    allowed_methods        = ["GET", "HEAD"]\n'
+                    '    cached_methods         = ["GET", "HEAD"]\n'
+                    '    target_origin_id       = "alb-origin"\n'
+                    '    viewer_protocol_policy = "redirect-to-https"\n'
+                    f"    default_ttl            = {default_ttl}\n  }}\n"
+                    "  restrictions {\n    geo_restriction {\n"
+                    '      restriction_type = "none"\n    }\n  }\n'
+                    "  viewer_certificate {\n    cloudfront_default_certificate = true\n  }\n}\n"
+                )
+            else:
+                blocks.append(
+                    f'resource "aws_cloudfront_distribution" "{name}" {{\n  enabled = true\n'
+                    '  default_cache_behavior {\n    allowed_methods        = ["GET", "HEAD"]\n'
+                    '    cached_methods         = ["GET", "HEAD"]\n'
+                    '    target_origin_id       = "s3-origin"\n'
+                    '    viewer_protocol_policy = "redirect-to-https"\n'
+                    f"    default_ttl            = {default_ttl}\n  }}\n"
+                    "  restrictions {\n    geo_restriction {\n"
+                    '      restriction_type = "none"\n    }\n  }\n'
+                    "  viewer_certificate {\n    cloudfront_default_certificate = true\n  }\n}\n"
+                )
         elif comp.type == ComponentType.ECR:
             blocks.append(f'resource "aws_ecr_repository" "{name}" {{\n  name = "{comp.id}"\n}}\n')
         elif comp.type == ComponentType.SECRETS_MANAGER:
@@ -426,11 +499,11 @@ def generate_tf_template(
                 blocks.append(
                     f'resource "aws_security_group" "{name}_sg" {{\n'
                     f'  name   = "cloudpilot-{name}-sg"\n  vpc_id = {vpc_expr}\n'
-                    '  ingress {\n    from_port   = 80\n    to_port     = 80\n'
+                    "  ingress {\n    from_port   = 80\n    to_port     = 80\n"
                     '    protocol    = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
-                    '  ingress {\n    from_port   = 443\n    to_port     = 443\n'
+                    "  ingress {\n    from_port   = 443\n    to_port     = 443\n"
                     '    protocol    = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
-                    '  egress {\n    from_port   = 0\n    to_port     = 0\n'
+                    "  egress {\n    from_port   = 0\n    to_port     = 0\n"
                     '    protocol    = "-1"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n}\n'
                 )
         elif comp.type == ComponentType.EC2:

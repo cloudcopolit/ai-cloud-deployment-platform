@@ -22,6 +22,8 @@ from cloudpilot_ai.contracts import (
     AnalysisReport,
     ArchitecturePlan,
     Assumption,
+    CacheLayerSpec,
+    CachingDesign,
     Component,
     ComponentType,
     CostEstimate,
@@ -435,11 +437,26 @@ def price_component(
                     pricing_source="price_table",
                 )
         if comp.type == ComponentType.ELASTICACHE and "elasticache_redis_t4g_micro_hour" in items:
-            usd = monthly(prices["elasticache_redis_t4g_micro_hour"], 1, hourly=True)
+            engine = str(comp.config.get("engine") or "redis").lower()
+            node_type = str(comp.config.get("node_type") or "cache.t4g.micro")
+            multi_az = bool(comp.config.get("multi_az"))
+            num_nodes = max(
+                1, int(str(comp.config.get("num_cache_nodes") or (2 if multi_az else 1)))
+            )
+            class_mult = (
+                8.0
+                if "large" in node_type
+                else (4.0 if "medium" in node_type else (2.0 if "small" in node_type else 1.0))
+            )
+            usd = monthly(
+                prices["elasticache_redis_t4g_micro_hour"],
+                num_nodes * class_mult,
+                hourly=True,
+            )
             return CostLine(
                 component_id=comp.id,
                 monthly_usd=usd,
-                basis="1 cache.t4g.micro Redis node x 730h",
+                basis=f"{num_nodes} {node_type} {engine} node(s) (multi_az={multi_az}) x 730h",
                 pricing_source="price_table",
             )
         if comp.type == ComponentType.LAMBDA and "lambda_gb_second" in items:
@@ -642,10 +659,11 @@ def _build_topology_and_safety(
     rds_comps = [c for c in components if c.type == ComponentType.RDS]
     redis_comps = [c for c in components if c.type == ComponentType.ELASTICACHE]
     alb_comp = next((c for c in components if c.type == ComponentType.ALB), None)
+    cf_comp = next((c for c in components if c.type == ComponentType.CLOUDFRONT), None)
     by_id = {c.id: c for c in components}
 
     if method == "static_site":
-        cf = next((c for c in components if c.type == ComponentType.CLOUDFRONT), None)
+        cf = cf_comp
         s3 = next((c for c in components if c.type == ComponentType.S3), None)
         routes = (
             [
@@ -661,7 +679,7 @@ def _build_topology_and_safety(
             if cf is not None
             else []
         )
-        links = (
+        static_links = (
             [
                 ServiceLink(
                     source_component_id=cf.id,
@@ -686,7 +704,7 @@ def _build_topology_and_safety(
             multi_service=False,
             multi_server=False,
             ingress_routes=routes,
-            service_links=links,
+            service_links=static_links,
             scaling=[],
         )
         safety = DeploymentSafetyDesign(
@@ -995,6 +1013,20 @@ def _build_topology_and_safety(
                 )
             )
     if alb_comp is not None:
+        if cf_comp is not None:
+            links.append(
+                ServiceLink(
+                    source_component_id=cf_comp.id,
+                    target_component_id=alb_comp.id,
+                    protocol="https",
+                    port=443,
+                    discovery="managed_endpoint",
+                    isolation_note=(
+                        "CloudFront caches static/cacheable responses at edge locations and "
+                        "forwards dynamic traffic to the ALB."
+                    ),
+                )
+            )
         for svc in http_services:
             links.append(
                 ServiceLink(
@@ -1134,6 +1166,207 @@ def _build_topology_and_safety(
     return topology, safety
 
 
+def _elasticache_config(
+    engine: str,
+    *,
+    wp_users: int,
+    wp_multi_az: bool,
+) -> dict[str, str | int | float | bool | list[str] | None]:
+    """Compute ElastiCache node size, count, Multi-AZ failover, and encryption settings."""
+    norm_engine = "memcached" if engine == "memcached" else "redis"
+    node_type = (
+        "cache.t4g.medium"
+        if wp_users > 250_000
+        else ("cache.t4g.small" if wp_users > 50_000 else "cache.t4g.micro")
+    )
+    if norm_engine == "redis":
+        multi_az = bool(wp_multi_az or wp_users > 50_000)
+        num_nodes = 2 if multi_az else 1
+    else:
+        multi_az = False
+        num_nodes = 2 if (wp_multi_az or wp_users > 50_000) else 1
+    return {
+        "engine": norm_engine,
+        "node_type": node_type,
+        "num_cache_nodes": num_nodes,
+        "multi_az": multi_az,
+        "at_rest_encryption": True,
+        "transit_encryption": True,
+        "eviction_policy": "allkeys-lru",
+        "default_ttl_sec": 300,
+    }
+
+
+def _build_caching_design(
+    *,
+    method: str,
+    components: list[Component],
+    report: AnalysisReport,
+    workload_profile: WorkloadProfile | None,
+) -> CachingDesign:
+    """Build explicit CachingDesign metadata explaining why caching layers exist or were skipped."""
+    layers: list[CacheLayerSpec] = []
+    has_rds_store = any(d.engine in {"postgresql", "mysql", "mariadb"} for d in report.data_stores)
+    detected_caches = {d.engine for d in report.data_stores if d.engine in {"redis", "memcached"}}
+    wp_users = workload_profile.expected_users if workload_profile else 1000
+    wp_ratio = workload_profile.peak_to_avg_ratio if workload_profile else 1.0
+
+    for comp in components:
+        if comp.type == ComponentType.ELASTICACHE:
+            eng = str(comp.config.get("engine") or "redis").lower()
+            norm_eng: Literal["redis", "memcached"] = "memcached" if eng == "memcached" else "redis"
+            multi_az = bool(comp.config.get("multi_az"))
+            num_nodes = max(
+                1, int(str(comp.config.get("num_cache_nodes") or (2 if multi_az else 1)))
+            )
+            if norm_eng == "redis" and multi_az and num_nodes < 2:
+                num_nodes = 2
+            node_type = str(comp.config.get("node_type") or "cache.t4g.micro")
+            ttl_sec = int(str(comp.config.get("default_ttl_sec") or 300))
+            eviction = str(comp.config.get("eviction_policy") or "allkeys-lru")
+            evict_lit: Literal[
+                "allkeys-lru", "volatile-lru", "allkeys-lfu", "noeviction", "ttl_based"
+            ] = (
+                eviction  # type: ignore[assignment]
+                if eviction
+                in {"allkeys-lru", "volatile-lru", "allkeys-lfu", "noeviction", "ttl_based"}
+                else "allkeys-lru"
+            )
+            use_cases = (
+                ["object_cache", "hot_read_offload"]
+                if norm_eng == "memcached"
+                else ["db_query_cache", "shared_session_store", "rate_limiting"]
+            )
+            why_trigger = (
+                f"Detected {norm_eng} in repository data stores"
+                if norm_eng in detected_caches
+                else (
+                    f"Auto-recommended for {wp_users:,} users ({wp_ratio}x peak) to offload "
+                    "relational database reads and keep containers stateless"
+                )
+            )
+            az_label = "Multi-AZ failover" if (multi_az and norm_eng == "redis") else "single-AZ"
+            layers.append(
+                CacheLayerSpec(
+                    component_id=comp.id,
+                    layer="in_memory_elasticache",
+                    engine=norm_eng,
+                    node_type=node_type,
+                    num_nodes=num_nodes,
+                    multi_az=multi_az if norm_eng == "redis" else False,
+                    eviction_policy=evict_lit,
+                    default_ttl_sec=ttl_sec,
+                    encryption_at_rest=bool(comp.config.get("at_rest_encryption", True)),
+                    encryption_in_transit=bool(comp.config.get("transit_encryption", True)),
+                    use_cases=use_cases,
+                    rationale=(
+                        f"{why_trigger}; sized as {num_nodes}x {node_type} "
+                        f"({az_label}) [WAF-PERF-01]."
+                    )[:400],
+                )
+            )
+        elif comp.type == ComponentType.CLOUDFRONT:
+            origin_type = str(comp.config.get("origin_type") or "s3")
+            ttl_sec = int(str(comp.config.get("default_ttl_sec") or 300))
+            layers.append(
+                CacheLayerSpec(
+                    component_id=comp.id,
+                    layer="cdn_cloudfront",
+                    engine="cloudfront",
+                    node_type=None,
+                    num_nodes=1,
+                    multi_az=True,
+                    eviction_policy="ttl_based",
+                    default_ttl_sec=ttl_sec,
+                    encryption_at_rest=True,
+                    encryption_in_transit=True,
+                    use_cases=(
+                        ["static_assets", "global_edge_tls"]
+                        if origin_type == "s3"
+                        else ["web_edge_cache", "static_asset_offload", "global_edge_tls"]
+                    ),
+                    rationale=(
+                        "Serves static site assets from private S3 via Origin Access "
+                        "Control [WAF-SEC-03]."
+                        if origin_type == "s3"
+                        else (
+                            f"Caches public web assets and cacheable HTTP responses at edge "
+                            f"locations in front of the ALB for {wp_users:,} users."
+                        )
+                    )[:400],
+                )
+            )
+
+    if not layers:
+        reason = (
+            "Serverless <1K user workload omits fixed-cost ElastiCache to preserve "
+            "pay-per-request economics [WAF-COST-01]."
+            if method == "serverless"
+            else (
+                "Single-server Nginx setup keeps caching optional until multi-server scaling or "
+                "high read volume justifies managed ElastiCache."
+                if method == "single_server_nginx"
+                else (
+                    "Baseline workload (<10K users, <4x peak, no Redis/Memcached detected) omits "
+                    "managed caching to avoid unnecessary fixed monthly cost."
+                )
+            )
+        )
+        return CachingDesign(
+            enabled=False,
+            decision_rationale=reason[:500],
+            layers=[],
+            invalidation_strategy="not_applicable",
+            cache_aside_notes=[],
+        )
+
+    has_mem = any(layer.layer == "in_memory_elasticache" for layer in layers)
+    has_cdn = any(layer.layer == "cdn_cloudfront" for layer in layers)
+    if has_mem and has_cdn:
+        inv_strategy: Literal[
+            "ttl_only",
+            "write_through_or_event_invalidation",
+            "versioned_assets_and_path_invalidation",
+            "not_applicable",
+        ] = "write_through_or_event_invalidation"
+        summary = (
+            "Two-tier caching enabled: CloudFront CDN offloads public edge/static traffic while "
+            "ElastiCache reduces database read load and shares session state across tasks."
+        )
+    elif has_cdn:
+        inv_strategy = "versioned_assets_and_path_invalidation"
+        summary = (
+            "Edge CDN caching enabled via CloudFront with content-hashed assets and targeted "
+            "path invalidation on deploy."
+        )
+    else:
+        inv_strategy = "write_through_or_event_invalidation" if has_rds_store else "ttl_only"
+        summary = (
+            "In-memory ElastiCache enabled to absorb database read spikes, hold shared session "
+            "state, and keep compute containers stateless."
+        )
+
+    notes: list[str] = []
+    if has_mem:
+        notes.append(
+            "Use cache-aside reads with bounded TTLs and invalidate/update keys on DB writes to "
+            "avoid stale data."
+        )
+    if has_cdn:
+        notes.append(
+            "Set Cache-Control headers (long max-age for hashed assets, short/no-store for API "
+            "and auth responses)."
+        )
+
+    return CachingDesign(
+        enabled=True,
+        decision_rationale=summary[:500],
+        layers=layers,
+        invalidation_strategy=inv_strategy,
+        cache_aside_notes=notes,
+    )
+
+
 def _build_architecture(
     report: AnalysisReport,
     *,
@@ -1161,12 +1394,7 @@ def _build_architecture(
         except PriceTableMissing:
             region_fallback = True
 
-    if (
-        not grounded
-        and workload_profile is None
-        and hosting_mode == "auto"
-        and prices is not None
-    ):
+    if not grounded and workload_profile is None and hosting_mode == "auto" and prices is not None:
         from cloudpilot_ai.architecture import container_postgres
 
         elig = container_postgres.eligibility(report)
@@ -1185,7 +1413,7 @@ def _build_architecture(
                 update={"cost": plan.cost.model_copy(update={"lines": baseline_lines})}
             )
 
-    method = report.recommendation.method if report.recommendation else "container"
+    method: str = report.recommendation.method if report.recommendation else "container"
     if hosting_mode == "single_server_nginx":
         method = "single_server_nginx"
     elif workload_profile is not None and method != "static_site":
@@ -1212,7 +1440,12 @@ def _build_architecture(
                     id=cf_id,
                     type=ComponentType.CLOUDFRONT,
                     depends_on=[s3_id],
-                    config={"origin_access_control": True, "https_only": True},
+                    config={
+                        "origin_access_control": True,
+                        "https_only": True,
+                        "origin_type": "s3",
+                        "default_ttl_sec": 86400,
+                    },
                     rationale="Amazon CloudFront CDN with Origin Access Control for HTTPS.",
                 ),
             ]
@@ -1260,6 +1493,9 @@ def _build_architecture(
 
         db_deps: list[str] = []
         has_cache = any(d.engine in {"redis", "memcached"} for d in report.data_stores)
+        has_rds_store = any(
+            d.engine in {"postgresql", "mysql", "mariadb"} for d in report.data_stores
+        )
         for ds in report.data_stores:
             if ds.engine in {"postgresql", "mysql", "mariadb"}:
                 if method == "serverless":
@@ -1294,12 +1530,17 @@ def _build_architecture(
                     db_deps.append(ds_id)
             elif ds.engine in {"redis", "memcached"}:
                 cache_id = _slug(f"cache-{ds.engine}", used_ids)
+                cache_cfg = _elasticache_config(
+                    ds.engine,
+                    wp_users=wp_users,
+                    wp_multi_az=wp_multi_az,
+                )
                 components.append(
                     Component(
                         id=cache_id,
                         type=ComponentType.ELASTICACHE,
                         depends_on=[vpc_id],
-                        config={"engine": ds.engine, "node_type": "cache.t4g.micro"},
+                        config=cache_cfg,
                         rationale=f"Managed ElastiCache ({ds.engine}) for low-latency caching.",
                     )
                 )
@@ -1328,20 +1569,34 @@ def _build_architecture(
                 )
                 db_deps.append(ddb_id)
 
-        if wp_users > 50_000 and not has_cache and method == "container":
+        if (
+            method == "container"
+            and not has_cache
+            and workload_profile is not None
+            and (wp_users > 50_000 or (has_rds_store and (wp_users >= 10_000 or wp_ratio >= 4.0)))
+        ):
             cache_id = _slug("cache-redis", used_ids)
+            cache_cfg = _elasticache_config(
+                "redis",
+                wp_users=wp_users,
+                wp_multi_az=wp_multi_az,
+            )
             components.append(
                 Component(
                     id=cache_id,
                     type=ComponentType.ELASTICACHE,
                     depends_on=[vpc_id],
-                    config={"engine": "redis", "node_type": "cache.t4g.micro"},
-                    rationale="Added ElastiCache Redis to offload >50K user read traffic.",
+                    config=cache_cfg,
+                    rationale=(
+                        f"Added ElastiCache Redis ({cache_cfg['node_type']}, "
+                        f"multi_az={cache_cfg['multi_az']}) to offload DB reads and share sessions "
+                        f"at {wp_users:,} users / {wp_ratio}x peak."
+                    ),
                 )
             )
             db_deps.append(cache_id)
 
-        services: list[DetectedService] = list(report.services) or [
+        services = list(report.services) or [
             DetectedService(
                 name="app",
                 service_type=ServiceType.API,
@@ -1398,6 +1653,31 @@ def _build_architecture(
                 )
             )
             public_endpoints = [f"{alb_id}:80"]
+            if (
+                method == "container"
+                and workload_profile is not None
+                and wp_users >= 10_000
+                and any(s.service_type == ServiceType.WEB for s in http_services)
+            ):
+                cf_id = _slug("cdn", used_ids)
+                components.append(
+                    Component(
+                        id=cf_id,
+                        type=ComponentType.CLOUDFRONT,
+                        depends_on=[alb_id],
+                        config={
+                            "origin_type": "alb",
+                            "https_only": True,
+                            "default_ttl_sec": 300,
+                            "egress_gb": max(10, int(wp_users * 0.002)),
+                        },
+                        rationale=(
+                            "Amazon CloudFront CDN in front of the ALB to cache static web assets "
+                            "and cacheable HTTP responses at edge locations."
+                        ),
+                    )
+                )
+                public_endpoints.append(f"{cf_id}:HTTPS")
         else:
             public_endpoints = []
 
@@ -1566,6 +1846,13 @@ def _build_architecture(
         nginx_id=nginx_id,
     )
 
+    caching_design = _build_caching_design(
+        method=method,
+        components=components,
+        report=report,
+        workload_profile=workload_profile,
+    )
+
     return ArchitecturePlan(
         schema_version="1.2",
         source_analysis_id=source_analysis_id,
@@ -1576,6 +1863,7 @@ def _build_architecture(
         components=components,
         topology=topology,
         deployment_safety=deployment_safety,
+        caching=caching_design,
         assumptions=assumptions,
         security=SecurityDesign(
             network_isolation=(
@@ -1624,6 +1912,15 @@ def _plan_facts(plan: ArchitecturePlan) -> str:
             f"zero_downtime={ds.zero_downtime_capable}, "
             f"min_healthy={ds.minimum_healthy_percent}%, max={ds.maximum_percent}%, "
             f"drain={ds.deregistration_delay_sec}s, rollback={ds.rollback.mechanism}"
+        )
+    if plan.caching is not None:
+        c_desc = (
+            ", ".join(f"{layer.component_id}:{layer.engine}" for layer in plan.caching.layers)
+            or "none"
+        )
+        lines.append(
+            f"Caching: enabled={plan.caching.enabled}, layers=[{c_desc}], "
+            f"invalidation={plan.caching.invalidation_strategy}"
         )
     return "\n".join(lines)
 

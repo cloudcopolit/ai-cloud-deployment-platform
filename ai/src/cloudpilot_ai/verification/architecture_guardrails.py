@@ -113,6 +113,27 @@ def verify_architecture_guardrails(
     for comp in plan.components:
         if comp.config.get("kind") == "apprunner" and not existing_apprunner_customer:
             violations.append("App Runner requires verified existing-customer eligibility.")
+        if comp.type == ComponentType.ELASTICACHE:
+            raw_engine = comp.config.get("engine")
+            if raw_engine is not None and str(raw_engine).lower() not in {"redis", "memcached"}:
+                violations.append(
+                    f"ElastiCache component '{comp.id}' uses unsupported engine '{raw_engine}'."
+                )
+            if comp.config.get("at_rest_encryption") is False:
+                violations.append(f"ElastiCache component '{comp.id}' disables at_rest_encryption.")
+            if comp.config.get("transit_encryption") is False:
+                violations.append(f"ElastiCache component '{comp.id}' disables transit_encryption.")
+            is_multi_az = bool(comp.config.get("multi_az"))
+            raw_nodes = comp.config.get("num_cache_nodes")
+            if is_multi_az and raw_engine is not None and str(raw_engine).lower() == "memcached":
+                violations.append(
+                    f"ElastiCache Memcached component '{comp.id}' cannot enable Multi-AZ failover."
+                )
+            if is_multi_az and isinstance(raw_nodes, int) and raw_nodes < 2:
+                violations.append(
+                    f"ElastiCache component '{comp.id}' enables multi_az with "
+                    f"num_cache_nodes={raw_nodes} (< 2)."
+                )
         for dep in comp.depends_on:
             if dep not in known_ids:
                 violations.append(f"Hallucinated dependency '{dep}' on component '{comp.id}'.")
@@ -191,17 +212,54 @@ def verify_architecture_guardrails(
         _check_citations(risk.message, "risk")
 
     _check_citations(plan.security.model_dump_json(), "security design")
+    by_id = {c.id: c for c in plan.components}
     if plan.topology is not None:
         _check_citations(plan.topology.model_dump_json(), "topology design")
-        by_id = {c.id: c for c in plan.components}
         for spec in plan.topology.scaling:
-            comp = by_id.get(spec.component_id)
-            if comp is not None and isinstance(comp.config.get("desired_count"), int):
-                if comp.config["desired_count"] != spec.desired_instances:
+            scaled_comp = by_id.get(spec.component_id)
+            if (
+                scaled_comp is not None
+                and isinstance(scaled_comp.config.get("desired_count"), int)
+                and scaled_comp.config["desired_count"] != spec.desired_instances
+            ):
+                violations.append(
+                    f"ScalingSpec desired_instances ({spec.desired_instances}) does not match "
+                    f"component '{spec.component_id}' desired_count "
+                    f"({scaled_comp.config['desired_count']})."
+                )
+    if plan.caching is not None:
+        _check_citations(plan.caching.model_dump_json(), "caching design")
+        for layer in plan.caching.layers:
+            cached_comp = by_id.get(layer.component_id)
+            if cached_comp is None:
+                violations.append(
+                    f"CachingDesign layer references unknown component '{layer.component_id}'."
+                )
+                continue
+            expected_type = (
+                ComponentType.ELASTICACHE
+                if layer.layer == "in_memory_elasticache"
+                else ComponentType.CLOUDFRONT
+            )
+            if cached_comp.type != expected_type:
+                violations.append(
+                    f"CachingDesign layer '{layer.layer}' targets '{layer.component_id}' "
+                    f"of type '{cached_comp.type.value}' instead of '{expected_type.value}'."
+                )
+            if layer.layer == "in_memory_elasticache":
+                raw_nodes = cached_comp.config.get("num_cache_nodes")
+                if layer.multi_az and isinstance(raw_nodes, int) and raw_nodes < 2:
                     violations.append(
-                        f"ScalingSpec desired_instances ({spec.desired_instances}) does not match "
-                        f"component '{spec.component_id}' desired_count "
-                        f"({comp.config['desired_count']})."
+                        f"CachingDesign marks '{layer.component_id}' Multi-AZ, but component "
+                        f"config sets num_cache_nodes={raw_nodes} (< 2)."
+                    )
+                if (
+                    "multi_az" in cached_comp.config
+                    and bool(cached_comp.config["multi_az"]) != layer.multi_az
+                ):
+                    violations.append(
+                        f"CachingDesign multi_az ({layer.multi_az}) disagrees with component "
+                        f"'{layer.component_id}' config ({cached_comp.config['multi_az']})."
                     )
     if plan.deployment_safety is not None:
         _check_citations(plan.deployment_safety.model_dump_json(), "deployment safety design")

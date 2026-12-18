@@ -576,9 +576,7 @@ class TopologyDesign(Strict):
     ingress_routes: Annotated[list[IngressRoute], Field(max_length=50)] = Field(
         default_factory=list
     )
-    service_links: Annotated[list[ServiceLink], Field(max_length=100)] = Field(
-        default_factory=list
-    )
+    service_links: Annotated[list[ServiceLink], Field(max_length=100)] = Field(default_factory=list)
     scaling: Annotated[list[ScalingSpec], Field(max_length=50)] = Field(default_factory=list)
     reverse_proxy: NginxProxySpec | None = None
 
@@ -638,9 +636,7 @@ class DeploymentSafetyDesign(Strict):
         "pre_deploy_backward_compatible",
         "not_applicable",
     ]
-    pre_deploy_checks: Annotated[list[ShortStr], Field(max_length=15)] = Field(
-        default_factory=list
-    )
+    pre_deploy_checks: Annotated[list[ShortStr], Field(max_length=15)] = Field(default_factory=list)
     operational_notes: Annotated[
         list[Annotated[str, StringConstraints(max_length=400)]], Field(max_length=10)
     ] = Field(default_factory=list)
@@ -670,6 +666,62 @@ class DeploymentSafetyDesign(Strict):
         return self
 
 
+class CacheLayerSpec(Strict):
+    """Explicit caching layer configuration (ElastiCache Redis/Memcached or CloudFront CDN)."""
+
+    component_id: str
+    layer: Literal["in_memory_elasticache", "cdn_cloudfront"]
+    engine: Literal["redis", "memcached", "cloudfront"]
+    node_type: ShortStr | None = None
+    num_nodes: int = Field(default=1, ge=1, le=20)
+    multi_az: bool = False
+    eviction_policy: Literal[
+        "allkeys-lru", "volatile-lru", "allkeys-lfu", "noeviction", "ttl_based"
+    ] = "allkeys-lru"
+    default_ttl_sec: int = Field(default=300, ge=0, le=31_536_000)
+    encryption_at_rest: bool = True
+    encryption_in_transit: bool = True
+    use_cases: Annotated[list[ShortStr], Field(min_length=1, max_length=8)]
+    rationale: Annotated[str, StringConstraints(min_length=1, max_length=400)]
+
+    @model_validator(mode="after")
+    def _layer_invariants(self) -> CacheLayerSpec:
+        if self.layer == "in_memory_elasticache" and self.engine not in {"redis", "memcached"}:
+            raise ValueError("in_memory_elasticache requires engine 'redis' or 'memcached'")
+        if self.layer == "cdn_cloudfront" and self.engine != "cloudfront":
+            raise ValueError("cdn_cloudfront requires engine 'cloudfront'")
+        if self.multi_az and self.engine == "redis" and self.num_nodes < 2:
+            raise ValueError("multi_az Redis requires num_nodes >= 2")
+        if self.multi_az and self.engine == "memcached":
+            raise ValueError("Memcached does not support automatic Multi-AZ replication failover")
+        return self
+
+
+class CachingDesign(Strict):
+    """Caching decision, active layers, invalidation strategy, and cache-aside guidance."""
+
+    enabled: bool
+    decision_rationale: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+    layers: Annotated[list[CacheLayerSpec], Field(max_length=10)] = Field(default_factory=list)
+    invalidation_strategy: Literal[
+        "ttl_only",
+        "write_through_or_event_invalidation",
+        "versioned_assets_and_path_invalidation",
+        "not_applicable",
+    ] = "not_applicable"
+    cache_aside_notes: Annotated[
+        list[Annotated[str, StringConstraints(max_length=400)]], Field(max_length=8)
+    ] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _enabled_consistency(self) -> CachingDesign:
+        if self.enabled and not self.layers:
+            raise ValueError("enabled=True requires at least one CacheLayerSpec")
+        if not self.enabled and self.layers:
+            raise ValueError("enabled=False must not include cache layers")
+        return self
+
+
 class ArchitecturePlan(Strict):
     schema_version: Literal["1.0", "1.1", "1.2"] = "1.1"
     source_analysis_id: UUID
@@ -682,6 +734,7 @@ class ArchitecturePlan(Strict):
     components: Annotated[list[Component], Field(min_length=1, max_length=100)]
     topology: TopologyDesign | None = None  # v1.2
     deployment_safety: DeploymentSafetyDesign | None = None  # v1.2
+    caching: CachingDesign | None = None  # v1.2
     assumptions: list[Assumption] = Field(default_factory=list)
     security: SecurityDesign
     cost: CostEstimate
@@ -730,6 +783,12 @@ class ArchitecturePlan(Strict):
                 if hc.component_id not in known:
                     raise ValueError(
                         f"health check references unknown component '{hc.component_id}'"
+                    )
+        if self.caching is not None:
+            for layer in self.caching.layers:
+                if layer.component_id not in known:
+                    raise ValueError(
+                        f"cache layer references unknown component '{layer.component_id}'"
                     )
         return self
 

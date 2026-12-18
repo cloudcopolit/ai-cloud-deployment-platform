@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 from typing import Any, Literal
 
 import yaml
@@ -222,6 +223,7 @@ def _component_to_cfn_resources(
     s3_bucket_id: str | None,
     lambda_role_id: str | None,
     ecs_binding: EcsBinding | None = None,
+    alb_logical_id: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     lid = logical_map[comp.id]
     deps = [
@@ -424,17 +426,73 @@ def _component_to_cfn_resources(
         }
 
     if comp.type == ComponentType.ELASTICACHE:
-        return {
-            lid: {
-                "Type": "AWS::ElastiCache::CacheCluster",
-                **base_kwargs,
+        engine = str(comp.config.get("engine") or "redis").lower()
+        node_type = str(comp.config.get("node_type") or "cache.t4g.micro")
+        multi_az = bool(comp.config.get("multi_az"))
+        num_nodes = max(1, int(str(comp.config.get("num_cache_nodes") or (2 if multi_az else 1))))
+        cache_port = 11211 if engine == "memcached" else 6379
+        cache_out: dict[str, dict[str, Any]] = {}
+        if vpc_ref is not None and private_subnets is not None:
+            cache_sg_id = f"{lid}SecurityGroup"
+            cache_subnet_id = f"{lid}SubnetGroup"
+            cache_ingress: dict[str, Any] = {
+                "IpProtocol": "tcp",
+                "FromPort": cache_port,
+                "ToPort": cache_port,
+            }
+            if service_sg_id:
+                cache_ingress["SourceSecurityGroupId"] = _CFNTag("!Ref", service_sg_id)
+            else:
+                cache_ingress["CidrIp"] = "10.42.0.0/16"
+            cache_out[cache_sg_id] = {
+                "Type": "AWS::EC2::SecurityGroup",
                 "Properties": {
-                    "Engine": "redis",
-                    "CacheNodeType": str(comp.config.get("node_type") or "cache.t4g.micro"),
-                    "NumCacheNodes": 1,
+                    "GroupDescription": f"ElastiCache {engine} security group",
+                    "VpcId": vpc_ref,
+                    "SecurityGroupIngress": [cache_ingress],
                 },
             }
-        }
+            cache_out[cache_subnet_id] = {
+                "Type": "AWS::ElastiCache::SubnetGroup",
+                "Properties": {
+                    "Description": f"Private subnets for {comp.id}",
+                    "SubnetIds": private_subnets,
+                },
+            }
+        if engine == "redis" and (multi_az or num_nodes > 1):
+            rg_props: dict[str, Any] = {
+                "ReplicationGroupDescription": f"CloudPilot Multi-AZ Redis for {comp.id}",
+                "Engine": "redis",
+                "CacheNodeType": node_type,
+                "NumCacheClusters": max(2, num_nodes),
+                "AutomaticFailoverEnabled": True,
+                "MultiAZEnabled": True,
+                "AtRestEncryptionEnabled": True,
+                "TransitEncryptionEnabled": True,
+            }
+            if vpc_ref is not None and private_subnets is not None:
+                rg_props["CacheSubnetGroupName"] = _CFNTag("!Ref", f"{lid}SubnetGroup")
+                rg_props["SecurityGroupIds"] = [_CFNTag("!Ref", f"{lid}SecurityGroup")]
+            cache_out[lid] = {
+                "Type": "AWS::ElastiCache::ReplicationGroup",
+                **base_kwargs,
+                "Properties": rg_props,
+            }
+        else:
+            cc_props: dict[str, Any] = {
+                "Engine": engine,
+                "CacheNodeType": node_type,
+                "NumCacheNodes": num_nodes,
+            }
+            if vpc_ref is not None and private_subnets is not None:
+                cc_props["CacheSubnetGroupName"] = _CFNTag("!Ref", f"{lid}SubnetGroup")
+                cc_props["VpcSecurityGroupIds"] = [_CFNTag("!Ref", f"{lid}SecurityGroup")]
+            cache_out[lid] = {
+                "Type": "AWS::ElastiCache::CacheCluster",
+                **base_kwargs,
+                "Properties": cc_props,
+            }
+        return cache_out
 
     if comp.type == ComponentType.LAMBDA:
         raw_rt = str(comp.config.get("runtime") or "python3.12").lower()
@@ -497,6 +555,41 @@ def _component_to_cfn_resources(
         }
 
     if comp.type == ComponentType.CLOUDFRONT:
+        if comp.config.get("origin_type") == "alb" and alb_logical_id is not None:
+            default_ttl = int(str(comp.config.get("default_ttl_sec") or 300))
+            return {
+                lid: {
+                    "Type": "AWS::CloudFront::Distribution",
+                    **base_kwargs,
+                    "Properties": {
+                        "DistributionConfig": {
+                            "Enabled": True,
+                            "Origins": [
+                                {
+                                    "Id": "AlbOrigin",
+                                    "DomainName": _CFNTag("!GetAtt", f"{alb_logical_id}.DNSName"),
+                                    "CustomOriginConfig": {
+                                        "HTTPPort": 80,
+                                        "HTTPSPort": 443,
+                                        "OriginProtocolPolicy": "http-only",
+                                    },
+                                }
+                            ],
+                            "DefaultCacheBehavior": {
+                                "TargetOriginId": "AlbOrigin",
+                                "ViewerProtocolPolicy": "redirect-to-https",
+                                "DefaultTTL": default_ttl,
+                                "MinTTL": 0,
+                                "MaxTTL": 86400,
+                                "ForwardedValues": {
+                                    "QueryString": True,
+                                    "Cookies": {"Forward": "all"},
+                                },
+                            },
+                        }
+                    },
+                }
+            }
         oac_id = f"{lid}OAC"
         domain = (
             _CFNTag("!GetAtt", f"{s3_bucket_id}.RegionalDomainName")
@@ -851,6 +944,8 @@ def generate_cfn_template(
         }
 
     s3_bucket_id = logical_map[s3_comp.id] if s3_comp else None
+    alb_comp = next((c for c in plan.components if c.type == ComponentType.ALB), None)
+    alb_logical_id = logical_map[alb_comp.id] if alb_comp else None
     for comp in plan.components:
         if comp.type == ComponentType.VPC:
             continue
@@ -869,6 +964,7 @@ def generate_cfn_template(
                 s3_bucket_id=s3_bucket_id,
                 lambda_role_id=lambda_role_id,
                 ecs_binding=bindings.get(comp.id),
+                alb_logical_id=alb_logical_id,
             )
         )
         lid = logical_map[comp.id]
@@ -1016,11 +1112,11 @@ def validate_cfn_template(template_yaml: str) -> TemplateValidationResult:
     if cfn_lint_bin:
         cfn_lint_ran = True
         validator_used = "cfn-lint"
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=True) as tmp:
-            tmp.write(template_yaml)
-            tmp.flush()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir) / "template.yaml"
+            tmp_path.write_text(template_yaml, encoding="utf-8")
             proc = subprocess.run(  # noqa: S603 - fixed binary path + temp YAML file
-                [cfn_lint_bin, "--format", "parseable", tmp.name],
+                [cfn_lint_bin, "--format", "parseable", str(tmp_path)],
                 capture_output=True,
                 text=True,
                 timeout=20,
