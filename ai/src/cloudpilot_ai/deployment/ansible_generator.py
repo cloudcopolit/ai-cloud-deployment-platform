@@ -184,7 +184,8 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
                         f"ExecStart=/usr/bin/docker run --rm --memory {docker_mem_mib}m "
                         "--log-opt max-size=20m --log-opt max-file=5 "
                         f"-p {bind_spec} "
-                        f"--env-file /etc/cloudpilot/{app_name}.env {app_name}:latest\n\n"
+                        f"--env-file /etc/cloudpilot/{app_name}.env "
+                        f"{app_name}:{{{{ app_release_sha }}}}\n\n"
                         "[Install]\nWantedBy=multi-user.target\n"
                     ),
                 },
@@ -236,6 +237,7 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
             "name": f"CloudPilot idempotent server setup ({plan.region})",
             "hosts": "cloudpilot_targets",
             "become": True,
+            "vars": {"app_release_sha": "pinned-commit-sha"},
             "tasks": tasks,
         }
     ]

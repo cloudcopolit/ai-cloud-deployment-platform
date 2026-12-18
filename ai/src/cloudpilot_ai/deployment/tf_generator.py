@@ -50,6 +50,10 @@ def generate_tf_template(
     hc_by_comp = {hc.component_id: hc for hc in safety.health_checks} if safety is not None else {}
     ingress_routes = plan.topology.ingress_routes if plan.topology is not None else []
     route_tg_map: dict[str, str] = {}
+    dm = plan.deployment_manager
+    rollback_alarm_names = (
+        [a.alarm_name for a in dm.rollout_alarms if a.triggers_rollback] if dm is not None else []
+    )
 
     if ecs_comp is not None:
         blocks.extend(
@@ -302,6 +306,14 @@ def generate_tf_template(
                     "    rollback = true\n"
                     "  }\n"
                 )
+            if rollback_alarm_names:
+                service_network += (
+                    "  alarms {\n"
+                    "    enable      = true\n"
+                    "    rollback    = true\n"
+                    f"    alarm_names = {json.dumps(rollback_alarm_names)}\n"
+                    "  }\n"
+                )
             if vpc_comp is not None:
                 service_network += (
                     f"  network_configuration {{\n    subnets = {subnet_list_expr}\n"
@@ -504,7 +516,15 @@ def generate_tf_template(
                     "  viewer_certificate {\n    cloudfront_default_certificate = true\n  }\n}\n"
                 )
         elif comp.type == ComponentType.ECR:
-            blocks.append(f'resource "aws_ecr_repository" "{name}" {{\n  name = "{comp.id}"\n}}\n')
+            mutability = str(comp.config.get("image_tag_mutability") or "IMMUTABLE")
+            blocks.append(
+                f'resource "aws_ecr_repository" "{name}" {{\n'
+                f'  name                 = "{comp.id}"\n'
+                f'  image_tag_mutability = "{mutability}"\n'
+                "  image_scanning_configuration {\n"
+                "    scan_on_push = true\n"
+                "  }\n}\n"
+            )
         elif comp.type == ComponentType.SECRETS_MANAGER:
             blocks.append(
                 f'resource "aws_secretsmanager_secret" "{name}" {{\n'
@@ -572,6 +592,25 @@ def generate_tf_template(
             blocks.append(
                 f'resource "aws_instance" "{name}" {{\n  ami           = "ami-0c55b159cbfafe1f0"\n'
                 f'  instance_type = "{itype}"\n}}\n'
+            )
+
+    if dm is not None:
+        for alarm in dm.rollout_alarms:
+            tf_alarm_id = _tf_name(alarm.alarm_name)
+            stat_key = "extended_statistic" if alarm.statistic in {"p95", "p99"} else "statistic"
+            blocks.append(
+                f'resource "aws_cloudwatch_metric_alarm" "{tf_alarm_id}" {{\n'
+                f"  alarm_name          = {json.dumps(alarm.alarm_name)}\n"
+                f"  alarm_description   = {json.dumps(alarm.rationale)}\n"
+                f'  namespace           = "{alarm.namespace}"\n'
+                f'  metric_name         = "{alarm.metric_name}"\n'
+                f'  {stat_key:<19} = "{alarm.statistic}"\n'
+                f'  comparison_operator = "{alarm.comparison_operator}"\n'
+                f"  threshold           = {alarm.threshold}\n"
+                f"  period              = {alarm.period_sec}\n"
+                f"  evaluation_periods  = {alarm.evaluation_periods}\n"
+                '  treat_missing_data  = "notBreaching"\n'
+                "}\n"
             )
 
     return "\n".join(blocks)

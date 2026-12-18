@@ -28,6 +28,7 @@ from cloudpilot_ai.contracts import (
     ComponentType,
     CostEstimate,
     CostLine,
+    DeploymentManagerDesign,
     DeploymentSafetyDesign,
     DetectedService,
     Finding,
@@ -38,7 +39,9 @@ from cloudpilot_ai.contracts import (
     NginxProxySpec,
     NginxUpstream,
     PriceRateEvidence,
+    ReleaseVersioningSpec,
     RollbackSpec,
+    RolloutAlarmSpec,
     RolloutStrategy,
     ScalingSpec,
     SecurityDesign,
@@ -1694,6 +1697,284 @@ def _build_storage_and_memory(
     )
 
 
+def _alarm_id(prefix: str, comp_id: str) -> str:
+    return f"cp-{comp_id}-{prefix}"[:64]
+
+
+def _build_deployment_manager(
+    *,
+    method: str,
+    hosting_mode: Literal["auto", "single_server_nginx"],
+    components: list[Component],
+    deployment_safety: DeploymentSafetyDesign,
+) -> DeploymentManagerDesign:
+    """Build release versioning, concurrency lock, and live CloudWatch monitoring design."""
+    alarms: list[RolloutAlarmSpec] = []
+    if method == "static_site":
+        cf = next(c for c in components if c.type == ComponentType.CLOUDFRONT)
+        alarms.append(
+            RolloutAlarmSpec(
+                alarm_name=_alarm_id("cf-5xx", cf.id),
+                component_id=cf.id,
+                namespace="AWS/CloudFront",
+                metric_name="5xxErrorRate",
+                statistic="Average",
+                comparison_operator="GreaterThanThreshold",
+                threshold=1.0,
+                period_sec=60,
+                evaluation_periods=2,
+                triggers_rollback=True,
+                rationale="Roll back CloudFront/S3 release if origin 5xx error rate exceeds 1%.",
+            )
+        )
+        return DeploymentManagerDesign(
+            controller="s3_cloudfront_release_manager",
+            concurrency_lock="cicd_environment_lock_no_cancel",
+            versioning=ReleaseVersioningSpec(
+                artifact_tagging="content_hashed_s3_versioning",
+                forbid_mutable_latest_tag=True,
+                versioned_runtime_unit="s3_versioned_manifest",
+                retained_previous_versions=10,
+                immutable_artifact_store="s3_versioned_bucket",
+                rollback_target_note=(
+                    "S3 object versioning retains prior asset manifests for instant pointer revert."
+                ),
+            ),
+            rollout_alarms=alarms,
+            bake_time_sec=60,
+            alarm_rollback_enabled=True,
+            post_deploy_verification=[
+                "Verify CloudFront distribution serves HTTP 200 for /index.html",
+                "Confirm 5xxErrorRate alarm remains OK during 60s bake window",
+            ],
+            summary=(
+                "Versioned S3 + CloudFront release manager with CI concurrency lock and "
+                "5xx edge error monitoring."
+            ),
+        )
+
+    if method == "serverless":
+        for fn in (c for c in components if c.type == ComponentType.LAMBDA):
+            alarms.extend(
+                [
+                    RolloutAlarmSpec(
+                        alarm_name=_alarm_id("err", fn.id),
+                        component_id=fn.id,
+                        namespace="AWS/Lambda",
+                        metric_name="Errors",
+                        statistic="Sum",
+                        comparison_operator="GreaterThanOrEqualToThreshold",
+                        threshold=1.0,
+                        period_sec=60,
+                        evaluation_periods=1,
+                        triggers_rollback=True,
+                        rationale=(
+                            "Abort CodeDeploy canary alias shift immediately on any Lambda error."
+                        ),
+                    ),
+                    RolloutAlarmSpec(
+                        alarm_name=_alarm_id("dur", fn.id),
+                        component_id=fn.id,
+                        namespace="AWS/Lambda",
+                        metric_name="Duration",
+                        statistic="Average",
+                        comparison_operator="GreaterThanThreshold",
+                        threshold=3000.0,
+                        period_sec=60,
+                        evaluation_periods=2,
+                        triggers_rollback=False,
+                        rationale="Monitor p50 Lambda latency regression during canary shift.",
+                    ),
+                ]
+            )
+        return DeploymentManagerDesign(
+            controller="aws_codedeploy_lambda_canary",
+            concurrency_lock="codedeploy_deployment_group_lock",
+            versioning=ReleaseVersioningSpec(
+                artifact_tagging="lambda_immutable_version",
+                forbid_mutable_latest_tag=True,
+                versioned_runtime_unit="lambda_published_version_alias",
+                retained_previous_versions=5,
+                immutable_artifact_store="lambda_versions",
+                rollback_target_note=(
+                    "Live Lambda alias shifts between immutable numbered versions; previous "
+                    "version stays warm for instant alias revert."
+                ),
+            ),
+            rollout_alarms=alarms,
+            bake_time_sec=180,
+            alarm_rollback_enabled=True,
+            post_deploy_verification=[
+                "Publish immutable numbered Lambda version before updating live alias",
+                "Watch CloudWatch Errors alarm across 180s CodeDeploy canary bake window",
+            ],
+            summary=(
+                "AWS CodeDeploy canary manager shifting immutable Lambda versions with "
+                "alarm-backed instant alias rollback."
+            ),
+        )
+
+    if hosting_mode == "single_server_nginx":
+        for host in (c for c in components if c.type == ComponentType.EC2):
+            alarms.append(
+                RolloutAlarmSpec(
+                    alarm_name=_alarm_id("cpu", host.id),
+                    component_id=host.id,
+                    namespace="AWS/EC2",
+                    metric_name="CPUUtilization",
+                    statistic="Average",
+                    comparison_operator="GreaterThanThreshold",
+                    threshold=85.0,
+                    period_sec=60,
+                    evaluation_periods=2,
+                    triggers_rollback=True,
+                    rationale=(
+                        "Alert and revert Nginx upstream slot if host CPU spikes above 85% "
+                        "after reload."
+                    ),
+                )
+            )
+        return DeploymentManagerDesign(
+            controller="systemd_nginx_release_manager",
+            concurrency_lock="host_flock_release_lock",
+            versioning=ReleaseVersioningSpec(
+                artifact_tagging="git_sha_and_digest",
+                forbid_mutable_latest_tag=True,
+                versioned_runtime_unit="systemd_release_symlink_slot",
+                retained_previous_versions=5,
+                immutable_artifact_store="ecr_immutable_tags",
+                rollback_target_note=(
+                    "Keep the prior Git SHA container slot and systemd env release ready for "
+                    "instant Nginx upstream revert."
+                ),
+            ),
+            rollout_alarms=alarms,
+            bake_time_sec=60,
+            alarm_rollback_enabled=True,
+            post_deploy_verification=[
+                "Pin container image by Git SHA (never :latest) under host flock lock",
+                "Verify localhost health endpoint and CloudWatch CPU alarm after Nginx reload",
+            ],
+            summary=(
+                "Host release manager with flock deployment lock, Git SHA container pinning, "
+                "and CloudWatch CPU rollback guard."
+            ),
+        )
+
+    is_bg = deployment_safety.rollout_strategy == RolloutStrategy.BLUE_GREEN
+    alb = next((c for c in components if c.type == ComponentType.ALB), None)
+    if alb is not None:
+        alarms.extend(
+            [
+                RolloutAlarmSpec(
+                    alarm_name=_alarm_id("5xx", alb.id),
+                    component_id=alb.id,
+                    namespace="AWS/ApplicationELB",
+                    metric_name="HTTPCode_Target_5XX_Count",
+                    statistic="Sum",
+                    comparison_operator="GreaterThanOrEqualToThreshold",
+                    threshold=5.0,
+                    period_sec=60,
+                    evaluation_periods=1,
+                    triggers_rollback=True,
+                    rationale=(
+                        "Trigger automatic rollback if 5XX target responses reach 5 in 1 minute."
+                    ),
+                ),
+                RolloutAlarmSpec(
+                    alarm_name=_alarm_id("unhealthy", alb.id),
+                    component_id=alb.id,
+                    namespace="AWS/ApplicationELB",
+                    metric_name="UnHealthyHostCount",
+                    statistic="Maximum",
+                    comparison_operator="GreaterThanOrEqualToThreshold",
+                    threshold=1.0,
+                    period_sec=60,
+                    evaluation_periods=2,
+                    triggers_rollback=True,
+                    rationale="Roll back if any ALB target remains unhealthy across 2 minutes.",
+                ),
+                RolloutAlarmSpec(
+                    alarm_name=_alarm_id("latency", alb.id),
+                    component_id=alb.id,
+                    namespace="AWS/ApplicationELB",
+                    metric_name="TargetResponseTime",
+                    statistic="Average",
+                    comparison_operator="GreaterThanThreshold",
+                    threshold=2.0,
+                    period_sec=60,
+                    evaluation_periods=2,
+                    triggers_rollback=False,
+                    rationale="Watch average ALB response latency (>2s) during live rollout.",
+                ),
+            ]
+        )
+    for ecs in (c for c in components if c.type == ComponentType.ECS_SERVICE):
+        alarms.extend(
+            [
+                RolloutAlarmSpec(
+                    alarm_name=_alarm_id("cpu", ecs.id),
+                    component_id=ecs.id,
+                    namespace="AWS/ECS",
+                    metric_name="CPUUtilization",
+                    statistic="Average",
+                    comparison_operator="GreaterThanThreshold",
+                    threshold=85.0,
+                    period_sec=60,
+                    evaluation_periods=2,
+                    triggers_rollback=True,
+                    rationale=(
+                        f"Roll back ECS service '{ecs.id}' if CPU exceeds 85% during rollout."
+                    ),
+                ),
+                RolloutAlarmSpec(
+                    alarm_name=_alarm_id("mem", ecs.id),
+                    component_id=ecs.id,
+                    namespace="AWS/ECS",
+                    metric_name="MemoryUtilization",
+                    statistic="Average",
+                    comparison_operator="GreaterThanThreshold",
+                    threshold=85.0,
+                    period_sec=60,
+                    evaluation_periods=2,
+                    triggers_rollback=True,
+                    rationale=(
+                        f"Roll back ECS service '{ecs.id}' if memory exceeds 85% (OOM risk)."
+                    ),
+                ),
+            ]
+        )
+
+    return DeploymentManagerDesign(
+        controller="aws_codedeploy_blue_green" if is_bg else "ecs_deployment_controller",
+        concurrency_lock=(
+            "codedeploy_deployment_group_lock" if is_bg else "ecs_single_active_deployment"
+        ),
+        versioning=ReleaseVersioningSpec(
+            artifact_tagging="git_sha_and_digest",
+            forbid_mutable_latest_tag=True,
+            versioned_runtime_unit="ecs_task_definition_revision",
+            retained_previous_versions=5,
+            immutable_artifact_store="ecr_immutable_tags",
+            rollback_target_note=(
+                "ECR immutable tags + versioned ECS task definition revisions keep the last 5 "
+                "releases ready for instant rollback via PREVIOUS_<ENV>_IMAGE_DIGEST."
+            ),
+        ),
+        rollout_alarms=alarms,
+        bake_time_sec=300 if is_bg else 120,
+        alarm_rollback_enabled=True,
+        post_deploy_verification=[
+            "Confirm immutable ECR image digest is deployed (never :latest)",
+            "Await aws ecs wait services-stable and verify CloudWatch rollout alarms are OK",
+        ],
+        summary=(
+            f"{'CodeDeploy Blue/Green' if is_bg else 'ECS Deployment Controller'} with "
+            "immutable SHA/digest versioning, concurrency lock, and live CloudWatch alarm rollback."
+        ),
+    )
+
+
 def _build_architecture(
     report: AnalysisReport,
     *,
@@ -2128,7 +2409,10 @@ def _build_architecture(
                     Component(
                         id=ecr_id,
                         type=ComponentType.ECR,
-                        config={"scan_on_push": True},
+                        config={
+                            "scan_on_push": True,
+                            **({} if grounded else {"image_tag_mutability": "IMMUTABLE"}),
+                        },
                         rationale=f"Private ECR container registry for {svc.name}.",
                     )
                 )
@@ -2263,6 +2547,12 @@ def _build_architecture(
         report=report,
         topology=topology,
     )
+    deployment_manager = _build_deployment_manager(
+        method=method,
+        hosting_mode=hosting_mode,
+        components=components,
+        deployment_safety=deployment_safety,
+    )
 
     return ArchitecturePlan(
         schema_version="1.2",
@@ -2276,6 +2566,7 @@ def _build_architecture(
         deployment_safety=deployment_safety,
         caching=caching_design,
         storage_and_memory=storage_and_memory,
+        deployment_manager=deployment_manager,
         assumptions=assumptions,
         security=SecurityDesign(
             network_isolation=(
@@ -2339,6 +2630,12 @@ def _plan_facts(plan: ArchitecturePlan) -> str:
         lines.append(
             f"Storage & Memory: {len(sm.volumes)} volume(s), {len(sm.memory_profiles)} memory "
             f"profile(s), warnings={len(sm.local_disk_warnings)}"
+        )
+    if plan.deployment_manager is not None:
+        dm = plan.deployment_manager
+        lines.append(
+            f"Deployment Manager: controller={dm.controller}, lock={dm.concurrency_lock}, "
+            f"tagging={dm.versioning.artifact_tagging}, alarms={len(dm.rollout_alarms)}"
         )
     return "\n".join(lines)
 

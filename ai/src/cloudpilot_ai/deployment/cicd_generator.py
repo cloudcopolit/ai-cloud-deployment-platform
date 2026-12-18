@@ -230,6 +230,24 @@ def generate_github_actions(
                     ),
                 }
             )
+        if plan.deployment_manager is not None:
+            rollback_alarms = [
+                a.alarm_name for a in plan.deployment_manager.rollout_alarms if a.triggers_rollback
+            ]
+            if rollback_alarms:
+                alarm_args = " ".join(rollback_alarms)
+                steps.append(
+                    {
+                        "name": "Verify CloudWatch rollout alarms",
+                        "run": (
+                            f"FIRING=$(aws cloudwatch describe-alarms --region {plan.region} "
+                            f"--alarm-names {alarm_args} --state-value ALARM "
+                            "--query 'MetricAlarms[].AlarmName' --output text); "
+                            'test -z "$FIRING" || '
+                            '{ echo "Rollout alarm(s) firing: $FIRING"; exit 1; }'
+                        ),
+                    }
+                )
         if bindings:
             prev_var = f"PREVIOUS_{env_upper}_IMAGE_DIGEST"
             rollback_iac_args = _iac_args(

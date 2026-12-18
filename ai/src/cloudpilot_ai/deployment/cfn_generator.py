@@ -224,6 +224,7 @@ def _component_to_cfn_resources(
     lambda_role_id: str | None,
     ecs_binding: EcsBinding | None = None,
     alb_logical_id: str | None = None,
+    rollback_alarm_names: list[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     lid = logical_map[comp.id]
     deps = [
@@ -308,6 +309,17 @@ def _component_to_cfn_resources(
                 **(
                     {"DeploymentCircuitBreaker": {"Enable": True, "Rollback": True}}
                     if cb_rollback
+                    else {}
+                ),
+                **(
+                    {
+                        "Alarms": {
+                            "AlarmNames": rollback_alarm_names,
+                            "Enable": True,
+                            "Rollback": True,
+                        }
+                    }
+                    if rollback_alarm_names
                     else {}
                 ),
             },
@@ -694,6 +706,9 @@ def _component_to_cfn_resources(
                 **base_kwargs,
                 "Properties": {
                     "RepositoryName": comp.id,
+                    "ImageTagMutability": str(
+                        comp.config.get("image_tag_mutability") or "IMMUTABLE"
+                    ),
                     "ImageScanningConfiguration": {"ScanOnPush": True},
                 },
             }
@@ -1015,6 +1030,10 @@ def generate_cfn_template(
     s3_bucket_id = logical_map[s3_comp.id] if s3_comp else None
     alb_comp = next((c for c in plan.components if c.type == ComponentType.ALB), None)
     alb_logical_id = logical_map[alb_comp.id] if alb_comp else None
+    dm = plan.deployment_manager
+    rollback_alarm_names = (
+        [a.alarm_name for a in dm.rollout_alarms if a.triggers_rollback] if dm is not None else []
+    )
     for comp in plan.components:
         if comp.type == ComponentType.VPC:
             continue
@@ -1034,6 +1053,7 @@ def generate_cfn_template(
                 lambda_role_id=lambda_role_id,
                 ecs_binding=bindings.get(comp.id),
                 alb_logical_id=alb_logical_id,
+                rollback_alarm_names=rollback_alarm_names,
             )
         )
         lid = logical_map[comp.id]
@@ -1041,6 +1061,26 @@ def generate_cfn_template(
             "Description": f"Logical reference for {comp.id}",
             "Value": _CFNTag("!Ref", lid),
         }
+
+    if dm is not None:
+        for alarm in dm.rollout_alarms:
+            alarm_lid = _pascal_id(alarm.alarm_name)
+            stat_prop = "ExtendedStatistic" if alarm.statistic in {"p95", "p99"} else "Statistic"
+            resources[alarm_lid] = {
+                "Type": "AWS::CloudWatch::Alarm",
+                "Properties": {
+                    "AlarmName": alarm.alarm_name,
+                    "AlarmDescription": alarm.rationale,
+                    "Namespace": alarm.namespace,
+                    "MetricName": alarm.metric_name,
+                    stat_prop: alarm.statistic,
+                    "ComparisonOperator": alarm.comparison_operator,
+                    "Threshold": alarm.threshold,
+                    "Period": alarm.period_sec,
+                    "EvaluationPeriods": alarm.evaluation_periods,
+                    "TreatMissingData": "notBreaching",
+                },
+            }
 
     if vpc_comp is not None and network_mode == "managed":
         outputs["VpcRef"] = {"Description": "Managed VPC ID", "Value": _CFNTag("!Ref", "Vpc")}

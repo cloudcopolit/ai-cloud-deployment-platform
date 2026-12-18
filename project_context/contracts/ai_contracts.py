@@ -794,6 +794,100 @@ class StorageMemoryDesign(Strict):
     summary: Annotated[str, StringConstraints(min_length=1, max_length=500)]
 
 
+class ReleaseVersioningSpec(Strict):
+    """Immutable release versioning and previous-version retention for instant rollback."""
+
+    artifact_tagging: Literal[
+        "git_sha_and_digest",
+        "semver_and_digest",
+        "lambda_immutable_version",
+        "content_hashed_s3_versioning",
+    ]
+    forbid_mutable_latest_tag: bool = True
+    versioned_runtime_unit: Literal[
+        "ecs_task_definition_revision",
+        "lambda_published_version_alias",
+        "systemd_release_symlink_slot",
+        "s3_versioned_manifest",
+    ]
+    retained_previous_versions: int = Field(default=5, ge=2, le=50)
+    immutable_artifact_store: Literal[
+        "ecr_immutable_tags", "s3_versioned_bucket", "lambda_versions"
+    ]
+    rollback_target_note: Annotated[str, StringConstraints(min_length=1, max_length=300)]
+
+    @model_validator(mode="after")
+    def _immutable_tag_guard(self) -> ReleaseVersioningSpec:
+        if not self.forbid_mutable_latest_tag:
+            raise ValueError(
+                "production release versioning must forbid mutable ':latest' tags "
+                "(forbid_mutable_latest_tag=True)"
+            )
+        return self
+
+
+class RolloutAlarmSpec(Strict):
+    """Live Amazon CloudWatch alarm watched during rollout to trigger automatic rollback."""
+
+    alarm_name: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z][a-zA-Z0-9_-]{1,63}$")]
+    component_id: str
+    namespace: Literal["AWS/ApplicationELB", "AWS/ECS", "AWS/Lambda", "AWS/EC2", "AWS/CloudFront"]
+    metric_name: Literal[
+        "HTTPCode_Target_5XX_Count",
+        "TargetResponseTime",
+        "UnHealthyHostCount",
+        "CPUUtilization",
+        "MemoryUtilization",
+        "Errors",
+        "Duration",
+        "5xxErrorRate",
+    ]
+    statistic: Literal["Average", "Sum", "Maximum", "p95", "p99"] = "Average"
+    comparison_operator: Literal["GreaterThanThreshold", "GreaterThanOrEqualToThreshold"] = (
+        "GreaterThanThreshold"
+    )
+    threshold: float = Field(gt=0)
+    period_sec: int = Field(default=60, ge=10, le=3600)
+    evaluation_periods: int = Field(default=2, ge=1, le=10)
+    triggers_rollback: bool = True
+    rationale: Annotated[str, StringConstraints(min_length=1, max_length=300)]
+
+
+class DeploymentManagerDesign(Strict):
+    """Rollout controller, concurrency lock, release versioning, and live CloudWatch monitoring."""
+
+    controller: Literal[
+        "ecs_deployment_controller",
+        "aws_codedeploy_blue_green",
+        "aws_codedeploy_lambda_canary",
+        "systemd_nginx_release_manager",
+        "s3_cloudfront_release_manager",
+    ]
+    concurrency_lock: Literal[
+        "cicd_environment_lock_no_cancel",
+        "ecs_single_active_deployment",
+        "codedeploy_deployment_group_lock",
+        "host_flock_release_lock",
+    ]
+    versioning: ReleaseVersioningSpec
+    rollout_alarms: Annotated[list[RolloutAlarmSpec], Field(min_length=1, max_length=25)]
+    bake_time_sec: int = Field(default=120, ge=0, le=3600)
+    alarm_rollback_enabled: bool = True
+    post_deploy_verification: Annotated[list[ShortStr], Field(min_length=1, max_length=10)]
+    summary: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+
+    @model_validator(mode="after")
+    def _monitoring_invariants(self) -> DeploymentManagerDesign:
+        if self.alarm_rollback_enabled and not any(
+            a.triggers_rollback for a in self.rollout_alarms
+        ):
+            raise ValueError(
+                "alarm_rollback_enabled=True requires at least one RolloutAlarmSpec with "
+                "triggers_rollback=True"
+            )
+        return self
+
+
 class ArchitecturePlan(Strict):
     schema_version: Literal["1.0", "1.1", "1.2"] = "1.1"
     source_analysis_id: UUID
@@ -808,6 +902,7 @@ class ArchitecturePlan(Strict):
     deployment_safety: DeploymentSafetyDesign | None = None  # v1.2
     caching: CachingDesign | None = None  # v1.2
     storage_and_memory: StorageMemoryDesign | None = None  # v1.2
+    deployment_manager: DeploymentManagerDesign | None = None  # v1.2
     assumptions: list[Assumption] = Field(default_factory=list)
     security: SecurityDesign
     cost: CostEstimate
@@ -873,6 +968,13 @@ class ArchitecturePlan(Strict):
                 if mem.component_id not in known:
                     raise ValueError(
                         f"memory profile references unknown component '{mem.component_id}'"
+                    )
+        if self.deployment_manager is not None:
+            for alarm in self.deployment_manager.rollout_alarms:
+                if alarm.component_id not in known:
+                    raise ValueError(
+                        f"rollout alarm '{alarm.alarm_name}' references unknown component "
+                        f"'{alarm.component_id}'"
                     )
         return self
 

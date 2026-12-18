@@ -26,10 +26,13 @@ from cloudpilot_ai.contracts import (
     CostLine,
     DataStore,
     Dependency,
+    DeploymentManagerDesign,
     DeploymentRecommendation,
     DetectedService,
     MemorySizingSpec,
+    ReleaseVersioningSpec,
     RepositoryRef,
+    RolloutAlarmSpec,
     SecurityDesign,
     ServiceType,
     StorageMemoryDesign,
@@ -40,6 +43,10 @@ from cloudpilot_ai.deployment import (
     build_ansible_artifact,
     build_deployment_artifact,
     build_terraform_artifact,
+)
+from cloudpilot_ai.deployment.cicd_generator import (
+    build_cicd_artifact,
+    validate_cicd_artifact,
 )
 from cloudpilot_ai.verification.architecture_guardrails import verify_architecture_guardrails
 from pydantic import ValidationError
@@ -703,3 +710,220 @@ def test_guardrails_reject_invalid_memory_tiers_ephemeral_bounds_and_unencrypted
     baseline = design_architecture(analyze(repos.FASTAPI_POSTGRES), source_analysis_id=uuid4())
     assert baseline.storage_and_memory is not None
     assert verify_architecture_guardrails(baseline).passed
+
+
+def test_deployment_manager_contract_invariants_and_referential_integrity() -> None:
+    with pytest.raises(ValidationError, match="forbid_mutable_latest_tag=True"):
+        ReleaseVersioningSpec(
+            artifact_tagging="git_sha_and_digest",
+            forbid_mutable_latest_tag=False,
+            versioned_runtime_unit="ecs_task_definition_revision",
+            immutable_artifact_store="ecr_immutable_tags",
+            rollback_target_note="Must forbid :latest.",
+        )
+
+    with pytest.raises(ValidationError, match="greater than or equal to 2"):
+        ReleaseVersioningSpec(
+            artifact_tagging="git_sha_and_digest",
+            versioned_runtime_unit="ecs_task_definition_revision",
+            retained_previous_versions=1,
+            immutable_artifact_store="ecr_immutable_tags",
+            rollback_target_note="Needs at least 2 versions.",
+        )
+
+    valid_ver = ReleaseVersioningSpec(
+        artifact_tagging="git_sha_and_digest",
+        versioned_runtime_unit="ecs_task_definition_revision",
+        immutable_artifact_store="ecr_immutable_tags",
+        rollback_target_note="Keep 5 versions.",
+    )
+    info_alarm = RolloutAlarmSpec(
+        alarm_name="cp-api-latency",
+        component_id="api",
+        namespace="AWS/ApplicationELB",
+        metric_name="TargetResponseTime",
+        threshold=2.0,
+        triggers_rollback=False,
+        rationale="Watch latency only.",
+    )
+    with pytest.raises(ValidationError, match="triggers_rollback=True"):
+        DeploymentManagerDesign(
+            controller="ecs_deployment_controller",
+            concurrency_lock="ecs_single_active_deployment",
+            versioning=valid_ver,
+            rollout_alarms=[info_alarm],
+            alarm_rollback_enabled=True,
+            post_deploy_verification=["Check health"],
+            summary="Missing rollback alarm.",
+        )
+
+    ghost_alarm = info_alarm.model_copy(
+        update={"component_id": "ghost-alb", "triggers_rollback": True}
+    )
+    with pytest.raises(ValidationError, match="unknown component 'ghost-alb'"):
+        ArchitecturePlan(
+            schema_version="1.2",
+            source_analysis_id=uuid4(),
+            region="us-east-1",
+            components=[Component(id="api", type=ComponentType.ECS_SERVICE, rationale="API")],
+            deployment_manager=DeploymentManagerDesign(
+                controller="ecs_deployment_controller",
+                concurrency_lock="ecs_single_active_deployment",
+                versioning=valid_ver,
+                rollout_alarms=[ghost_alarm],
+                post_deploy_verification=["Check health"],
+                summary="Test",
+            ),
+            security=SecurityDesign(
+                network_isolation="private subnets",
+                encryption_at_rest=True,
+                encryption_in_transit=True,
+                secrets_strategy="Secrets Manager",
+            ),
+            cost=CostEstimate(
+                monthly_total=10.0,
+                lines=[CostLine(component_id="api", monthly_usd=10.0, basis="1 task")],
+                pricing_as_of="2026-10-01",
+                confidence=0.8,
+            ),
+        )
+
+
+def test_deployment_manager_rolling_vs_blue_green_with_alarms_and_immutable_ecr() -> None:
+    report = _make_report(services=[_api_service()], stores=["postgresql"])
+
+    # 1. Standard SLA (99.9%) -> ECS deployment controller + single active deployment lock
+    rolling_plan = recommend_architecture(
+        report,
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(
+            expected_users=5_000, region="us-east-1", availability_target=99.9
+        ),
+    )
+    ecr = next(c for c in rolling_plan.components if c.type == ComponentType.ECR)
+    assert ecr.config["image_tag_mutability"] == "IMMUTABLE"
+    assert rolling_plan.deployment_manager is not None
+    assert rolling_plan.deployment_manager.controller == "ecs_deployment_controller"
+    assert rolling_plan.deployment_manager.concurrency_lock == "ecs_single_active_deployment"
+    assert rolling_plan.deployment_manager.versioning.forbid_mutable_latest_tag is True
+    assert rolling_plan.deployment_manager.versioning.retained_previous_versions >= 5
+
+    tf_roll = build_terraform_artifact(rolling_plan)
+    assert tf_roll.validation.valid
+    assert 'image_tag_mutability = "IMMUTABLE"' in tf_roll.template_yaml
+    assert 'resource "aws_cloudwatch_metric_alarm"' in tf_roll.template_yaml
+    assert "alarm_names =" in tf_roll.template_yaml
+
+    cfn_roll = build_deployment_artifact(rolling_plan)
+    assert cfn_roll.validation.valid
+    assert "ImageTagMutability: IMMUTABLE" in cfn_roll.template_yaml
+    assert "AWS::CloudWatch::Alarm" in cfn_roll.template_yaml
+    assert "AlarmNames:" in cfn_roll.template_yaml
+    assert verify_architecture_guardrails(rolling_plan, artifact=cfn_roll).passed
+
+    # 2. High SLA (99.99%) -> CodeDeploy Blue/Green + deployment group lock + 300s bake time
+    bg_plan = recommend_architecture(
+        report,
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(
+            expected_users=5_000, region="us-east-1", availability_target=99.99
+        ),
+    )
+    assert bg_plan.deployment_manager is not None
+    assert bg_plan.deployment_manager.controller == "aws_codedeploy_blue_green"
+    assert bg_plan.deployment_manager.concurrency_lock == "codedeploy_deployment_group_lock"
+    assert bg_plan.deployment_manager.bake_time_sec == 300
+    assert verify_architecture_guardrails(bg_plan).passed
+
+
+def test_deployment_manager_across_serverless_nginx_static_and_baseline_and_cicd() -> None:
+    # 1. Serverless
+    sls_plan = recommend_architecture(
+        _make_report(services=[_api_service()], stores=["postgresql"]),
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(expected_users=200, region="us-east-1"),
+    )
+    assert sls_plan.deployment_manager is not None
+    assert sls_plan.deployment_manager.controller == "aws_codedeploy_lambda_canary"
+    assert sls_plan.deployment_manager.versioning.artifact_tagging == "lambda_immutable_version"
+    assert verify_architecture_guardrails(sls_plan).passed
+
+    # 2. Single-server Nginx + versioned Ansible release SHA
+    ec2_plan = recommend_architecture(
+        _make_report(services=[_api_service()], stores=["postgresql"]),
+        source_analysis_id=uuid4(),
+        hosting_mode="single_server_nginx",
+    )
+    assert ec2_plan.deployment_manager is not None
+    assert ec2_plan.deployment_manager.controller == "systemd_nginx_release_manager"
+    assert ec2_plan.deployment_manager.concurrency_lock == "host_flock_release_lock"
+    ans = build_ansible_artifact(ec2_plan)
+    assert ans.validation.valid
+    assert "app_release_sha" in ans.template_yaml
+    assert ":latest" not in ans.template_yaml
+    assert verify_architecture_guardrails(ec2_plan, artifact=ans).passed
+
+    # 3. Static site
+    static_plan = recommend_architecture(
+        _make_report(services=[], stores=[], method="static_site"),
+        source_analysis_id=uuid4(),
+    )
+    assert static_plan.deployment_manager is not None
+    assert static_plan.deployment_manager.controller == "s3_cloudfront_release_manager"
+    assert verify_architecture_guardrails(static_plan).passed
+
+    # 4. Baseline container_postgres + CI/CD CloudWatch alarm verification step
+    baseline = design_architecture(analyze(repos.FASTAPI_POSTGRES), source_analysis_id=uuid4())
+    assert baseline.deployment_manager is not None
+    assert baseline.deployment_manager.controller == "ecs_deployment_controller"
+    assert verify_architecture_guardrails(baseline).passed
+
+    gh = build_cicd_artifact(baseline, target="github_actions", service_name="demo-api")
+    assert gh.validation.valid
+    assert "Verify CloudWatch rollout alarms" in gh.content
+    assert "aws cloudwatch describe-alarms" in gh.content
+    assert validate_cicd_artifact("github_actions", gh.content).valid
+
+
+def test_editor_prunes_rollout_alarms_and_guardrails_block_mutable_ecr_and_mismatch() -> None:
+    report = _make_report(services=[_api_service(), _web_service()], stores=["postgresql"])
+    plan = recommend_architecture(
+        report,
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(
+            expected_users=25_000, region="us-east-1", availability_target=99.99
+        ),
+    )
+    assert plan.deployment_manager is not None
+    assert any(a.component_id == "web" for a in plan.deployment_manager.rollout_alarms)
+
+    # Removing 'web' prunes web's alarms cleanly
+    removed, _, conflicts, _ = apply_edits_and_merge(
+        plan,
+        chat_ops=[EditOperation(op="remove_component", component_id="web", source="chat")],
+    )
+    assert not conflicts
+    assert removed.deployment_manager is not None
+    assert all(a.component_id != "web" for a in removed.deployment_manager.rollout_alarms)
+    assert verify_architecture_guardrails(removed).passed
+
+    # Guardrails catch mutable ECR tags
+    mutable_ecr = [
+        c.model_copy(update={"config": {**c.config, "image_tag_mutability": "MUTABLE"}})
+        if c.type == ComponentType.ECR
+        else c
+        for c in removed.components
+    ]
+    g_ecr = verify_architecture_guardrails(removed.model_copy(update={"components": mutable_ecr}))
+    assert not g_ecr.passed
+    assert any("MUTABLE" in v for v in g_ecr.violations)
+
+    # Guardrails catch controller mismatch on BLUE_GREEN rollout
+    bad_dm = removed.deployment_manager.model_copy(
+        update={"controller": "ecs_deployment_controller"}
+    )
+    g_ctrl = verify_architecture_guardrails(
+        removed.model_copy(update={"deployment_manager": bad_dm})
+    )
+    assert not g_ctrl.passed
+    assert any("aws_codedeploy_blue_green" in v for v in g_ctrl.violations)

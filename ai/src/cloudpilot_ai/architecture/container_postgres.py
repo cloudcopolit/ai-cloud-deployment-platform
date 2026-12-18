@@ -22,6 +22,7 @@ from cloudpilot_ai.contracts import (
     ComponentType,
     CostEstimate,
     CostLine,
+    DeploymentManagerDesign,
     DeploymentSafetyDesign,
     DetectedService,
     Finding,
@@ -29,7 +30,9 @@ from cloudpilot_ai.contracts import (
     Impact,
     IngressRoute,
     MemorySizingSpec,
+    ReleaseVersioningSpec,
     RollbackSpec,
+    RolloutAlarmSpec,
     RolloutStrategy,
     ScalingSpec,
     SecurityDesign,
@@ -451,6 +454,85 @@ def design(
             local_disk_warnings=[],
             summary=(
                 "20 GB encrypted gp3 RDS disk + 21 GiB Fargate ephemeral storage (512 MiB RAM)."
+            ),
+        ),
+        deployment_manager=DeploymentManagerDesign(
+            controller="ecs_deployment_controller",
+            concurrency_lock="ecs_single_active_deployment",
+            versioning=ReleaseVersioningSpec(
+                artifact_tagging="git_sha_and_digest",
+                forbid_mutable_latest_tag=True,
+                versioned_runtime_unit="ecs_task_definition_revision",
+                retained_previous_versions=5,
+                immutable_artifact_store="ecr_immutable_tags",
+                rollback_target_note=(
+                    "Immutable SHA-256 digest + versioned ECS task definition revisions keep "
+                    "prior releases ready for instant rollback."
+                ),
+            ),
+            rollout_alarms=[
+                RolloutAlarmSpec(
+                    alarm_name="cp-alb-5xx",
+                    component_id="alb",
+                    namespace="AWS/ApplicationELB",
+                    metric_name="HTTPCode_Target_5XX_Count",
+                    statistic="Sum",
+                    comparison_operator="GreaterThanOrEqualToThreshold",
+                    threshold=5.0,
+                    period_sec=60,
+                    evaluation_periods=1,
+                    triggers_rollback=True,
+                    rationale="Trigger rollback if ALB target 5XX errors reach 5 in 1 minute.",
+                ),
+                RolloutAlarmSpec(
+                    alarm_name="cp-alb-unhealthy",
+                    component_id="alb",
+                    namespace="AWS/ApplicationELB",
+                    metric_name="UnHealthyHostCount",
+                    statistic="Maximum",
+                    comparison_operator="GreaterThanOrEqualToThreshold",
+                    threshold=1.0,
+                    period_sec=60,
+                    evaluation_periods=2,
+                    triggers_rollback=True,
+                    rationale="Roll back if target remains unhealthy across 2 minutes.",
+                ),
+                RolloutAlarmSpec(
+                    alarm_name=f"cp-{app_id}-cpu"[:64],
+                    component_id=app_id,
+                    namespace="AWS/ECS",
+                    metric_name="CPUUtilization",
+                    statistic="Average",
+                    comparison_operator="GreaterThanThreshold",
+                    threshold=85.0,
+                    period_sec=60,
+                    evaluation_periods=2,
+                    triggers_rollback=True,
+                    rationale="Roll back if task CPU spikes above 85% during rollout.",
+                ),
+                RolloutAlarmSpec(
+                    alarm_name=f"cp-{app_id}-mem"[:64],
+                    component_id=app_id,
+                    namespace="AWS/ECS",
+                    metric_name="MemoryUtilization",
+                    statistic="Average",
+                    comparison_operator="GreaterThanThreshold",
+                    threshold=85.0,
+                    period_sec=60,
+                    evaluation_periods=2,
+                    triggers_rollback=True,
+                    rationale="Roll back if task memory spikes above 85% during rollout.",
+                ),
+            ],
+            bake_time_sec=120,
+            alarm_rollback_enabled=True,
+            post_deploy_verification=[
+                "Confirm image pinned by immutable SHA-256 digest (never :latest)",
+                "Verify CloudWatch 5XX, unhealthy host, CPU, and memory alarms remain OK",
+            ],
+            summary=(
+                "ECS Deployment Controller with immutable digest versioning, single active "
+                "deployment lock, and CloudWatch rollback alarms."
             ),
         ),
         assumptions=[

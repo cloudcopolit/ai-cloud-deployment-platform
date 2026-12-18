@@ -183,6 +183,12 @@ def verify_architecture_guardrails(
                 violations.append(f"EC2 component '{comp.id}' disables root_volume_encrypted.")
         elif comp.type == ComponentType.EFS and comp.config.get("encrypted") is False:
             violations.append(f"EFS component '{comp.id}' disables encrypted.")
+        elif (
+            comp.type == ComponentType.ECR and comp.config.get("image_tag_mutability") == "MUTABLE"
+        ):
+            violations.append(
+                f"ECR component '{comp.id}' allows MUTABLE image tags; use IMMUTABLE."
+            )
         for dep in comp.depends_on:
             if dep not in known_ids:
                 violations.append(f"Hallucinated dependency '{dep}' on component '{comp.id}'.")
@@ -348,6 +354,27 @@ def verify_architecture_guardrails(
                     f"MemorySizingSpec ({mem.allocated_memory_mib} MiB) disagrees with Lambda "
                     f"'{mem.component_id}' memory_mb ({mem_comp.config['memory_mb']} MiB)."
                 )
+    if plan.deployment_manager is not None:
+        dm = plan.deployment_manager
+        _check_citations(dm.model_dump_json(), "deployment manager design")
+        for alarm in dm.rollout_alarms:
+            if alarm.component_id not in by_id:
+                violations.append(
+                    f"RolloutAlarmSpec '{alarm.alarm_name}' references unknown component "
+                    f"'{alarm.component_id}'."
+                )
+        if not dm.versioning.forbid_mutable_latest_tag:
+            violations.append("DeploymentManagerDesign must forbid mutable ':latest' image tags.")
+        if (
+            plan.deployment_safety is not None
+            and plan.deployment_safety.rollout_strategy == RolloutStrategy.BLUE_GREEN
+            and any(c.type == ComponentType.ECS_SERVICE for c in plan.components)
+            and dm.controller != "aws_codedeploy_blue_green"
+        ):
+            violations.append(
+                "DeploymentSafetyDesign uses 'blue_green' rollout, but DeploymentManagerDesign "
+                f"controller is '{dm.controller}' instead of 'aws_codedeploy_blue_green'."
+            )
     if plan.deployment_safety is not None:
         _check_citations(plan.deployment_safety.model_dump_json(), "deployment safety design")
         if (

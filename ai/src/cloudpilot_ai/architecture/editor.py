@@ -1031,6 +1031,22 @@ def apply_edits_and_merge(
             }
         )
 
+    updated_manager = plan.deployment_manager
+    if updated_manager is not None:
+        valid_alarms = [
+            alarm for alarm in updated_manager.rollout_alarms if alarm.component_id in known
+        ]
+        if not valid_alarms:
+            updated_manager = None
+        else:
+            has_rb = any(a.triggers_rollback for a in valid_alarms)
+            updated_manager = updated_manager.model_copy(
+                update={
+                    "rollout_alarms": valid_alarms,
+                    "alarm_rollback_enabled": updated_manager.alarm_rollback_enabled and has_rb,
+                }
+            )
+
     updated_plan = plan.model_copy(
         update={
             "components": new_components,
@@ -1039,6 +1055,7 @@ def apply_edits_and_merge(
             "deployment_safety": updated_safety,
             "caching": updated_caching,
             "storage_and_memory": updated_storage_mem,
+            "deployment_manager": updated_manager,
         }
     )
     return updated_plan, applied, conflicts, diff
