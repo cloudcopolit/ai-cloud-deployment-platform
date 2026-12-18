@@ -290,7 +290,8 @@ def test_one_app_multiple_servers_ha_and_blue_green_rollout() -> None:
     assert spec.availability_zones == 2
     assert spec.placement_strategy == "spread_across_az"
     assert spec.stateless_required is True
-    assert spec.shared_storage_note and "local disk" in spec.shared_storage_note
+    assert spec.shared_storage_note is not None
+    assert "local disk" in spec.shared_storage_note
 
     assert plan.deployment_safety.zero_downtime_capable is True
     assert plan.deployment_safety.rollout_strategy == RolloutStrategy.BLUE_GREEN
@@ -401,9 +402,7 @@ def test_editor_prunes_topology_and_syncs_scaling_and_guardrails_block_unsafe_ro
 
     # 3. Guardrails catch unsafe deployment_minimum_healthy_percent=0 override on ECS component
     unsafe_comps = [
-        c.model_copy(
-            update={"config": {**c.config, "deployment_minimum_healthy_percent": 0}}
-        )
+        c.model_copy(update={"config": {**c.config, "deployment_minimum_healthy_percent": 0}})
         if c.type == ComponentType.ECS_SERVICE
         else c
         for c in merged.components
