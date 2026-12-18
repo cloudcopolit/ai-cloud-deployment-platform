@@ -28,6 +28,7 @@ from cloudpilot_ai.contracts import (
     HealthCheckSpec,
     Impact,
     IngressRoute,
+    MemorySizingSpec,
     RollbackSpec,
     RolloutStrategy,
     ScalingSpec,
@@ -35,6 +36,8 @@ from cloudpilot_ai.contracts import (
     ServiceLink,
     ServiceType,
     Severity,
+    StorageMemoryDesign,
+    StorageVolumeSpec,
     TopologyDesign,
     TopologyPattern,
 )
@@ -190,6 +193,7 @@ def design(
                 "launch_type": "FARGATE",
                 "cpu": TASK_CPU,
                 "memory": TASK_MEMORY,
+                "ephemeral_storage_gb": 21,
                 "desired_count": DESIRED_COUNT,
                 "container_port": service.port,
                 "health_path": health,
@@ -400,6 +404,54 @@ def design(
             ),
             layers=[],
             invalidation_strategy="not_applicable",
+        ),
+        storage_and_memory=StorageMemoryDesign(
+            volumes=[
+                StorageVolumeSpec(
+                    component_id="db",
+                    storage_kind="rds_gp3",
+                    mount_or_purpose="Managed PostgreSQL 16 data & WAL storage",
+                    size_gb=DB_STORAGE_GB,
+                    iops=3000,
+                    throughput_mbps=125,
+                    encrypted=True,
+                    shared_across_instances=False,
+                    durability="persistent",
+                    rationale="Encrypted 20 GB gp3 RDS storage (3000 IOPS, 125 MB/s).",
+                ),
+                StorageVolumeSpec(
+                    component_id=app_id,
+                    storage_kind="fargate_ephemeral",
+                    mount_or_purpose="container scratch space and writable layer (ephemeral)",
+                    size_gb=21,
+                    encrypted=True,
+                    shared_across_instances=False,
+                    durability="ephemeral",
+                    rationale="Default 21 GiB Fargate ephemeral disk is wiped on task restart.",
+                ),
+            ],
+            memory_profiles=[
+                MemorySizingSpec(
+                    component_id=app_id,
+                    compute_kind="ecs_fargate",
+                    allocated_memory_mib=TASK_MEMORY,
+                    cpu_units_or_vcpu="256 CPU (0.25 vCPU)",
+                    oom_headroom_note=(
+                        "ECS hard-kills containers at 512 MiB (OOMKilled exit 137); keep app "
+                        "working set under ~384 MiB."
+                    ),
+                    swap_policy="disabled_container",
+                    rationale="Smallest valid Fargate tier (0.25 vCPU / 512 MiB) for baseline API.",
+                )
+            ],
+            local_disk_write_policy=(
+                "Fargate local storage is ephemeral and lost on every deploy: store database "
+                "state in RDS PostgreSQL and user uploads in S3."
+            ),
+            local_disk_warnings=[],
+            summary=(
+                "20 GB encrypted gp3 RDS disk + 21 GiB Fargate ephemeral storage (512 MiB RAM)."
+            ),
         ),
         assumptions=[
             Assumption(

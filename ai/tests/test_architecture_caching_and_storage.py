@@ -1,4 +1,4 @@
-"""Tests for Phase 1 architecture quality: caching decisions, sizing, guardrails, and IaC."""
+"""Tests for architecture quality: caching decisions, storage/memory sizing, guardrails, IaC."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+import yaml
 from cloudpilot_ai.architecture import (
     EditOperation,
     apply_edits_and_merge,
@@ -24,14 +25,19 @@ from cloudpilot_ai.contracts import (
     CostEstimate,
     CostLine,
     DataStore,
+    Dependency,
     DeploymentRecommendation,
     DetectedService,
+    MemorySizingSpec,
     RepositoryRef,
     SecurityDesign,
     ServiceType,
+    StorageMemoryDesign,
+    StorageVolumeSpec,
     WorkloadProfile,
 )
 from cloudpilot_ai.deployment import (
+    build_ansible_artifact,
     build_deployment_artifact,
     build_terraform_artifact,
 )
@@ -400,3 +406,300 @@ def test_contracts_stay_byte_identical_after_caching_changes() -> None:
         encoding="utf-8"
     )
     assert src == ctx
+
+
+def test_storage_memory_contract_invariants_and_referential_integrity() -> None:
+    with pytest.raises(ValidationError, match="must have durability='ephemeral'"):
+        StorageVolumeSpec(
+            component_id="api",
+            storage_kind="fargate_ephemeral",
+            mount_or_purpose="container scratch layer",
+            size_gb=21,
+            durability="persistent",
+            rationale="Invalid durability.",
+        )
+
+    with pytest.raises(ValidationError, match="between 21 and 200 GiB"):
+        StorageVolumeSpec(
+            component_id="api",
+            storage_kind="fargate_ephemeral",
+            mount_or_purpose="container scratch layer",
+            size_gb=10,
+            durability="ephemeral",
+            rationale="Too small.",
+        )
+
+    with pytest.raises(ValidationError, match="must set shared_across_instances=True"):
+        StorageVolumeSpec(
+            component_id="efs",
+            storage_kind="efs_shared",
+            mount_or_purpose="/mnt/efs",
+            size_gb=20,
+            shared_across_instances=False,
+            rationale="EFS is shared.",
+        )
+
+    with pytest.raises(ValidationError, match="cannot set shared_across_instances=True"):
+        StorageVolumeSpec(
+            component_id="ec2",
+            storage_kind="ebs_gp3",
+            mount_or_purpose="/",
+            size_gb=20,
+            shared_across_instances=True,
+            rationale="EBS is single-host.",
+        )
+
+    with pytest.raises(ValidationError, match="between 128 and 10240 MiB"):
+        MemorySizingSpec(
+            component_id="fn",
+            compute_kind="lambda",
+            allocated_memory_mib=16384,
+            cpu_units_or_vcpu="proportional",
+            oom_headroom_note="Too big for Lambda.",
+            swap_policy="disabled_serverless",
+            rationale="Exceeds Lambda max.",
+        )
+
+    bad_vol = StorageVolumeSpec(
+        component_id="ghost-disk",
+        storage_kind="ebs_gp3",
+        mount_or_purpose="/",
+        size_gb=20,
+        rationale="Unknown target.",
+    )
+    with pytest.raises(ValidationError, match="unknown component 'ghost-disk'"):
+        ArchitecturePlan(
+            schema_version="1.2",
+            source_analysis_id=uuid4(),
+            region="us-east-1",
+            components=[Component(id="api", type=ComponentType.ECS_SERVICE, rationale="API")],
+            storage_and_memory=StorageMemoryDesign(
+                volumes=[bad_vol],
+                memory_profiles=[],
+                local_disk_write_policy="Ephemeral.",
+                summary="Test",
+            ),
+            security=SecurityDesign(
+                network_isolation="private subnets",
+                encryption_at_rest=True,
+                encryption_in_transit=True,
+                secrets_strategy="Secrets Manager",
+            ),
+            cost=CostEstimate(
+                monthly_total=10.0,
+                lines=[CostLine(component_id="api", monthly_usd=10.0, basis="1 task")],
+                pricing_as_of="2026-10-01",
+                confidence=0.8,
+            ),
+        )
+
+
+def test_sqlite_triggers_local_disk_warnings_and_upload_libs_add_s3() -> None:
+    sqlite_report = _make_report(services=[_api_service()], stores=["sqlite"])
+    plan = recommend_architecture(sqlite_report, source_analysis_id=uuid4())
+
+    assert any(r.code == "LOCAL_DISK_SQLITE" for r in plan.risks)
+    assert plan.storage_and_memory is not None
+    assert any("SQLite detected" in w for w in plan.storage_and_memory.local_disk_warnings)
+    assert "ephemeral" in plan.storage_and_memory.local_disk_write_policy.lower()
+
+    upload_report = _make_report(services=[_api_service()], stores=["postgresql"]).model_copy(
+        update={
+            "dependencies": [
+                Dependency(name="boto3", ecosystem="pypi", manifest_path="requirements.txt"),
+                Dependency(name="pillow", ecosystem="pypi", manifest_path="requirements.txt"),
+            ]
+        }
+    )
+    upload_plan = recommend_architecture(
+        upload_report,
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(expected_users=5_000, region="us-east-1"),
+    )
+    s3_comps = [c for c in upload_plan.components if c.type == ComponentType.S3]
+    assert len(s3_comps) == 1
+    assert s3_comps[0].id.startswith("uploads-bucket")
+    s3_line = next(line for line in upload_plan.cost.lines if line.component_id == s3_comps[0].id)
+    assert s3_line.pricing_source == "price_table"
+    assert upload_plan.storage_and_memory is not None
+    assert any(v.storage_kind == "s3_object" for v in upload_plan.storage_and_memory.volumes)
+
+
+def test_shared_filesystem_signal_adds_efs_and_emits_valid_tf_and_cfn() -> None:
+    report = _make_report(services=[_api_service()], stores=["postgresql"]).model_copy(
+        update={
+            "dependencies": [
+                Dependency(name="wordpress", ecosystem="other", manifest_path="composer.json")
+            ]
+        }
+    )
+    plan = recommend_architecture(
+        report,
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(expected_users=5_000, region="us-east-1"),
+    )
+
+    efs = next(c for c in plan.components if c.type == ComponentType.EFS)
+    assert efs.config["encrypted"] is True
+    efs_line = next(line for line in plan.cost.lines if line.component_id == efs.id)
+    assert efs_line.monthly_usd > 0
+    assert plan.storage_and_memory is not None
+    assert any(v.storage_kind == "efs_shared" for v in plan.storage_and_memory.volumes)
+
+    tf = build_terraform_artifact(plan)
+    assert tf.validation.valid
+    assert 'resource "aws_efs_file_system"' in tf.template_yaml
+    assert 'resource "aws_efs_mount_target"' in tf.template_yaml
+    assert "from_port       = 2049" in tf.template_yaml
+
+    cfn = build_deployment_artifact(plan)
+    assert cfn.validation.valid
+    assert "AWS::EFS::FileSystem" in cfn.template_yaml
+    assert "AWS::EFS::MountTarget" in cfn.template_yaml
+    assert verify_architecture_guardrails(plan, artifact=cfn).passed
+
+
+def test_ml_memory_and_disk_sizing_across_fargate_ec2_and_lambda() -> None:
+    ml_deps = [
+        Dependency(name="torch", ecosystem="pypi", manifest_path="requirements.txt"),
+        Dependency(name="transformers", ecosystem="pypi", manifest_path="requirements.txt"),
+    ]
+    ml_report = _make_report(services=[_api_service()], stores=["postgresql"]).model_copy(
+        update={"dependencies": ml_deps}
+    )
+
+    # 1. Fargate ML: elevated ephemeral storage (50 GiB) + larger RAM profile
+    ecs_plan = recommend_architecture(
+        ml_report,
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(expected_users=5_000, region="us-east-1"),
+    )
+    ecs = next(c for c in ecs_plan.components if c.type == ComponentType.ECS_SERVICE)
+    assert ecs.config["ephemeral_storage_gb"] == 50
+    ecs_mem = ecs.config["memory"]
+    assert isinstance(ecs_mem, int)
+    assert ecs_mem >= 2048
+    tf_ecs = build_terraform_artifact(ecs_plan)
+    assert "size_in_gib = 50" in tf_ecs.template_yaml
+    assert 'storage_type      = "gp3"' in tf_ecs.template_yaml
+    cfn_ecs = build_deployment_artifact(ecs_plan)
+    assert cfn_ecs.validation.valid
+    assert "SizeInGiB: 50" in cfn_ecs.template_yaml
+    assert "StorageType: gp3" in cfn_ecs.template_yaml
+
+    # 2. EC2 single_server_nginx ML: t4g.large (8192 MiB), 50 GB gp3 EBS, Ansible memory/log limits
+    ec2_plan = recommend_architecture(
+        ml_report,
+        source_analysis_id=uuid4(),
+        hosting_mode="single_server_nginx",
+    )
+    ec2 = next(c for c in ec2_plan.components if c.type == ComponentType.EC2)
+    assert ec2.config["instance_type"] == "t4g.large"
+    assert ec2.config["memory_mib"] == 8192
+    assert ec2.config["root_volume_size_gb"] == 50
+    assert ec2.config["root_volume_encrypted"] is True
+    assert ec2_plan.storage_and_memory is not None
+    assert any(v.storage_kind == "ebs_gp3" for v in ec2_plan.storage_and_memory.volumes)
+    assert any(m.allocated_memory_mib == 8192 for m in ec2_plan.storage_and_memory.memory_profiles)
+
+    ans = build_ansible_artifact(ec2_plan)
+    assert ans.validation.valid
+    playbook = yaml.safe_load(ans.template_yaml)
+    systemd_content = next(
+        task["ansible.builtin.copy"]["content"]
+        for task in playbook[0]["tasks"]
+        if "ansible.builtin.copy" in task and "systemd" in task["ansible.builtin.copy"]["dest"]
+    )
+    assert "--memory 6144m" in systemd_content
+    assert "--log-opt max-size=20m --log-opt max-file=5" in systemd_content
+
+    tf_ec2 = build_terraform_artifact(ec2_plan)
+    assert tf_ec2.validation.valid
+    assert "root_block_device" in tf_ec2.template_yaml
+    assert "volume_size = 50" in tf_ec2.template_yaml
+    assert "encrypted   = true" in tf_ec2.template_yaml
+
+    cfn_ec2 = build_deployment_artifact(ec2_plan)
+    assert cfn_ec2.validation.valid
+    assert "BlockDeviceMappings:" in cfn_ec2.template_yaml
+    assert "VolumeSize: 50" in cfn_ec2.template_yaml
+
+    # 3. Lambda ML: 2048 MiB
+    sls_plan = recommend_architecture(
+        ml_report,
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(expected_users=200, region="us-east-1"),
+    )
+    fn = next(c for c in sls_plan.components if c.type == ComponentType.LAMBDA)
+    assert fn.config["memory_mb"] == 2048
+
+
+def test_editor_adds_efs_and_prunes_storage_and_memory_on_remove() -> None:
+    report = _make_report(services=[_api_service()], stores=["postgresql"])
+    plan = recommend_architecture(
+        report,
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(expected_users=5_000, region="us-east-1"),
+    )
+    turn = edit_architecture_turn(plan, chat_message="add efs")
+    assert turn.plan.storage_and_memory is not None
+    assert any(v.storage_kind == "efs_shared" for v in turn.plan.storage_and_memory.volumes)
+    assert turn.template_validation.valid
+    assert verify_architecture_guardrails(turn.plan).passed
+
+    efs_id = next(c.id for c in turn.plan.components if c.type == ComponentType.EFS)
+    removed, _, conflicts, _ = apply_edits_and_merge(
+        turn.plan,
+        chat_ops=[EditOperation(op="remove_component", component_id=efs_id, source="chat")],
+    )
+    assert not conflicts
+    assert removed.storage_and_memory is not None
+    assert all(v.component_id != efs_id for v in removed.storage_and_memory.volumes)
+    assert verify_architecture_guardrails(removed).passed
+
+
+def test_guardrails_reject_invalid_memory_tiers_ephemeral_bounds_and_unencrypted_disks() -> None:
+    report = _make_report(services=[_api_service()], stores=["postgresql"])
+    plan = recommend_architecture(
+        report,
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(expected_users=5_000, region="us-east-1"),
+    )
+
+    # 1. Invalid Fargate CPU/memory combination
+    bad_fargate = [
+        c.model_copy(update={"config": {**c.config, "cpu": 256, "memory": 8192}})
+        if c.type == ComponentType.ECS_SERVICE
+        else c
+        for c in plan.components
+    ]
+    g1 = verify_architecture_guardrails(plan.model_copy(update={"components": bad_fargate}))
+    assert not g1.passed
+    assert any("invalid CPU/memory combination" in v for v in g1.violations)
+
+    # 2. Ephemeral storage out of Fargate bounds
+    bad_eph = [
+        c.model_copy(update={"config": {**c.config, "ephemeral_storage_gb": 10}})
+        if c.type == ComponentType.ECS_SERVICE
+        else c
+        for c in plan.components
+    ]
+    g2 = verify_architecture_guardrails(plan.model_copy(update={"components": bad_eph}))
+    assert not g2.passed
+    assert any("ephemeral_storage_gb=10" in v for v in g2.violations)
+
+    # 3. Unencrypted RDS storage
+    bad_rds = [
+        c.model_copy(update={"config": {**c.config, "storage_encrypted": False}})
+        if c.type == ComponentType.RDS
+        else c
+        for c in plan.components
+    ]
+    g3 = verify_architecture_guardrails(plan.model_copy(update={"components": bad_rds}))
+    assert not g3.passed
+    assert any("storage_encrypted" in v for v in g3.violations)
+
+    # 4. Baseline container_postgres plan also has storage_and_memory and passes guardrails
+    baseline = design_architecture(analyze(repos.FASTAPI_POSTGRES), source_analysis_id=uuid4())
+    assert baseline.storage_and_memory is not None
+    assert verify_architecture_guardrails(baseline).passed

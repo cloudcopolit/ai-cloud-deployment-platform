@@ -360,6 +360,15 @@ def _component_to_cfn_resources(
                     "RequiresCompatibilities": ["FARGATE"],
                     "Cpu": cpu,
                     "Memory": mem,
+                    **(
+                        {
+                            "EphemeralStorage": {
+                                "SizeInGiB": int(str(comp.config["ephemeral_storage_gb"]))
+                            }
+                        }
+                        if comp.config.get("ephemeral_storage_gb") is not None
+                        else {}
+                    ),
                     "RuntimePlatform": {
                         "CpuArchitecture": ecs_binding.architecture,
                         "OperatingSystemFamily": "LINUX",
@@ -417,6 +426,7 @@ def _component_to_cfn_resources(
                     "Engine": "postgres" if engine == "postgresql" else engine,
                     "DBInstanceClass": _CFNTag("!Ref", "DBInstanceClass"),
                     "AllocatedStorage": str(comp.config.get("storage_gb") or 20),
+                    "StorageType": "gp3",
                     "MultiAZ": _CFNTag("!Ref", "MultiAZ"),
                     "MasterUsername": "cloudpilot",
                     "MasterUserPassword": _CFNTag("!Ref", "DBMasterPassword"),
@@ -553,6 +563,51 @@ def _component_to_cfn_resources(
                 },
             }
         }
+
+    if comp.type == ComponentType.EFS:
+        perf_mode = str(comp.config.get("performance_mode") or "generalPurpose")
+        tput_mode = str(comp.config.get("throughput_mode") or "bursting")
+        efs_out: dict[str, dict[str, Any]] = {
+            lid: {
+                "Type": "AWS::EFS::FileSystem",
+                **base_kwargs,
+                "Properties": {
+                    "Encrypted": True,
+                    "PerformanceMode": perf_mode,
+                    "ThroughputMode": tput_mode,
+                },
+            }
+        }
+        if vpc_ref is not None:
+            efs_sg_id = f"{lid}SecurityGroup"
+            efs_ingress: dict[str, Any] = {
+                "IpProtocol": "tcp",
+                "FromPort": 2049,
+                "ToPort": 2049,
+            }
+            if service_sg_id:
+                efs_ingress["SourceSecurityGroupId"] = _CFNTag("!Ref", service_sg_id)
+            else:
+                efs_ingress["CidrIp"] = "10.42.0.0/16"
+            efs_out[efs_sg_id] = {
+                "Type": "AWS::EC2::SecurityGroup",
+                "Properties": {
+                    "GroupDescription": f"EFS NFS security group for {comp.id}",
+                    "VpcId": vpc_ref,
+                    "SecurityGroupIngress": [efs_ingress],
+                },
+            }
+            if isinstance(private_subnets, list):
+                for idx, sub_ref in enumerate(private_subnets):
+                    efs_out[f"{lid}MountTarget{idx + 1}"] = {
+                        "Type": "AWS::EFS::MountTarget",
+                        "Properties": {
+                            "FileSystemId": _CFNTag("!Ref", lid),
+                            "SubnetId": sub_ref,
+                            "SecurityGroups": [_CFNTag("!Ref", efs_sg_id)],
+                        },
+                    }
+        return efs_out
 
     if comp.type == ComponentType.CLOUDFRONT:
         if comp.config.get("origin_type") == "alb" and alb_logical_id is not None:
@@ -730,6 +785,7 @@ def _component_to_cfn_resources(
             }
         }
 
+    root_gb = int(str(comp.config.get("root_volume_size_gb") or 20))
     return {
         lid: {
             "Type": "AWS::EC2::Instance",
@@ -737,6 +793,16 @@ def _component_to_cfn_resources(
             "Properties": {
                 "InstanceType": str(comp.config.get("instance_type") or "t4g.micro"),
                 "ImageId": _CFNTag("!Ref", "AmiId"),
+                "BlockDeviceMappings": [
+                    {
+                        "DeviceName": "/dev/xvda",
+                        "Ebs": {
+                            "VolumeType": "gp3",
+                            "VolumeSize": root_gb,
+                            "Encrypted": True,
+                        },
+                    }
+                ],
             },
         }
     }
@@ -910,8 +976,11 @@ def generate_cfn_template(
                 "Description": "Enable Multi-AZ deployment for high availability.",
             }
     if any(
-        c.type == ComponentType.OTHER
-        and c.config.get("kind") not in {"apigateway_http", "dynamodb"}
+        c.type == ComponentType.EC2
+        or (
+            c.type == ComponentType.OTHER
+            and c.config.get("kind") not in {"apigateway_http", "dynamodb"}
+        )
         for c in plan.components
     ):
         parameters["AmiId"] = {

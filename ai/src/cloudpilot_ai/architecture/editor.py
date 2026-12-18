@@ -16,6 +16,8 @@ from cloudpilot_ai.contracts import (
     CachingDesign,
     Component,
     ComponentType,
+    MemorySizingSpec,
+    StorageVolumeSpec,
     Strict,
     WorkloadProfile,
 )
@@ -366,7 +368,36 @@ def _deterministic_chat_parse(message: str, plan: ArchitecturePlan, seq: int) ->
                 )
             )
 
-    # 4. "add ec2" / "add nginx"
+    # 4. "add ec2" / "add nginx" / "add efs"
+    if "add" in low and ("efs" in low or "shared storage" in low):
+        efs_id = "shared-efs" if "shared-efs" not in comp_ids else f"efs-{len(comp_ids) + 1}"
+        ops.append(
+            EditOperation(
+                op="add_component",
+                component_id=efs_id,
+                component_type=ComponentType.EFS,
+                config_patch={
+                    "encrypted": True,
+                    "performance_mode": "generalPurpose",
+                    "throughput_mode": "bursting",
+                    "storage_gb": 20,
+                },
+                rationale="Added encrypted Amazon EFS shared POSIX filesystem per chat request.",
+                source="chat",
+                timestamp_seq=seq,
+            )
+        )
+        if vpc_id:
+            ops.append(
+                EditOperation(
+                    op="connect",
+                    component_id=efs_id,
+                    target_id=vpc_id,
+                    source="chat",
+                    timestamp_seq=seq + 1,
+                )
+            )
+
     if "add" in low and "ec2" in low:
         ec2_id = "ec2-app" if "ec2-app" not in comp_ids else f"ec2-{len(comp_ids) + 1}"
         ops.append(
@@ -471,6 +502,7 @@ def _deterministic_chat_parse(message: str, plan: ArchitecturePlan, seq: int) ->
             "elasticache": ComponentType.ELASTICACHE,
             "redis": ComponentType.ELASTICACHE,
             "s3": ComponentType.S3,
+            "efs": ComponentType.EFS,
             "alb": ComponentType.ALB,
         }
         if raw_type in type_aliases:
@@ -535,8 +567,8 @@ def parse_chat_edits(
                         "Allowed op values: add_component, remove_component, update_config, "
                         "connect, disconnect, replace_type. "
                         "Allowed component_type values: ecs_service, ec2, nginx, lambda, alb, "
-                        "rds, elasticache, s3, cloudfront, ecr, secrets_manager, vpc, route53, "
-                        "cloudwatch, sqs, other."
+                        "rds, elasticache, s3, efs, cloudfront, ecr, secrets_manager, vpc, "
+                        "route53, cloudwatch, sqs, other."
                     ),
                     user=f"Current components: {comp_desc}\nUser message: {message}",
                     schema=ChatEditIntent,
@@ -902,6 +934,103 @@ def apply_edits_and_merge(
             cache_aside_notes=updated_caching.cache_aside_notes if new_layers else [],
         )
 
+    updated_storage_mem = plan.storage_and_memory
+    if updated_storage_mem is not None:
+        new_vols: list[StorageVolumeSpec] = []
+        seen_vol_keys: set[tuple[str, str]] = set()
+        for vol in updated_storage_mem.volumes:
+            if vol.component_id not in known:
+                continue
+            comp = comp_map[vol.component_id]
+            new_size = vol.size_gb
+            new_enc = vol.encrypted
+            if vol.storage_kind == "rds_gp3":
+                new_size = int(str(comp.config.get("storage_gb") or vol.size_gb))
+                new_enc = bool(comp.config.get("storage_encrypted", vol.encrypted))
+            elif vol.storage_kind in {"s3_object", "efs_shared"}:
+                new_size = int(str(comp.config.get("storage_gb") or vol.size_gb))
+                if vol.storage_kind == "efs_shared":
+                    new_enc = bool(comp.config.get("encrypted", vol.encrypted))
+            elif vol.storage_kind == "fargate_ephemeral":
+                new_size = int(str(comp.config.get("ephemeral_storage_gb") or vol.size_gb))
+            elif vol.storage_kind == "ebs_gp3":
+                new_size = int(str(comp.config.get("root_volume_size_gb") or vol.size_gb))
+                new_enc = bool(comp.config.get("root_volume_encrypted", vol.encrypted))
+            seen_vol_keys.add((vol.component_id, vol.storage_kind))
+            new_vols.append(vol.model_copy(update={"size_gb": new_size, "encrypted": new_enc}))
+
+        for comp in new_components:
+            if comp.type == ComponentType.EFS and (comp.id, "efs_shared") not in seen_vol_keys:
+                new_vols.append(
+                    StorageVolumeSpec(
+                        component_id=comp.id,
+                        storage_kind="efs_shared",
+                        mount_or_purpose="/mnt/efs shared POSIX filesystem across tasks",
+                        size_gb=int(str(comp.config.get("storage_gb") or 20)),
+                        encrypted=bool(comp.config.get("encrypted", True)),
+                        shared_across_instances=True,
+                        durability="persistent",
+                        rationale=comp.rationale[:400],
+                    )
+                )
+            elif comp.type == ComponentType.S3 and (comp.id, "s3_object") not in seen_vol_keys:
+                new_vols.append(
+                    StorageVolumeSpec(
+                        component_id=comp.id,
+                        storage_kind="s3_object",
+                        mount_or_purpose="Durable object storage",
+                        size_gb=int(str(comp.config.get("storage_gb") or 20)),
+                        encrypted=True,
+                        shared_across_instances=True,
+                        durability="persistent",
+                        rationale=comp.rationale[:400],
+                    )
+                )
+
+        new_mems: list[MemorySizingSpec] = []
+        seen_mem_ids: set[str] = set()
+        for mem in updated_storage_mem.memory_profiles:
+            if mem.component_id not in known:
+                continue
+            comp = comp_map[mem.component_id]
+            seen_mem_ids.add(mem.component_id)
+            alloc = mem.allocated_memory_mib
+            if mem.compute_kind == "ecs_fargate" and comp.config.get("memory") is not None:
+                alloc = int(str(comp.config["memory"]))
+            elif mem.compute_kind == "lambda" and comp.config.get("memory_mb") is not None:
+                alloc = int(str(comp.config["memory_mb"]))
+            elif mem.compute_kind == "ec2" and comp.config.get("memory_mib") is not None:
+                alloc = int(str(comp.config["memory_mib"]))
+            new_mems.append(mem.model_copy(update={"allocated_memory_mib": alloc}))
+
+        for comp in new_components:
+            if comp.id in seen_mem_ids:
+                continue
+            if comp.type == ComponentType.EC2:
+                new_mems.append(
+                    MemorySizingSpec(
+                        component_id=comp.id,
+                        compute_kind="ec2",
+                        allocated_memory_mib=int(str(comp.config.get("memory_mib") or 1024)),
+                        cpu_units_or_vcpu=str(comp.config.get("instance_type") or "t4g.micro"),
+                        oom_headroom_note="Leave >=25% host RAM free for OS and Nginx.",
+                        swap_policy="ec2_zram_or_swap_optional",
+                        rationale=comp.rationale[:400],
+                    )
+                )
+
+        updated_storage_mem = updated_storage_mem.model_copy(
+            update={
+                "volumes": new_vols,
+                "memory_profiles": new_mems,
+                "summary": (
+                    f"Configured {len(new_vols)} storage volume(s) and {len(new_mems)} memory "
+                    f"profile(s); {len(updated_storage_mem.local_disk_warnings)} "
+                    "local-disk warning(s)."
+                )[:500],
+            }
+        )
+
     updated_plan = plan.model_copy(
         update={
             "components": new_components,
@@ -909,6 +1038,7 @@ def apply_edits_and_merge(
             "topology": updated_topology,
             "deployment_safety": updated_safety,
             "caching": updated_caching,
+            "storage_and_memory": updated_storage_mem,
         }
     )
     return updated_plan, applied, conflicts, diff

@@ -110,6 +110,7 @@ class ComponentType(StrEnum):
     RDS = "rds"
     ELASTICACHE = "elasticache"
     S3 = "s3"
+    EFS = "efs"
     CLOUDFRONT = "cloudfront"
     ECR = "ecr"
     SECRETS_MANAGER = "secrets_manager"
@@ -722,6 +723,77 @@ class CachingDesign(Strict):
         return self
 
 
+class StorageVolumeSpec(Strict):
+    """Disk/storage choice, capacity, speed (IOPS/throughput), durability, and encryption."""
+
+    component_id: str
+    storage_kind: Literal[
+        "ebs_gp3", "efs_shared", "s3_object", "fargate_ephemeral", "rds_gp3", "instance_store"
+    ]
+    mount_or_purpose: Annotated[str, StringConstraints(min_length=1, max_length=120)]
+    size_gb: int = Field(ge=1, le=65536)
+    iops: int | None = Field(default=None, ge=100, le=64000)
+    throughput_mbps: int | None = Field(default=None, ge=125, le=4000)
+    encrypted: bool = True
+    shared_across_instances: bool = False
+    durability: Literal["persistent", "ephemeral"] = "persistent"
+    rationale: Annotated[str, StringConstraints(min_length=1, max_length=400)]
+
+    @model_validator(mode="after")
+    def _storage_invariants(self) -> StorageVolumeSpec:
+        if self.storage_kind in {"fargate_ephemeral", "instance_store"} and (
+            self.durability != "ephemeral"
+        ):
+            raise ValueError(
+                "fargate_ephemeral and instance_store must have durability='ephemeral'"
+            )
+        if self.storage_kind == "fargate_ephemeral" and not (21 <= self.size_gb <= 200):
+            raise ValueError("AWS Fargate ephemeral storage must be between 21 and 200 GiB")
+        if self.storage_kind in {"efs_shared", "s3_object"} and not self.shared_across_instances:
+            raise ValueError("efs_shared and s3_object must set shared_across_instances=True")
+        if (
+            self.storage_kind in {"ebs_gp3", "fargate_ephemeral", "instance_store"}
+            and self.shared_across_instances
+        ):
+            raise ValueError(
+                "single-host EBS/ephemeral/instance_store volumes cannot set "
+                "shared_across_instances=True"
+            )
+        return self
+
+
+class MemorySizingSpec(Strict):
+    """Allocated RAM, OOM headroom, and swap policy for a compute component."""
+
+    component_id: str
+    compute_kind: Literal["ecs_fargate", "ec2", "lambda"]
+    allocated_memory_mib: int = Field(ge=128, le=131072)
+    cpu_units_or_vcpu: ShortStr
+    oom_headroom_note: Annotated[str, StringConstraints(min_length=1, max_length=300)]
+    swap_policy: Literal["disabled_container", "disabled_serverless", "ec2_zram_or_swap_optional"]
+    rationale: Annotated[str, StringConstraints(min_length=1, max_length=400)]
+
+    @model_validator(mode="after")
+    def _memory_invariants(self) -> MemorySizingSpec:
+        if self.compute_kind == "lambda" and not (128 <= self.allocated_memory_mib <= 10240):
+            raise ValueError("AWS Lambda memory must be between 128 and 10240 MiB")
+        return self
+
+
+class StorageMemoryDesign(Strict):
+    """Disk/storage layout, RAM sizing, and warnings about local disk writes."""
+
+    volumes: Annotated[list[StorageVolumeSpec], Field(max_length=50)] = Field(default_factory=list)
+    memory_profiles: Annotated[list[MemorySizingSpec], Field(max_length=50)] = Field(
+        default_factory=list
+    )
+    local_disk_write_policy: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+    local_disk_warnings: Annotated[
+        list[Annotated[str, StringConstraints(max_length=400)]], Field(max_length=15)
+    ] = Field(default_factory=list)
+    summary: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+
+
 class ArchitecturePlan(Strict):
     schema_version: Literal["1.0", "1.1", "1.2"] = "1.1"
     source_analysis_id: UUID
@@ -735,6 +807,7 @@ class ArchitecturePlan(Strict):
     topology: TopologyDesign | None = None  # v1.2
     deployment_safety: DeploymentSafetyDesign | None = None  # v1.2
     caching: CachingDesign | None = None  # v1.2
+    storage_and_memory: StorageMemoryDesign | None = None  # v1.2
     assumptions: list[Assumption] = Field(default_factory=list)
     security: SecurityDesign
     cost: CostEstimate
@@ -789,6 +862,17 @@ class ArchitecturePlan(Strict):
                 if layer.component_id not in known:
                     raise ValueError(
                         f"cache layer references unknown component '{layer.component_id}'"
+                    )
+        if self.storage_and_memory is not None:
+            for vol in self.storage_and_memory.volumes:
+                if vol.component_id not in known:
+                    raise ValueError(
+                        f"storage volume references unknown component '{vol.component_id}'"
+                    )
+            for mem in self.storage_and_memory.memory_profiles:
+                if mem.component_id not in known:
+                    raise ValueError(
+                        f"memory profile references unknown component '{mem.component_id}'"
                     )
         return self
 

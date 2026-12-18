@@ -28,6 +28,13 @@ _CITATION_ATTEMPT = re.compile(
     re.IGNORECASE,
 )
 _REGION_RE = re.compile(r"^[a-z]{2}-[a-z]+-\d$")
+_FARGATE_VALID_MEMORY: dict[int, frozenset[int]] = {
+    256: frozenset({512, 1024, 2048}),
+    512: frozenset({1024, 2048, 3072, 4096}),
+    1024: frozenset(range(2048, 8193, 1024)),
+    2048: frozenset(range(4096, 16385, 1024)),
+    4096: frozenset(range(8192, 30721, 1024)),
+}
 _SECRET_LEAK_RE = re.compile(
     r"(?:AKIA[0-9A-Z]{16}|"
     r"gsk_[A-Za-z0-9]{20,}|"
@@ -134,6 +141,48 @@ def verify_architecture_guardrails(
                     f"ElastiCache component '{comp.id}' enables multi_az with "
                     f"num_cache_nodes={raw_nodes} (< 2)."
                 )
+        elif comp.type == ComponentType.ECS_SERVICE:
+            cpu_cfg = comp.config.get("cpu")
+            mem_cfg = comp.config.get("memory")
+            if (
+                isinstance(cpu_cfg, int)
+                and not isinstance(cpu_cfg, bool)
+                and isinstance(mem_cfg, int)
+                and not isinstance(mem_cfg, bool)
+                and mem_cfg not in _FARGATE_VALID_MEMORY.get(cpu_cfg, frozenset())
+            ):
+                violations.append(
+                    f"ECS Fargate component '{comp.id}' uses invalid CPU/memory combination "
+                    f"({cpu_cfg} CPU / {mem_cfg} MiB)."
+                )
+            eph_cfg = comp.config.get("ephemeral_storage_gb")
+            if (
+                isinstance(eph_cfg, int)
+                and not isinstance(eph_cfg, bool)
+                and not (21 <= eph_cfg <= 200)
+            ):
+                violations.append(
+                    f"ECS Fargate component '{comp.id}' ephemeral_storage_gb={eph_cfg} "
+                    "must be between 21 and 200 GiB."
+                )
+        elif comp.type == ComponentType.LAMBDA:
+            l_mem = comp.config.get("memory_mb")
+            if (
+                isinstance(l_mem, int)
+                and not isinstance(l_mem, bool)
+                and not (128 <= l_mem <= 10240)
+            ):
+                violations.append(
+                    f"Lambda component '{comp.id}' memory_mb={l_mem} must be 128..10240 MiB."
+                )
+        elif comp.type == ComponentType.RDS:
+            if comp.config.get("storage_encrypted") is False:
+                violations.append(f"RDS component '{comp.id}' disables storage_encrypted.")
+        elif comp.type == ComponentType.EC2:
+            if comp.config.get("root_volume_encrypted") is False:
+                violations.append(f"EC2 component '{comp.id}' disables root_volume_encrypted.")
+        elif comp.type == ComponentType.EFS and comp.config.get("encrypted") is False:
+            violations.append(f"EFS component '{comp.id}' disables encrypted.")
         for dep in comp.depends_on:
             if dep not in known_ids:
                 violations.append(f"Hallucinated dependency '{dep}' on component '{comp.id}'.")
@@ -261,6 +310,44 @@ def verify_architecture_guardrails(
                         f"CachingDesign multi_az ({layer.multi_az}) disagrees with component "
                         f"'{layer.component_id}' config ({cached_comp.config['multi_az']})."
                     )
+    if plan.storage_and_memory is not None:
+        _check_citations(plan.storage_and_memory.model_dump_json(), "storage and memory design")
+        for vol in plan.storage_and_memory.volumes:
+            vol_comp = by_id.get(vol.component_id)
+            if vol_comp is None:
+                violations.append(
+                    f"StorageVolumeSpec references unknown component '{vol.component_id}'."
+                )
+                continue
+            if vol.durability == "persistent" and not vol.encrypted:
+                violations.append(
+                    f"Persistent storage volume on '{vol.component_id}' disables encryption."
+                )
+        for mem in plan.storage_and_memory.memory_profiles:
+            mem_comp = by_id.get(mem.component_id)
+            if mem_comp is None:
+                violations.append(
+                    f"MemorySizingSpec references unknown component '{mem.component_id}'."
+                )
+                continue
+            if (
+                mem.compute_kind == "ecs_fargate"
+                and isinstance(mem_comp.config.get("memory"), int)
+                and mem_comp.config["memory"] != mem.allocated_memory_mib
+            ):
+                violations.append(
+                    f"MemorySizingSpec ({mem.allocated_memory_mib} MiB) disagrees with ECS "
+                    f"component '{mem.component_id}' memory ({mem_comp.config['memory']} MiB)."
+                )
+            elif (
+                mem.compute_kind == "lambda"
+                and isinstance(mem_comp.config.get("memory_mb"), int)
+                and mem_comp.config["memory_mb"] != mem.allocated_memory_mib
+            ):
+                violations.append(
+                    f"MemorySizingSpec ({mem.allocated_memory_mib} MiB) disagrees with Lambda "
+                    f"'{mem.component_id}' memory_mb ({mem_comp.config['memory_mb']} MiB)."
+                )
     if plan.deployment_safety is not None:
         _check_citations(plan.deployment_safety.model_dump_json(), "deployment safety design")
         if (

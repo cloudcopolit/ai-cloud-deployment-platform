@@ -34,6 +34,7 @@ from cloudpilot_ai.contracts import (
     HealthCheckSpec,
     Impact,
     IngressRoute,
+    MemorySizingSpec,
     NginxProxySpec,
     NginxUpstream,
     PriceRateEvidence,
@@ -44,6 +45,8 @@ from cloudpilot_ai.contracts import (
     ServiceLink,
     ServiceType,
     Severity,
+    StorageMemoryDesign,
+    StorageVolumeSpec,
     Strict,
     TopologyDesign,
     TopologyPattern,
@@ -101,6 +104,80 @@ _HEAVY_STACK_SIGNALS = frozenset(
         "elasticsearch",
     }
 )
+_UPLOAD_STORAGE_SIGNALS = frozenset(
+    {
+        "multer",
+        "formidable",
+        "busboy",
+        "sharp",
+        "pillow",
+        "pil",
+        "boto3",
+        "minio",
+        "cloudinary",
+        "active_storage",
+        "carrierwave",
+        "django-storages",
+    }
+)
+_SHARED_FS_SIGNALS = frozenset({"wordpress", "drupal", "magento", "nfs", "efs", "shared-storage"})
+_EC2_MEMORY_MIB: dict[str, int] = {
+    "t4g.micro": 1024,
+    "t4g.small": 2048,
+    "t4g.medium": 4096,
+    "t4g.large": 8192,
+}
+
+
+def _stack_tokens(report: AnalysisReport) -> set[str]:
+    return {
+        *(f.name.lower() for f in report.frameworks),
+        *(d.name.lower() for d in report.dependencies),
+        *(ds.engine.lower() for ds in report.data_stores),
+    }
+
+
+def _select_ec2_sizing(
+    services: list[DetectedService],
+    report: AnalysisReport,
+) -> tuple[str, int, int]:
+    """Choose EC2 instance_type, RAM (MiB), and gp3 root EBS size (GB) from stack signals."""
+    tokens = _stack_tokens(report)
+    langs = {(s.language or "").strip().lower() for s in services} | {
+        lang.name.strip().lower() for lang in report.languages
+    }
+    has_ml = any(sig in tok for sig in _ML_STACK_SIGNALS for tok in tokens)
+    has_jvm_or_heavy = bool(langs & {"java", "kotlin", "scala", "csharp", "dotnet"}) or any(
+        sig in tok for sig in _HEAVY_STACK_SIGNALS for tok in tokens
+    )
+    if has_ml:
+        return "t4g.large", 8192, 50
+    if has_jvm_or_heavy:
+        return "t4g.medium", 4096, 30
+    if len(services) > 1:
+        return "t4g.small", 2048, 30
+    return "t4g.micro", 1024, 20
+
+
+def _select_lambda_memory_mb(svc: DetectedService, report: AnalysisReport) -> int:
+    tokens = _stack_tokens(report)
+    lang = (svc.language or "").strip().lower()
+    if any(sig in tok for sig in _ML_STACK_SIGNALS for tok in tokens):
+        return 2048
+    if lang in {"java", "kotlin", "scala", "csharp", "dotnet"} or any(
+        sig in tok for sig in _HEAVY_STACK_SIGNALS for tok in tokens
+    ):
+        return 1024
+    return 512
+
+
+def _select_fargate_ephemeral_gb(report: AnalysisReport) -> int:
+    tokens = _stack_tokens(report)
+    if any(sig in tok for sig in _ML_STACK_SIGNALS for tok in tokens):
+        return 50
+    if any(sig in tok for sig in _HEAVY_STACK_SIGNALS for tok in tokens):
+        return 30
+    return 21
 
 
 def _snap_to_fargate_tier(target_cpu: int, target_mem: int) -> tuple[int, int]:
@@ -187,6 +264,7 @@ def _calculate_fargate_sizing(
 _FALLBACK_UNIT_PRICES: dict[ComponentType, tuple[float, str]] = {
     ComponentType.VPC: (0.0, "VPC, subnets, and route tables carry no base hourly charge"),
     ComponentType.EC2: (7.59, "1 t4g.micro EC2 host x 730h (fallback)"),
+    ComponentType.EFS: (6.0, "20 GB Amazon EFS Standard storage x $0.30/GB-month (fallback)"),
     ComponentType.NGINX: (0.0, "Open-source Nginx reverse proxy co-hosted on server ($0 license)"),
     ComponentType.OTHER: (7.59, "1 t4g.micro EC2/custom compute baseline x 730h (fallback)"),
 }
@@ -584,6 +662,36 @@ def price_component(
                 basis=f"DynamoDB on-demand (1M WRU + {int(gb)} GB storage)",
                 pricing_source="price_table",
             )
+
+    if comp.type == ComponentType.EFS:
+        gb = float(str(comp.config.get("storage_gb") or 20))
+        usd = round(gb * 0.30, 2)
+        return CostLine(
+            component_id=comp.id,
+            monthly_usd=usd,
+            basis=f"{int(gb)} GB Amazon EFS Standard storage (fallback)",
+            pricing_source=fallback_source,
+        )
+
+    if comp.type == ComponentType.EC2:
+        itype = str(comp.config.get("instance_type") or "t4g.micro")
+        mult = (
+            8.0
+            if "large" in itype
+            else (4.0 if "medium" in itype else (2.0 if "small" in itype else 1.0))
+        )
+        root_gb_raw = comp.config.get("root_volume_size_gb")
+        ebs_usd = float(str(root_gb_raw)) * 0.08 if root_gb_raw is not None else 0.0
+        usd = round(7.59 * mult + ebs_usd, 2)
+        ebs_note = (
+            f" + {int(float(str(root_gb_raw)))} GB gp3 EBS" if root_gb_raw is not None else ""
+        )
+        return CostLine(
+            component_id=comp.id,
+            monthly_usd=usd,
+            basis=f"1 {itype} EC2 host x 730h{ebs_note} (fallback)",
+            pricing_source=fallback_source,
+        )
 
     base_usd, basis = _FALLBACK_UNIT_PRICES.get(
         comp.type, (0.0, "Unpriced custom AWS resource (fallback)")
@@ -1367,6 +1475,225 @@ def _build_caching_design(
     )
 
 
+def _build_storage_and_memory(
+    *,
+    method: str,
+    hosting_mode: Literal["auto", "single_server_nginx"],
+    components: list[Component],
+    report: AnalysisReport,
+    topology: TopologyDesign | None,
+) -> StorageMemoryDesign:
+    """Build explicit disk/storage choices, RAM profiles, and local-disk-write warnings."""
+    volumes: list[StorageVolumeSpec] = []
+    memory_profiles: list[MemorySizingSpec] = []
+    warnings: list[str] = []
+
+    has_sqlite = any(d.engine == "sqlite" for d in report.data_stores)
+    has_s3 = any(c.type == ComponentType.S3 for c in components)
+    has_efs = any(c.type == ComponentType.EFS for c in components)
+    multi_server = bool(topology and topology.multi_server)
+
+    for comp in components:
+        if comp.type == ComponentType.RDS:
+            sgb = int(str(comp.config.get("storage_gb") or 20))
+            iops = int(str(comp.config.get("iops") or (3000 if sgb < 400 else 6000)))
+            tput = int(str(comp.config.get("throughput_mbps") or (125 if sgb < 400 else 250)))
+            volumes.append(
+                StorageVolumeSpec(
+                    component_id=comp.id,
+                    storage_kind="rds_gp3",
+                    mount_or_purpose="Managed relational database data & WAL storage",
+                    size_gb=sgb,
+                    iops=iops,
+                    throughput_mbps=tput,
+                    encrypted=bool(comp.config.get("storage_encrypted", True)),
+                    shared_across_instances=False,
+                    durability="persistent",
+                    rationale=(
+                        f"Amazon RDS gp3 storage ({sgb} GB, {iops} IOPS, {tput} MB/s) sized "
+                        "from baseline + 12 months of monthly data growth."
+                    ),
+                )
+            )
+        elif comp.type == ComponentType.S3:
+            sgb = int(str(comp.config.get("storage_gb") or 20))
+            purpose = (
+                "Compiled static frontend assets"
+                if method == "static_site"
+                else "Durable user uploads, media, and off-host object storage"
+            )
+            volumes.append(
+                StorageVolumeSpec(
+                    component_id=comp.id,
+                    storage_kind="s3_object",
+                    mount_or_purpose=purpose,
+                    size_gb=sgb,
+                    encrypted=True,
+                    shared_across_instances=True,
+                    durability="persistent",
+                    rationale=(
+                        "Amazon S3 keeps files off server/container disks so instances stay "
+                        "stateless and durable across restarts [WAF-SEC-03]."
+                    ),
+                )
+            )
+        elif comp.type == ComponentType.EFS:
+            sgb = int(str(comp.config.get("storage_gb") or 20))
+            volumes.append(
+                StorageVolumeSpec(
+                    component_id=comp.id,
+                    storage_kind="efs_shared",
+                    mount_or_purpose="/mnt/efs shared POSIX filesystem across tasks",
+                    size_gb=sgb,
+                    encrypted=bool(comp.config.get("encrypted", True)),
+                    shared_across_instances=True,
+                    durability="persistent",
+                    rationale=(
+                        "Amazon EFS provides a shared POSIX network filesystem across multiple "
+                        "containers and Availability Zones."
+                    ),
+                )
+            )
+        elif comp.type == ComponentType.ECS_SERVICE:
+            eph_gb = int(str(comp.config.get("ephemeral_storage_gb") or 21))
+            cpu_u = int(str(comp.config.get("cpu") or 256))
+            mem_mib = int(str(comp.config.get("memory") or 512))
+            vcpu_str = f"{cpu_u / 1024:.2f}".rstrip("0").rstrip(".")
+            volumes.append(
+                StorageVolumeSpec(
+                    component_id=comp.id,
+                    storage_kind="fargate_ephemeral",
+                    mount_or_purpose="container scratch space and writable layer (ephemeral)",
+                    size_gb=eph_gb,
+                    encrypted=True,
+                    shared_across_instances=False,
+                    durability="ephemeral",
+                    rationale=(
+                        f"Fargate {eph_gb} GiB ephemeral disk is wiped on task stop/redeploy; "
+                        "never store persistent uploads or databases here."
+                    ),
+                )
+            )
+            memory_profiles.append(
+                MemorySizingSpec(
+                    component_id=comp.id,
+                    compute_kind="ecs_fargate",
+                    allocated_memory_mib=mem_mib,
+                    cpu_units_or_vcpu=f"{cpu_u} CPU ({vcpu_str} vCPU)",
+                    oom_headroom_note=(
+                        "ECS hard-kills containers at allocated_memory_mib (OOMKilled exit 137); "
+                        "keep heap/worker pool <= 75% of RAM."
+                    ),
+                    swap_policy="disabled_container",
+                    rationale=(
+                        f"Snapped to valid Fargate tier ({cpu_u} CPU / {mem_mib} MiB) from "
+                        "runtime, stack, and peak RPS."
+                    ),
+                )
+            )
+        elif comp.type == ComponentType.EC2:
+            itype = str(comp.config.get("instance_type") or "t4g.micro")
+            mem_mib = int(str(comp.config.get("memory_mib") or _EC2_MEMORY_MIB.get(itype, 1024)))
+            root_gb = int(str(comp.config.get("root_volume_size_gb") or 20))
+            iops = int(str(comp.config.get("root_volume_iops") or 3000))
+            tput = int(str(comp.config.get("root_volume_throughput_mbps") or 125))
+            volumes.append(
+                StorageVolumeSpec(
+                    component_id=comp.id,
+                    storage_kind="ebs_gp3",
+                    mount_or_purpose="/ root OS, Docker images, and bounded logs (EBS gp3)",
+                    size_gb=root_gb,
+                    iops=iops,
+                    throughput_mbps=tput,
+                    encrypted=bool(comp.config.get("root_volume_encrypted", True)),
+                    shared_across_instances=False,
+                    durability="persistent",
+                    rationale=(
+                        f"Encrypted gp3 EBS root disk ({root_gb} GB, {iops} IOPS) attached to "
+                        "this single EC2 host (not shared across hosts)."
+                    ),
+                )
+            )
+            memory_profiles.append(
+                MemorySizingSpec(
+                    component_id=comp.id,
+                    compute_kind="ec2",
+                    allocated_memory_mib=mem_mib,
+                    cpu_units_or_vcpu=itype,
+                    oom_headroom_note=(
+                        "Docker --memory cap leaves >=25% host RAM free for OS, Nginx, and SSH "
+                        "during blue/green reloads."
+                    ),
+                    swap_policy="ec2_zram_or_swap_optional",
+                    rationale=f"EC2 instance {itype} ({mem_mib} MiB RAM) sized for stack & host.",
+                )
+            )
+        elif comp.type == ComponentType.LAMBDA:
+            mem_mb = int(str(comp.config.get("memory_mb") or 512))
+            memory_profiles.append(
+                MemorySizingSpec(
+                    component_id=comp.id,
+                    compute_kind="lambda",
+                    allocated_memory_mib=mem_mb,
+                    cpu_units_or_vcpu="proportional to memory",
+                    oom_headroom_note=(
+                        "Ephemeral scratch storage is limited to 512 MB; Lambda scales CPU "
+                        "proportionally with memory_mb."
+                    ),
+                    swap_policy="disabled_serverless",
+                    rationale=f"AWS Lambda configured with {mem_mb} MiB RAM for runtime & imports.",
+                )
+            )
+
+    if has_sqlite:
+        warnings.append(
+            "SQLite detected: writing a database file to local disk causes data loss on "
+            "container restarts and split-brain across multiple instances; migrate to Amazon RDS."
+        )
+    if hosting_mode == "single_server_nginx" and not has_s3:
+        warnings.append(
+            "Single EC2 EBS disk is not shared across hosts: move user uploads to Amazon S3 "
+            "before scaling out behind an Application Load Balancer."
+        )
+    elif multi_server and not has_s3 and not has_efs and method == "container":
+        warnings.append(
+            "Multi-task containers use ephemeral local disk: write user uploads to S3 (or shared "
+            "POSIX files to EFS) and stream logs to CloudWatch instead of local files."
+        )
+
+    if method == "static_site":
+        policy = (
+            "Static site assets live in durable Amazon S3; no mutable server disk writes exist."
+        )
+    elif hosting_mode == "single_server_nginx":
+        policy = (
+            "EC2 uses an encrypted gp3 EBS root volume with bounded Docker logs (20m x 5 files); "
+            "store durable user uploads in S3 and state in RDS/Redis."
+        )
+    elif method == "serverless":
+        policy = (
+            "Lambda /tmp is strictly ephemeral per execution environment; persist state in "
+            "DynamoDB/RDS and files in S3."
+        )
+    else:
+        policy = (
+            "Container local storage is ephemeral and wiped on every rollout or scale-in: persist "
+            "database state in RDS, objects in S3, and shared POSIX files in EFS."
+        )
+
+    summary = (
+        f"Configured {len(volumes)} storage volume(s) and {len(memory_profiles)} memory "
+        f"profile(s); {len(warnings)} local-disk warning(s)."
+    )
+    return StorageMemoryDesign(
+        volumes=volumes,
+        memory_profiles=memory_profiles,
+        local_disk_write_policy=policy[:500],
+        local_disk_warnings=warnings,
+        summary=summary[:500],
+    )
+
+
 def _build_architecture(
     report: AnalysisReport,
     *,
@@ -1492,10 +1819,18 @@ def _build_architecture(
         wp_db_class = "db.t4g.medium" if wp_users > 50_000 else "db.t4g.micro"
 
         db_deps: list[str] = []
+        tokens = _stack_tokens(report)
         has_cache = any(d.engine in {"redis", "memcached"} for d in report.data_stores)
         has_rds_store = any(
             d.engine in {"postgresql", "mysql", "mariadb"} for d in report.data_stores
         )
+        has_sqlite = any(d.engine == "sqlite" for d in report.data_stores)
+        has_object_store = any(d.engine in {"s3", "minio"} for d in report.data_stores) or any(
+            sig in tok for sig in _UPLOAD_STORAGE_SIGNALS for tok in tokens
+        )
+        has_shared_fs = any(sig in tok for sig in _SHARED_FS_SIGNALS for tok in tokens)
+        rds_iops = 3000 if wp_storage_gb < 400 else 6000
+        rds_tput = 125 if wp_storage_gb < 400 else 250
         for ds in report.data_stores:
             if ds.engine in {"postgresql", "mysql", "mariadb"}:
                 if method == "serverless":
@@ -1521,6 +1856,10 @@ def _build_architecture(
                                 "engine": ds.engine,
                                 "instance_class": wp_db_class,
                                 "storage_gb": wp_storage_gb,
+                                "storage_type": "gp3",
+                                "iops": rds_iops,
+                                "throughput_mbps": rds_tput,
+                                "storage_encrypted": True,
                                 "multi_az": wp_multi_az or wp_users > 50_000,
                                 "read_replica": wp_read_replica,
                             },
@@ -1595,6 +1934,47 @@ def _build_architecture(
                 )
             )
             db_deps.append(cache_id)
+
+        if has_object_store and not any(c.type == ComponentType.S3 for c in components):
+            s3_up_id = _slug("uploads-bucket", used_ids)
+            components.append(
+                Component(
+                    id=s3_up_id,
+                    type=ComponentType.S3,
+                    config={
+                        "versioning": True,
+                        "public_access_block": True,
+                        "encryption": "SSE-S3",
+                        "storage_gb": max(20, int(wp_storage_gb)),
+                    },
+                    rationale=(
+                        "Private encrypted Amazon S3 bucket for durable user uploads and media, "
+                        "preventing local disk writes on compute instances."
+                    ),
+                )
+            )
+            db_deps.append(s3_up_id)
+
+        if method == "container" and has_shared_fs:
+            efs_id = _slug("shared-efs", used_ids)
+            components.append(
+                Component(
+                    id=efs_id,
+                    type=ComponentType.EFS,
+                    depends_on=[vpc_id],
+                    config={
+                        "encrypted": True,
+                        "performance_mode": "generalPurpose",
+                        "throughput_mode": "bursting",
+                        "storage_gb": max(20, int(wp_storage_gb)),
+                    },
+                    rationale=(
+                        "Encrypted Amazon EFS shared POSIX filesystem across Availability Zones "
+                        "for workloads requiring shared read/write directories."
+                    ),
+                )
+            )
+            db_deps.append(efs_id)
 
         services = list(report.services) or [
             DetectedService(
@@ -1681,6 +2061,8 @@ def _build_architecture(
         else:
             public_endpoints = []
 
+        ec2_itype, ec2_mem_mib, ec2_root_gb = _select_ec2_sizing(services, report)
+        fargate_eph_gb = _select_fargate_ephemeral_gb(report)
         for svc in services:
             svc_id = _slug(svc.name, used_ids)
             service_comp_ids[svc.name] = svc_id
@@ -1688,7 +2070,6 @@ def _build_architecture(
                 deps = [vpc_id, secrets_id, logs_id, *db_deps]
                 if nginx_id is not None and svc in http_services:
                     deps.append(nginx_id)
-                itype = "t4g.small" if len(services) > 1 else "t4g.micro"
                 components.append(
                     Component(
                         id=svc_id,
@@ -1696,16 +2077,22 @@ def _build_architecture(
                         serves_service=svc.name,
                         depends_on=deps,
                         config={
-                            "instance_type": itype,
+                            "instance_type": ec2_itype,
+                            "memory_mib": ec2_mem_mib,
+                            "root_volume_type": "gp3",
+                            "root_volume_size_gb": ec2_root_gb,
+                            "root_volume_iops": 3000,
+                            "root_volume_throughput_mbps": 125,
+                            "root_volume_encrypted": True,
                             "port": svc.port or 8000,
                             "standby_port": (svc.port or 8000) + 1,
                             "bind_address": "127.0.0.1",
                             "desired_count": 1,
                         },
                         rationale=(
-                            f"EC2 server hosting {svc.name} ({svc.language or 'app'}) on localhost "
-                            f"ports {svc.port or 8000}/{(svc.port or 8000) + 1} behind Nginx for "
-                            "zero-downtime blue/green upstream reloads."
+                            f"EC2 server ({ec2_itype}, {ec2_mem_mib} MiB RAM, {ec2_root_gb} GB "
+                            f"gp3 EBS) hosting {svc.name} ({svc.language or 'app'}) on localhost "
+                            f"ports {svc.port or 8000}/{(svc.port or 8000) + 1} behind Nginx."
                         ),
                     )
                 )
@@ -1717,6 +2104,7 @@ def _build_architecture(
                     if workload_profile
                     else 1_000_000
                 )
+                lambda_mem_mb = _select_lambda_memory_mb(svc, report)
                 components.append(
                     Component(
                         id=svc_id,
@@ -1725,10 +2113,13 @@ def _build_architecture(
                         depends_on=[vpc_id, secrets_id, logs_id, *db_deps],
                         config={
                             "runtime": svc.language or "python3.12",
-                            "memory_mb": 512,
+                            "memory_mb": lambda_mem_mb,
                             "monthly_requests": monthly_reqs,
                         },
-                        rationale=f"AWS Lambda function running serverless handler for {svc.name}.",
+                        rationale=(
+                            f"AWS Lambda function ({lambda_mem_mb} MiB RAM) running serverless "
+                            f"handler for {svc.name}."
+                        ),
                     )
                 )
             else:
@@ -1762,6 +2153,7 @@ def _build_architecture(
                             "port": svc.port or 8000,
                             "cpu": cpu_val,
                             "memory": mem_val,
+                            "ephemeral_storage_gb": fargate_eph_gb,
                             "desired_count": min_cap,
                             "min_capacity": min_cap,
                             "max_capacity": max_cap,
@@ -1823,6 +2215,18 @@ def _build_architecture(
         )
 
     risks = list(report.warnings)
+    if method != "static_site" and has_sqlite:
+        risks.append(
+            Finding(
+                code="LOCAL_DISK_SQLITE",
+                severity=Severity.WARNING,
+                message=(
+                    "SQLite writes to local disk, risking data loss on container restarts and "
+                    "split-brain across multiple instances."
+                ),
+                suggested_action="Migrate to managed Amazon RDS PostgreSQL in private subnets.",
+            )
+        )
     if region_fallback:
         risks.insert(
             0,
@@ -1852,6 +2256,13 @@ def _build_architecture(
         report=report,
         workload_profile=workload_profile,
     )
+    storage_and_memory = _build_storage_and_memory(
+        method=method,
+        hosting_mode=hosting_mode,
+        components=components,
+        report=report,
+        topology=topology,
+    )
 
     return ArchitecturePlan(
         schema_version="1.2",
@@ -1864,6 +2275,7 @@ def _build_architecture(
         topology=topology,
         deployment_safety=deployment_safety,
         caching=caching_design,
+        storage_and_memory=storage_and_memory,
         assumptions=assumptions,
         security=SecurityDesign(
             network_isolation=(
@@ -1921,6 +2333,12 @@ def _plan_facts(plan: ArchitecturePlan) -> str:
         lines.append(
             f"Caching: enabled={plan.caching.enabled}, layers=[{c_desc}], "
             f"invalidation={plan.caching.invalidation_strategy}"
+        )
+    if plan.storage_and_memory is not None:
+        sm = plan.storage_and_memory
+        lines.append(
+            f"Storage & Memory: {len(sm.volumes)} volume(s), {len(sm.memory_profiles)} memory "
+            f"profile(s), warnings={len(sm.local_disk_warnings)}"
         )
     return "\n".join(lines)
 
