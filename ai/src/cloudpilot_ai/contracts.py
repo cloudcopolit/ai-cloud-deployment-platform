@@ -110,6 +110,7 @@ class ComponentType(StrEnum):
     RDS = "rds"
     ELASTICACHE = "elasticache"
     S3 = "s3"
+    EFS = "efs"
     CLOUDFRONT = "cloudfront"
     ECR = "ecr"
     SECRETS_MANAGER = "secrets_manager"
@@ -576,9 +577,7 @@ class TopologyDesign(Strict):
     ingress_routes: Annotated[list[IngressRoute], Field(max_length=50)] = Field(
         default_factory=list
     )
-    service_links: Annotated[list[ServiceLink], Field(max_length=100)] = Field(
-        default_factory=list
-    )
+    service_links: Annotated[list[ServiceLink], Field(max_length=100)] = Field(default_factory=list)
     scaling: Annotated[list[ScalingSpec], Field(max_length=50)] = Field(default_factory=list)
     reverse_proxy: NginxProxySpec | None = None
 
@@ -638,9 +637,7 @@ class DeploymentSafetyDesign(Strict):
         "pre_deploy_backward_compatible",
         "not_applicable",
     ]
-    pre_deploy_checks: Annotated[list[ShortStr], Field(max_length=15)] = Field(
-        default_factory=list
-    )
+    pre_deploy_checks: Annotated[list[ShortStr], Field(max_length=15)] = Field(default_factory=list)
     operational_notes: Annotated[
         list[Annotated[str, StringConstraints(max_length=400)]], Field(max_length=10)
     ] = Field(default_factory=list)
@@ -670,6 +667,227 @@ class DeploymentSafetyDesign(Strict):
         return self
 
 
+class CacheLayerSpec(Strict):
+    """Explicit caching layer configuration (ElastiCache Redis/Memcached or CloudFront CDN)."""
+
+    component_id: str
+    layer: Literal["in_memory_elasticache", "cdn_cloudfront"]
+    engine: Literal["redis", "memcached", "cloudfront"]
+    node_type: ShortStr | None = None
+    num_nodes: int = Field(default=1, ge=1, le=20)
+    multi_az: bool = False
+    eviction_policy: Literal[
+        "allkeys-lru", "volatile-lru", "allkeys-lfu", "noeviction", "ttl_based"
+    ] = "allkeys-lru"
+    default_ttl_sec: int = Field(default=300, ge=0, le=31_536_000)
+    encryption_at_rest: bool = True
+    encryption_in_transit: bool = True
+    use_cases: Annotated[list[ShortStr], Field(min_length=1, max_length=8)]
+    rationale: Annotated[str, StringConstraints(min_length=1, max_length=400)]
+
+    @model_validator(mode="after")
+    def _layer_invariants(self) -> CacheLayerSpec:
+        if self.layer == "in_memory_elasticache" and self.engine not in {"redis", "memcached"}:
+            raise ValueError("in_memory_elasticache requires engine 'redis' or 'memcached'")
+        if self.layer == "cdn_cloudfront" and self.engine != "cloudfront":
+            raise ValueError("cdn_cloudfront requires engine 'cloudfront'")
+        if self.multi_az and self.engine == "redis" and self.num_nodes < 2:
+            raise ValueError("multi_az Redis requires num_nodes >= 2")
+        if self.multi_az and self.engine == "memcached":
+            raise ValueError("Memcached does not support automatic Multi-AZ replication failover")
+        return self
+
+
+class CachingDesign(Strict):
+    """Caching decision, active layers, invalidation strategy, and cache-aside guidance."""
+
+    enabled: bool
+    decision_rationale: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+    layers: Annotated[list[CacheLayerSpec], Field(max_length=10)] = Field(default_factory=list)
+    invalidation_strategy: Literal[
+        "ttl_only",
+        "write_through_or_event_invalidation",
+        "versioned_assets_and_path_invalidation",
+        "not_applicable",
+    ] = "not_applicable"
+    cache_aside_notes: Annotated[
+        list[Annotated[str, StringConstraints(max_length=400)]], Field(max_length=8)
+    ] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _enabled_consistency(self) -> CachingDesign:
+        if self.enabled and not self.layers:
+            raise ValueError("enabled=True requires at least one CacheLayerSpec")
+        if not self.enabled and self.layers:
+            raise ValueError("enabled=False must not include cache layers")
+        return self
+
+
+class StorageVolumeSpec(Strict):
+    """Disk/storage choice, capacity, speed (IOPS/throughput), durability, and encryption."""
+
+    component_id: str
+    storage_kind: Literal[
+        "ebs_gp3", "efs_shared", "s3_object", "fargate_ephemeral", "rds_gp3", "instance_store"
+    ]
+    mount_or_purpose: Annotated[str, StringConstraints(min_length=1, max_length=120)]
+    size_gb: int = Field(ge=1, le=65536)
+    iops: int | None = Field(default=None, ge=100, le=64000)
+    throughput_mbps: int | None = Field(default=None, ge=125, le=4000)
+    encrypted: bool = True
+    shared_across_instances: bool = False
+    durability: Literal["persistent", "ephemeral"] = "persistent"
+    rationale: Annotated[str, StringConstraints(min_length=1, max_length=400)]
+
+    @model_validator(mode="after")
+    def _storage_invariants(self) -> StorageVolumeSpec:
+        if self.storage_kind in {"fargate_ephemeral", "instance_store"} and (
+            self.durability != "ephemeral"
+        ):
+            raise ValueError(
+                "fargate_ephemeral and instance_store must have durability='ephemeral'"
+            )
+        if self.storage_kind == "fargate_ephemeral" and not (21 <= self.size_gb <= 200):
+            raise ValueError("AWS Fargate ephemeral storage must be between 21 and 200 GiB")
+        if self.storage_kind in {"efs_shared", "s3_object"} and not self.shared_across_instances:
+            raise ValueError("efs_shared and s3_object must set shared_across_instances=True")
+        if (
+            self.storage_kind in {"ebs_gp3", "fargate_ephemeral", "instance_store"}
+            and self.shared_across_instances
+        ):
+            raise ValueError(
+                "single-host EBS/ephemeral/instance_store volumes cannot set "
+                "shared_across_instances=True"
+            )
+        return self
+
+
+class MemorySizingSpec(Strict):
+    """Allocated RAM, OOM headroom, and swap policy for a compute component."""
+
+    component_id: str
+    compute_kind: Literal["ecs_fargate", "ec2", "lambda"]
+    allocated_memory_mib: int = Field(ge=128, le=131072)
+    cpu_units_or_vcpu: ShortStr
+    oom_headroom_note: Annotated[str, StringConstraints(min_length=1, max_length=300)]
+    swap_policy: Literal["disabled_container", "disabled_serverless", "ec2_zram_or_swap_optional"]
+    rationale: Annotated[str, StringConstraints(min_length=1, max_length=400)]
+
+    @model_validator(mode="after")
+    def _memory_invariants(self) -> MemorySizingSpec:
+        if self.compute_kind == "lambda" and not (128 <= self.allocated_memory_mib <= 10240):
+            raise ValueError("AWS Lambda memory must be between 128 and 10240 MiB")
+        return self
+
+
+class StorageMemoryDesign(Strict):
+    """Disk/storage layout, RAM sizing, and warnings about local disk writes."""
+
+    volumes: Annotated[list[StorageVolumeSpec], Field(max_length=50)] = Field(default_factory=list)
+    memory_profiles: Annotated[list[MemorySizingSpec], Field(max_length=50)] = Field(
+        default_factory=list
+    )
+    local_disk_write_policy: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+    local_disk_warnings: Annotated[
+        list[Annotated[str, StringConstraints(max_length=400)]], Field(max_length=15)
+    ] = Field(default_factory=list)
+    summary: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+
+
+class ReleaseVersioningSpec(Strict):
+    """Immutable release versioning and previous-version retention for instant rollback."""
+
+    artifact_tagging: Literal[
+        "git_sha_and_digest",
+        "semver_and_digest",
+        "lambda_immutable_version",
+        "content_hashed_s3_versioning",
+    ]
+    forbid_mutable_latest_tag: bool = True
+    versioned_runtime_unit: Literal[
+        "ecs_task_definition_revision",
+        "lambda_published_version_alias",
+        "systemd_release_symlink_slot",
+        "s3_versioned_manifest",
+    ]
+    retained_previous_versions: int = Field(default=5, ge=2, le=50)
+    immutable_artifact_store: Literal[
+        "ecr_immutable_tags", "s3_versioned_bucket", "lambda_versions"
+    ]
+    rollback_target_note: Annotated[str, StringConstraints(min_length=1, max_length=300)]
+
+    @model_validator(mode="after")
+    def _immutable_tag_guard(self) -> ReleaseVersioningSpec:
+        if not self.forbid_mutable_latest_tag:
+            raise ValueError(
+                "production release versioning must forbid mutable ':latest' tags "
+                "(forbid_mutable_latest_tag=True)"
+            )
+        return self
+
+
+class RolloutAlarmSpec(Strict):
+    """Live Amazon CloudWatch alarm watched during rollout to trigger automatic rollback."""
+
+    alarm_name: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z][a-zA-Z0-9_-]{1,63}$")]
+    component_id: str
+    namespace: Literal["AWS/ApplicationELB", "AWS/ECS", "AWS/Lambda", "AWS/EC2", "AWS/CloudFront"]
+    metric_name: Literal[
+        "HTTPCode_Target_5XX_Count",
+        "TargetResponseTime",
+        "UnHealthyHostCount",
+        "CPUUtilization",
+        "MemoryUtilization",
+        "Errors",
+        "Duration",
+        "5xxErrorRate",
+    ]
+    statistic: Literal["Average", "Sum", "Maximum", "p95", "p99"] = "Average"
+    comparison_operator: Literal["GreaterThanThreshold", "GreaterThanOrEqualToThreshold"] = (
+        "GreaterThanThreshold"
+    )
+    threshold: float = Field(gt=0)
+    period_sec: int = Field(default=60, ge=10, le=3600)
+    evaluation_periods: int = Field(default=2, ge=1, le=10)
+    triggers_rollback: bool = True
+    rationale: Annotated[str, StringConstraints(min_length=1, max_length=300)]
+
+
+class DeploymentManagerDesign(Strict):
+    """Rollout controller, concurrency lock, release versioning, and live CloudWatch monitoring."""
+
+    controller: Literal[
+        "ecs_deployment_controller",
+        "aws_codedeploy_blue_green",
+        "aws_codedeploy_lambda_canary",
+        "systemd_nginx_release_manager",
+        "s3_cloudfront_release_manager",
+    ]
+    concurrency_lock: Literal[
+        "cicd_environment_lock_no_cancel",
+        "ecs_single_active_deployment",
+        "codedeploy_deployment_group_lock",
+        "host_flock_release_lock",
+    ]
+    versioning: ReleaseVersioningSpec
+    rollout_alarms: Annotated[list[RolloutAlarmSpec], Field(min_length=1, max_length=25)]
+    bake_time_sec: int = Field(default=120, ge=0, le=3600)
+    alarm_rollback_enabled: bool = True
+    post_deploy_verification: Annotated[list[ShortStr], Field(min_length=1, max_length=10)]
+    summary: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+
+    @model_validator(mode="after")
+    def _monitoring_invariants(self) -> DeploymentManagerDesign:
+        if self.alarm_rollback_enabled and not any(
+            a.triggers_rollback for a in self.rollout_alarms
+        ):
+            raise ValueError(
+                "alarm_rollback_enabled=True requires at least one RolloutAlarmSpec with "
+                "triggers_rollback=True"
+            )
+        return self
+
+
 class ArchitecturePlan(Strict):
     schema_version: Literal["1.0", "1.1", "1.2"] = "1.1"
     source_analysis_id: UUID
@@ -682,6 +900,9 @@ class ArchitecturePlan(Strict):
     components: Annotated[list[Component], Field(min_length=1, max_length=100)]
     topology: TopologyDesign | None = None  # v1.2
     deployment_safety: DeploymentSafetyDesign | None = None  # v1.2
+    caching: CachingDesign | None = None  # v1.2
+    storage_and_memory: StorageMemoryDesign | None = None  # v1.2
+    deployment_manager: DeploymentManagerDesign | None = None  # v1.2
     assumptions: list[Assumption] = Field(default_factory=list)
     security: SecurityDesign
     cost: CostEstimate
@@ -730,6 +951,30 @@ class ArchitecturePlan(Strict):
                 if hc.component_id not in known:
                     raise ValueError(
                         f"health check references unknown component '{hc.component_id}'"
+                    )
+        if self.caching is not None:
+            for layer in self.caching.layers:
+                if layer.component_id not in known:
+                    raise ValueError(
+                        f"cache layer references unknown component '{layer.component_id}'"
+                    )
+        if self.storage_and_memory is not None:
+            for vol in self.storage_and_memory.volumes:
+                if vol.component_id not in known:
+                    raise ValueError(
+                        f"storage volume references unknown component '{vol.component_id}'"
+                    )
+            for mem in self.storage_and_memory.memory_profiles:
+                if mem.component_id not in known:
+                    raise ValueError(
+                        f"memory profile references unknown component '{mem.component_id}'"
+                    )
+        if self.deployment_manager is not None:
+            for alarm in self.deployment_manager.rollout_alarms:
+                if alarm.component_id not in known:
+                    raise ValueError(
+                        f"rollout alarm '{alarm.alarm_name}' references unknown component "
+                        f"'{alarm.component_id}'"
                     )
         return self
 

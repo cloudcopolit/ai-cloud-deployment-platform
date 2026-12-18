@@ -12,8 +12,12 @@ from cloudpilot_ai.architecture.recommender import recompute_cost
 from cloudpilot_ai.aws.policy_rag import retrieve_policies
 from cloudpilot_ai.contracts import (
     ArchitecturePlan,
+    CacheLayerSpec,
+    CachingDesign,
     Component,
     ComponentType,
+    MemorySizingSpec,
+    StorageVolumeSpec,
     Strict,
     WorkloadProfile,
 )
@@ -268,15 +272,54 @@ def _deterministic_chat_parse(message: str, plan: ArchitecturePlan, seq: int) ->
                 )
             )
 
-    # 3. "add redis" / "add elasticache"
-    if "add" in low and ("redis" in low or "elasticache" in low or "cache" in low):
+    # 3. "add memcached" / "add redis" / "add elasticache" / "add cloudfront"
+    if "add" in low and "memcached" in low:
+        cid = (
+            "cache-memcached" if "cache-memcached" not in comp_ids else f"cache-{len(comp_ids) + 1}"
+        )
+        ops.append(
+            EditOperation(
+                op="add_component",
+                component_id=cid,
+                component_type=ComponentType.ELASTICACHE,
+                config_patch={
+                    "engine": "memcached",
+                    "node_type": "cache.t4g.micro",
+                    "num_cache_nodes": 1,
+                    "multi_az": False,
+                    "at_rest_encryption": True,
+                    "transit_encryption": True,
+                },
+                rationale="Added Amazon ElastiCache Memcached node per user chat request.",
+                source="chat",
+                timestamp_seq=seq,
+            )
+        )
+        if vpc_id:
+            ops.append(
+                EditOperation(
+                    op="connect",
+                    component_id=cid,
+                    target_id=vpc_id,
+                    source="chat",
+                    timestamp_seq=seq + 1,
+                )
+            )
+    elif "add" in low and ("redis" in low or "elasticache" in low or re.search(r"\bcache\b", low)):
         cid = "cache-redis" if "cache-redis" not in comp_ids else f"cache-{len(comp_ids) + 1}"
         ops.append(
             EditOperation(
                 op="add_component",
                 component_id=cid,
                 component_type=ComponentType.ELASTICACHE,
-                config_patch={"engine": "redis", "node_type": "cache.t4g.micro"},
+                config_patch={
+                    "engine": "redis",
+                    "node_type": "cache.t4g.micro",
+                    "num_cache_nodes": 1,
+                    "multi_az": False,
+                    "at_rest_encryption": True,
+                    "transit_encryption": True,
+                },
                 rationale="Added Amazon ElastiCache Redis node per user chat request.",
                 source="chat",
                 timestamp_seq=seq,
@@ -293,7 +336,68 @@ def _deterministic_chat_parse(message: str, plan: ArchitecturePlan, seq: int) ->
                 )
             )
 
-    # 4. "add ec2" / "add nginx"
+    if "add" in low and ("cloudfront" in low or re.search(r"\bcdn\b", low)):
+        cf_id = "cdn" if "cdn" not in comp_ids else f"cdn-{len(comp_ids) + 1}"
+        alb_comp = next((c for c in plan.components if c.type == ComponentType.ALB), None)
+        s3_comp = next((c for c in plan.components if c.type == ComponentType.S3), None)
+        origin_comp = alb_comp or s3_comp
+        origin_type = "alb" if alb_comp is not None else "s3"
+        ops.append(
+            EditOperation(
+                op="add_component",
+                component_id=cf_id,
+                component_type=ComponentType.CLOUDFRONT,
+                config_patch={
+                    "origin_type": origin_type,
+                    "https_only": True,
+                    "default_ttl_sec": 300 if origin_type == "alb" else 86400,
+                },
+                rationale="Added Amazon CloudFront CDN edge cache per user chat request.",
+                source="chat",
+                timestamp_seq=seq,
+            )
+        )
+        if origin_comp is not None:
+            ops.append(
+                EditOperation(
+                    op="connect",
+                    component_id=cf_id,
+                    target_id=origin_comp.id,
+                    source="chat",
+                    timestamp_seq=seq + 1,
+                )
+            )
+
+    # 4. "add ec2" / "add nginx" / "add efs"
+    if "add" in low and ("efs" in low or "shared storage" in low):
+        efs_id = "shared-efs" if "shared-efs" not in comp_ids else f"efs-{len(comp_ids) + 1}"
+        ops.append(
+            EditOperation(
+                op="add_component",
+                component_id=efs_id,
+                component_type=ComponentType.EFS,
+                config_patch={
+                    "encrypted": True,
+                    "performance_mode": "generalPurpose",
+                    "throughput_mode": "bursting",
+                    "storage_gb": 20,
+                },
+                rationale="Added encrypted Amazon EFS shared POSIX filesystem per chat request.",
+                source="chat",
+                timestamp_seq=seq,
+            )
+        )
+        if vpc_id:
+            ops.append(
+                EditOperation(
+                    op="connect",
+                    component_id=efs_id,
+                    target_id=vpc_id,
+                    source="chat",
+                    timestamp_seq=seq + 1,
+                )
+            )
+
     if "add" in low and "ec2" in low:
         ec2_id = "ec2-app" if "ec2-app" not in comp_ids else f"ec2-{len(comp_ids) + 1}"
         ops.append(
@@ -398,6 +502,7 @@ def _deterministic_chat_parse(message: str, plan: ArchitecturePlan, seq: int) ->
             "elasticache": ComponentType.ELASTICACHE,
             "redis": ComponentType.ELASTICACHE,
             "s3": ComponentType.S3,
+            "efs": ComponentType.EFS,
             "alb": ComponentType.ALB,
         }
         if raw_type in type_aliases:
@@ -462,8 +567,8 @@ def parse_chat_edits(
                         "Allowed op values: add_component, remove_component, update_config, "
                         "connect, disconnect, replace_type. "
                         "Allowed component_type values: ecs_service, ec2, nginx, lambda, alb, "
-                        "rds, elasticache, s3, cloudfront, ecr, secrets_manager, vpc, route53, "
-                        "cloudwatch, sqs, other."
+                        "rds, elasticache, s3, efs, cloudfront, ecr, secrets_manager, vpc, "
+                        "route53, cloudwatch, sqs, other."
                     ),
                     user=f"Current components: {comp_desc}\nUser message: {message}",
                     schema=ChatEditIntent,
@@ -700,12 +805,257 @@ def apply_edits_and_merge(
             }
         )
 
+    updated_caching = plan.caching
+    if updated_caching is not None:
+        new_layers: list[CacheLayerSpec] = []
+        seen_cache_ids: set[str] = set()
+        for layer in updated_caching.layers:
+            if layer.component_id not in known:
+                continue
+            comp = comp_map[layer.component_id]
+            seen_cache_ids.add(layer.component_id)
+            if comp.type == ComponentType.ELASTICACHE:
+                eng_raw = str(comp.config.get("engine") or layer.engine).lower()
+                eng_lit: Literal["redis", "memcached"] = (
+                    "memcached" if eng_raw == "memcached" else "redis"
+                )
+                multi_az = bool(comp.config.get("multi_az", layer.multi_az))
+                if eng_lit == "memcached":
+                    multi_az = False
+                num_nodes = max(
+                    1,
+                    int(
+                        str(
+                            comp.config.get("num_cache_nodes")
+                            or (2 if multi_az else layer.num_nodes)
+                        )
+                    ),
+                )
+                if eng_lit == "redis" and multi_az and num_nodes < 2:
+                    num_nodes = 2
+                new_layers.append(
+                    layer.model_copy(
+                        update={
+                            "engine": eng_lit,
+                            "node_type": str(comp.config.get("node_type") or layer.node_type),
+                            "num_nodes": num_nodes,
+                            "multi_az": multi_az,
+                            "encryption_at_rest": bool(
+                                comp.config.get("at_rest_encryption", layer.encryption_at_rest)
+                            ),
+                            "encryption_in_transit": bool(
+                                comp.config.get("transit_encryption", layer.encryption_in_transit)
+                            ),
+                        }
+                    )
+                )
+            elif comp.type == ComponentType.CLOUDFRONT:
+                new_layers.append(
+                    layer.model_copy(
+                        update={
+                            "default_ttl_sec": int(
+                                str(comp.config.get("default_ttl_sec") or layer.default_ttl_sec)
+                            ),
+                        }
+                    )
+                )
+        for comp in new_components:
+            if comp.id in seen_cache_ids:
+                continue
+            if comp.type == ComponentType.ELASTICACHE:
+                eng_raw = str(comp.config.get("engine") or "redis").lower()
+                eng_lit = "memcached" if eng_raw == "memcached" else "redis"
+                multi_az = bool(comp.config.get("multi_az", False)) and eng_lit == "redis"
+                num_nodes = max(
+                    1, int(str(comp.config.get("num_cache_nodes") or (2 if multi_az else 1)))
+                )
+                if eng_lit == "redis" and multi_az and num_nodes < 2:
+                    num_nodes = 2
+                new_layers.append(
+                    CacheLayerSpec(
+                        component_id=comp.id,
+                        layer="in_memory_elasticache",
+                        engine=eng_lit,
+                        node_type=str(comp.config.get("node_type") or "cache.t4g.micro"),
+                        num_nodes=num_nodes,
+                        multi_az=multi_az,
+                        default_ttl_sec=int(str(comp.config.get("default_ttl_sec") or 300)),
+                        encryption_at_rest=bool(comp.config.get("at_rest_encryption", True)),
+                        encryption_in_transit=bool(comp.config.get("transit_encryption", True)),
+                        use_cases=(
+                            ["object_cache", "hot_read_offload"]
+                            if eng_lit == "memcached"
+                            else ["db_query_cache", "shared_session_store"]
+                        ),
+                        rationale=comp.rationale[:400],
+                    )
+                )
+            elif comp.type == ComponentType.CLOUDFRONT:
+                new_layers.append(
+                    CacheLayerSpec(
+                        component_id=comp.id,
+                        layer="cdn_cloudfront",
+                        engine="cloudfront",
+                        multi_az=True,
+                        eviction_policy="ttl_based",
+                        default_ttl_sec=int(str(comp.config.get("default_ttl_sec") or 300)),
+                        use_cases=["web_edge_cache", "global_edge_tls"],
+                        rationale=comp.rationale[:400],
+                    )
+                )
+        has_mem = any(layer.layer == "in_memory_elasticache" for layer in new_layers)
+        inv: Literal[
+            "ttl_only",
+            "write_through_or_event_invalidation",
+            "versioned_assets_and_path_invalidation",
+            "not_applicable",
+        ] = (
+            "not_applicable"
+            if not new_layers
+            else (
+                "write_through_or_event_invalidation"
+                if has_mem
+                else "versioned_assets_and_path_invalidation"
+            )
+        )
+        rationale_txt = updated_caching.decision_rationale
+        if not new_layers and updated_caching.enabled:
+            rationale_txt = "All caching layers were removed during architecture editing."
+        elif new_layers and not updated_caching.enabled:
+            rationale_txt = (
+                "Caching layer(s) added during architecture editing to reduce latency "
+                "and offload origin."
+            )
+        updated_caching = CachingDesign(
+            enabled=bool(new_layers),
+            decision_rationale=rationale_txt[:500],
+            layers=new_layers,
+            invalidation_strategy=inv,
+            cache_aside_notes=updated_caching.cache_aside_notes if new_layers else [],
+        )
+
+    updated_storage_mem = plan.storage_and_memory
+    if updated_storage_mem is not None:
+        new_vols: list[StorageVolumeSpec] = []
+        seen_vol_keys: set[tuple[str, str]] = set()
+        for vol in updated_storage_mem.volumes:
+            if vol.component_id not in known:
+                continue
+            comp = comp_map[vol.component_id]
+            new_size = vol.size_gb
+            new_enc = vol.encrypted
+            if vol.storage_kind == "rds_gp3":
+                new_size = int(str(comp.config.get("storage_gb") or vol.size_gb))
+                new_enc = bool(comp.config.get("storage_encrypted", vol.encrypted))
+            elif vol.storage_kind in {"s3_object", "efs_shared"}:
+                new_size = int(str(comp.config.get("storage_gb") or vol.size_gb))
+                if vol.storage_kind == "efs_shared":
+                    new_enc = bool(comp.config.get("encrypted", vol.encrypted))
+            elif vol.storage_kind == "fargate_ephemeral":
+                new_size = int(str(comp.config.get("ephemeral_storage_gb") or vol.size_gb))
+            elif vol.storage_kind == "ebs_gp3":
+                new_size = int(str(comp.config.get("root_volume_size_gb") or vol.size_gb))
+                new_enc = bool(comp.config.get("root_volume_encrypted", vol.encrypted))
+            seen_vol_keys.add((vol.component_id, vol.storage_kind))
+            new_vols.append(vol.model_copy(update={"size_gb": new_size, "encrypted": new_enc}))
+
+        for comp in new_components:
+            if comp.type == ComponentType.EFS and (comp.id, "efs_shared") not in seen_vol_keys:
+                new_vols.append(
+                    StorageVolumeSpec(
+                        component_id=comp.id,
+                        storage_kind="efs_shared",
+                        mount_or_purpose="/mnt/efs shared POSIX filesystem across tasks",
+                        size_gb=int(str(comp.config.get("storage_gb") or 20)),
+                        encrypted=bool(comp.config.get("encrypted", True)),
+                        shared_across_instances=True,
+                        durability="persistent",
+                        rationale=comp.rationale[:400],
+                    )
+                )
+            elif comp.type == ComponentType.S3 and (comp.id, "s3_object") not in seen_vol_keys:
+                new_vols.append(
+                    StorageVolumeSpec(
+                        component_id=comp.id,
+                        storage_kind="s3_object",
+                        mount_or_purpose="Durable object storage",
+                        size_gb=int(str(comp.config.get("storage_gb") or 20)),
+                        encrypted=True,
+                        shared_across_instances=True,
+                        durability="persistent",
+                        rationale=comp.rationale[:400],
+                    )
+                )
+
+        new_mems: list[MemorySizingSpec] = []
+        seen_mem_ids: set[str] = set()
+        for mem in updated_storage_mem.memory_profiles:
+            if mem.component_id not in known:
+                continue
+            comp = comp_map[mem.component_id]
+            seen_mem_ids.add(mem.component_id)
+            alloc = mem.allocated_memory_mib
+            if mem.compute_kind == "ecs_fargate" and comp.config.get("memory") is not None:
+                alloc = int(str(comp.config["memory"]))
+            elif mem.compute_kind == "lambda" and comp.config.get("memory_mb") is not None:
+                alloc = int(str(comp.config["memory_mb"]))
+            elif mem.compute_kind == "ec2" and comp.config.get("memory_mib") is not None:
+                alloc = int(str(comp.config["memory_mib"]))
+            new_mems.append(mem.model_copy(update={"allocated_memory_mib": alloc}))
+
+        for comp in new_components:
+            if comp.id in seen_mem_ids:
+                continue
+            if comp.type == ComponentType.EC2:
+                new_mems.append(
+                    MemorySizingSpec(
+                        component_id=comp.id,
+                        compute_kind="ec2",
+                        allocated_memory_mib=int(str(comp.config.get("memory_mib") or 1024)),
+                        cpu_units_or_vcpu=str(comp.config.get("instance_type") or "t4g.micro"),
+                        oom_headroom_note="Leave >=25% host RAM free for OS and Nginx.",
+                        swap_policy="ec2_zram_or_swap_optional",
+                        rationale=comp.rationale[:400],
+                    )
+                )
+
+        updated_storage_mem = updated_storage_mem.model_copy(
+            update={
+                "volumes": new_vols,
+                "memory_profiles": new_mems,
+                "summary": (
+                    f"Configured {len(new_vols)} storage volume(s) and {len(new_mems)} memory "
+                    f"profile(s); {len(updated_storage_mem.local_disk_warnings)} "
+                    "local-disk warning(s)."
+                )[:500],
+            }
+        )
+
+    updated_manager = plan.deployment_manager
+    if updated_manager is not None:
+        valid_alarms = [
+            alarm for alarm in updated_manager.rollout_alarms if alarm.component_id in known
+        ]
+        if not valid_alarms:
+            updated_manager = None
+        else:
+            has_rb = any(a.triggers_rollback for a in valid_alarms)
+            updated_manager = updated_manager.model_copy(
+                update={
+                    "rollout_alarms": valid_alarms,
+                    "alarm_rollback_enabled": updated_manager.alarm_rollback_enabled and has_rb,
+                }
+            )
+
     updated_plan = plan.model_copy(
         update={
             "components": new_components,
             "cost": new_cost,
             "topology": updated_topology,
             "deployment_safety": updated_safety,
+            "caching": updated_caching,
+            "storage_and_memory": updated_storage_mem,
+            "deployment_manager": updated_manager,
         }
     )
     return updated_plan, applied, conflicts, diff

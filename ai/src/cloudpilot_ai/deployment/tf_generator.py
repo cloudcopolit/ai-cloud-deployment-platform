@@ -50,6 +50,10 @@ def generate_tf_template(
     hc_by_comp = {hc.component_id: hc for hc in safety.health_checks} if safety is not None else {}
     ingress_routes = plan.topology.ingress_routes if plan.topology is not None else []
     route_tg_map: dict[str, str] = {}
+    dm = plan.deployment_manager
+    rollback_alarm_names = (
+        [a.alarm_name for a in dm.rollout_alarms if a.triggers_rollback] if dm is not None else []
+    )
 
     if ecs_comp is not None:
         blocks.extend(
@@ -82,6 +86,7 @@ def generate_tf_template(
 
     vpc_expr = "aws_vpc.main.id"
     subnet_list_expr = "[aws_subnet.public_a.id, aws_subnet.public_b.id]"
+    private_subnet_list_expr = "[aws_subnet.private_a.id, aws_subnet.private_b.id]"
     if vpc_comp is not None:
         if network_mode == "managed":
             cidr = str(vpc_comp.config.get("cidr") or "10.42.0.0/16")
@@ -115,6 +120,7 @@ def generate_tf_template(
             )
             vpc_expr = "var.existing_vpc_id"
             subnet_list_expr = "var.existing_subnet_ids"
+            private_subnet_list_expr = "var.existing_subnet_ids"
 
     if has_alb and vpc_comp is not None:
         blocks.append(
@@ -300,6 +306,14 @@ def generate_tf_template(
                     "    rollback = true\n"
                     "  }\n"
                 )
+            if rollback_alarm_names:
+                service_network += (
+                    "  alarms {\n"
+                    "    enable      = true\n"
+                    "    rollback    = true\n"
+                    f"    alarm_names = {json.dumps(rollback_alarm_names)}\n"
+                    "  }\n"
+                )
             if vpc_comp is not None:
                 service_network += (
                     f"  network_configuration {{\n    subnets = {subnet_list_expr}\n"
@@ -314,6 +328,12 @@ def generate_tf_template(
                     f'    container_name = "{binding.service}"\n    container_port = {port}\n'
                     f"  }}\n  depends_on = [aws_lb_listener.{alb}]\n"
                 )
+            eph_gb_raw = comp.config.get("ephemeral_storage_gb")
+            eph_block = (
+                f"  ephemeral_storage {{\n    size_in_gib = {int(str(eph_gb_raw))}\n  }}\n"
+                if eph_gb_raw is not None
+                else ""
+            )
             blocks.append(
                 f'resource "aws_iam_role" "{name}_ecs_execution" {{\n'
                 '  assume_role_policy = jsonencode({\n    Version = "2012-10-17"\n'
@@ -330,6 +350,7 @@ def generate_tf_template(
                 '  requires_compatibilities = ["FARGATE"]\n'
                 f"  execution_role_arn = aws_iam_role.{name}_ecs_execution.arn\n"
                 f'  cpu                      = "{cpu}"\n  memory                   = "{mem}"\n'
+                f"{eph_block}"
                 '  runtime_platform {\n    operating_system_family = "LINUX"\n'
                 f'    cpu_architecture = "{binding.architecture}"\n  }}\n'
                 f'  container_definitions = jsonencode([{{\n    name         = "{comp.id}"\n'
@@ -363,36 +384,147 @@ def generate_tf_template(
                     f'  engine            = "{pg_engine}"\n'
                     "  instance_class    = var.db_instance_class\n"
                     f"  allocated_storage = {sgb}\n"
+                    '  storage_type      = "gp3"\n'
                     "  multi_az          = var.multi_az\n"
                     '  username          = "cloudpilot"\n'
                     "  password          = var.db_master_password\n"
                     "  storage_encrypted = true\n}\n"
                 )
         elif comp.type == ComponentType.ELASTICACHE:
+            engine = str(comp.config.get("engine") or "redis").lower()
             ntype = str(comp.config.get("node_type") or "cache.t4g.micro")
-            blocks.append(
-                f'resource "aws_elasticache_cluster" "{name}" {{\n'
-                f'  cluster_id      = "{name}"\n'
-                f'  engine          = "redis"\n  node_type       = "{ntype}"\n'
-                "  num_cache_nodes = 1\n}\n"
+            is_multi_az = bool(comp.config.get("multi_az"))
+            num_nodes = max(
+                1, int(str(comp.config.get("num_cache_nodes") or (2 if is_multi_az else 1)))
             )
+            cache_port = 11211 if engine == "memcached" else 6379
+            net_lines = ""
+            if vpc_comp is not None:
+                cache_sg_src = (
+                    "security_groups = [aws_security_group.service.id]"
+                    if ecs_comp is not None
+                    else 'cidr_blocks     = ["10.42.0.0/16"]'
+                )
+                blocks.append(
+                    f'resource "aws_security_group" "{name}_sg" {{\n'
+                    f'  name   = "cloudpilot-{name}-sg"\n  vpc_id = {vpc_expr}\n'
+                    f"  ingress {{\n    from_port       = {cache_port}\n"
+                    f'    to_port         = {cache_port}\n    protocol        = "tcp"\n'
+                    f"    {cache_sg_src}\n  }}\n"
+                    "  egress {\n    from_port   = 0\n    to_port     = 0\n"
+                    '    protocol    = "-1"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n}\n\n'
+                    f'resource "aws_elasticache_subnet_group" "{name}_subnets" {{\n'
+                    f'  name       = "cloudpilot-{name}-subnets"\n'
+                    f"  subnet_ids = {private_subnet_list_expr}\n}}\n"
+                )
+                net_lines = (
+                    f"  subnet_group_name  = aws_elasticache_subnet_group.{name}_subnets.name\n"
+                    f"  security_group_ids = [aws_security_group.{name}_sg.id]\n"
+                )
+            if engine == "redis" and (is_multi_az or num_nodes > 1):
+                blocks.append(
+                    f'resource "aws_elasticache_replication_group" "{name}" {{\n'
+                    f'  replication_group_id       = "{name}"\n'
+                    '  description                = "CloudPilot Multi-AZ Redis replication group"\n'
+                    '  engine                     = "redis"\n'
+                    f'  node_type                  = "{ntype}"\n'
+                    f"  num_cache_clusters         = {max(2, num_nodes)}\n"
+                    "  automatic_failover_enabled = true\n"
+                    "  multi_az_enabled           = true\n"
+                    "  at_rest_encryption_enabled = true\n"
+                    "  transit_encryption_enabled = true\n"
+                    f"{net_lines}}}\n"
+                )
+            else:
+                blocks.append(
+                    f'resource "aws_elasticache_cluster" "{name}" {{\n'
+                    f'  cluster_id      = "{name}"\n'
+                    f'  engine          = "{engine}"\n  node_type       = "{ntype}"\n'
+                    f"  num_cache_nodes = {num_nodes}\n"
+                    f"{net_lines}}}\n"
+                )
         elif comp.type == ComponentType.S3:
             blocks.append(
                 f'resource "aws_s3_bucket" "{name}" {{\n  bucket_prefix = "{name}-"\n}}\n'
             )
-        elif comp.type == ComponentType.CLOUDFRONT:
+        elif comp.type == ComponentType.EFS:
+            perf_mode = str(comp.config.get("performance_mode") or "generalPurpose")
+            tput_mode = str(comp.config.get("throughput_mode") or "bursting")
             blocks.append(
-                f'resource "aws_cloudfront_distribution" "{name}" {{\n  enabled = true\n'
-                '  default_cache_behavior {\n    allowed_methods        = ["GET", "HEAD"]\n'
-                '    cached_methods         = ["GET", "HEAD"]\n'
-                '    target_origin_id       = "s3-origin"\n'
-                '    viewer_protocol_policy = "redirect-to-https"\n  }\n'
-                "  restrictions {\n    geo_restriction {\n"
-                '      restriction_type = "none"\n    }\n  }\n'
-                "  viewer_certificate {\n    cloudfront_default_certificate = true\n  }\n}\n"
+                f'resource "aws_efs_file_system" "{name}" {{\n'
+                "  encrypted        = true\n"
+                f'  performance_mode = "{perf_mode}"\n'
+                f'  throughput_mode  = "{tput_mode}"\n}}\n'
             )
+            if vpc_comp is not None:
+                efs_sg_src = (
+                    "security_groups = [aws_security_group.service.id]"
+                    if ecs_comp is not None
+                    else 'cidr_blocks     = ["10.42.0.0/16"]'
+                )
+                blocks.append(
+                    f'resource "aws_security_group" "{name}_sg" {{\n'
+                    f'  name   = "cloudpilot-{name}-sg"\n  vpc_id = {vpc_expr}\n'
+                    "  ingress {\n    from_port       = 2049\n    to_port         = 2049\n"
+                    f'    protocol        = "tcp"\n    {efs_sg_src}\n  }}\n'
+                    "  egress {\n    from_port   = 0\n    to_port     = 0\n"
+                    '    protocol    = "-1"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n}\n'
+                )
+                if network_mode == "managed":
+                    for az_lbl in ("private_a", "private_b"):
+                        blocks.append(
+                            f'resource "aws_efs_mount_target" "{name}_{az_lbl}" {{\n'
+                            f"  file_system_id  = aws_efs_file_system.{name}.id\n"
+                            f"  subnet_id       = aws_subnet.{az_lbl}.id\n"
+                            f"  security_groups = [aws_security_group.{name}_sg.id]\n}}\n"
+                        )
+        elif comp.type == ComponentType.CLOUDFRONT:
+            origin_type = str(comp.config.get("origin_type") or "s3")
+            default_ttl = int(str(comp.config.get("default_ttl_sec") or 300))
+            alb_comp = next((c for c in plan.components if c.type == ComponentType.ALB), None)
+            if origin_type == "alb" and alb_comp is not None:
+                alb_tf = _tf_name(alb_comp.id)
+                blocks.append(
+                    f'resource "aws_cloudfront_distribution" "{name}" {{\n  enabled = true\n'
+                    f"  origin {{\n    domain_name = aws_lb.{alb_tf}.dns_name\n"
+                    '    origin_id   = "alb-origin"\n'
+                    "    custom_origin_config {\n"
+                    "      http_port              = 80\n"
+                    "      https_port             = 443\n"
+                    '      origin_protocol_policy = "http-only"\n'
+                    '      origin_ssl_protocols   = ["TLSv1.2"]\n'
+                    "    }\n  }\n"
+                    '  default_cache_behavior {\n    allowed_methods        = ["GET", "HEAD"]\n'
+                    '    cached_methods         = ["GET", "HEAD"]\n'
+                    '    target_origin_id       = "alb-origin"\n'
+                    '    viewer_protocol_policy = "redirect-to-https"\n'
+                    f"    default_ttl            = {default_ttl}\n  }}\n"
+                    "  restrictions {\n    geo_restriction {\n"
+                    '      restriction_type = "none"\n    }\n  }\n'
+                    "  viewer_certificate {\n    cloudfront_default_certificate = true\n  }\n}\n"
+                )
+            else:
+                blocks.append(
+                    f'resource "aws_cloudfront_distribution" "{name}" {{\n  enabled = true\n'
+                    '  default_cache_behavior {\n    allowed_methods        = ["GET", "HEAD"]\n'
+                    '    cached_methods         = ["GET", "HEAD"]\n'
+                    '    target_origin_id       = "s3-origin"\n'
+                    '    viewer_protocol_policy = "redirect-to-https"\n'
+                    f"    default_ttl            = {default_ttl}\n  }}\n"
+                    "  restrictions {\n    geo_restriction {\n"
+                    '      restriction_type = "none"\n    }\n  }\n'
+                    "  viewer_certificate {\n    cloudfront_default_certificate = true\n  }\n}\n"
+                )
         elif comp.type == ComponentType.ECR:
-            blocks.append(f'resource "aws_ecr_repository" "{name}" {{\n  name = "{comp.id}"\n}}\n')
+            mutability = str(comp.config.get("image_tag_mutability") or "IMMUTABLE")
+            blocks.append(
+                f'resource "aws_ecr_repository" "{name}" {{\n'
+                f'  name                 = "{comp.id}"\n'
+                f'  image_tag_mutability = "{mutability}"\n'
+                "  image_scanning_configuration {\n"
+                "    scan_on_push = true\n"
+                "  }\n}\n"
+            )
         elif comp.type == ComponentType.SECRETS_MANAGER:
             blocks.append(
                 f'resource "aws_secretsmanager_secret" "{name}" {{\n'
@@ -426,15 +558,18 @@ def generate_tf_template(
                 blocks.append(
                     f'resource "aws_security_group" "{name}_sg" {{\n'
                     f'  name   = "cloudpilot-{name}-sg"\n  vpc_id = {vpc_expr}\n'
-                    '  ingress {\n    from_port   = 80\n    to_port     = 80\n'
+                    "  ingress {\n    from_port   = 80\n    to_port     = 80\n"
                     '    protocol    = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
-                    '  ingress {\n    from_port   = 443\n    to_port     = 443\n'
+                    "  ingress {\n    from_port   = 443\n    to_port     = 443\n"
                     '    protocol    = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
-                    '  egress {\n    from_port   = 0\n    to_port     = 0\n'
+                    "  egress {\n    from_port   = 0\n    to_port     = 0\n"
                     '    protocol    = "-1"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n}\n'
                 )
         elif comp.type == ComponentType.EC2:
             itype = str(comp.config.get("instance_type") or "t4g.micro")
+            root_gb = int(str(comp.config.get("root_volume_size_gb") or 20))
+            root_iops = int(str(comp.config.get("root_volume_iops") or 3000))
+            root_tput = int(str(comp.config.get("root_volume_throughput_mbps") or 125))
             nginx_comp = next((c for c in plan.components if c.type == ComponentType.NGINX), None)
             nginx_sg_line = (
                 f"  vpc_security_group_ids = [aws_security_group.{_tf_name(nginx_comp.id)}_sg.id]\n"
@@ -444,13 +579,38 @@ def generate_tf_template(
             blocks.append(
                 f'resource "aws_instance" "{name}" {{\n  ami           = "ami-0c55b159cbfafe1f0"\n'
                 f'  instance_type = "{itype}"\n'
-                f"{nginx_sg_line}}}\n"
+                f"{nginx_sg_line}"
+                "  root_block_device {\n"
+                '    volume_type = "gp3"\n'
+                f"    volume_size = {root_gb}\n"
+                f"    iops        = {root_iops}\n"
+                f"    throughput  = {root_tput}\n"
+                "    encrypted   = true\n  }\n}\n"
             )
         else:
             itype = str(comp.config.get("instance_type") or "t4g.micro")
             blocks.append(
                 f'resource "aws_instance" "{name}" {{\n  ami           = "ami-0c55b159cbfafe1f0"\n'
                 f'  instance_type = "{itype}"\n}}\n'
+            )
+
+    if dm is not None:
+        for alarm in dm.rollout_alarms:
+            tf_alarm_id = _tf_name(alarm.alarm_name)
+            stat_key = "extended_statistic" if alarm.statistic in {"p95", "p99"} else "statistic"
+            blocks.append(
+                f'resource "aws_cloudwatch_metric_alarm" "{tf_alarm_id}" {{\n'
+                f"  alarm_name          = {json.dumps(alarm.alarm_name)}\n"
+                f"  alarm_description   = {json.dumps(alarm.rationale)}\n"
+                f'  namespace           = "{alarm.namespace}"\n'
+                f'  metric_name         = "{alarm.metric_name}"\n'
+                f'  {stat_key:<19} = "{alarm.statistic}"\n'
+                f'  comparison_operator = "{alarm.comparison_operator}"\n'
+                f"  threshold           = {alarm.threshold}\n"
+                f"  period              = {alarm.period_sec}\n"
+                f"  evaluation_periods  = {alarm.evaluation_periods}\n"
+                '  treat_missing_data  = "notBreaching"\n'
+                "}\n"
             )
 
     return "\n".join(blocks)

@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 from typing import Any, Literal
 
 import yaml
@@ -222,6 +223,8 @@ def _component_to_cfn_resources(
     s3_bucket_id: str | None,
     lambda_role_id: str | None,
     ecs_binding: EcsBinding | None = None,
+    alb_logical_id: str | None = None,
+    rollback_alarm_names: list[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     lid = logical_map[comp.id]
     deps = [
@@ -308,6 +311,17 @@ def _component_to_cfn_resources(
                     if cb_rollback
                     else {}
                 ),
+                **(
+                    {
+                        "Alarms": {
+                            "AlarmNames": rollback_alarm_names,
+                            "Enable": True,
+                            "Rollback": True,
+                        }
+                    }
+                    if rollback_alarm_names
+                    else {}
+                ),
             },
         }
         if public_subnets is not None and service_sg_id:
@@ -358,6 +372,15 @@ def _component_to_cfn_resources(
                     "RequiresCompatibilities": ["FARGATE"],
                     "Cpu": cpu,
                     "Memory": mem,
+                    **(
+                        {
+                            "EphemeralStorage": {
+                                "SizeInGiB": int(str(comp.config["ephemeral_storage_gb"]))
+                            }
+                        }
+                        if comp.config.get("ephemeral_storage_gb") is not None
+                        else {}
+                    ),
                     "RuntimePlatform": {
                         "CpuArchitecture": ecs_binding.architecture,
                         "OperatingSystemFamily": "LINUX",
@@ -415,6 +438,7 @@ def _component_to_cfn_resources(
                     "Engine": "postgres" if engine == "postgresql" else engine,
                     "DBInstanceClass": _CFNTag("!Ref", "DBInstanceClass"),
                     "AllocatedStorage": str(comp.config.get("storage_gb") or 20),
+                    "StorageType": "gp3",
                     "MultiAZ": _CFNTag("!Ref", "MultiAZ"),
                     "MasterUsername": "cloudpilot",
                     "MasterUserPassword": _CFNTag("!Ref", "DBMasterPassword"),
@@ -424,17 +448,73 @@ def _component_to_cfn_resources(
         }
 
     if comp.type == ComponentType.ELASTICACHE:
-        return {
-            lid: {
-                "Type": "AWS::ElastiCache::CacheCluster",
-                **base_kwargs,
+        engine = str(comp.config.get("engine") or "redis").lower()
+        node_type = str(comp.config.get("node_type") or "cache.t4g.micro")
+        multi_az = bool(comp.config.get("multi_az"))
+        num_nodes = max(1, int(str(comp.config.get("num_cache_nodes") or (2 if multi_az else 1))))
+        cache_port = 11211 if engine == "memcached" else 6379
+        cache_out: dict[str, dict[str, Any]] = {}
+        if vpc_ref is not None and private_subnets is not None:
+            cache_sg_id = f"{lid}SecurityGroup"
+            cache_subnet_id = f"{lid}SubnetGroup"
+            cache_ingress: dict[str, Any] = {
+                "IpProtocol": "tcp",
+                "FromPort": cache_port,
+                "ToPort": cache_port,
+            }
+            if service_sg_id:
+                cache_ingress["SourceSecurityGroupId"] = _CFNTag("!Ref", service_sg_id)
+            else:
+                cache_ingress["CidrIp"] = "10.42.0.0/16"
+            cache_out[cache_sg_id] = {
+                "Type": "AWS::EC2::SecurityGroup",
                 "Properties": {
-                    "Engine": "redis",
-                    "CacheNodeType": str(comp.config.get("node_type") or "cache.t4g.micro"),
-                    "NumCacheNodes": 1,
+                    "GroupDescription": f"ElastiCache {engine} security group",
+                    "VpcId": vpc_ref,
+                    "SecurityGroupIngress": [cache_ingress],
                 },
             }
-        }
+            cache_out[cache_subnet_id] = {
+                "Type": "AWS::ElastiCache::SubnetGroup",
+                "Properties": {
+                    "Description": f"Private subnets for {comp.id}",
+                    "SubnetIds": private_subnets,
+                },
+            }
+        if engine == "redis" and (multi_az or num_nodes > 1):
+            rg_props: dict[str, Any] = {
+                "ReplicationGroupDescription": f"CloudPilot Multi-AZ Redis for {comp.id}",
+                "Engine": "redis",
+                "CacheNodeType": node_type,
+                "NumCacheClusters": max(2, num_nodes),
+                "AutomaticFailoverEnabled": True,
+                "MultiAZEnabled": True,
+                "AtRestEncryptionEnabled": True,
+                "TransitEncryptionEnabled": True,
+            }
+            if vpc_ref is not None and private_subnets is not None:
+                rg_props["CacheSubnetGroupName"] = _CFNTag("!Ref", f"{lid}SubnetGroup")
+                rg_props["SecurityGroupIds"] = [_CFNTag("!Ref", f"{lid}SecurityGroup")]
+            cache_out[lid] = {
+                "Type": "AWS::ElastiCache::ReplicationGroup",
+                **base_kwargs,
+                "Properties": rg_props,
+            }
+        else:
+            cc_props: dict[str, Any] = {
+                "Engine": engine,
+                "CacheNodeType": node_type,
+                "NumCacheNodes": num_nodes,
+            }
+            if vpc_ref is not None and private_subnets is not None:
+                cc_props["CacheSubnetGroupName"] = _CFNTag("!Ref", f"{lid}SubnetGroup")
+                cc_props["VpcSecurityGroupIds"] = [_CFNTag("!Ref", f"{lid}SecurityGroup")]
+            cache_out[lid] = {
+                "Type": "AWS::ElastiCache::CacheCluster",
+                **base_kwargs,
+                "Properties": cc_props,
+            }
+        return cache_out
 
     if comp.type == ComponentType.LAMBDA:
         raw_rt = str(comp.config.get("runtime") or "python3.12").lower()
@@ -496,7 +576,87 @@ def _component_to_cfn_resources(
             }
         }
 
+    if comp.type == ComponentType.EFS:
+        perf_mode = str(comp.config.get("performance_mode") or "generalPurpose")
+        tput_mode = str(comp.config.get("throughput_mode") or "bursting")
+        efs_out: dict[str, dict[str, Any]] = {
+            lid: {
+                "Type": "AWS::EFS::FileSystem",
+                **base_kwargs,
+                "Properties": {
+                    "Encrypted": True,
+                    "PerformanceMode": perf_mode,
+                    "ThroughputMode": tput_mode,
+                },
+            }
+        }
+        if vpc_ref is not None:
+            efs_sg_id = f"{lid}SecurityGroup"
+            efs_ingress: dict[str, Any] = {
+                "IpProtocol": "tcp",
+                "FromPort": 2049,
+                "ToPort": 2049,
+            }
+            if service_sg_id:
+                efs_ingress["SourceSecurityGroupId"] = _CFNTag("!Ref", service_sg_id)
+            else:
+                efs_ingress["CidrIp"] = "10.42.0.0/16"
+            efs_out[efs_sg_id] = {
+                "Type": "AWS::EC2::SecurityGroup",
+                "Properties": {
+                    "GroupDescription": f"EFS NFS security group for {comp.id}",
+                    "VpcId": vpc_ref,
+                    "SecurityGroupIngress": [efs_ingress],
+                },
+            }
+            if isinstance(private_subnets, list):
+                for idx, sub_ref in enumerate(private_subnets):
+                    efs_out[f"{lid}MountTarget{idx + 1}"] = {
+                        "Type": "AWS::EFS::MountTarget",
+                        "Properties": {
+                            "FileSystemId": _CFNTag("!Ref", lid),
+                            "SubnetId": sub_ref,
+                            "SecurityGroups": [_CFNTag("!Ref", efs_sg_id)],
+                        },
+                    }
+        return efs_out
+
     if comp.type == ComponentType.CLOUDFRONT:
+        if comp.config.get("origin_type") == "alb" and alb_logical_id is not None:
+            default_ttl = int(str(comp.config.get("default_ttl_sec") or 300))
+            return {
+                lid: {
+                    "Type": "AWS::CloudFront::Distribution",
+                    **base_kwargs,
+                    "Properties": {
+                        "DistributionConfig": {
+                            "Enabled": True,
+                            "Origins": [
+                                {
+                                    "Id": "AlbOrigin",
+                                    "DomainName": _CFNTag("!GetAtt", f"{alb_logical_id}.DNSName"),
+                                    "CustomOriginConfig": {
+                                        "HTTPPort": 80,
+                                        "HTTPSPort": 443,
+                                        "OriginProtocolPolicy": "http-only",
+                                    },
+                                }
+                            ],
+                            "DefaultCacheBehavior": {
+                                "TargetOriginId": "AlbOrigin",
+                                "ViewerProtocolPolicy": "redirect-to-https",
+                                "DefaultTTL": default_ttl,
+                                "MinTTL": 0,
+                                "MaxTTL": 86400,
+                                "ForwardedValues": {
+                                    "QueryString": True,
+                                    "Cookies": {"Forward": "all"},
+                                },
+                            },
+                        }
+                    },
+                }
+            }
         oac_id = f"{lid}OAC"
         domain = (
             _CFNTag("!GetAtt", f"{s3_bucket_id}.RegionalDomainName")
@@ -546,6 +706,9 @@ def _component_to_cfn_resources(
                 **base_kwargs,
                 "Properties": {
                     "RepositoryName": comp.id,
+                    "ImageTagMutability": str(
+                        comp.config.get("image_tag_mutability") or "IMMUTABLE"
+                    ),
                     "ImageScanningConfiguration": {"ScanOnPush": True},
                 },
             }
@@ -637,6 +800,7 @@ def _component_to_cfn_resources(
             }
         }
 
+    root_gb = int(str(comp.config.get("root_volume_size_gb") or 20))
     return {
         lid: {
             "Type": "AWS::EC2::Instance",
@@ -644,6 +808,16 @@ def _component_to_cfn_resources(
             "Properties": {
                 "InstanceType": str(comp.config.get("instance_type") or "t4g.micro"),
                 "ImageId": _CFNTag("!Ref", "AmiId"),
+                "BlockDeviceMappings": [
+                    {
+                        "DeviceName": "/dev/xvda",
+                        "Ebs": {
+                            "VolumeType": "gp3",
+                            "VolumeSize": root_gb,
+                            "Encrypted": True,
+                        },
+                    }
+                ],
             },
         }
     }
@@ -817,8 +991,11 @@ def generate_cfn_template(
                 "Description": "Enable Multi-AZ deployment for high availability.",
             }
     if any(
-        c.type == ComponentType.OTHER
-        and c.config.get("kind") not in {"apigateway_http", "dynamodb"}
+        c.type == ComponentType.EC2
+        or (
+            c.type == ComponentType.OTHER
+            and c.config.get("kind") not in {"apigateway_http", "dynamodb"}
+        )
         for c in plan.components
     ):
         parameters["AmiId"] = {
@@ -851,6 +1028,12 @@ def generate_cfn_template(
         }
 
     s3_bucket_id = logical_map[s3_comp.id] if s3_comp else None
+    alb_comp = next((c for c in plan.components if c.type == ComponentType.ALB), None)
+    alb_logical_id = logical_map[alb_comp.id] if alb_comp else None
+    dm = plan.deployment_manager
+    rollback_alarm_names = (
+        [a.alarm_name for a in dm.rollout_alarms if a.triggers_rollback] if dm is not None else []
+    )
     for comp in plan.components:
         if comp.type == ComponentType.VPC:
             continue
@@ -869,6 +1052,8 @@ def generate_cfn_template(
                 s3_bucket_id=s3_bucket_id,
                 lambda_role_id=lambda_role_id,
                 ecs_binding=bindings.get(comp.id),
+                alb_logical_id=alb_logical_id,
+                rollback_alarm_names=rollback_alarm_names,
             )
         )
         lid = logical_map[comp.id]
@@ -876,6 +1061,26 @@ def generate_cfn_template(
             "Description": f"Logical reference for {comp.id}",
             "Value": _CFNTag("!Ref", lid),
         }
+
+    if dm is not None:
+        for alarm in dm.rollout_alarms:
+            alarm_lid = _pascal_id(alarm.alarm_name)
+            stat_prop = "ExtendedStatistic" if alarm.statistic in {"p95", "p99"} else "Statistic"
+            resources[alarm_lid] = {
+                "Type": "AWS::CloudWatch::Alarm",
+                "Properties": {
+                    "AlarmName": alarm.alarm_name,
+                    "AlarmDescription": alarm.rationale,
+                    "Namespace": alarm.namespace,
+                    "MetricName": alarm.metric_name,
+                    stat_prop: alarm.statistic,
+                    "ComparisonOperator": alarm.comparison_operator,
+                    "Threshold": alarm.threshold,
+                    "Period": alarm.period_sec,
+                    "EvaluationPeriods": alarm.evaluation_periods,
+                    "TreatMissingData": "notBreaching",
+                },
+            }
 
     if vpc_comp is not None and network_mode == "managed":
         outputs["VpcRef"] = {"Description": "Managed VPC ID", "Value": _CFNTag("!Ref", "Vpc")}
@@ -1016,11 +1221,11 @@ def validate_cfn_template(template_yaml: str) -> TemplateValidationResult:
     if cfn_lint_bin:
         cfn_lint_ran = True
         validator_used = "cfn-lint"
-        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=True) as tmp:
-            tmp.write(template_yaml)
-            tmp.flush()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir) / "template.yaml"
+            tmp_path.write_text(template_yaml, encoding="utf-8")
             proc = subprocess.run(  # noqa: S603 - fixed binary path + temp YAML file
-                [cfn_lint_bin, "--format", "parseable", tmp.name],
+                [cfn_lint_bin, "--format", "parseable", str(tmp_path)],
                 capture_output=True,
                 text=True,
                 timeout=20,

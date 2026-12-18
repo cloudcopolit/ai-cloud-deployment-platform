@@ -28,6 +28,13 @@ _CITATION_ATTEMPT = re.compile(
     re.IGNORECASE,
 )
 _REGION_RE = re.compile(r"^[a-z]{2}-[a-z]+-\d$")
+_FARGATE_VALID_MEMORY: dict[int, frozenset[int]] = {
+    256: frozenset({512, 1024, 2048}),
+    512: frozenset({1024, 2048, 3072, 4096}),
+    1024: frozenset(range(2048, 8193, 1024)),
+    2048: frozenset(range(4096, 16385, 1024)),
+    4096: frozenset(range(8192, 30721, 1024)),
+}
 _SECRET_LEAK_RE = re.compile(
     r"(?:AKIA[0-9A-Z]{16}|"
     r"gsk_[A-Za-z0-9]{20,}|"
@@ -113,6 +120,75 @@ def verify_architecture_guardrails(
     for comp in plan.components:
         if comp.config.get("kind") == "apprunner" and not existing_apprunner_customer:
             violations.append("App Runner requires verified existing-customer eligibility.")
+        if comp.type == ComponentType.ELASTICACHE:
+            raw_engine = comp.config.get("engine")
+            if raw_engine is not None and str(raw_engine).lower() not in {"redis", "memcached"}:
+                violations.append(
+                    f"ElastiCache component '{comp.id}' uses unsupported engine '{raw_engine}'."
+                )
+            if comp.config.get("at_rest_encryption") is False:
+                violations.append(f"ElastiCache component '{comp.id}' disables at_rest_encryption.")
+            if comp.config.get("transit_encryption") is False:
+                violations.append(f"ElastiCache component '{comp.id}' disables transit_encryption.")
+            is_multi_az = bool(comp.config.get("multi_az"))
+            raw_nodes = comp.config.get("num_cache_nodes")
+            if is_multi_az and raw_engine is not None and str(raw_engine).lower() == "memcached":
+                violations.append(
+                    f"ElastiCache Memcached component '{comp.id}' cannot enable Multi-AZ failover."
+                )
+            if is_multi_az and isinstance(raw_nodes, int) and raw_nodes < 2:
+                violations.append(
+                    f"ElastiCache component '{comp.id}' enables multi_az with "
+                    f"num_cache_nodes={raw_nodes} (< 2)."
+                )
+        elif comp.type == ComponentType.ECS_SERVICE:
+            cpu_cfg = comp.config.get("cpu")
+            mem_cfg = comp.config.get("memory")
+            if (
+                isinstance(cpu_cfg, int)
+                and not isinstance(cpu_cfg, bool)
+                and isinstance(mem_cfg, int)
+                and not isinstance(mem_cfg, bool)
+                and mem_cfg not in _FARGATE_VALID_MEMORY.get(cpu_cfg, frozenset())
+            ):
+                violations.append(
+                    f"ECS Fargate component '{comp.id}' uses invalid CPU/memory combination "
+                    f"({cpu_cfg} CPU / {mem_cfg} MiB)."
+                )
+            eph_cfg = comp.config.get("ephemeral_storage_gb")
+            if (
+                isinstance(eph_cfg, int)
+                and not isinstance(eph_cfg, bool)
+                and not (21 <= eph_cfg <= 200)
+            ):
+                violations.append(
+                    f"ECS Fargate component '{comp.id}' ephemeral_storage_gb={eph_cfg} "
+                    "must be between 21 and 200 GiB."
+                )
+        elif comp.type == ComponentType.LAMBDA:
+            l_mem = comp.config.get("memory_mb")
+            if (
+                isinstance(l_mem, int)
+                and not isinstance(l_mem, bool)
+                and not (128 <= l_mem <= 10240)
+            ):
+                violations.append(
+                    f"Lambda component '{comp.id}' memory_mb={l_mem} must be 128..10240 MiB."
+                )
+        elif comp.type == ComponentType.RDS:
+            if comp.config.get("storage_encrypted") is False:
+                violations.append(f"RDS component '{comp.id}' disables storage_encrypted.")
+        elif comp.type == ComponentType.EC2:
+            if comp.config.get("root_volume_encrypted") is False:
+                violations.append(f"EC2 component '{comp.id}' disables root_volume_encrypted.")
+        elif comp.type == ComponentType.EFS and comp.config.get("encrypted") is False:
+            violations.append(f"EFS component '{comp.id}' disables encrypted.")
+        elif (
+            comp.type == ComponentType.ECR and comp.config.get("image_tag_mutability") == "MUTABLE"
+        ):
+            violations.append(
+                f"ECR component '{comp.id}' allows MUTABLE image tags; use IMMUTABLE."
+            )
         for dep in comp.depends_on:
             if dep not in known_ids:
                 violations.append(f"Hallucinated dependency '{dep}' on component '{comp.id}'.")
@@ -191,18 +267,114 @@ def verify_architecture_guardrails(
         _check_citations(risk.message, "risk")
 
     _check_citations(plan.security.model_dump_json(), "security design")
+    by_id = {c.id: c for c in plan.components}
     if plan.topology is not None:
         _check_citations(plan.topology.model_dump_json(), "topology design")
-        by_id = {c.id: c for c in plan.components}
         for spec in plan.topology.scaling:
-            comp = by_id.get(spec.component_id)
-            if comp is not None and isinstance(comp.config.get("desired_count"), int):
-                if comp.config["desired_count"] != spec.desired_instances:
+            scaled_comp = by_id.get(spec.component_id)
+            if (
+                scaled_comp is not None
+                and isinstance(scaled_comp.config.get("desired_count"), int)
+                and scaled_comp.config["desired_count"] != spec.desired_instances
+            ):
+                violations.append(
+                    f"ScalingSpec desired_instances ({spec.desired_instances}) does not match "
+                    f"component '{spec.component_id}' desired_count "
+                    f"({scaled_comp.config['desired_count']})."
+                )
+    if plan.caching is not None:
+        _check_citations(plan.caching.model_dump_json(), "caching design")
+        for layer in plan.caching.layers:
+            cached_comp = by_id.get(layer.component_id)
+            if cached_comp is None:
+                violations.append(
+                    f"CachingDesign layer references unknown component '{layer.component_id}'."
+                )
+                continue
+            expected_type = (
+                ComponentType.ELASTICACHE
+                if layer.layer == "in_memory_elasticache"
+                else ComponentType.CLOUDFRONT
+            )
+            if cached_comp.type != expected_type:
+                violations.append(
+                    f"CachingDesign layer '{layer.layer}' targets '{layer.component_id}' "
+                    f"of type '{cached_comp.type.value}' instead of '{expected_type.value}'."
+                )
+            if layer.layer == "in_memory_elasticache":
+                raw_nodes = cached_comp.config.get("num_cache_nodes")
+                if layer.multi_az and isinstance(raw_nodes, int) and raw_nodes < 2:
                     violations.append(
-                        f"ScalingSpec desired_instances ({spec.desired_instances}) does not match "
-                        f"component '{spec.component_id}' desired_count "
-                        f"({comp.config['desired_count']})."
+                        f"CachingDesign marks '{layer.component_id}' Multi-AZ, but component "
+                        f"config sets num_cache_nodes={raw_nodes} (< 2)."
                     )
+                if (
+                    "multi_az" in cached_comp.config
+                    and bool(cached_comp.config["multi_az"]) != layer.multi_az
+                ):
+                    violations.append(
+                        f"CachingDesign multi_az ({layer.multi_az}) disagrees with component "
+                        f"'{layer.component_id}' config ({cached_comp.config['multi_az']})."
+                    )
+    if plan.storage_and_memory is not None:
+        _check_citations(plan.storage_and_memory.model_dump_json(), "storage and memory design")
+        for vol in plan.storage_and_memory.volumes:
+            vol_comp = by_id.get(vol.component_id)
+            if vol_comp is None:
+                violations.append(
+                    f"StorageVolumeSpec references unknown component '{vol.component_id}'."
+                )
+                continue
+            if vol.durability == "persistent" and not vol.encrypted:
+                violations.append(
+                    f"Persistent storage volume on '{vol.component_id}' disables encryption."
+                )
+        for mem in plan.storage_and_memory.memory_profiles:
+            mem_comp = by_id.get(mem.component_id)
+            if mem_comp is None:
+                violations.append(
+                    f"MemorySizingSpec references unknown component '{mem.component_id}'."
+                )
+                continue
+            if (
+                mem.compute_kind == "ecs_fargate"
+                and isinstance(mem_comp.config.get("memory"), int)
+                and mem_comp.config["memory"] != mem.allocated_memory_mib
+            ):
+                violations.append(
+                    f"MemorySizingSpec ({mem.allocated_memory_mib} MiB) disagrees with ECS "
+                    f"component '{mem.component_id}' memory ({mem_comp.config['memory']} MiB)."
+                )
+            elif (
+                mem.compute_kind == "lambda"
+                and isinstance(mem_comp.config.get("memory_mb"), int)
+                and mem_comp.config["memory_mb"] != mem.allocated_memory_mib
+            ):
+                violations.append(
+                    f"MemorySizingSpec ({mem.allocated_memory_mib} MiB) disagrees with Lambda "
+                    f"'{mem.component_id}' memory_mb ({mem_comp.config['memory_mb']} MiB)."
+                )
+    if plan.deployment_manager is not None:
+        dm = plan.deployment_manager
+        _check_citations(dm.model_dump_json(), "deployment manager design")
+        for alarm in dm.rollout_alarms:
+            if alarm.component_id not in by_id:
+                violations.append(
+                    f"RolloutAlarmSpec '{alarm.alarm_name}' references unknown component "
+                    f"'{alarm.component_id}'."
+                )
+        if not dm.versioning.forbid_mutable_latest_tag:
+            violations.append("DeploymentManagerDesign must forbid mutable ':latest' image tags.")
+        if (
+            plan.deployment_safety is not None
+            and plan.deployment_safety.rollout_strategy == RolloutStrategy.BLUE_GREEN
+            and any(c.type == ComponentType.ECS_SERVICE for c in plan.components)
+            and dm.controller != "aws_codedeploy_blue_green"
+        ):
+            violations.append(
+                "DeploymentSafetyDesign uses 'blue_green' rollout, but DeploymentManagerDesign "
+                f"controller is '{dm.controller}' instead of 'aws_codedeploy_blue_green'."
+            )
     if plan.deployment_safety is not None:
         _check_citations(plan.deployment_safety.model_dump_json(), "deployment safety design")
         if (

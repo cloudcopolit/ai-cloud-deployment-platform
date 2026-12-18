@@ -85,9 +85,8 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
         for c in plan.components
         if c.type in {ComponentType.ECS_SERVICE, ComponentType.EC2, ComponentType.OTHER}
     ]
-    has_nginx = (
-        any(c.type == ComponentType.NGINX for c in plan.components)
-        or (plan.topology is not None and plan.topology.reverse_proxy is not None)
+    has_nginx = any(c.type == ComponentType.NGINX for c in plan.components) or (
+        plan.topology is not None and plan.topology.reverse_proxy is not None
     )
     ports = sorted(
         {
@@ -99,6 +98,19 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
     )
     app_name = ecs_or_other[0].id if ecs_or_other else "cloudpilot-app"
     primary_port = ports[0]
+    host_mem_mib = 1024
+    if ecs_or_other:
+        cfg = ecs_or_other[0].config
+        if cfg.get("memory_mib") is not None:
+            host_mem_mib = int(str(cfg["memory_mib"]))
+        else:
+            itype = str(cfg.get("instance_type") or "t4g.micro")
+            host_mem_mib = (
+                8192
+                if "large" in itype
+                else (4096 if "medium" in itype else (2048 if "small" in itype else 1024))
+            )
+    docker_mem_mib = max(512, int(host_mem_mib * 0.75))
     packages = ["docker.io", "docker-compose-v2", "ufw", "curl"]
     if has_nginx:
         packages.append("nginx")
@@ -169,8 +181,11 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
                     "content": (
                         f"[Unit]\nDescription={app_name}\nAfter=docker.service\n\n"
                         f"[Service]\nRestart=always\n"
-                        f"ExecStart=/usr/bin/docker run --rm -p {bind_spec} "
-                        f"--env-file /etc/cloudpilot/{app_name}.env {app_name}:latest\n\n"
+                        f"ExecStart=/usr/bin/docker run --rm --memory {docker_mem_mib}m "
+                        "--log-opt max-size=20m --log-opt max-file=5 "
+                        f"-p {bind_spec} "
+                        f"--env-file /etc/cloudpilot/{app_name}.env "
+                        f"{app_name}:{{{{ app_release_sha }}}}\n\n"
                         "[Install]\nWantedBy=multi-user.target\n"
                     ),
                 },
@@ -222,6 +237,7 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
             "name": f"CloudPilot idempotent server setup ({plan.region})",
             "hosts": "cloudpilot_targets",
             "become": True,
+            "vars": {"app_release_sha": "pinned-commit-sha"},
             "tasks": tasks,
         }
     ]
