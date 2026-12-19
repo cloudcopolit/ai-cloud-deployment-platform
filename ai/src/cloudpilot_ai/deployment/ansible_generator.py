@@ -13,7 +13,6 @@ from cloudpilot_ai.deployment.cfn_generator import (
     TemplateValidationResult,
 )
 
-
 _TLS_CIPHERS: dict[str, str] = {
     "intermediate": (
         "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:"
