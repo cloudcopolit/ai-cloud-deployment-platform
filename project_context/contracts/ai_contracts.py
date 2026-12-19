@@ -557,6 +557,10 @@ class NginxProxySpec(Strict):
         default_factory=lambda: [80, 443]
     )
     tls_termination: Literal["lets_encrypt_certbot", "acm_via_alb", "self_signed_dev", "none"]
+    tls_min_version: Literal["TLSv1.2", "TLSv1.3"] = "TLSv1.2"
+    ssl_ciphers_profile: Literal["modern", "intermediate"] = "intermediate"
+    hsts_enabled: bool = True
+    cert_auto_renew: bool = True
     http_to_https_redirect: bool = True
     gzip_enabled: bool = True
     client_max_body_size: ShortStr = "10m"
@@ -564,6 +568,14 @@ class NginxProxySpec(Strict):
     static_asset_root: ShortStr | None = None
     upstreams: Annotated[list[NginxUpstream], Field(min_length=1, max_length=20)]
     zero_downtime_reload_cmd: ShortStr = "nginx -t && nginx -s reload"
+
+    @model_validator(mode="after")
+    def _tls_invariants(self) -> NginxProxySpec:
+        if self.tls_termination == "none" and (self.http_to_https_redirect or self.hsts_enabled):
+            raise ValueError(
+                "tls_termination='none' cannot enable http_to_https_redirect or hsts_enabled"
+            )
+        return self
 
 
 class TopologyDesign(Strict):

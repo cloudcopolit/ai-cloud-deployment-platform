@@ -1365,11 +1365,16 @@ def _build_architecture(
                     config={
                         "listen_ports": ["80", "443"],
                         "tls_termination": "lets_encrypt_certbot",
+                        "tls_min_version": "TLSv1.2",
+                        "hsts_enabled": True,
+                        "http_to_https_redirect": True,
+                        "cert_auto_renew": True,
                         "reload_cmd": "nginx -t && nginx -s reload",
                     },
                     rationale=(
-                        "Nginx reverse proxy terminating HTTPS on ports 80/443, serving static "
-                        "assets, and routing traffic to local blue/green app upstream slots."
+                        "Nginx reverse proxy terminating TLS 1.2/1.3 HTTPS on port 443 with "
+                        "HTTP->HTTPS redirect, HSTS, Let's Encrypt auto-renewal, and blue/green "
+                        "local upstream slots."
                     ),
                 )
             )

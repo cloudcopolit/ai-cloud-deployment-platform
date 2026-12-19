@@ -26,6 +26,8 @@ from cloudpilot_ai.contracts import (
     DetectedService,
     HealthCheckSpec,
     IngressRoute,
+    NginxProxySpec,
+    NginxUpstream,
     RepositoryRef,
     RollbackSpec,
     RolloutStrategy,
@@ -290,7 +292,8 @@ def test_one_app_multiple_servers_ha_and_blue_green_rollout() -> None:
     assert spec.availability_zones == 2
     assert spec.placement_strategy == "spread_across_az"
     assert spec.stateless_required is True
-    assert spec.shared_storage_note and "local disk" in spec.shared_storage_note
+    assert spec.shared_storage_note is not None
+    assert "local disk" in spec.shared_storage_note
 
     assert plan.deployment_safety.zero_downtime_capable is True
     assert plan.deployment_safety.rollout_strategy == RolloutStrategy.BLUE_GREEN
@@ -339,13 +342,53 @@ def test_single_server_nginx_topology_ansible_and_terraform() -> None:
     assert plan.deployment_safety.rollout_strategy == RolloutStrategy.NGINX_RELOAD
     assert plan.deployment_safety.rollback.mechanism == "nginx_upstream_revert"
 
+    assert plan.topology.reverse_proxy.tls_min_version == "TLSv1.2"
+    assert plan.topology.reverse_proxy.hsts_enabled is True
+    assert plan.topology.reverse_proxy.cert_auto_renew is True
+    assert plan.topology.reverse_proxy.http_to_https_redirect is True
+
+    # Contradictory TLS config rejected
+    with pytest.raises(ValidationError, match="tls_termination='none'"):
+        NginxProxySpec(
+            mode="single_server_reverse_proxy",
+            tls_termination="none",
+            http_to_https_redirect=True,
+            upstreams=[
+                NginxUpstream(
+                    name="app_up",
+                    target_component_id="app",
+                    backends=["127.0.0.1:8000"],
+                )
+            ],
+        )
+
     ans = build_ansible_artifact(plan)
     assert ans.validation.valid
     assert "nginx" in ans.template_yaml
+    assert "certbot" in ans.template_yaml
+    assert "python3-certbot-nginx" in ans.template_yaml
+    assert "certbot.timer" in ans.template_yaml
+    assert "listen 443 ssl;" in ans.template_yaml
+    assert "http2 on;" in ans.template_yaml
+    assert "ssl_protocols TLSv1.2 TLSv1.3;" in ans.template_yaml
+    assert "return 301 https://$host$request_uri;" in ans.template_yaml
+    assert "Strict-Transport-Security" in ans.template_yaml
     assert "/etc/nginx/sites-available/cloudpilot.conf" in ans.template_yaml
     assert "upstream app_upstream" in ans.template_yaml
     assert "127.0.0.1:8000:8000" in ans.template_yaml
     assert "nginx -t && nginx -s reload" in ans.template_yaml
+
+    # Self-signed dev HTTPS mode emits OpenSSL cert generation + local cert paths
+    dev_proxy = plan.topology.reverse_proxy.model_copy(
+        update={"tls_termination": "self_signed_dev"}
+    )
+    dev_plan = plan.model_copy(
+        update={"topology": plan.topology.model_copy(update={"reverse_proxy": dev_proxy})}
+    )
+    dev_ans = build_ansible_artifact(dev_plan)
+    assert dev_ans.validation.valid
+    assert "openssl req -x509" in dev_ans.template_yaml
+    assert "/etc/ssl/certs/cloudpilot.crt" in dev_ans.template_yaml
 
     tf = build_terraform_artifact(plan)
     assert tf.validation.valid
