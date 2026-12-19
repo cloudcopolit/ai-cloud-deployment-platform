@@ -195,16 +195,16 @@ def verify_architecture_guardrails(
         _check_citations(plan.topology.model_dump_json(), "topology design")
         by_id = {c.id: c for c in plan.components}
         for spec in plan.topology.scaling:
-            comp = by_id.get(spec.component_id)
+            target_comp = by_id.get(spec.component_id)
             if (
-                comp is not None
-                and isinstance(comp.config.get("desired_count"), int)
-                and comp.config["desired_count"] != spec.desired_instances
+                target_comp is not None
+                and isinstance(target_comp.config.get("desired_count"), int)
+                and target_comp.config["desired_count"] != spec.desired_instances
             ):
                 violations.append(
                     f"ScalingSpec desired_instances ({spec.desired_instances}) does not match "
                     f"component '{spec.component_id}' desired_count "
-                    f"({comp.config['desired_count']})."
+                    f"({target_comp.config['desired_count']})."
                 )
     if plan.deployment_safety is not None:
         _check_citations(plan.deployment_safety.model_dump_json(), "deployment safety design")

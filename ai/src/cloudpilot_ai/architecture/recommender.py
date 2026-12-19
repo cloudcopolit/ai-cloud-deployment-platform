@@ -234,7 +234,7 @@ def recommend_compute_options(
     has_rds = any(d.engine in {"postgresql", "mysql", "mariadb"} for d in report.data_stores)
     langs = {lang.name.lower() for lang in report.languages}
     has_jvm = any(lang in langs for lang in ("java", "kotlin", "scala"))
-    method = report.recommendation.method if report.recommendation else "container"
+    method: str = report.recommendation.method if report.recommendation else "container"
 
     lambda_score = 0.92 if (users < 1000 and not has_jvm and method != "static_site") else 0.55
     if has_rds and users >= 1000:
@@ -717,7 +717,7 @@ def _build_topology_and_safety(
 
     if method == "serverless":
         lambda_comps = [c for c in components if c.type == ComponentType.LAMBDA]
-        links: list[ServiceLink] = []
+        links = []
         for lc in lambda_comps:
             for ds_id in (*sqs_ids, *(c.id for c in rds_comps), *(c.id for c in redis_comps)):
                 if ds_id in lc.depends_on:
@@ -1180,7 +1180,7 @@ def _build_architecture(
                 update={"cost": plan.cost.model_copy(update={"lines": baseline_lines})}
             )
 
-    method = report.recommendation.method if report.recommendation else "container"
+    method: str = report.recommendation.method if report.recommendation else "container"
     if hosting_mode == "single_server_nginx":
         method = "single_server_nginx"
     elif workload_profile is not None and method != "static_site":
@@ -1336,7 +1336,7 @@ def _build_architecture(
             )
             db_deps.append(cache_id)
 
-        services: list[DetectedService] = list(report.services) or [
+        services = list(report.services) or [
             DetectedService(
                 name="app",
                 service_type=ServiceType.API,
