@@ -1161,12 +1161,7 @@ def _build_architecture(
         except PriceTableMissing:
             region_fallback = True
 
-    if (
-        not grounded
-        and workload_profile is None
-        and hosting_mode == "auto"
-        and prices is not None
-    ):
+    if not grounded and workload_profile is None and hosting_mode == "auto" and prices is not None:
         from cloudpilot_ai.architecture import container_postgres
 
         elig = container_postgres.eligibility(report)

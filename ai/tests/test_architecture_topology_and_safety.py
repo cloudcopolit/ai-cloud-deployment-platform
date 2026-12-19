@@ -444,9 +444,7 @@ def test_editor_prunes_topology_and_syncs_scaling_and_guardrails_block_unsafe_ro
 
     # 3. Guardrails catch unsafe deployment_minimum_healthy_percent=0 override on ECS component
     unsafe_comps = [
-        c.model_copy(
-            update={"config": {**c.config, "deployment_minimum_healthy_percent": 0}}
-        )
+        c.model_copy(update={"config": {**c.config, "deployment_minimum_healthy_percent": 0}})
         if c.type == ComponentType.ECS_SERVICE
         else c
         for c in merged.components

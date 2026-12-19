@@ -426,11 +426,11 @@ def generate_tf_template(
                 blocks.append(
                     f'resource "aws_security_group" "{name}_sg" {{\n'
                     f'  name   = "cloudpilot-{name}-sg"\n  vpc_id = {vpc_expr}\n'
-                    '  ingress {\n    from_port   = 80\n    to_port     = 80\n'
+                    "  ingress {\n    from_port   = 80\n    to_port     = 80\n"
                     '    protocol    = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
-                    '  ingress {\n    from_port   = 443\n    to_port     = 443\n'
+                    "  ingress {\n    from_port   = 443\n    to_port     = 443\n"
                     '    protocol    = "tcp"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n'
-                    '  egress {\n    from_port   = 0\n    to_port     = 0\n'
+                    "  egress {\n    from_port   = 0\n    to_port     = 0\n"
                     '    protocol    = "-1"\n    cidr_blocks = ["0.0.0.0/0"]\n  }\n}\n'
                 )
         elif comp.type == ComponentType.EC2:

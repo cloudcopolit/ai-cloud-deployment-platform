@@ -19,9 +19,7 @@ _TLS_CIPHERS: dict[str, str] = {
         "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:"
         "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305"
     ),
-    "modern": (
-        "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256"
-    ),
+    "modern": ("TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256"),
 }
 
 
@@ -144,7 +142,7 @@ def _render_nginx_conf(plan: ArchitecturePlan) -> str:
                 "    ssl_session_tickets off;",
                 *(
                     [
-                        '    add_header Strict-Transport-Security '
+                        "    add_header Strict-Transport-Security "
                         '"max-age=31536000; includeSubDomains" always;'
                     ]
                     if (proxy is None or proxy.hsts_enabled)
@@ -180,9 +178,8 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
         for c in plan.components
         if c.type in {ComponentType.ECS_SERVICE, ComponentType.EC2, ComponentType.OTHER}
     ]
-    has_nginx = (
-        any(c.type == ComponentType.NGINX for c in plan.components)
-        or (plan.topology is not None and plan.topology.reverse_proxy is not None)
+    has_nginx = any(c.type == ComponentType.NGINX for c in plan.components) or (
+        plan.topology is not None and plan.topology.reverse_proxy is not None
     )
     ports = sorted(
         {
@@ -289,9 +286,7 @@ def generate_ansible_playbook(plan: ArchitecturePlan) -> str:
     )
     if has_nginx:
         reload_cmd = (
-            proxy.zero_downtime_reload_cmd
-            if proxy is not None
-            else "nginx -t && nginx -s reload"
+            proxy.zero_downtime_reload_cmd if proxy is not None else "nginx -t && nginx -s reload"
         )
         if tls_mode == "lets_encrypt_certbot":
             tasks.append(

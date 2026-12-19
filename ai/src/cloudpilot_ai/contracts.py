@@ -588,9 +588,7 @@ class TopologyDesign(Strict):
     ingress_routes: Annotated[list[IngressRoute], Field(max_length=50)] = Field(
         default_factory=list
     )
-    service_links: Annotated[list[ServiceLink], Field(max_length=100)] = Field(
-        default_factory=list
-    )
+    service_links: Annotated[list[ServiceLink], Field(max_length=100)] = Field(default_factory=list)
     scaling: Annotated[list[ScalingSpec], Field(max_length=50)] = Field(default_factory=list)
     reverse_proxy: NginxProxySpec | None = None
 
@@ -650,9 +648,7 @@ class DeploymentSafetyDesign(Strict):
         "pre_deploy_backward_compatible",
         "not_applicable",
     ]
-    pre_deploy_checks: Annotated[list[ShortStr], Field(max_length=15)] = Field(
-        default_factory=list
-    )
+    pre_deploy_checks: Annotated[list[ShortStr], Field(max_length=15)] = Field(default_factory=list)
     operational_notes: Annotated[
         list[Annotated[str, StringConstraints(max_length=400)]], Field(max_length=10)
     ] = Field(default_factory=list)
