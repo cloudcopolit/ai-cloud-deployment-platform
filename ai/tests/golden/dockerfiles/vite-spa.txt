@@ -65,11 +65,11 @@ coverage
 README.md
 
 # ── facts
-default | Port | 8080 | 
-default | Node.js version | 26 | 
+default | Port | 8080 |
+default | Node.js version | 26 |
 detected | Package manager | pnpm 8.15.9 | pnpm-lock.yaml
 detected | Build command | pnpm run build | package.json
-inferred | Build output | the folder where the build writes index.html | 
+inferred | Build output | the folder where the build writes index.html |
 # ── assumptions
 VITE_STRIPE_SECRET looks like a secret, but its prefix publishes it to every visitor. It is not passed to the build; rename it and read it on the server.
 Browser variables (VITE_API_URL) are fixed when the image is built; changing them needs a rebuild.

@@ -51,10 +51,10 @@ coverage
 **/coverage
 
 # ── facts
-default | Node.js version | 26 | 
+default | Node.js version | 26 |
 detected | Package manager | Yarn 1.22.22 | yarn.lock
-detected | Port | 3000 | 
+detected | Port | 3000 |
 detected | Start command | node server.js --port=$PORT | Procfile
 # ── assumptions
 # ── release: node migrate.js
-# ── args: 
+# ── args:

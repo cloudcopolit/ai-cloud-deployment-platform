@@ -87,7 +87,7 @@ def describe(item: GeneratedDockerfile) -> str:
     ]
     lines += ["# ── assumptions", *item.assumptions]
     lines += [f"# ── release: {item.release_command}", f"# ── args: {', '.join(item.build_args)}"]
-    return "\n".join(lines) + "\n"
+    return "\n".join(line.rstrip() for line in "\n".join(lines).splitlines()) + "\n"
 
 
 # ───────────── golden files ─────────────

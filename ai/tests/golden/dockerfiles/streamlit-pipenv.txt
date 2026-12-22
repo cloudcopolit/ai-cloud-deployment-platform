@@ -54,8 +54,8 @@ venv
 # ── facts
 detected | Python version | 3.12 | Pipfile
 detected | Package manager | Pipenv 2026.14.4 | Pipfile.lock
-detected | Port | 8501 | 
+detected | Port | 8501 |
 inferred | Start command | streamlit run dashboard.py --server.port $PORT --server.address 0.0.0.0 | dashboard.py
 # ── assumptions
 # ── release: None
-# ── args: 
+# ── args:

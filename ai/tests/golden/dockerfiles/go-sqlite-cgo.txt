@@ -48,8 +48,8 @@ tmp
 # ── facts
 detected | Go version | 1.27 | go.mod
 detected | Main package | . | main.go
-detected | Port | 8080 | 
+detected | Port | 8080 |
 # ── assumptions
 The app uses C code, so it runs on Debian instead of a distroless image.
 # ── release: None
-# ── args: 
+# ── args:

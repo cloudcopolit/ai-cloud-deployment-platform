@@ -57,9 +57,9 @@ coverage
 **/coverage
 
 # ── facts
-default | Node.js version | 26 | 
+default | Node.js version | 26 |
 detected | Package manager | pnpm 10.34.10 | pnpm-lock.yaml
-detected | Port | 3000 | 
+detected | Port | 3000 |
 detected | Start command | next start | package.json
 detected | Build command | pnpm run build | package.json
 # ── assumptions

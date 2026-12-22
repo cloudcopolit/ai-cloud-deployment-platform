@@ -50,10 +50,10 @@ venv
 .tox
 
 # ── facts
-default | Python version | 3.14 | 
+default | Python version | 3.14 |
 detected | Package manager | pip | requirements.txt
-default | Port | 8000 | 
+default | Port | 8000 |
 detected | Start command | python server.py | Procfile
 # ── assumptions
 # ── release: None
-# ── args: 
+# ── args:

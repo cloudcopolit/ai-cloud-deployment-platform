@@ -52,8 +52,8 @@ coverage
 # ── facts
 detected | Node.js version | 24 | .nvmrc
 detected | Package manager | npm | package-lock.json
-detected | Port | 3000 | 
+detected | Port | 3000 |
 detected | Start command | node server.js | package.json
 # ── assumptions
 # ── release: None
-# ── args: 
+# ── args:

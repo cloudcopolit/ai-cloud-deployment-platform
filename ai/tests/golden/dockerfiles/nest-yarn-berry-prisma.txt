@@ -54,10 +54,10 @@ coverage
 # ── facts
 detected | Node.js version | 24 | package.json
 detected | Package manager | Yarn 4.5.0 | yarn.lock
-detected | Port | 3000 | 
+detected | Port | 3000 |
 detected | Start command | node dist/main | package.json
 detected | Build command | yarn run build | package.json
 # ── assumptions
 The build gets placeholder connection strings, so pages must not read the database while building.
 # ── release: prisma migrate deploy
-# ── args: 
+# ── args:

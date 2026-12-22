@@ -57,9 +57,9 @@ venv
 # ── facts
 detected | Python version | 3.14 | pyproject.toml
 detected | Package manager | Poetry 2.5.3 | poetry.lock
-detected | Port | 5000 | 
+detected | Port | 5000 |
 inferred | Start command | gunicorn 'shop:create_app()' --bind 0.0.0.0:$PORT | shop/__init__.py
-inferred | System libraries | libpq5 | 
+inferred | System libraries | libpq5 |
 # ── assumptions
 # ── release: None
-# ── args: 
+# ── args:

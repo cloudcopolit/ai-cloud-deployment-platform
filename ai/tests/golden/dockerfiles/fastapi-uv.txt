@@ -57,9 +57,9 @@ venv
 # ── facts
 detected | Python version | 3.14 | pyproject.toml
 detected | Package manager | uv 0.14.0 | uv.lock
-detected | Port | 8000 | 
+detected | Port | 8000 |
 inferred | Start command | uvicorn app.main:app --host 0.0.0.0 --port $PORT | app/main.py
 # ── assumptions
 uvicorn is added because the app declares no production server.
 # ── release: None
-# ── args: 
+# ── args:

@@ -50,9 +50,9 @@ build
 
 # ── facts
 detected | Java version | 21 | build.gradle.kts
-detected | Port | 8080 | 
+detected | Port | 8080 |
 detected | Build tool | Gradle (wrapper) | build.gradle.kts
 # ── assumptions
 Tests are skipped in the image build; they belong to the repository's CI.
 # ── release: None
-# ── args: 
+# ── args:

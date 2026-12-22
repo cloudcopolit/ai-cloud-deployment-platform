@@ -50,11 +50,11 @@ coverage
 **/coverage
 
 # ── facts
-default | Node.js version | 26 | 
-default | Package manager | npm | 
-detected | Port | 3000 | 
+default | Node.js version | 26 |
+default | Package manager | npm |
+detected | Port | 3000 |
 detected | Start command | node server.js | package.json
 # ── assumptions
 Without a lockfile, each build may install newer dependency versions.
 # ── release: None
-# ── args: 
+# ── args:

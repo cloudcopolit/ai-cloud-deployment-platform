@@ -50,7 +50,7 @@ coverage
 README.md
 
 # ── facts
-default | Port | 8080 | 
+default | Port | 8080 |
 # ── assumptions
 # ── release: None
-# ── args: 
+# ── args:

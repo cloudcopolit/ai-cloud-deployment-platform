@@ -11,6 +11,7 @@ providers leave ``tags_all`` empty; it is filled with what the provider's defaul
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -22,6 +23,16 @@ RUNS = {
 HERE = Path(__file__).with_name("plans")
 
 
+def _without_mocked_values(value: object) -> object:
+    """Mocked providers fill unknown strings with 15 random characters, which read like secrets."""
+    if isinstance(value, dict):
+        return {key: _without_mocked_values(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_without_mocked_values(item) for item in value]
+    mocked = isinstance(value, str) and re.fullmatch(r"(?=.*\d)(?=.*[A-Z])[A-Za-z0-9]{15}", value)
+    return "mocked-value" if mocked else value
+
+
 def trimmed(plan: dict) -> dict:
     tags = {
         "cloudpilot:environment-id": plan["variables"]["environment_id"]["value"],
@@ -29,7 +40,7 @@ def trimmed(plan: dict) -> dict:
     }
     changes = []
     for change in plan["resource_changes"]:
-        after = change["change"].get("after") or {}
+        after = _without_mocked_values(change["change"].get("after") or {})
         if "tags_all" in after:
             after["tags_all"] = tags
         changes.append(

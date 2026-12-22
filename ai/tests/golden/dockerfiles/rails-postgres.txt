@@ -65,10 +65,10 @@ node_modules
 
 # ── facts
 detected | Ruby version | 3.4 | Gemfile.lock
-detected | Port | 3000 | 
+detected | Port | 3000 |
 detected | Package manager | Bundler | Gemfile.lock
 detected | Assets | assets:precompile runs during the build | Gemfile
 inferred | Start command | bundle exec puma -C config/puma.rb | config/puma.rb
 # ── assumptions
 # ── release: bundle exec rails db:migrate
-# ── args: 
+# ── args:

@@ -45,8 +45,8 @@ tmp
 # ── facts
 detected | Go version | 1.27 | go.mod
 detected | Main package | . | main.go
-detected | Port | 8080 | 
-inferred | Files next to the binary | resources | 
+detected | Port | 8080 |
+inferred | Files next to the binary | resources |
 # ── assumptions
 # ── release: None
-# ── args: 
+# ── args:

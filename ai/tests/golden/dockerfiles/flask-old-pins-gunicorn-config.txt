@@ -53,12 +53,12 @@ venv
 .tox
 
 # ── facts
-inferred | Python version | 3.12 | 
+inferred | Python version | 3.12 |
 detected | Package manager | pip | requirements.txt
 detected | Port | 9090 | gunicorn_config.py
 detected | Start command | gunicorn --config gunicorn_config.py app:app | Procfile
-inferred | System libraries | libpq5 | 
+inferred | System libraries | libpq5 |
 # ── assumptions
 psycopg2-binary 2.9.5 supports Python up to 3.11, but the image uses 3.12. If the build or the start fails, update that package.
 # ── release: None
-# ── args: 
+# ── args:

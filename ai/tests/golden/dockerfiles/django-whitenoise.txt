@@ -56,12 +56,12 @@ venv
 # ── facts
 detected | Python version | 3.13 | .python-version
 detected | Package manager | pip | requirements.txt
-detected | Port | 8000 | 
+detected | Port | 8000 |
 inferred | Start command | gunicorn shop.wsgi --bind 0.0.0.0:$PORT | manage.py
-inferred | System libraries | libpq5 | 
+inferred | System libraries | libpq5 |
 detected | Static files | collectstatic runs during the build | shop/settings.py
 # ── assumptions
 django 5.1 supports Python up to 3.12, but the image uses 3.13. If the build or the start fails, update that package.
 psycopg2 2.9.9 supports Python up to 3.12, but the image uses 3.13. If the build or the start fails, update that package.
 # ── release: python manage.py migrate --noinput
-# ── args: 
+# ── args:

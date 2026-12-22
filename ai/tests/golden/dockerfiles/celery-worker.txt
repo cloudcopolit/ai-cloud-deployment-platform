@@ -48,9 +48,9 @@ venv
 .tox
 
 # ── facts
-default | Python version | 3.14 | 
+default | Python version | 3.14 |
 detected | Package manager | pip | requirements.txt
 inferred | Start command | celery -A tasks worker --loglevel=info | tasks.py
 # ── assumptions
 # ── release: None
-# ── args: 
+# ── args:

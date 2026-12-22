@@ -63,11 +63,11 @@ coverage
 README.md
 
 # ── facts
-default | Port | 8080 | 
-default | Node.js version | 26 | 
+default | Port | 8080 |
+default | Node.js version | 26 |
 detected | Package manager | npm | package-lock.json
 detected | Build command | npm run build | package.json
-inferred | Build output | the folder where the build writes index.html | 
+inferred | Build output | the folder where the build writes index.html |
 # ── assumptions
 # ── release: None
-# ── args: 
+# ── args:
