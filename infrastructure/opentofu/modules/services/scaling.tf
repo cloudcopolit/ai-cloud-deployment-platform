@@ -1,28 +1,36 @@
 # Between min_tasks and max_tasks by CPU and memory. The same number twice means a fixed size.
-resource "aws_appautoscaling_target" "app" {
-  count              = var.max_tasks > var.min_tasks ? 1 : 0
-  service_namespace  = "ecs"
-  scalable_dimension = "ecs:service:DesiredCount"
-  resource_id        = "service/${aws_ecs_cluster.this.name}/${aws_ecs_service.app.name}"
-  min_capacity       = var.min_tasks
-  max_capacity       = var.max_tasks
+locals {
+  scaled  = { for name, service in var.services : name => service if service.max_tasks > service.min_tasks }
+  metrics = { cpu = "ECSServiceAverageCPUUtilization", memory = "ECSServiceAverageMemoryUtilization" }
+  policies = merge([
+    for name in keys(local.scaled) : { for metric in keys(local.metrics) : "${name}/${metric}" => { service = name, metric = metric } }
+  ]...)
 }
 
-resource "aws_appautoscaling_policy" "app" {
-  for_each           = var.max_tasks > var.min_tasks ? { cpu = "ECSServiceAverageCPUUtilization", memory = "ECSServiceAverageMemoryUtilization" } : {}
-  name               = "${var.name_prefix}-${each.key}"
+resource "aws_appautoscaling_target" "this" {
+  for_each           = local.scaled
+  service_namespace  = "ecs"
+  scalable_dimension = "ecs:service:DesiredCount"
+  resource_id        = "service/${aws_ecs_cluster.this.name}/${aws_ecs_service.this[each.key].name}"
+  min_capacity       = each.value.min_tasks
+  max_capacity       = each.value.max_tasks
+}
+
+resource "aws_appautoscaling_policy" "this" {
+  for_each           = local.policies
+  name               = "${var.name_prefix}-${each.value.service}-${each.value.metric}"
   policy_type        = "TargetTrackingScaling"
-  service_namespace  = aws_appautoscaling_target.app[0].service_namespace
-  scalable_dimension = aws_appautoscaling_target.app[0].scalable_dimension
-  resource_id        = aws_appautoscaling_target.app[0].resource_id
+  service_namespace  = aws_appautoscaling_target.this[each.value.service].service_namespace
+  scalable_dimension = aws_appautoscaling_target.this[each.value.service].scalable_dimension
+  resource_id        = aws_appautoscaling_target.this[each.value.service].resource_id
 
   target_tracking_scaling_policy_configuration {
-    target_value       = each.key == "cpu" ? 60 : 75
+    target_value       = each.value.metric == "cpu" ? 60 : 75
     scale_out_cooldown = 60
     scale_in_cooldown  = 300
 
     predefined_metric_specification {
-      predefined_metric_type = each.value
+      predefined_metric_type = local.metrics[each.value.metric]
     }
   }
 }

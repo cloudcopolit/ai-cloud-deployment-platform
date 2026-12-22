@@ -1,55 +1,36 @@
-# HTTPS for everyone, on a cloudfront.net address or the customer's own domain. CloudFront talks
-# to an internal load balancer over AWS's network, so nothing else can reach the application.
-#
-# A Network Load Balancer, not an Application one: the latter always rewrites X-Forwarded-Proto to
-# its own listener's "http", and frameworks then build http:// links, refuse secure cookies or
-# redirect to HTTPS for ever.
+# HTTPS for everyone, on a cloudfront.net address or the customer's own domain. CloudFront reads
+# static files from a private bucket and talks to services through the internal load balancer over
+# AWS's network, so there is no other way in.
 
-resource "aws_lb" "this" {
-  name                             = "${var.name_prefix}-nlb"
-  load_balancer_type               = "network"
-  internal                         = true
-  subnets                          = var.subnet_ids
-  security_groups                  = [var.security_group_id]
-  enable_cross_zone_load_balancing = true # one task still answers through both zones
-}
+locals {
+  # AWS managed policies, the same in every account.
+  cache_files             = "658327ea-f89d-4fab-a63d-7e88639e58f6" # as long as the file's own headers say
+  cache_by_origin_headers = "4cc15a8a-d715-48a4-82b8-cc0b614638fe" # only when the application says so; cookies are part of the key
+  forward_everything      = "216adef6-5c7f-47e4-b989-5492eafa07d3"
 
-resource "aws_lb_target_group" "app" {
-  name                 = "${var.name_prefix}-tg"
-  port                 = var.container_port
-  protocol             = "TCP"
-  target_type          = "ip"
-  vpc_id               = var.vpc_id
-  deregistration_delay = 15
-  preserve_client_ip   = false
-
-  health_check {
-    protocol            = "HTTP"
-    path                = var.health_path
-    matcher             = "200-399"
-    interval            = 10
-    timeout             = 5
-    healthy_threshold   = 2
-    unhealthy_threshold = 3
-  }
-}
-
-resource "aws_lb_listener" "app" {
-  load_balancer_arn = aws_lb.this.arn
-  port              = 80
-  protocol          = "TCP"
-
-  default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.app.arn
-  }
+  private = length(var.allowed_cidrs) > 0
+  # what answers everything no other path claims: the site, or the service at "/"
+  main = var.site != null ? "site" : one([for name, service in var.services : name if service.path == "/"])
+  # "/api" itself and everything below it, the longest pattern first: CloudFront takes the first match
+  owners = merge([
+    for name, service in var.services : { for pattern in [service.path, "${service.path}/*"] : pattern => name }
+    if service.path != "/"
+  ]...)
+  patterns = [for key in sort([for pattern in keys(local.owners) : format("%04d%s", 9999 - length(pattern), pattern)]) : substr(key, 4, -1)]
+  functions = merge(
+    var.site == null ? {} : { site = { kind = var.site.spa ? "app" : "pages", prefix = "" } },
+    { for name, service in var.services : name => { kind = service.strip_path ? "strip" : "none", prefix = service.path }
+    if local.private || service.strip_path },
+  )
 }
 
 resource "aws_cloudfront_vpc_origin" "this" {
+  for_each = var.services
+
   vpc_origin_endpoint_config {
-    name                   = "${var.name_prefix}-origin"
-    arn                    = aws_lb.this.arn
-    http_port              = 80
+    name                   = "${var.name_prefix}-${each.key}"
+    arn                    = var.load_balancer.arn
+    http_port              = each.value.listener_port
     https_port             = 443
     origin_protocol_policy = "http-only"
 
@@ -58,25 +39,25 @@ resource "aws_cloudfront_vpc_origin" "this" {
       quantity = 1
     }
   }
-
-  depends_on = [aws_lb_listener.app]
 }
 
-# Private environments: only these addresses get past CloudFront (no monthly fee, unlike a WAF).
-resource "aws_cloudfront_function" "access" {
-  count   = length(var.allowed_cidrs) > 0 ? 1 : 0
-  name    = "${var.name_prefix}-access"
-  runtime = "cloudfront-js-2.0"
-  comment = "Allows the addresses listed for this environment"
-  publish = true
-  code    = templatefile("${path.module}/access.js.tftpl", { allowed_cidrs = var.allowed_cidrs })
+resource "aws_cloudfront_origin_access_control" "site" {
+  count                             = var.site == null ? 0 : 1
+  name                              = "${var.name_prefix}-site"
+  description                       = "Lets only this account's distributions read the files"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
 }
 
-locals {
-  # AWS managed policies, the same in every account. Responses are cached only when the
-  # application itself says so with Cache-Control, and the cache key includes cookies.
-  cache_by_origin_headers = "4cc15a8a-d715-48a4-82b8-cc0b614638fe"
-  forward_everything      = "216adef6-5c7f-47e4-b989-5492eafa07d3"
+# The access list costs nothing per month, unlike a WAF.
+resource "aws_cloudfront_function" "this" {
+  for_each = local.functions
+  name     = "${var.name_prefix}-${each.key}"
+  runtime  = "cloudfront-js-2.0"
+  comment  = "Access list and paths of ${each.key}"
+  publish  = true
+  code     = templatefile("${path.module}/request.js.tftpl", { allowed_cidrs = var.allowed_cidrs, rewrite = each.value })
 }
 
 # A web application firewall costs about $6 a month before traffic: offered, never forced.
@@ -86,41 +67,88 @@ resource "aws_cloudfront_distribution" "this" { # nosemgrep: terraform.aws.secur
   enabled         = true
   comment         = "CloudPilot ${var.name_prefix}"
   http_version    = "http2and3"
-  is_ipv6_enabled = length(var.allowed_cidrs) == 0 # the access list holds IPv4 addresses
-  price_class     = "PriceClass_200"               # every region but South America and Oceania
+  is_ipv6_enabled = !local.private   # the access list holds IPv4 addresses
+  price_class     = "PriceClass_200" # every region but South America and Oceania
   aliases         = var.domain == null ? [] : [var.domain.name]
 
-  origin {
-    origin_id   = "app"
-    domain_name = aws_lb.this.dns_name
-
-    vpc_origin_config {
-      vpc_origin_id            = aws_cloudfront_vpc_origin.this.id
-      origin_read_timeout      = 60
-      origin_keepalive_timeout = 5
+  dynamic "origin" {
+    for_each = var.site == null ? [] : [var.site]
+    content {
+      origin_id                = "site"
+      domain_name              = origin.value.bucket_domain
+      origin_path              = "/${origin.value.release}" # each release has its own folder
+      origin_access_control_id = aws_cloudfront_origin_access_control.site[0].id
     }
+  }
 
-    custom_header {
-      name  = "X-Forwarded-Proto"
-      value = "https"
+  dynamic "origin" {
+    for_each = var.services
+    content {
+      origin_id   = origin.key
+      domain_name = var.load_balancer.dns_name
+
+      vpc_origin_config {
+        vpc_origin_id            = aws_cloudfront_vpc_origin.this[origin.key].id
+        origin_read_timeout      = 60
+        origin_keepalive_timeout = 5
+      }
+
+      custom_header {
+        name  = "X-Forwarded-Proto"
+        value = "https"
+      }
     }
   }
 
   default_cache_behavior {
-    target_origin_id         = "app"
+    target_origin_id         = local.main
     viewer_protocol_policy   = "redirect-to-https"
-    allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    allowed_methods          = var.site != null ? ["GET", "HEAD", "OPTIONS"] : ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
     cached_methods           = ["GET", "HEAD"]
     compress                 = true
-    cache_policy_id          = local.cache_by_origin_headers
-    origin_request_policy_id = local.forward_everything
+    cache_policy_id          = var.site != null ? local.cache_files : local.cache_by_origin_headers
+    origin_request_policy_id = var.site != null ? null : local.forward_everything
 
     dynamic "function_association" {
-      for_each = aws_cloudfront_function.access
+      for_each = contains(keys(local.functions), local.main) ? [local.main] : []
       content {
         event_type   = "viewer-request"
-        function_arn = function_association.value.arn
+        function_arn = aws_cloudfront_function.this[function_association.value].arn
       }
+    }
+  }
+
+  dynamic "ordered_cache_behavior" {
+    for_each = local.patterns
+    content {
+      path_pattern             = ordered_cache_behavior.value
+      target_origin_id         = local.owners[ordered_cache_behavior.value]
+      viewer_protocol_policy   = "redirect-to-https"
+      allowed_methods          = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+      cached_methods           = ["GET", "HEAD"]
+      compress                 = true
+      cache_policy_id          = local.cache_by_origin_headers
+      origin_request_policy_id = local.forward_everything
+
+      dynamic "function_association" {
+        for_each = contains(keys(local.functions), local.owners[ordered_cache_behavior.value]) ? [local.owners[ordered_cache_behavior.value]] : []
+        content {
+          event_type   = "viewer-request"
+          function_arn = aws_cloudfront_function.this[function_association.value].arn
+        }
+      }
+    }
+  }
+
+  # Only for a site on its own: with services behind the same address these pages would replace the
+  # answers of an API too. A private bucket says 403 for a file that does not exist.
+  dynamic "custom_error_response" {
+    for_each = var.site != null && length(var.services) == 0 ? [403, 404] : []
+    content {
+      error_code            = custom_error_response.value
+      response_code         = 404
+      response_page_path    = "/404.html"
+      error_caching_min_ttl = 10
     }
   }
 

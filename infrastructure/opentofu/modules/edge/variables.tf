@@ -3,29 +3,25 @@ variable "name_prefix" {
   description = "Prefix of every resource name."
 }
 
-variable "vpc_id" {
-  type        = string
-  description = "The environment's VPC."
+variable "load_balancer" {
+  type        = object({ arn = string, dns_name = string })
+  default     = null
+  description = "Internal load balancer in front of the services; null for a site on its own."
 }
 
-variable "subnet_ids" {
-  type        = list(string)
-  description = "Private subnets of the load balancer."
+variable "services" {
+  type = map(object({
+    listener_port = number
+    path          = string
+    strip_path    = bool
+  }))
+  description = "Services visitors can reach, and the path each one answers."
 }
 
-variable "security_group_id" {
-  type        = string
-  description = "Security group of the load balancer."
-}
-
-variable "container_port" {
-  type        = number
-  description = "Port the application listens on."
-}
-
-variable "health_path" {
-  type        = string
-  description = "Path that answers 2xx or 3xx when the application is healthy."
+variable "site" {
+  type        = object({ bucket_domain = string, release = string, spa = bool })
+  default     = null
+  description = "Folder with the static files that answer everything else."
 }
 
 variable "allowed_cidrs" {

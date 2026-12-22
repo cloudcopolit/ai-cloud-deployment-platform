@@ -13,34 +13,18 @@ variable "region" {
   description = "AWS region of the logs."
 }
 
-variable "image" {
-  type        = string
-  description = "Container image pinned by digest."
-}
-
-variable "container_port" {
-  type        = number
-  description = "Port the application listens on."
-}
-
-variable "cpu" {
-  type        = number
-  description = "Fargate CPU units per task."
-}
-
-variable "memory" {
-  type        = number
-  description = "Memory per task in MiB."
-}
-
-variable "min_tasks" {
-  type        = number
-  description = "Tasks that always run."
-}
-
-variable "max_tasks" {
-  type        = number
-  description = "Most tasks under load."
+variable "services" {
+  type = map(object({
+    image       = string
+    port        = number
+    command     = list(string)
+    cpu         = number
+    memory      = number
+    min_tasks   = number
+    max_tasks   = number
+    environment = map(string)
+  }))
+  description = "Services by name. Without a port a service is a background worker."
 }
 
 variable "subnet_ids" {
@@ -53,14 +37,14 @@ variable "security_group_id" {
   description = "Security group of the tasks."
 }
 
-variable "target_group_arn" {
-  type        = string
-  description = "Target group the tasks register in."
+variable "target_group_arns" {
+  type        = map(string)
+  description = "Target group of each service that listens on a port."
 }
 
 variable "environment" {
   type        = map(string)
-  description = "Plain environment variables, never secrets."
+  description = "Plain variables every service gets, never secrets."
 }
 
 variable "database_secret_arn" {
