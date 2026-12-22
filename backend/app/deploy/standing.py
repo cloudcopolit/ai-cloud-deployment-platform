@@ -21,6 +21,7 @@ from app.modules.delivery.schemas import StoredRule, stored
 
 # What a new version of the code replaces. The address of a site's files is in its distribution.
 _VERSION = ("aws_ecs_task_definition", frozenset({"create", "update", "replace", "delete"}))
+_CONTAINER = ("container", frozenset({"update"}))  # on a customer's server
 _SITE_VERSION = ("aws_cloudfront_distribution", frozenset({"update"}))
 
 
@@ -49,7 +50,7 @@ def _only_versions(deployment: Deployment, live: Deployment | None, summary: Pla
     new, running = deployment.config["variables"], live.config["variables"]
     if _apart_from_versions(new) != _apart_from_versions(running):
         return False
-    allowed = dict([_VERSION, _SITE_VERSION] if new.get("site") else [_VERSION])
+    allowed = dict([_VERSION, _CONTAINER, *([_SITE_VERSION] if new.get("site") else [])])
     return all(row["action"] in allowed.get(row["type"], ()) for row in summary.resources)
 
 

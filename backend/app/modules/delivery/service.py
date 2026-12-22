@@ -24,7 +24,7 @@ from app.modules.delivery.schemas import (
     DeliveryRule,
     stored,
 )
-from app.modules.environments.service import environment_for, live_deployment
+from app.modules.environments.lookup import environment_for, live_deployment
 from app.modules.repositories.service import resolve_commit
 
 RECENT = 15

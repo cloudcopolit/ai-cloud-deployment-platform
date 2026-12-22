@@ -5,7 +5,7 @@ from fastapi import APIRouter, Query, Request, status
 
 from app.core.dependencies import DbSession
 from app.modules.auth.dependencies import CurrentUser
-from app.modules.environments import service
+from app.modules.environments import domain, service, variables
 from app.modules.environments.schemas import (
     DomainRead,
     DomainRequest,
@@ -92,7 +92,7 @@ def archive_environment(
 
 @router.get("/environments/{environment_id}/variables", response_model=VariablesRead)
 def read_variables(environment_id: UUID, db: DbSession, user: CurrentUser) -> VariablesRead:
-    return service.read_variables(db, environment_id, user)
+    return variables.read_variables(db, environment_id, user)
 
 
 @router.put("/environments/{environment_id}/variables", response_model=VariablesRead)
@@ -104,12 +104,12 @@ def update_variables(
     request: Request,
 ) -> VariablesRead:
     """Secret values go straight to the customer's AWS Secrets Manager; only names are stored."""
-    return service.update_variables(db, environment_id, user, data, request)
+    return variables.update_variables(db, environment_id, user, data, request)
 
 
 @router.get("/environments/{environment_id}/domain", response_model=DomainRead | None)
 def read_domain(environment_id: UUID, db: DbSession, user: CurrentUser) -> DomainRead | None:
-    return service.read_domain(db, environment_id, user)
+    return domain.read_domain(db, environment_id, user)
 
 
 @router.post(
@@ -120,9 +120,9 @@ def read_domain(environment_id: UUID, db: DbSession, user: CurrentUser) -> Domai
 def set_domain(
     environment_id: UUID, data: DomainRequest, db: DbSession, user: CurrentUser, request: Request
 ) -> DomainRead:
-    return service.set_domain(db, environment_id, user, data, request)
+    return domain.set_domain(db, environment_id, user, data, request)
 
 
 @router.delete("/environments/{environment_id}/domain", status_code=status.HTTP_204_NO_CONTENT)
 def remove_domain(environment_id: UUID, db: DbSession, user: CurrentUser, request: Request) -> None:
-    service.remove_domain(db, environment_id, user, request)
+    domain.remove_domain(db, environment_id, user, request)

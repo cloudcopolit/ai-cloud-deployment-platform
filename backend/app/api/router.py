@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.modules.agent.router import router as agent_router
 from app.modules.analysis.router import router as analysis_router
 from app.modules.architectures.router import router as architectures_router
 from app.modules.audit.router import router as audit_router
@@ -11,6 +12,7 @@ from app.modules.environments.router import router as environments_router
 from app.modules.llm.router import router as llm_router
 from app.modules.projects.router import router as projects_router
 from app.modules.repositories.router import router as repositories_router
+from app.modules.servers.router import router as servers_router
 from app.modules.teams.router import router as teams_router
 from app.modules.tokens.router import router as tokens_router
 from app.modules.webhooks.router import router as webhooks_router
@@ -25,6 +27,8 @@ api_router.include_router(repositories_router)
 api_router.include_router(analysis_router)
 api_router.include_router(architectures_router)
 api_router.include_router(aws_accounts_router)
+api_router.include_router(servers_router)
+api_router.include_router(agent_router)
 api_router.include_router(environments_router)
 api_router.include_router(deployments_router)
 api_router.include_router(delivery_router)

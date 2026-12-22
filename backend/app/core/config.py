@@ -73,6 +73,15 @@ class Settings(BaseSettings):
     deploy_runner_stale_after_s: int = Field(300, ge=60)
     deploy_job_timeout_s: int = Field(5400, ge=600)  # apply + RDS + health check
 
+    # Customers' own servers (ADR-055). `python -m app.servers.signing` makes the pair. The private
+    # key belongs in the deploy runner only; every process may know the public one.
+    agent_signing_key: str | None = None
+    agent_signing_public_key: str | None = None
+    api_url: str = "http://localhost:8000"  # where agents and the command line reach this API
+    # folder with cloudpilot-agent_linux_<processor>.tar.gz, and "amd64:<sha256>,arm64:<sha256>"
+    agent_download_url: str | None = None
+    agent_checksums: str = ""
+
     # Rate limits (ADR-031)
     rate_limit_enabled: bool = True
     rate_limit_ip_per_minute: int = Field(120, ge=1)

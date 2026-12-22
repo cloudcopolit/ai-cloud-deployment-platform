@@ -37,14 +37,13 @@ from app.deploy import (
     policy,
     quotas,
     release,
+    review,
     secrets_store,
-    standing,
     verify,
 )
 from app.deploy.onboarding import OnboardingNames, build_project
 from app.deploy.tofu import TofuError, Workspace, file_sha256
 from app.models import (
-    Approval,
     AWSAccount,
     Deployment,
     Environment,
@@ -52,7 +51,8 @@ from app.models import (
     InfrastructureResource,
     Project,
 )
-from app.modules.environments.service import live_deployment
+from app.servers import runner as on_server
+from app.servers import signing
 
 logger = logging.getLogger("cloudpilot.deploy")
 SESSION_SECONDS = 7200  # a first apply creates a database and a CloudFront distribution
@@ -291,7 +291,6 @@ def run_plan(job: Job) -> None:
         "plan_key": ws.plan_key(plan_hash),
     }
     d.cost_estimate = cost
-    d.policy_results = policy.checks_json(checks)
     job.db.commit()
     job.step(
         "PLAN",
@@ -303,63 +302,13 @@ def run_plan(job: Job) -> None:
             "log_tail": result.tail[-25:] or init.tail[-10:],
         },
     )
-    failed = [c for c in checks if not c.passed]
-    job.step(
-        "POLICY_CHECK",
-        "FAILED" if failed else "SUCCESS",
-        output={"checks": policy.checks_json(checks)},
-        error=("POLICY_VIOLATION", "; ".join(c.message for c in failed)) if failed else None,
-    )
-    for old in job.db.scalars(
-        select(Approval).where(Approval.deployment_id == d.id, Approval.status == "APPROVED")
-    ):
-        old.status = "SUPERSEDED"  # a new plan voids approvals of older plans (ADR-029)
-    if failed:
-        job.finish(
-            "BLOCKED",
-            error=("POLICY_VIOLATION", "The plan breaks a rule; it cannot be approved."),
-        )
-        job.audit("PLAN_BLOCKED", failed=[c.id for c in failed], monthly_cost=cost["monthly_total"])
-        return
-    job.audit("PLAN_CREATED", add=summary.add, monthly_cost=cost["monthly_total"])
-    live = live_deployment(job.db, job.environment.id)
-    allowed = standing.verdict(job.db, d, job.environment, job.project, live, summary)
-    if allowed.approved_by is not None:
-        standing.grant(job, allowed)
-        return
-    if allowed.reason:
-        job.step("APPROVAL", "QUEUED", output={"needs_a_person": allowed.reason})
-    job.finish("AWAITING_APPROVAL")
+    review.conclude(job, summary, checks)
 
 
 # ───────────────────────── apply ─────────────────────────
-def _valid_approval(job: Job) -> Approval | None:
-    approval = job.db.scalar(
-        select(Approval)
-        .where(Approval.deployment_id == job.deployment.id, Approval.status == "APPROVED")
-        .order_by(Approval.decided_at.desc())
-        .limit(1)
-    )
-    if (
-        approval is None
-        or approval.consumed_at is not None
-        or approval.plan_hash != job.deployment.plan_hash
-        or (approval.expires_at is not None and approval.expires_at < jobs.now())
-    ):
-        return None
-    return approval
-
-
 def run_apply(job: Job) -> None:
-    approval = _valid_approval(job)
-    if approval is None:  # fail closed (ADR-029)
-        job.fail(
-            "APPROVAL", "APPROVAL_INVALID", "No valid, unexpired approval for this exact plan."
-        )
+    if review.use_approval(job) is None:
         return
-    approval.status = "CONSUMED"
-    approval.consumed_at = jobs.now()
-    job.db.commit()
     job.step("APPLY", "RUNNING")
     job.audit("APPLY_STARTED")
     creds = job.credentials()
@@ -572,6 +521,8 @@ ACTIONS: dict[str, Callable[[Job], None]] = {
 def execute(db: Session, deployment_id: uuid.UUID, action: str) -> str:
     deployment = db.get(Deployment, deployment_id)
     assert deployment is not None  # noqa: S101 - claimed just before
+    if deployment.server_id is not None:
+        return on_server.execute(db, deployment, action)
     account = db.get(AWSAccount, deployment.aws_account_id)
     project = db.get(Project, deployment.project_id)
     environment = db.get(Environment, deployment.environment_id)
@@ -645,6 +596,7 @@ def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None)
     while not stop.is_set():
         with SessionLocal() as db:
             jobs.sweep(db)
+            on_server.sweep(db)
             claimed = jobs.claim(db, runner_id, jobs.RUNNER_JOBS)
             # new code becomes a deployment; its build is the next job
             if claimed is None and _start_delivery(db):
@@ -674,8 +626,8 @@ def main() -> int:
         "--once", action="store_true", help="exit after one job (a fresh container per job)"
     )
     args = parser.parse_args()
-    if not aws.deploy_enabled():
-        logger.warning("CLOUDPILOT_AWS_* not set: deployments are disabled; idling")
+    if not (aws.deploy_enabled() or signing.can_sign()):
+        logger.warning("neither CLOUDPILOT_AWS_* nor AGENT_SIGNING_KEY is set; idling")
         threading.Event().wait()
     return run(once=args.once)
 

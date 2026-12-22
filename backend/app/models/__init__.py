@@ -17,6 +17,7 @@ from app.models.environment import (  # noqa: F401
 from app.models.plan import Plan  # noqa: F401
 from app.models.project import Project  # noqa: F401
 from app.models.repository import Repository  # noqa: F401
+from app.models.server import Server, ServerWork  # noqa: F401
 from app.models.subscription import Subscription  # noqa: F401
 from app.models.team import Team  # noqa: F401
 from app.models.team_member import TeamMember  # noqa: F401

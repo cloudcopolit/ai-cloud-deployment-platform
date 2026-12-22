@@ -8,9 +8,10 @@ from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
 
+from app.core.config import settings
 from app.core.errors import BadRequest, ServiceUnavailable, UpstreamError
 from app.deploy import aws
-from app.models import AWSAccount
+from app.models import AWSAccount, Environment
 
 
 def require_deploy() -> None:
@@ -18,6 +19,16 @@ def require_deploy() -> None:
         raise ServiceUnavailable(
             "Deployments are disabled: CloudPilot's AWS identity (CLOUDPILOT_AWS_*) is not "
             "configured. No AWS call was made."
+        )
+
+
+def require_place(environment: Environment) -> None:
+    """The kind of place this environment runs in is configured on this installation."""
+    if environment.server_id is None:
+        require_deploy()
+    elif not settings.agent_signing_public_key:
+        raise ServiceUnavailable(
+            "Deployments to servers are disabled: AGENT_SIGNING_PUBLIC_KEY is not configured."
         )
 
 

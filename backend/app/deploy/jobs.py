@@ -27,6 +27,20 @@ WORKER_JOBS = {
     "SOURCE_QUEUED": ("source", "FETCHING_SOURCE"),
     "VERIFY_QUEUED": ("verify", "VERIFYING"),
 }
+# On a customer's server the image is built there, after the approval
+SERVER_STEPS = (
+    "SOURCE",
+    "PLAN",
+    "POLICY_CHECK",
+    "APPROVAL",
+    "APPLY",
+    "BUILD",
+    "RELEASE",
+    "ROLLOUT",
+    "HEALTH_CHECK",
+    "DESTROY",
+    "VERIFY_CLEAN",
+)
 RUNNING = ("FETCHING_SOURCE", "BUILDING", "PLANNING", "APPLYING", "VERIFYING", "DESTROYING")
 # nothing in AWS changed yet when these stop
 BEFORE_APPLY = frozenset({"FETCHING_SOURCE", "BUILDING", "PLANNING"})
@@ -218,7 +232,7 @@ class DeploymentJob:
             self.db,
             self.deployment,
             code="CANCELLED",
-            message="Cancelled before anything changed in AWS.",
+            message="Cancelled before anything changed.",
         )
         self.db.commit()
         return True

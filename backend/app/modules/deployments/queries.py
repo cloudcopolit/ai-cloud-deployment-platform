@@ -32,7 +32,7 @@ from app.modules.deployments.schemas import (
     DeploymentSummary,
     InfrastructureResourceRead,
 )
-from app.modules.environments.service import live_deployment
+from app.modules.environments.lookup import live_deployment
 
 # waiting for a person counts as finished for whoever polls
 MOVING = frozenset(IN_PROGRESS) - {"AWAITING_APPROVAL"}
@@ -162,6 +162,8 @@ def read(db: Session, deployment: Deployment, user: User) -> DeploymentRead:
         analysis_id=deployment.analysis_id,
         cancel_requested=deployment.cancel_requested,
         aws_account_id=deployment.aws_account_id,
+        server_id=deployment.server_id,
+        server_name=(variables.get("server") or {}).get("name"),
         promoted_from_id=deployment.promoted_from_id,
         rolled_back_from_id=deployment.rolled_back_from_id,
         rollback_target_id=deployment.rollback_target_id,
@@ -218,11 +220,12 @@ def list_deployments(
 
 def deployment_audit(db: Session, deployment_id: uuid.UUID, user: User) -> list[AuditEntryRead]:
     deployment, project = deployment_for(db, deployment_id, user, "details")
+    place = str(deployment.aws_account_id or deployment.server_id)
     rows = db.scalars(
         select(AuditLog)
         .where(
             AuditLog.team_id == project.team_id,
-            AuditLog.target_id.in_([str(deployment.id), str(deployment.aws_account_id)]),
+            AuditLog.target_id.in_([str(deployment.id), place]),
         )
         .order_by(AuditLog.created_at)
     ).all()

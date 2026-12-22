@@ -168,7 +168,10 @@ class DeploymentRead(DeploymentSummary):
     architecture_version_id: UUID
     # the analysis of the deployed commit; its design may come from an older one
     analysis_id: UUID
-    aws_account_id: UUID
+    # one of the two
+    aws_account_id: UUID | None = None
+    server_id: UUID | None = None
+    server_name: str | None = None
     promoted_from_id: UUID | None = None
     rolled_back_from_id: UUID | None = None
     rollback_target_id: UUID | None = None

@@ -59,6 +59,7 @@ IN_PROGRESS = (
     "VERIFYING",
     "DESTROY_QUEUED",
     "DESTROYING",
+    "SERVER_QUEUED",
 )
 DEPLOYMENT_STATUSES_SQL = ",".join(f"'{s}'" for s in DEPLOYMENT_STATUSES)
 
@@ -70,6 +71,9 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
         CheckConstraint(
             "trigger_type IN ('MANUAL','AUTO','RETRY','HEALING')",
             name="ck_deployments_trigger_type",
+        ),
+        CheckConstraint(
+            "(aws_account_id IS NULL) <> (server_id IS NULL)", name="ck_deployments_one_place"
         ),
         Index(
             "uq_deployments_in_progress",
@@ -95,8 +99,12 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     analysis_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("repository_analyses.id", ondelete="RESTRICT"), index=True
     )
-    aws_account_id: Mapped[uuid.UUID] = mapped_column(
+    # one of the two: the AWS account or the customer's server it goes to
+    aws_account_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("aws_accounts.id", ondelete="RESTRICT"), index=True
+    )
+    server_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("servers.id", ondelete="RESTRICT"), index=True
     )
     status: Mapped[str] = mapped_column(String(24), default="QUEUED", index=True)
     trigger_type: Mapped[str] = mapped_column(String(16), default="MANUAL")

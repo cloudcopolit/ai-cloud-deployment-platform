@@ -209,7 +209,7 @@ def test_everything_missing_is_said_at_once(world: World) -> None:
     empty = make_environment(world.db, world.project, None, name="empty", settings={})
     response = world.deploy(400, environment_id=str(empty.id))
     codes = [d["code"] for d in response["error"]["details"]]
-    assert codes == ["NO_AWS_ACCOUNT", "NO_ALLOWED_ADDRESSES"]
+    assert codes == ["NO_PLACE", "NO_ALLOWED_ADDRESSES"]
 
 
 def test_missing_variables_stop_a_deployment_until_a_person_decides(

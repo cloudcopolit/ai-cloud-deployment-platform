@@ -96,7 +96,11 @@ def stack_variables(
     }
 
 
-def restored(today: dict[str, Any], earlier: Mapping[str, Any]) -> dict[str, Any]:
+def restored(
+    today: dict[str, Any],
+    earlier: Mapping[str, Any],
+    names: Sequence[str] = RELEASE_VARIABLES,
+) -> dict[str, Any]:
     """Today's input with what belongs to an earlier release put back."""
     services = {
         name: {**service, **{f: earlier["services"][name][f] for f in RELEASE_FIELDS}}
@@ -107,5 +111,5 @@ def restored(today: dict[str, Any], earlier: Mapping[str, Any]) -> dict[str, Any
     return {
         **today,
         "services": services,
-        **{name: earlier[name] for name in RELEASE_VARIABLES},
+        **{name: earlier[name] for name in names},
     }

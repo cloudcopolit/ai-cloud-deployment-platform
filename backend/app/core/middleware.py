@@ -14,6 +14,7 @@ from app.core.security import decode_access_token
 CSRF_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # Server-to-server endpoints authenticated by a signature instead of a cookie.
 ORIGIN_EXEMPT_PATHS = {"/webhooks/github"}
+ORIGIN_EXEMPT_PREFIX = "/agent/v1/"
 
 
 def _origin_from_url(candidate: str | None) -> str | None:
@@ -63,7 +64,9 @@ def _apply_security_headers(response):
 
 class OriginSecurityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        if request.method in CSRF_METHODS and request.url.path not in ORIGIN_EXEMPT_PATHS:
+        path = request.url.path
+        signed = path in ORIGIN_EXEMPT_PATHS or path.startswith(ORIGIN_EXEMPT_PREFIX)
+        if request.method in CSRF_METHODS and not signed:
             if _valid_bearer_token(request.headers.get("Authorization")):
                 response = await call_next(request)
                 return _apply_security_headers(response)

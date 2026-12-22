@@ -2,7 +2,7 @@
 
 # Database schema
 
-29 tables.
+31 tables.
 
 ## agent_runs
 
@@ -246,7 +246,8 @@ The way of one commit into one environment: the repository's own checks, the ana
 | commit_id | UUID | no | commits.id |
 | architecture_version_id | UUID | no | architecture_versions.id |
 | analysis_id | UUID | no | repository_analyses.id |
-| aws_account_id | UUID | no | aws_accounts.id |
+| aws_account_id | UUID | yes | aws_accounts.id |
+| server_id | UUID | yes | servers.id |
 | status | VARCHAR(24) | no |  |
 | trigger_type | VARCHAR(16) | no |  |
 | environment_id | UUID | no | environments.id |
@@ -276,6 +277,7 @@ The way of one commit into one environment: the repository's own checks, the ana
 | created_by | UUID | yes | users.id |
 | **id** | UUID | no |  |
 
+- `ck_deployments_ck_deployments_one_place`: (aws_account_id IS NULL) <> (server_id IS NULL)
 - `ck_deployments_ck_deployments_status`: status IN ('SOURCE_QUEUED','FETCHING_SOURCE','QUEUED','BUILDING','PLANNING','AWAITING_APPROVAL','BLOCKED','APPLY_QUEUED','APPLYING','VERIFY_QUEUED','VERIFYING','SUCCESS','FAILED','TIMED_OUT','CANCELLED','DESTROY_QUEUED','DESTROYING','DESTROYED','DESTROY_FAILED')
 - `ck_deployments_ck_deployments_trigger_type`: trigger_type IN ('MANUAL','AUTO','RETRY','HEALING')
 - `uq_deployments_in_progress`: unique on environment_id
@@ -288,7 +290,7 @@ The customer's own address for an environment and its certificate.
 |---|---|:-:|---|
 | environment_id | UUID | no | environments.id |
 | name | VARCHAR(253) | no |  |
-| certificate_arn | TEXT | no |  |
+| certificate_arn | TEXT | yes |  |
 | status | VARCHAR(24) | no |  |
 | validation_records | JSONB | no |  |
 | **id** | UUID | no |  |
@@ -299,7 +301,7 @@ The customer's own address for an environment and its certificate.
 
 ## environment_variables
 
-Name and kind of one variable. A secret's value is written to the customer's account and never stored: the constraint makes that impossible, not just unintended.
+Name and kind of one variable. A secret's value is written to the customer's AWS account and never stored: the constraint makes that impossible, not just unintended. For a server it is kept sealed, and only that server has the key (ADR-056).
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
@@ -307,6 +309,7 @@ Name and kind of one variable. A secret's value is written to the customer's acc
 | name | VARCHAR(128) | no |  |
 | kind | VARCHAR(8) | no |  |
 | plain_value | TEXT | yes |  |
+| sealed_value | TEXT | yes |  |
 | updated_by | UUID | yes | users.id |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
@@ -314,15 +317,18 @@ Name and kind of one variable. A secret's value is written to the customer's acc
 
 - `ck_environment_variables_ck_environment_variables_kind`: kind IN ('plain','secret')
 - `ck_environment_variables_ck_environment_variables_no_secret`: kind = 'plain' OR plain_value IS NULL
+- `ck_environment_variables_ck_environment_variables_only_secrets_sealed`: kind = 'secret' OR sealed_value IS NULL
 
 ## environments
 
-One running copy of a project: its AWS account, size, access, variables and domain. Every deployment of the environment updates the same infrastructure (ADR-036).
+One running copy of a project: where it runs, size, access, variables and domain. Every deployment of the environment updates the same infrastructure (ADR-036).
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | project_id | UUID | no | projects.id |
 | aws_account_id | UUID | yes | aws_accounts.id |
+| server_id | UUID | yes | servers.id |
+| server_port | INTEGER | yes |  |
 | name | VARCHAR(20) | no |  |
 | size | VARCHAR(16) | no |  |
 | settings | JSONB | no |  |
@@ -339,6 +345,7 @@ One running copy of a project: its AWS account, size, access, variables and doma
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
 
+- `ck_environments_ck_environments_one_place`: aws_account_id IS NULL OR server_id IS NULL
 - `ck_environments_ck_environments_size`: size IN ('development','staging','production')
 
 ## infrastructure_resources
@@ -469,6 +476,54 @@ Another role for one member in one project, or in one of its environments.
 
 - `ck_role_overrides_ck_role_overrides_role`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER') AND role <> 'OWNER'
 - `uq_role_overrides_place`: unique on user_id, project_id, environment_id
+
+## server_work
+
+One signed order for one server. The deploy runner writes it after it has checked the approval; the API only passes it on and cannot make one.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| server_id | UUID | no | servers.id |
+| deployment_id | UUID | no | deployments.id |
+| kind | VARCHAR(16) | no |  |
+| status | VARCHAR(16) | no |  |
+| body | TEXT | no |  |
+| signature | VARCHAR(128) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| taken_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| finished_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_server_work_ck_server_work_kind`: kind IN ('DEPLOY','DESTROY')
+- `ck_server_work_ck_server_work_status`: status IN ('QUEUED','RUNNING','DONE','FAILED','WITHDRAWN')
+
+## servers
+
+A machine of the customer with CloudPilot's agent on it. It proves who it is with a key it made itself; CloudPilot holds the public halves only.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| name | VARCHAR(60) | no |  |
+| status | VARCHAR(16) | no |  |
+| join_token_hash | VARCHAR(64) | yes |  |
+| join_expires_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| public_key | VARCHAR(64) | yes |  |
+| sealing_key | VARCHAR(64) | yes |  |
+| agent_version | VARCHAR(32) | yes |  |
+| facts | JSONB | yes |  |
+| seen_address | VARCHAR(45) | yes |  |
+| address | VARCHAR(45) | yes |  |
+| last_seen_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| created_by | UUID | yes | users.id |
+| revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| updated_at | TIMESTAMP WITH TIME ZONE | no |  |
+
+- `ck_servers_ck_servers_active_has_keys`: status <> 'ACTIVE' OR (public_key IS NOT NULL AND sealing_key IS NOT NULL)
+- `ck_servers_ck_servers_status`: status IN ('PENDING','ACTIVE','REVOKED')
 
 ## services
 

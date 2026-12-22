@@ -4,6 +4,117 @@
  */
 
 export interface paths {
+    "/agent/install.sh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Install Script
+         * @description Installs the agent; the one-time key is its argument.
+         */
+        get: operations["get_install_script_agent_install_sh_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Join */
+        post: operations["join_agent_v1_join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask For Work
+         * @description Says that the server is there, and answers with an order or with when to ask again.
+         */
+        post: operations["ask_for_work_agent_v1_work_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/work/{work_id}/outcome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish Work */
+        post: operations["finish_work_agent_v1_work__work_id__outcome_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/work/{work_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Steps
+         * @description Also without steps, every few seconds: the agent is still at it.
+         */
+        post: operations["report_steps_agent_v1_work__work_id__report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agent/v1/work/{work_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Source */
+        get: operations["get_source_agent_v1_work__work_id__source_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analyses/{analysis_id}": {
         parameters: {
             query?: never;
@@ -1057,6 +1168,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/servers/{server_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Server */
+        get: operations["get_server_servers__server_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Revoke Server
+         * @description The server's access ends at once; what runs on it goes on running.
+         */
+        delete: operations["revoke_server_servers__server_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Server */
+        patch: operations["update_server_servers__server_id__patch"];
+        trace?: never;
+    };
+    "/servers/{server_id}/install-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renew Install Command */
+        post: operations["renew_install_command_servers__server_id__install_command_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams": {
         parameters: {
             query?: never;
@@ -1311,6 +1461,27 @@ export interface paths {
         put?: never;
         /** Create Project In Team */
         post: operations["create_project_in_team_teams__team_id__projects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Servers */
+        get: operations["list_servers_teams__team_id__servers_get"];
+        put?: never;
+        /**
+         * Add Server
+         * @description The answer holds the command to run on the server. It is shown once.
+         */
+        post: operations["add_server_teams__team_id__servers_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2177,11 +2348,8 @@ export interface components {
              * Format: uuid
              */
             architecture_version_id: string;
-            /**
-             * Aws Account Id
-             * Format: uuid
-             */
-            aws_account_id: string;
+            /** Aws Account Id */
+            aws_account_id?: string | null;
             /**
              * Cancel Requested
              * @default false
@@ -2283,6 +2451,10 @@ export interface components {
             rollback_target_id?: string | null;
             /** Rolled Back From Id */
             rolled_back_from_id?: string | null;
+            /** Server Id */
+            server_id?: string | null;
+            /** Server Name */
+            server_name?: string | null;
             /**
              * Services
              * @default []
@@ -2402,9 +2574,9 @@ export interface components {
             /**
              * Type
              * @default CNAME
-             * @constant
+             * @enum {string}
              */
-            type: "CNAME";
+            type: "CNAME" | "A" | "AAAA";
             /** Value */
             value: string;
         };
@@ -2447,6 +2619,8 @@ export interface components {
             aws_account_id?: string | null;
             /** Name */
             name: string;
+            /** Server Id */
+            server_id?: string | null;
             /** Settings */
             settings?: {
                 [key: string]: unknown;
@@ -2503,6 +2677,10 @@ export interface components {
             protected: boolean;
             /** Restricted */
             restricted: boolean;
+            /** Server Id */
+            server_id?: string | null;
+            /** Server Port */
+            server_port?: number | null;
             settings: components["schemas"]["EnvironmentSettings"];
             /**
              * Size
@@ -2561,6 +2739,8 @@ export interface components {
             protected?: boolean | null;
             /** Restricted */
             restricted?: boolean | null;
+            /** Server Id */
+            server_id?: string | null;
             /** Settings */
             settings?: {
                 [key: string]: unknown;
@@ -2577,7 +2757,8 @@ export interface components {
         };
         /**
          * EstimateRead
-         * @description Before any plan: the plan of a deployment prices what OpenTofu will really create.
+         * @description Before any plan: the plan of a deployment prices what OpenTofu will really create. On a
+         *     server nothing is paid to AWS; there the memory is what runs out.
          */
         EstimateRead: {
             /** Cache */
@@ -2586,12 +2767,14 @@ export interface components {
             database: string | null;
             /** Lines */
             lines: components["schemas"]["EstimateLine"][];
+            /** Memory Mb */
+            memory_mb?: number | null;
             /** Monthly Usd */
             monthly_usd: number;
             /** Pricing As Of */
-            pricing_as_of: string;
+            pricing_as_of: string | null;
             /** Region */
-            region: string;
+            region: string | null;
             /** Services */
             services: components["schemas"]["ServiceEstimate"][];
             /** Site */
@@ -2658,6 +2841,42 @@ export interface components {
             user_name?: string | null;
         };
         /**
+         * Facts
+         * @description Newer agents may say more: unknown fields are dropped.
+         */
+        Facts: {
+            /** Arch */
+            arch: string;
+            /**
+             * Compose
+             * @default
+             */
+            compose: string;
+            /** Cpus */
+            cpus: number;
+            /** Disk Free Gb */
+            disk_free_gb: number;
+            /** Disk Total Gb */
+            disk_total_gb: number;
+            /**
+             * Docker
+             * @default
+             */
+            docker: string;
+            /** Hostname */
+            hostname: string;
+            /** Listeners */
+            listeners?: components["schemas"]["Listener"][];
+            /** Memory Mb */
+            memory_mb: number;
+            /** Os */
+            os: string;
+            /** Os Name */
+            os_name: string;
+            /** Os Version */
+            os_version: string;
+        };
+        /**
          * GitHubAccessRead
          * @description What this CloudPilot deployment can reach on GitHub. Contains no secrets.
          */
@@ -2683,6 +2902,15 @@ export interface components {
             token_configured: boolean;
             /** Webhook Enabled */
             webhook_enabled: boolean;
+        };
+        /**
+         * Greeting
+         * @description Sent with every look for work.
+         */
+        Greeting: {
+            facts?: components["schemas"]["Facts"] | null;
+            /** Version */
+            version: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2721,6 +2949,22 @@ export interface components {
             resource_type: string;
             /** Status */
             status: string;
+        };
+        /**
+         * InstallCommand
+         * @description Shown once. The key in it works once, for a short time.
+         */
+        InstallCommand: {
+            /** By Hand */
+            by_hand: string;
+            /** Command */
+            command: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            server: components["schemas"]["ServerRead"];
         };
         /**
          * InvitationCreate
@@ -2806,6 +3050,30 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** JoinRequest */
+        JoinRequest: {
+            facts: components["schemas"]["Facts"];
+            /** Public Key */
+            public_key: string;
+            /** Sealing Key */
+            sealing_key: string;
+            /** Token */
+            token: string;
+            /** Version */
+            version: string;
+        };
+        /** Joined */
+        Joined: {
+            /** Name */
+            name: string;
+            /**
+             * Server Id
+             * Format: uuid
+             */
+            server_id: string;
+            /** Signing Key */
+            signing_key: string;
+        };
         /** JoinedTeam */
         JoinedTeam: {
             /**
@@ -2814,6 +3082,16 @@ export interface components {
              */
             team_id: string;
         };
+        /** Listener */
+        Listener: {
+            /** Port */
+            port: number;
+            /**
+             * Process
+             * @default
+             */
+            process: string;
+        };
         /** MemberUpdate */
         MemberUpdate: {
             /**
@@ -2821,6 +3099,12 @@ export interface components {
              * @enum {string}
              */
             role: "VIEWER" | "BILLING" | "APPROVER" | "DEVELOPER" | "ADMIN" | "OWNER";
+        };
+        /** Next */
+        Next: {
+            order?: components["schemas"]["Order"] | null;
+            /** Seconds */
+            seconds: number;
         };
         /**
          * OnboardingRead
@@ -2848,6 +3132,28 @@ export interface components {
             state_bucket: string;
             /** Template */
             template: string;
+        };
+        /** Order */
+        Order: {
+            /** Body */
+            body: string;
+            /** Signature */
+            signature: string;
+        };
+        /** Outcome */
+        Outcome: {
+            /** Code */
+            code?: string | null;
+            /** Kept */
+            kept?: string[];
+            /** Message */
+            message?: string | null;
+            /** Ok */
+            ok: boolean;
+            /** Remaining */
+            remaining?: string[];
+            /** Resources */
+            resources?: components["schemas"]["Thing"][];
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -2918,6 +3224,11 @@ export interface components {
              * Format: uuid
              */
             environment_id: string;
+        };
+        /** Report */
+        Report: {
+            /** Steps */
+            steps?: components["schemas"]["StepReport"][];
         };
         /**
          * RepositoryConnect
@@ -3004,6 +3315,70 @@ export interface components {
             /** Target Deployment Id */
             target_deployment_id?: string | null;
         };
+        /** ServerCreate */
+        ServerCreate: {
+            /** Name */
+            name: string;
+        };
+        /** ServerEnvironment */
+        ServerEnvironment: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+        };
+        /** ServerRead */
+        ServerRead: {
+            /** Address */
+            address: string | null;
+            /** Agent Version */
+            agent_version: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Environments */
+            environments: components["schemas"]["ServerEnvironment"][];
+            facts: components["schemas"]["Facts"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Name */
+            name: string;
+            /** Online */
+            online: boolean;
+            /** Problems */
+            problems: string[];
+            /** Public */
+            public: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PENDING" | "ACTIVE" | "REVOKED";
+        };
+        /** ServerUpdate */
+        ServerUpdate: {
+            /** Address */
+            address?: string | null;
+            /** Name */
+            name?: string | null;
+        };
         /**
          * ServiceEstimate
          * @description A service of the project and the size it gets in this environment.
@@ -3039,6 +3414,23 @@ export interface components {
              * @enum {string}
              */
             size: "development" | "staging" | "production";
+        };
+        /** StepReport */
+        StepReport: {
+            /** Log */
+            log?: string[];
+            /** Message */
+            message?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "RUNNING" | "SUCCESS" | "FAILED" | "SKIPPED";
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "APPLY" | "BUILD" | "RELEASE" | "ROLLOUT" | "HEALTH_CHECK" | "DESTROY" | "VERIFY_CLEAN";
         };
         /** TeamAuditEntry */
         TeamAuditEntry: {
@@ -3145,6 +3537,15 @@ export interface components {
         TeamUpdate: {
             /** Name */
             name: string;
+        };
+        /** Thing */
+        Thing: {
+            /** Id */
+            id?: string | null;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
         };
         /** TokenCreate */
         TokenCreate: {
@@ -3363,6 +3764,203 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_install_script_agent_install_sh_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+        };
+    };
+    join_agent_v1_join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Joined"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_for_work_agent_v1_work_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cloudpilot-server"?: string;
+                "x-cloudpilot-time"?: string;
+                "x-cloudpilot-signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Greeting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Next"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finish_work_agent_v1_work__work_id__outcome_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cloudpilot-server"?: string;
+                "x-cloudpilot-time"?: string;
+                "x-cloudpilot-signature"?: string;
+            };
+            path: {
+                work_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Outcome"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_steps_agent_v1_work__work_id__report_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cloudpilot-server"?: string;
+                "x-cloudpilot-time"?: string;
+                "x-cloudpilot-signature"?: string;
+            };
+            path: {
+                work_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Report"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_source_agent_v1_work__work_id__source_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cloudpilot-server"?: string;
+                "x-cloudpilot-time"?: string;
+                "x-cloudpilot-signature"?: string;
+            };
+            path: {
+                work_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_analysis_by_id_analyses__analysis_id__get: {
         parameters: {
             query?: never;
@@ -5528,6 +6126,132 @@ export interface operations {
             };
         };
     };
+    get_server_servers__server_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_server_servers__server_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_server_servers__server_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    renew_install_command_servers__server_id__install_command_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                server_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallCommand"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_user_teams_teams_get: {
         parameters: {
             query?: never;
@@ -6194,6 +6918,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_servers_teams__team_id__servers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_server_teams__team_id__servers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallCommand"];
                 };
             };
             /** @description Validation Error */

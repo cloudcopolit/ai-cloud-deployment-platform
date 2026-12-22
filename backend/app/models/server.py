@@ -1,0 +1,80 @@
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+from app.models.type import TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class Server(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """A machine of the customer with CloudPilot's agent on it. It proves who it is with a key it
+    made itself; CloudPilot holds the public halves only."""
+
+    __tablename__ = "servers"
+    __table_args__ = (
+        CheckConstraint("status IN ('PENDING','ACTIVE','REVOKED')", name="ck_servers_status"),
+        CheckConstraint(
+            "status <> 'ACTIVE' OR (public_key IS NOT NULL AND sealing_key IS NOT NULL)",
+            name="ck_servers_active_has_keys",
+        ),
+    )
+
+    team_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("teams.id", ondelete="RESTRICT"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(60))
+    status: Mapped[str] = mapped_column(String(16), default="PENDING", server_default="PENDING")
+    # the one-time key of the install command, as a hash
+    join_token_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    join_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Ed25519: signs every request of the agent. X25519: only the server opens what is sealed to it
+    public_key: Mapped[str | None] = mapped_column(String(64))
+    sealing_key: Mapped[str | None] = mapped_column(String(64))
+    agent_version: Mapped[str | None] = mapped_column(String(32))
+    # Facts: system, size, disk, Docker, open ports. Never file contents or values.
+    facts: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # where its requests come from, and the address people use when that differs (NAT)
+    seen_address: Mapped[str | None] = mapped_column(String(45))
+    address: Mapped[str | None] = mapped_column(String(45))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def public_address(self) -> str | None:
+        return self.address or self.seen_address
+
+
+class ServerWork(UUIDPrimaryKeyMixin, Base):
+    """One signed order for one server. The deploy runner writes it after it has checked the
+    approval; the API only passes it on and cannot make one."""
+
+    __tablename__ = "server_work"
+    __table_args__ = (
+        CheckConstraint("kind IN ('DEPLOY','DESTROY')", name="ck_server_work_kind"),
+        CheckConstraint(
+            "status IN ('QUEUED','RUNNING','DONE','FAILED','WITHDRAWN')",
+            name="ck_server_work_status",
+        ),
+        Index("ix_server_work_server_id_status", "server_id", "status"),
+    )
+
+    server_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("servers.id", ondelete="RESTRICT"))
+    deployment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("deployments.id", ondelete="RESTRICT"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="QUEUED", server_default="QUEUED")
+    # exactly the text that was signed
+    body: Mapped[str] = mapped_column(Text)
+    signature: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -16,12 +16,15 @@ RESERVED_VARIABLES = frozenset({"PORT"})
 class EnvironmentCreateRequest(BaseModel):
     name: str = Field(..., pattern=ENVIRONMENT_NAME)
     size: Size = "development"
+    # where it runs: an AWS account or a server of the team, now or later
     aws_account_id: UUID | None = None
+    server_id: UUID | None = None
     settings: dict[str, Any] = Field(default_factory=dict)
 
 
 class EnvironmentUpdateRequest(BaseModel):
     aws_account_id: UUID | None = None
+    server_id: UUID | None = None
     settings: dict[str, Any] | None = None
     protected: bool | None = None
     # only admins and people named for it see variables and logs
@@ -49,16 +52,18 @@ class ServiceEstimate(BaseModel):
 
 
 class EstimateRead(BaseModel):
-    """Before any plan: the plan of a deployment prices what OpenTofu will really create."""
+    """Before any plan: the plan of a deployment prices what OpenTofu will really create. On a
+    server nothing is paid to AWS; there the memory is what runs out."""
 
-    region: str
+    region: str | None
+    memory_mb: int | None = None
     database: str | None
     cache: bool
     site: bool
     services: list[ServiceEstimate]
     monthly_usd: float
     lines: list[EstimateLine]
-    pricing_as_of: str
+    pricing_as_of: str | None
 
 
 class SizeRead(BaseModel):
@@ -73,6 +78,9 @@ class EnvironmentRead(BaseModel):
     id: UUID
     project_id: UUID
     aws_account_id: UUID | None = None
+    server_id: UUID | None = None
+    # where it answers on the server while it has no domain
+    server_port: int | None = None
     name: str
     size: Size
     settings: EnvironmentSettings
@@ -153,7 +161,7 @@ class DomainRequest(BaseModel):
 class DnsRecord(BaseModel):
     purpose: Literal["certificate", "traffic"]
     name: str
-    type: Literal["CNAME"] = "CNAME"
+    type: Literal["CNAME", "A", "AAAA"] = "CNAME"
     value: str
 
 

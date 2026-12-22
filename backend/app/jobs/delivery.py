@@ -28,7 +28,7 @@ from app.models.deployment import IN_PROGRESS
 from app.modules.delivery import service
 from app.modules.delivery.progress import again, claim, end, is_too_old, move, now
 from app.modules.delivery.schemas import stored
-from app.modules.environments.service import live_deployment
+from app.modules.environments.lookup import live_deployment
 from app.modules.repositories.service import upsert_commits
 
 logger = logging.getLogger("cloudpilot.worker")

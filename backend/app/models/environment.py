@@ -7,6 +7,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -22,7 +23,7 @@ ENVIRONMENT_SIZES = ("development", "staging", "production")
 
 
 class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """One running copy of a project: its AWS account, size, access, variables and domain.
+    """One running copy of a project: where it runs, size, access, variables and domain.
     Every deployment of the environment updates the same infrastructure (ADR-036)."""
 
     __tablename__ = "environments"
@@ -31,6 +32,10 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             "size IN ('development','staging','production')", name="ck_environments_size"
         ),
+        CheckConstraint(
+            "aws_account_id IS NULL OR server_id IS NULL", name="ck_environments_one_place"
+        ),
+        UniqueConstraint("server_id", "server_port", name="uq_environments_server_id_server_port"),
     )
 
     project_id: Mapped[uuid.UUID] = mapped_column(
@@ -39,6 +44,11 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     aws_account_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("aws_accounts.id", ondelete="RESTRICT"), index=True
     )
+    # or the customer's own server, and the port it answers on there while it has no domain
+    server_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("servers.id", ondelete="RESTRICT"), index=True
+    )
+    server_port: Mapped[int | None] = mapped_column(Integer)
     name: Mapped[str] = mapped_column(String(20))
     size: Mapped[str] = mapped_column(String(16))
     # EnvironmentSettings (sizes, access, database, budget): validated on every write
@@ -67,8 +77,9 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class EnvironmentVariable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Name and kind of one variable. A secret's value is written to the customer's account and
-    never stored: the constraint makes that impossible, not just unintended."""
+    """Name and kind of one variable. A secret's value is written to the customer's AWS account and
+    never stored: the constraint makes that impossible, not just unintended. For a server it is
+    kept sealed, and only that server has the key (ADR-056)."""
 
     __tablename__ = "environment_variables"
     __table_args__ = (
@@ -76,6 +87,10 @@ class EnvironmentVariable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("kind IN ('plain','secret')", name="ck_environment_variables_kind"),
         CheckConstraint(
             "kind = 'plain' OR plain_value IS NULL", name="ck_environment_variables_no_secret"
+        ),
+        CheckConstraint(
+            "kind = 'secret' OR sealed_value IS NULL",
+            name="ck_environment_variables_only_secrets_sealed",
         ),
     )
 
@@ -85,6 +100,7 @@ class EnvironmentVariable(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(128))
     kind: Mapped[str] = mapped_column(String(8))
     plain_value: Mapped[str | None] = mapped_column(Text)
+    sealed_value: Mapped[str | None] = mapped_column(Text)
     updated_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
@@ -106,7 +122,8 @@ class EnvironmentDomain(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("environments.id", ondelete="RESTRICT"), index=True
     )
     name: Mapped[str] = mapped_column(String(253))
-    certificate_arn: Mapped[str] = mapped_column(Text)
+    # none on a server: its proxy gets and renews the certificate
+    certificate_arn: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(24), default="PENDING_VALIDATION")
     # DNS records the customer adds: [{"name", "type", "value"}]
     validation_records: Mapped[list[dict[str, str]]] = mapped_column(

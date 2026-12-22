@@ -2,10 +2,13 @@
  "routes": [
   "DELETE /environments/{environment_id}",
   "DELETE /environments/{environment_id}/domain",
+  "DELETE /servers/{server_id}",
   "DELETE /teams/{team_id}/exceptions/{exception_id}",
   "DELETE /teams/{team_id}/invitations/{invitation_id}",
   "DELETE /teams/{team_id}/members/{user_id}",
   "DELETE /teams/{team_id}/tokens/{token_id}",
+  "GET /agent/install.sh",
+  "GET /agent/v1/work/{work_id}/source",
   "GET /analyses/{analysis_id}",
   "GET /analyses/{analysis_id}/activity",
   "GET /analyses/{analysis_id}/services",
@@ -42,6 +45,7 @@
   "GET /repositories/{repo_id}/analyses",
   "GET /repositories/{repo_id}/branches",
   "GET /repositories/{repo_id}/commits",
+  "GET /servers/{server_id}",
   "GET /teams",
   "GET /teams/{team_id}",
   "GET /teams/{team_id}/audit",
@@ -53,11 +57,17 @@
   "GET /teams/{team_id}/invitations",
   "GET /teams/{team_id}/members",
   "GET /teams/{team_id}/projects",
+  "GET /teams/{team_id}/servers",
   "GET /teams/{team_id}/tokens",
   "PATCH /environments/{environment_id}",
   "PATCH /projects/{project_id}",
+  "PATCH /servers/{server_id}",
   "PATCH /teams/{team_id}",
   "PATCH /teams/{team_id}/members/{user_id}",
+  "POST /agent/v1/join",
+  "POST /agent/v1/work",
+  "POST /agent/v1/work/{work_id}/outcome",
+  "POST /agent/v1/work/{work_id}/report",
   "POST /analyses/{analysis_id}/answers",
   "POST /analyses/{analysis_id}/architectures",
   "POST /analyses/{analysis_id}/cancel",
@@ -84,11 +94,13 @@
   "POST /projects/{project_id}/repositories",
   "POST /repositories/{repo_id}/analyses",
   "POST /repositories/{repo_id}/sync",
+  "POST /servers/{server_id}/install-command",
   "POST /teams",
   "POST /teams/{team_id}/aws-accounts",
   "POST /teams/{team_id}/exceptions",
   "POST /teams/{team_id}/invitations",
   "POST /teams/{team_id}/projects",
+  "POST /teams/{team_id}/servers",
   "POST /teams/{team_id}/tokens",
   "POST /webhooks/github",
   "PUT /environments/{environment_id}/delivery",
@@ -391,7 +403,7 @@
    "analysis_id": false,
    "approval": true,
    "architecture_version_id": false,
-   "aws_account_id": false,
+   "aws_account_id": true,
    "cancel_requested": false,
    "commit_id": false,
    "commit_sha": false,
@@ -423,6 +435,8 @@
    "resources": false,
    "rollback_target_id": true,
    "rolled_back_from_id": true,
+   "server_id": true,
+   "server_name": true,
    "services": false,
    "sessions": false,
    "site": true,
@@ -491,6 +505,7 @@
   "EnvironmentCreateRequest": {
    "aws_account_id": true,
    "name": false,
+   "server_id": true,
    "settings": false,
    "size": false
   },
@@ -509,6 +524,8 @@
    "project_id": false,
    "protected": false,
    "restricted": false,
+   "server_id": true,
+   "server_port": true,
    "settings": false,
    "size": false,
    "updated_at": false,
@@ -533,6 +550,7 @@
    "four_eyes": true,
    "protected": true,
    "restricted": true,
+   "server_id": true,
    "settings": true
   },
   "EstimateLine": {
@@ -544,9 +562,10 @@
    "cache": false,
    "database": true,
    "lines": false,
+   "memory_mb": true,
    "monthly_usd": false,
-   "pricing_as_of": false,
-   "region": false,
+   "pricing_as_of": true,
+   "region": true,
    "services": false,
    "site": false
   },
@@ -570,6 +589,20 @@
    "user_id": false,
    "user_name": true
   },
+  "Facts": {
+   "arch": false,
+   "compose": false,
+   "cpus": false,
+   "disk_free_gb": false,
+   "disk_total_gb": false,
+   "docker": false,
+   "hostname": false,
+   "listeners": false,
+   "memory_mb": false,
+   "os": false,
+   "os_name": false,
+   "os_version": false
+  },
   "GitHubAccessRead": {
    "app_configured": false,
    "app_install_url": true,
@@ -580,6 +613,10 @@
    "rate_limit_remaining": true,
    "token_configured": false,
    "webhook_enabled": false
+  },
+  "Greeting": {
+   "facts": true,
+   "version": false
   },
   "HTTPValidationError": {
    "detail": false
@@ -596,6 +633,12 @@
    "resource_name": false,
    "resource_type": false,
    "status": false
+  },
+  "InstallCommand": {
+   "by_hand": false,
+   "command": false,
+   "expires_at": false,
+   "server": false
   },
   "InvitationCreate": {
    "email": true,
@@ -629,11 +672,31 @@
    "id": false,
    "role": false
   },
+  "JoinRequest": {
+   "facts": false,
+   "public_key": false,
+   "sealing_key": false,
+   "token": false,
+   "version": false
+  },
+  "Joined": {
+   "name": false,
+   "server_id": false,
+   "signing_key": false
+  },
   "JoinedTeam": {
    "team_id": false
   },
+  "Listener": {
+   "port": false,
+   "process": false
+  },
   "MemberUpdate": {
    "role": false
+  },
+  "Next": {
+   "order": true,
+   "seconds": false
   },
   "OnboardingRead": {
    "boundary_arn": false,
@@ -646,6 +709,18 @@
    "stack_name": false,
    "state_bucket": false,
    "template": false
+  },
+  "Order": {
+   "body": false,
+   "signature": false
+  },
+  "Outcome": {
+   "code": true,
+   "kept": false,
+   "message": true,
+   "ok": false,
+   "remaining": false,
+   "resources": false
   },
   "ProjectCreate": {
    "description": true,
@@ -671,6 +746,9 @@
   "PromoteDeploymentRequest": {
    "allow_missing_variables": false,
    "environment_id": false
+  },
+  "Report": {
+   "steps": false
   },
   "RepositoryConnect": {
    "url": false
@@ -698,6 +776,33 @@
   "RollbackDeploymentRequest": {
    "target_deployment_id": true
   },
+  "ServerCreate": {
+   "name": false
+  },
+  "ServerEnvironment": {
+   "id": false,
+   "name": false,
+   "project_id": false,
+   "project_name": false
+  },
+  "ServerRead": {
+   "address": true,
+   "agent_version": true,
+   "created_at": false,
+   "environments": false,
+   "facts": true,
+   "id": false,
+   "last_seen_at": true,
+   "name": false,
+   "online": false,
+   "problems": false,
+   "public": false,
+   "status": false
+  },
+  "ServerUpdate": {
+   "address": true,
+   "name": true
+  },
   "ServiceEstimate": {
    "name": false,
    "size": false,
@@ -713,6 +818,12 @@
    "monthly_usd": false,
    "settings": false,
    "size": false
+  },
+  "StepReport": {
+   "log": false,
+   "message": true,
+   "status": false,
+   "step": false
   },
   "TeamAuditEntry": {
    "action": false,
@@ -751,6 +862,11 @@
   },
   "TeamUpdate": {
    "name": false
+  },
+  "Thing": {
+   "id": true,
+   "name": false,
+   "type": false
   },
   "TokenCreate": {
    "expires_in_days": false,

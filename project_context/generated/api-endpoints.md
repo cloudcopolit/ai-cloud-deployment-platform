@@ -2,6 +2,17 @@
 
 # API endpoints
 
+## agent
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/agent/install.sh` |  | Installs the agent; the one-time key is its argument. |
+| POST | `/agent/v1/join` | JoinRequest | Join |
+| POST | `/agent/v1/work` | Greeting | Says that the server is there, and answers with an order or with when to ask again. |
+| POST | `/agent/v1/work/{work_id}/outcome` | Outcome | Finish Work |
+| POST | `/agent/v1/work/{work_id}/report` | Report | Also without steps, every few seconds: the agent is still at it. |
+| GET | `/agent/v1/work/{work_id}/source` |  | Get Source |
+
 ## analysis
 
 | Method | Path | Body | What it does |
@@ -136,6 +147,17 @@
 | GET | `/repositories/{repo_id}/commits` |  | Commits of ``branch`` (default: the deployment branch). ``refresh=true`` reads GitHub. |
 | PUT | `/repositories/{repo_id}/deployment-branch` | DeploymentBranchUpdate | Set Repo Deployment Branch |
 | POST | `/repositories/{repo_id}/sync` |  | Sync Repository |
+
+## servers
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/servers/{server_id}` |  | Get Server |
+| PATCH | `/servers/{server_id}` | ServerUpdate | Update Server |
+| DELETE | `/servers/{server_id}` |  | The server's access ends at once; what runs on it goes on running. |
+| POST | `/servers/{server_id}/install-command` |  | Renew Install Command |
+| GET | `/teams/{team_id}/servers` |  | List Servers |
+| POST | `/teams/{team_id}/servers` | ServerCreate | The answer holds the command to run on the server. It is shown once. |
 
 ## teams
 

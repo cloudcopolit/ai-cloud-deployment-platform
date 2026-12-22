@@ -16,8 +16,16 @@ from app.core.errors import BadRequest, Conflict, Forbidden
 from app.core.permissions import access_to
 from app.core.ratelimit import limit_team
 from app.deploy.jobs import close, revoke_approvals
-from app.models import Approval, Deployment, DeploymentStep, Environment, Project, User
-from app.modules.aws_accounts.access import require_deploy
+from app.models import (
+    Approval,
+    Deployment,
+    DeploymentStep,
+    Environment,
+    Project,
+    ServerWork,
+    User,
+)
+from app.modules.aws_accounts.access import require_place
 from app.modules.deployments.queries import deployment_for, latest_approval, read
 from app.modules.deployments.schemas import (
     ApprovalDecisionRequest,
@@ -25,10 +33,12 @@ from app.modules.deployments.schemas import (
     DeploymentRead,
     DestroyRequest,
 )
-from app.modules.environments.service import applied_deployment, environment_for, in_progress
+from app.modules.environments.lookup import applied_deployment, environment_for, in_progress
 
-# nobody works on these yet, and AWS did not change
-CANCELLABLE = frozenset({"SOURCE_QUEUED", "QUEUED", "AWAITING_APPROVAL", "APPLY_QUEUED"})
+# nobody works on these yet, and nothing changed
+CANCELLABLE = frozenset(
+    {"SOURCE_QUEUED", "QUEUED", "AWAITING_APPROVAL", "APPLY_QUEUED", "SERVER_QUEUED"}
+)
 # somebody does; they are asked to stop, and do within seconds
 STOPPABLE = frozenset({"FETCHING_SOURCE", "BUILDING", "PLANNING"})
 
@@ -127,7 +137,7 @@ def apply_deployment(
 ) -> DeploymentRead:
     deployment, project = deployment_for(db, deployment_id, user, "view", lock=True)
     _require_a_part_in_it(db, deployment, project, user)
-    require_deploy()
+    require_place(db.get_one(Environment, deployment.environment_id))
     approval = latest_approval(db, deployment.id)
     if approval is None or approval.status not in {"APPROVED", "CONSUMED"}:
         raise Forbidden(
@@ -161,6 +171,17 @@ def apply_deployment(
     return read(db, deployment, user)
 
 
+def _is_being_destroyed(db: Session, deployment: Deployment) -> bool:
+    """A server has the order to remove everything, or will fetch it in a moment."""
+    kind = db.scalar(
+        select(ServerWork.kind)
+        .where(ServerWork.deployment_id == deployment.id)
+        .order_by(ServerWork.created_at.desc())
+        .limit(1)
+    )
+    return deployment.status == "SERVER_QUEUED" and kind == "DESTROY"
+
+
 def cancel_deployment(
     db: Session, deployment_id: uuid.UUID, user: User, request: Request | None = None
 ) -> DeploymentRead:
@@ -168,8 +189,8 @@ def cancel_deployment(
     was = deployment.status
     if was in STOPPABLE:
         deployment.cancel_requested = True
-    elif was in CANCELLABLE:
-        close(db, deployment, code="CANCELLED", message="Cancelled before anything changed in AWS.")
+    elif was in CANCELLABLE and not _is_being_destroyed(db, deployment):
+        close(db, deployment, code="CANCELLED", message="Cancelled before anything changed.")
     else:
         raise Conflict(f"Too late to cancel: the deployment is {was}.")
     audit.record(
@@ -193,10 +214,10 @@ def destroy_environment(
     data: DestroyRequest,
     request: Request | None = None,
 ) -> DeploymentRead:
-    """Remove everything the environment has in AWS. The newest applied deployment carries the
+    """Remove everything the environment has. The newest applied deployment carries the
     work and its proof."""
     environment, project = environment_for(db, environment_id, user, "environments")
-    require_deploy()
+    require_place(environment)
     if data.confirm != environment.name:
         raise BadRequest(f"Type the environment's name, {environment.name}, to destroy it.")
     if environment.protected:

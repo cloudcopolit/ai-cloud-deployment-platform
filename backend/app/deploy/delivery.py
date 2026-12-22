@@ -21,7 +21,8 @@ from app.models import (
 from app.modules.architectures.service import add_version
 from app.modules.delivery.progress import again, claim, end, is_too_old, move
 from app.modules.deployments.service import Origin, go_back, release_version, version_of
-from app.modules.environments.service import in_progress, live_deployment, needed_variables
+from app.modules.environments.lookup import in_progress, live_deployment
+from app.modules.environments.variables import needed_variables
 
 logger = logging.getLogger("cloudpilot.deploy")
 

@@ -5,13 +5,16 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
 from cloudpilot_ai.automation import WEB_APP, unsupported_parts
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan
 
-from app.models import AWSAccount
+from app.models import AWSAccount, Server
 from app.modules.environments.settings import EnvironmentSettings
+
+SILENT_AFTER = timedelta(minutes=5)
 
 
 @dataclass(frozen=True)
@@ -22,7 +25,7 @@ class Finding:
 
 def check_account(account: AWSAccount | None) -> list[Finding]:
     if account is None:
-        return [Finding("NO_AWS_ACCOUNT", "Choose an AWS account for this environment.")]
+        return [Finding("NO_PLACE", "Choose an AWS account or a server for this environment.")]
     if account.status != "ACTIVE":
         return [
             Finding("AWS_ACCOUNT_NOT_ACTIVE", "Verify the connection to the AWS account first.")
@@ -35,6 +38,20 @@ def check_account(account: AWSAccount | None) -> list[Finding]:
                 "REGION_NOT_SUPPORTED",
                 f"CloudPilot has no prices for {account.default_region} yet, so it cannot keep "
                 "to a budget there.",
+            )
+        ]
+    return []
+
+
+def check_server(server: Server) -> list[Finding]:
+    if server.status != "ACTIVE" or server.facts is None:
+        return [Finding("SERVER_NOT_CONNECTED", "Install the agent on the server first.")]
+    if server.last_seen_at is None or datetime.now(UTC) - server.last_seen_at > SILENT_AFTER:
+        return [
+            Finding(
+                "SERVER_SILENT",
+                f"{server.name} has not been heard of for a while. Check that it runs and that "
+                "the service cloudpilot-agent is started.",
             )
         ]
     return []
