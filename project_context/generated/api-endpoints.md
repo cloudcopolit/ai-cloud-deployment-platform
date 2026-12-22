@@ -1,0 +1,134 @@
+<!-- Written by `python -m app.reference_docs`. Do not edit; change the code instead. -->
+
+# API endpoints
+
+## analysis
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/analyses/{analysis_id}` |  | Get Analysis By Id |
+| GET | `/analyses/{analysis_id}/activity` |  | Agent runs and their tasks, for the live activity view (poll every 1-2 s). |
+| POST | `/analyses/{analysis_id}/answers` | AnswersCreate | Answer a BLOCKED analysis's questions; queues a new analysis of the same commit. |
+| POST | `/analyses/{analysis_id}/cancel` |  | Cancel Analysis |
+| GET | `/analyses/{analysis_id}/services` |  | Get Analysis Services |
+| GET | `/projects/{project_id}/analyses` |  | List Project Analyses |
+| POST | `/repositories/{repo_id}/analyses` |  | Queue an analysis (202). The worker runs it; poll GET /analyses/{id}. |
+| GET | `/repositories/{repo_id}/analyses` |  | List Repository Analyses |
+
+## architectures
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/analyses/{analysis_id}/architectures` |  | Generate Architecture From Analysis |
+| POST | `/architectures/clarify` | ArchitectureClarifyRequest | Clarify Architecture Workload |
+| GET | `/architectures/{architecture_id}/versions/{version_number}` |  | Get Architecture Version Detail |
+| POST | `/architectures/{architecture_id}/versions/{version_number}/edit` | ArchitectureEditRequest | Edit Architecture Version Endpoint |
+| GET | `/architectures/{architecture_id}/versions/{version_number}/template` |  | Get Architecture Template Endpoint |
+| GET | `/projects/{project_id}/architectures` |  | Get Project Architectures |
+
+## auth
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/auth/dev-login` | DevLoginRequest | Development only: sign in as a seeded user without GitHub. Returns the token (for Swagger/tools) and sets the same HttpOnly cookie as the GitHub callback (for browsers). |
+| POST | `/auth/email-login` | EmailLoginRequest | Sign in or create an account with any email/Gmail address (development/test). |
+| GET | `/auth/github/callback` |  | Github Callback |
+| GET | `/auth/github/login` |  | Github Login |
+| GET | `/auth/google/callback` |  | Google Callback |
+| GET | `/auth/google/login` |  | Google Login |
+| POST | `/auth/logout` |  | Logout |
+| GET | `/auth/me` |  | Read Me |
+
+## aws accounts
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/aws-accounts/{account_id}/onboarding` |  | The CloudFormation template (and how to deploy it) for this account. |
+| POST | `/aws-accounts/{account_id}/verify` |  | Real STS AssumeRole with the External ID; also proves it fails without it. |
+| GET | `/network/egress-ip` |  | Get Egress Ip |
+| POST | `/teams/{team_id}/aws-accounts` | AWSAccountConnectRequest | Connect Aws Account To Team |
+| GET | `/teams/{team_id}/aws-accounts` |  | Get Team Aws Accounts |
+
+## deployments
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/deployments/{deployment_id}` |  | Get Deployment |
+| POST | `/deployments/{deployment_id}/apply` |  | Apply Deployment |
+| POST | `/deployments/{deployment_id}/approve` | ApprovalDecisionRequest | ADMIN/OWNER only; the request must carry the hash of the plan that was reviewed. |
+| GET | `/deployments/{deployment_id}/audit` |  | Get Deployment Audit |
+| POST | `/deployments/{deployment_id}/cancel` |  | Stops a deployment that nobody works on yet. |
+| POST | `/deployments/{deployment_id}/promote` | PromoteDeploymentRequest | Plans the same release in another environment, with its own approval. |
+| POST | `/environments/{environment_id}/destroy` | DestroyRequest | Removes the environment's infrastructure and proves that nothing is left. |
+| POST | `/environments/{environment_id}/rollback` | RollbackDeploymentRequest | Plans an earlier release again: image, variables and secret version together. |
+| POST | `/projects/{project_id}/deployments` | DeploymentCreateRequest | Queues the build and the plan. Nothing in AWS runs until the plan is approved and applied. |
+| GET | `/projects/{project_id}/deployments` |  | List Deployments |
+
+## environments
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/environments/{environment_id}` |  | Get Environment |
+| PATCH | `/environments/{environment_id}` | EnvironmentUpdateRequest | Partial change of the settings. It reaches AWS with the next approved deployment. |
+| DELETE | `/environments/{environment_id}` |  | Archive Environment |
+| GET | `/environments/{environment_id}/domain` |  | Read Domain |
+| POST | `/environments/{environment_id}/domain` | DomainRequest | Set Domain |
+| DELETE | `/environments/{environment_id}/domain` |  | Remove Domain |
+| POST | `/environments/{environment_id}/estimate` | EstimateRequest | Price of a change of the settings; nothing is saved. |
+| GET | `/environments/{environment_id}/variables` |  | Read Variables |
+| PUT | `/environments/{environment_id}/variables` | VariablesUpdateRequest | Secret values go straight to the customer's AWS Secrets Manager; only names are stored. |
+| GET | `/projects/{project_id}/environment-sizes` |  | List Sizes |
+| GET | `/projects/{project_id}/environments` |  | List Environments |
+| POST | `/projects/{project_id}/environments` | EnvironmentCreateRequest | Create Environment |
+
+## llm
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/llm/providers` |  | Which language-model providers are REAL or MOCKED-ONLY, whether they answer, and the model the selection policy picks. Never includes keys. Cached for 10 minutes. |
+
+## other
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/health/db` |  | Health Db |
+
+## projects
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/projects` |  | Get User Projects |
+| GET | `/projects/{project_id}` |  | Get Project By Id |
+| PATCH | `/projects/{project_id}` | ProjectUpdate | Update Project By Id |
+| POST | `/projects/{project_id}/archive` |  | Archive Project By Id |
+| GET | `/teams/{team_id}/projects` |  | Get Team Projects |
+| POST | `/teams/{team_id}/projects` | ProjectCreate | Create Project In Team |
+
+## repositories
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/github/access` |  | Which GitHub access modes this deployment has (App, token, anonymous) and the quota. |
+| GET | `/projects/{project_id}/repositories` |  | Get Project Repositories |
+| POST | `/projects/{project_id}/repositories` | RepositoryConnect | Connect Repo To Project |
+| GET | `/repositories/{repo_id}` |  | Get Repository By Id |
+| GET | `/repositories/{repo_id}/branches` |  | Get Repository Branches |
+| GET | `/repositories/{repo_id}/commits` |  | Commits of ``branch`` (default: the deployment branch). ``refresh=true`` reads GitHub. |
+| PUT | `/repositories/{repo_id}/deployment-branch` | DeploymentBranchUpdate | Set Repo Deployment Branch |
+| POST | `/repositories/{repo_id}/sync` |  | Sync Repository |
+
+## teams
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/teams` |  | Get User Teams |
+| POST | `/teams` | TeamCreate | Create New Team |
+| GET | `/teams/{team_id}` |  | Get Team By Id |
+| PATCH | `/teams/{team_id}` | TeamUpdate | Update Team By Id |
+| GET | `/teams/{team_id}/members` |  | Get Team Members |
+
+## webhooks
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/webhooks/github` |  | Authenticated by HMAC signature, not by cookie (exempt from the Origin check). |
