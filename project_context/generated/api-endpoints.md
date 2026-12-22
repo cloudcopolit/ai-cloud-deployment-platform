@@ -26,6 +26,15 @@
 | GET | `/architectures/{architecture_id}/versions/{version_number}/template` |  | Get Architecture Template Endpoint |
 | GET | `/projects/{project_id}/architectures` |  | Get Project Architectures |
 
+## audit
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/teams/{team_id}/audit` |  | Newest first. |
+| GET | `/teams/{team_id}/audit/actions` |  | Kinds of entries this team has, for a filter. |
+| GET | `/teams/{team_id}/audit/export` |  | Export Audit Log |
+| GET | `/teams/{team_id}/audit/verification` |  | Verify Audit Log |
+
 ## auth
 
 | Method | Path | Body | What it does |
@@ -130,11 +139,29 @@
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
+| POST | `/invitations/accept` | InvitationKey | Accept Invitation |
+| POST | `/invitations/preview` | InvitationKey | Preview Invitation |
 | GET | `/teams` |  | Get User Teams |
 | POST | `/teams` | TeamCreate | Create New Team |
 | GET | `/teams/{team_id}` |  | Get Team By Id |
 | PATCH | `/teams/{team_id}` | TeamUpdate | Update Team By Id |
+| GET | `/teams/{team_id}/exceptions` |  | Members with another role in one project or environment. |
+| POST | `/teams/{team_id}/exceptions` | ExceptionCreate | Add Role Exception |
+| DELETE | `/teams/{team_id}/exceptions/{exception_id}` |  | Remove Role Exception |
+| GET | `/teams/{team_id}/invitations` |  | Get Open Invitations |
+| POST | `/teams/{team_id}/invitations` | InvitationCreate | The answer holds the link for this one person. It is shown once. |
+| DELETE | `/teams/{team_id}/invitations/{invitation_id}` |  | Withdraw Invitation |
 | GET | `/teams/{team_id}/members` |  | Get Team Members |
+| PATCH | `/teams/{team_id}/members/{user_id}` | MemberUpdate | Change Member Role |
+| DELETE | `/teams/{team_id}/members/{user_id}` |  | Take somebody out of the team, or leave it. Their API tokens for this team stop working. |
+
+## tokens
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/teams/{team_id}/tokens` |  | List Api Tokens |
+| POST | `/teams/{team_id}/tokens` | TokenCreate | The answer holds the token. It is shown once and stored as a hash. |
+| DELETE | `/teams/{team_id}/tokens/{token_id}` |  | Revoke Api Token |
 
 ## webhooks
 

@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.errors import BadRequest, Conflict, NotFound, UpstreamError
-from app.core.permissions import TeamRole, check_team_role, get_project_for_user
+from app.core.permissions import Permission, access_to, get_project_for_user, require
 from app.core.ratelimit import limit_team
 from app.deploy import domains, secrets_store
 from app.models import (
@@ -69,13 +69,20 @@ DATABASE_VARIABLES = frozenset(DATABASE_ENV)
 
 # ───────────────────────── access ─────────────────────────
 def environment_for(
-    db: Session, environment_id: uuid.UUID, user: User, role: TeamRole = "MEMBER"
+    db: Session, environment_id: uuid.UUID, user: User, permission: Permission = "view"
 ) -> tuple[Environment, Project]:
     environment = db.get(Environment, environment_id)
     project = db.get(Project, environment.project_id) if environment else None
     if environment is None or project is None or environment.archived_at is not None:
         raise NotFound("Environment not found.")
-    check_team_role(db, user, project.team_id, role)
+    require(
+        db,
+        user,
+        project.team_id,
+        permission,
+        project_id=project.id,
+        environment=environment,
+    )
     return environment, project
 
 
@@ -145,7 +152,7 @@ def applied_deployment(db: Session, environment_id: uuid.UUID) -> Deployment | N
     return last if last is not None and last.status != "DESTROYED" else None
 
 
-def _read(db: Session, environment: Environment) -> EnvironmentRead:
+def _read(db: Session, environment: Environment, project: Project, user: User) -> EnvironmentRead:
     live = live_deployment(db, environment.id)
     settings = merged(environment.size, environment.settings, {})  # type: ignore[arg-type]
     deployed = (live.config or {}).get("settings") if live else None
@@ -165,6 +172,13 @@ def _read(db: Session, environment: Environment) -> EnvironmentRead:
         pending_settings=changed_keys(deployed, settings.model_dump()) if deployed else [],
         has_infrastructure=applied_deployment(db, environment.id) is not None,
         protected=environment.protected,
+        restricted=environment.restricted,
+        four_eyes=environment.four_eyes,
+        permissions=sorted(
+            access_to(
+                db, user, project.team_id, project_id=project.id, environment=environment
+            ).permissions
+        ),
         created_at=environment.created_at,
         updated_at=environment.updated_at,
         url=(live.outputs or {}).get("url") if live else None,
@@ -240,19 +254,19 @@ def estimate_settings(
 
 
 def list_environments(db: Session, project_id: uuid.UUID, user: User) -> list[EnvironmentRead]:
-    get_project_for_user(db, user, project_id)
+    project = get_project_for_user(db, user, project_id)
     rows = db.scalars(
         select(Environment)
         .where(Environment.project_id == project_id, Environment.archived_at.is_(None))
         .order_by(Environment.created_at, Environment.id)
         .limit(100)
     ).all()
-    return [_read(db, row) for row in rows]
+    return [_read(db, row, project, user) for row in rows]
 
 
 def get_environment(db: Session, environment_id: uuid.UUID, user: User) -> EnvironmentRead:
-    environment, _ = environment_for(db, environment_id, user)
-    return _read(db, environment)
+    environment, project = environment_for(db, environment_id, user)
+    return _read(db, environment, project, user)
 
 
 def _validated(size: str, stored: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
@@ -274,7 +288,7 @@ def create_environment(
     data: EnvironmentCreateRequest,
     request: Request | None = None,
 ) -> EnvironmentRead:
-    project = get_project_for_user(db, user, project_id, "ADMIN")
+    project = get_project_for_user(db, user, project_id, "environments")
     account = _account(db, data.aws_account_id, project)
     environment = Environment(
         id=uuid.uuid4(),
@@ -295,7 +309,7 @@ def create_environment(
     _record(db, project, environment, user, request, "ENVIRONMENT_CREATED", {"size": data.size})
     db.commit()
     db.refresh(environment)
-    return _read(db, environment)
+    return _read(db, environment, project, user)
 
 
 def update_environment(
@@ -306,8 +320,8 @@ def update_environment(
     request: Request | None = None,
 ) -> EnvironmentRead:
     # lifting the protection is the one change that needs an OWNER
-    role: TeamRole = "OWNER" if data.protected is False else "ADMIN"
-    environment, project = environment_for(db, environment_id, user, role)
+    needed: Permission = "own" if data.protected is False else "environments"
+    environment, project = environment_for(db, environment_id, user, needed)
     changes: list[str] = []
     if data.aws_account_id is not None and data.aws_account_id != environment.aws_account_id:
         account = _account(db, data.aws_account_id, project)
@@ -325,23 +339,25 @@ def update_environment(
         after = _validated(environment.size, environment.settings, data.settings)
         changes += changed_keys(before, after)
         environment.settings = after
-    if data.protected is not None and data.protected != environment.protected:
-        environment.protected = data.protected
-        changes.append("protected")
+    for switch in ("protected", "restricted", "four_eyes"):
+        wanted = getattr(data, switch)
+        if wanted is not None and wanted != getattr(environment, switch):
+            setattr(environment, switch, wanted)
+            changes.append(switch)
     if changes:
         _record(
             db, project, environment, user, request, "ENVIRONMENT_UPDATED", {"changed": changes}
         )
     db.commit()
     db.refresh(environment)
-    return _read(db, environment)
+    return _read(db, environment, project, user)
 
 
 def archive_environment(
     db: Session, environment_id: uuid.UUID, user: User, request: Request | None = None
 ) -> None:
     """Hide an environment whose infrastructure is gone. History stays."""
-    environment, project = environment_for(db, environment_id, user, "ADMIN")
+    environment, project = environment_for(db, environment_id, user, "environments")
     if applied_deployment(db, environment.id) or in_progress(db, environment.id):
         raise Conflict("Destroy the environment's infrastructure before removing it.")
     if domain_of(db, environment.id) is not None:
@@ -404,7 +420,7 @@ def config_fingerprint(variables: list[EnvironmentVariable], version_id: str | N
 
 
 def read_variables(db: Session, environment_id: uuid.UUID, user: User) -> VariablesRead:
-    environment, _ = environment_for(db, environment_id, user)
+    environment, _ = environment_for(db, environment_id, user, "details")
     rows = variables_of(db, environment.id)
     live = live_deployment(db, environment.id)
     running = (live.config or {}).get("variables_fingerprint") if live else None
@@ -426,7 +442,7 @@ def update_variables(
     data: VariablesUpdateRequest,
     request: Request | None = None,
 ) -> VariablesRead:
-    environment, project = environment_for(db, environment_id, user, "ADMIN")
+    environment, project = environment_for(db, environment_id, user, "variables")
     limit_team(db, project.team_id, "variables")
     rows = {row.name: row for row in variables_of(db, environment.id)}
     removed = [name for name in dict.fromkeys(data.remove) if name in rows]
@@ -555,7 +571,7 @@ def set_domain(
     data: DomainRequest,
     request: Request | None = None,
 ) -> DomainRead:
-    environment, project = environment_for(db, environment_id, user, "ADMIN")
+    environment, project = environment_for(db, environment_id, user, "environments")
     if domain_of(db, environment.id) is not None:
         raise Conflict("Remove the current domain first.")
     limit_team(db, project.team_id, "domain")
@@ -598,7 +614,7 @@ def read_domain(db: Session, environment_id: uuid.UUID, user: User) -> DomainRea
 def remove_domain(
     db: Session, environment_id: uuid.UUID, user: User, request: Request | None = None
 ) -> None:
-    environment, project = environment_for(db, environment_id, user, "ADMIN")
+    environment, project = environment_for(db, environment_id, user, "environments")
     row = domain_of(db, environment.id)
     if row is None:
         raise NotFound("This environment has no domain.")

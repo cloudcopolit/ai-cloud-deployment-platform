@@ -139,7 +139,7 @@ def get_repository_details(db: Session, repo_id: UUID, user: User) -> Repository
 def connect_repository(
     db: Session, github: GitHubClient, project_id: UUID, user: User, data: RepositoryConnect
 ) -> RepositoryRead:
-    project = get_project_for_user(db, user, project_id, "ADMIN")
+    project = get_project_for_user(db, user, project_id, "connections")
     _ensure_active(project)
     owner, name = parse_repository_url(data.url)
     info = github.get_repository(owner, name)
@@ -229,7 +229,7 @@ def list_repository_branches(db: Session, repo_id: UUID, user: User) -> list[Bra
 def set_deployment_branch(
     db: Session, repo_id: UUID, user: User, data: DeploymentBranchUpdate
 ) -> BranchRead:
-    repo, project = get_repository_for_user(db, user, repo_id, "ADMIN")
+    repo, project = get_repository_for_user(db, user, repo_id, "environments")
     _ensure_active(project)
     target = _branch_by_name(db, repo, data.branch_name)
     current = db.scalar(

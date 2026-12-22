@@ -23,6 +23,7 @@ class GitHubProfile:
     name: str
     email: str | None
     avatar_url: str | None
+    login: str | None = None  # can change; good for recognizing somebody who was invited
 
 
 def build_authorize_url(state: str) -> str:
@@ -88,4 +89,5 @@ def fetch_profile(access_token: str) -> GitHubProfile:
         name=data.get("name") or data["login"],
         email=email,
         avatar_url=data.get("avatar_url"),
+        login=data["login"],
     )

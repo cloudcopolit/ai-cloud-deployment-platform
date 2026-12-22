@@ -1,7 +1,13 @@
 from datetime import datetime
+from typing import Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.permissions import TeamRole
+
+GITHUB_LOGIN = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"
+EMAIL = r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$"
 
 
 class TeamMemberRead(BaseModel):
@@ -21,6 +27,8 @@ class TeamRead(BaseModel):
     id: UUID
     name: str
     role: str
+    # what the reader may do in all of it; a project or an environment can differ
+    permissions: list[str] = []
     created_at: datetime
     member_count: int = 1
     project_count: int = 0
@@ -33,3 +41,93 @@ class TeamCreate(BaseModel):
 
 class TeamUpdate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
+
+
+class MemberUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: TeamRole
+
+
+# ───────────────────────── exceptions to the role ─────────────────────────
+class ExceptionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    project_id: UUID
+    environment_id: UUID | None = None  # without one: the whole project
+    role: TeamRole
+
+    @field_validator("role")
+    @classmethod
+    def _no_owner_of_a_part(cls, role: str) -> str:
+        if role == "OWNER":
+            raise ValueError("a team has owners, a project has none")
+        return role
+
+
+class ExceptionRead(BaseModel):
+    id: UUID
+    user_id: UUID
+    user_name: str | None = None
+    project_id: UUID
+    project_name: str
+    environment_id: UUID | None = None
+    environment_name: str | None = None
+    role: str
+    created_at: datetime
+
+
+# ───────────────────────── invitations ─────────────────────────
+class InvitationCreate(BaseModel):
+    """For one person, named by email address or GitHub login."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: str | None = Field(None, max_length=320, pattern=EMAIL)
+    github_login: str | None = Field(None, pattern=GITHUB_LOGIN)
+    role: TeamRole = "DEVELOPER"
+
+    @field_validator("email", "github_login", mode="before")
+    @classmethod
+    def _plain(cls, value: object) -> object:
+        return value.strip().removeprefix("@").lower() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _one_person(self) -> Self:
+        if (self.email is None) == (self.github_login is None):
+            raise ValueError("give an email address or a GitHub login")
+        return self
+
+
+class InvitationRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    email: str | None = None
+    github_login: str | None = None
+    role: str
+    created_at: datetime
+    expires_at: datetime
+
+
+class InvitationCreated(InvitationRead):
+    link: str  # shown once
+
+
+class InvitationKey(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(..., max_length=100)
+
+
+class InvitationPreview(BaseModel):
+    team_name: str
+    invited_by: str | None = None
+    role: str
+    person: str
+    is_you: bool
+
+
+class JoinedTeam(BaseModel):
+    team_id: UUID

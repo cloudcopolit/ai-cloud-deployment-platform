@@ -199,3 +199,6 @@ class DeploymentRead(DeploymentSummary):
     steps: list[DeploymentStepRead] = []
     approval: ApprovalRead | None = None
     resources: list[InfrastructureResourceRead] = []
+    # what the reader may do here, and whether something is left out for them
+    permissions: list[str] = []
+    details_hidden: bool = False

@@ -9,14 +9,14 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.permissions import ROLE_RANKS
+from app.core.errors import NotFound
+from app.core.permissions import access_to
 from app.deploy.jobs import DeploymentJob, now
 from app.deploy.policy import PlanSummary
-from app.models import Approval, Deployment, Environment, Project, TeamMember
+from app.models import Approval, Deployment, Environment, Project, User
 from app.modules.delivery.schemas import StoredRule, stored
 
 # What a new version of the code replaces. The address of a site's files is in its distribution.
@@ -62,13 +62,17 @@ def _removes(summary: PlanSummary) -> list[str]:
     ]
 
 
-def _is_admin(db: Session, project: Project, user_id: uuid.UUID) -> bool:
-    role = db.scalar(
-        select(TeamMember.role).where(
-            TeamMember.team_id == project.team_id, TeamMember.user_id == user_id
+def _may_still_allow(
+    db: Session, project: Project, environment: Environment, user_id: uuid.UUID
+) -> bool:
+    user = db.get_one(User, user_id)
+    try:
+        access = access_to(
+            db, user, project.team_id, project_id=project.id, environment=environment
         )
-    )
-    return ROLE_RANKS.get(role or "", 0) >= ROLE_RANKS["ADMIN"]
+    except NotFound:  # left the team
+        return False
+    return {"approve", "environments"} <= access.permissions
 
 
 def _limits(
@@ -103,8 +107,10 @@ def verdict(
         return Verdict(None, "")
     if rule.approval == "always" and not (undoing and rule.undo_failed):
         return Verdict(None, "This environment asks for a person's approval every time.")
-    if rule.approved_by is None or not _is_admin(db, project, rule.approved_by):
-        return Verdict(None, "Whoever allowed this in advance is no longer an admin of the team.")
+    if rule.approved_by is None or not _may_still_allow(db, project, environment, rule.approved_by):
+        return Verdict(None, "Whoever allowed this in advance is no longer an admin here.")
+    if environment.four_eyes and deployment.created_by == rule.approved_by:
+        return Verdict(None, "Two people are needed here, and one person would be both.")
     if against := _limits(rule, deployment, live, summary):
         return Verdict(None, against)
     allowed = {

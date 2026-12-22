@@ -36,7 +36,7 @@ def setup_team(db_session: Session, owner_user: User, member_user: User) -> Team
     db_session.flush()
 
     m1 = TeamMember(team_id=team.id, user_id=owner_user.id, role="OWNER")
-    m2 = TeamMember(team_id=team.id, user_id=member_user.id, role="MEMBER")
+    m2 = TeamMember(team_id=team.id, user_id=member_user.id, role="DEVELOPER")
     db_session.add_all([m1, m2])
 
     free_plan = Plan(

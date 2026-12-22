@@ -126,7 +126,7 @@ def test_a_push_does_nothing_by_default(world: World) -> None:
 def test_a_rule_is_an_admins_and_leaves_a_trace(world: World) -> None:
     path = f"/environments/{world.environment.id}/delivery"
     member = make_user(world.db, "Member")
-    world.db.add(TeamMember(team_id=world.team.id, user_id=member.id, role="MEMBER"))
+    world.db.add(TeamMember(team_id=world.team.id, user_id=member.id, role="DEVELOPER"))
     world.db.commit()
     body = {"on_push": True, "branch": "main"}
     refused = world.client.put(path, json=body, headers=headers_for(member))
@@ -231,7 +231,7 @@ def test_a_part_the_code_needs_now_is_a_persons_decision(world: World) -> None:
 def test_a_permission_ends_with_the_role_of_who_gave_it(world: World) -> None:
     rule(world, approval="new_versions")
     world.db.execute(
-        update(TeamMember).where(TeamMember.user_id == world.owner.id).values(role="MEMBER")
+        update(TeamMember).where(TeamMember.user_id == world.owner.id).values(role="DEVELOPER")
     )
     push(world)
     assert settle(world)["deployment_status"] == "AWAITING_APPROVAL"

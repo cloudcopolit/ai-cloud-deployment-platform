@@ -24,6 +24,10 @@ class EnvironmentUpdateRequest(BaseModel):
     aws_account_id: UUID | None = None
     settings: dict[str, Any] | None = None
     protected: bool | None = None
+    # only admins and people named for it see variables and logs
+    restricted: bool | None = None
+    # whoever asks for a deployment may not approve it
+    four_eyes: bool | None = None
 
 
 class EstimateRequest(BaseModel):
@@ -73,6 +77,10 @@ class EnvironmentRead(BaseModel):
     size: Size
     settings: EnvironmentSettings
     protected: bool
+    restricted: bool
+    four_eyes: bool
+    # what the reader may do here
+    permissions: list[str]
     created_at: datetime
     updated_at: datetime
     # settings that reach AWS with the next deployment

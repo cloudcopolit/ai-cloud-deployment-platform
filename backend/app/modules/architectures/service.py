@@ -23,12 +23,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import BadRequest, NotFound
-from app.core.permissions import check_team_role
+from app.core.permissions import get_project_for_user
 from app.integrations.llm import build_gateway
 from app.models import (
     Architecture,
     ArchitectureVersion,
-    Project,
     Repository,
     RepositoryAnalysis,
     User,
@@ -112,11 +111,7 @@ def generate_architecture_proposal(
     if not repo:
         raise NotFound("Repository not found.")
 
-    project = db.get(Project, repo.project_id)
-    if not project:
-        raise NotFound("Project not found.")
-
-    check_team_role(db, user, project.team_id, "MEMBER")
+    project = get_project_for_user(db, user, repo.project_id, "develop")
 
     # Validate and reconstruct the AnalysisReport
     report = AnalysisReport.model_validate(analysis.analysis_data, strict=False)
@@ -176,11 +171,7 @@ def get_architecture_version(
     if not arch:
         raise NotFound("Architecture not found.")
 
-    project = db.get(Project, arch.project_id)
-    if not project:
-        raise NotFound("Project not found.")
-
-    check_team_role(db, user, project.team_id, "MEMBER")
+    get_project_for_user(db, user, arch.project_id)
 
     version = db.scalar(
         select(ArchitectureVersion).where(
@@ -199,11 +190,7 @@ def list_project_architectures(
     project_id: UUID,
     user: User,
 ) -> list[ArchitectureRead]:
-    project = db.get(Project, project_id)
-    if not project:
-        raise NotFound("Project not found.")
-
-    check_team_role(db, user, project.team_id, "MEMBER")
+    get_project_for_user(db, user, project_id)
 
     architectures = db.scalars(
         select(Architecture)
@@ -275,10 +262,7 @@ def edit_architecture_version(
     arch = db.get(Architecture, architecture_id)
     if not arch:
         raise NotFound("Architecture not found.")
-    project = db.get(Project, arch.project_id)
-    if not project:
-        raise NotFound("Project not found.")
-    check_team_role(db, user, project.team_id, "MEMBER")
+    get_project_for_user(db, user, arch.project_id, "develop")
 
     current = db.scalar(
         select(ArchitectureVersion).where(

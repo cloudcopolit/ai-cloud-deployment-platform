@@ -13,9 +13,10 @@ from sqlalchemy.orm import Session
 from app.core import audit
 from app.core.config import settings
 from app.core.errors import BadRequest, Conflict, Forbidden
+from app.core.permissions import access_to
 from app.core.ratelimit import limit_team
 from app.deploy.jobs import close, revoke_approvals
-from app.models import Approval, DeploymentStep, User
+from app.models import Approval, Deployment, DeploymentStep, Environment, Project, User
 from app.modules.aws_accounts.access import require_deploy
 from app.modules.deployments.queries import deployment_for, latest_approval, read
 from app.modules.deployments.schemas import (
@@ -41,6 +42,16 @@ def _steps(db: Session, deployment_id: uuid.UUID) -> dict[str, DeploymentStep]:
     return {row.step_type: row for row in rows}
 
 
+def _require_a_part_in_it(
+    db: Session, deployment: Deployment, project: Project, user: User
+) -> None:
+    """An approved plan is started by whoever asked for it or whoever may approve it."""
+    environment = db.get_one(Environment, deployment.environment_id)
+    access = access_to(db, user, project.team_id, project_id=project.id, environment=environment)
+    if not access.permissions & {"deploy", "approve"}:
+        raise Forbidden("Your role may not start a deployment here.")
+
+
 def decide_approval(
     db: Session,
     deployment_id: uuid.UUID,
@@ -48,7 +59,7 @@ def decide_approval(
     data: ApprovalDecisionRequest,
     request: Request | None = None,
 ) -> ApprovalRead:
-    deployment, project = deployment_for(db, deployment_id, user, "ADMIN", lock=True)
+    deployment, project = deployment_for(db, deployment_id, user, "approve", lock=True)
     limit_team(db, project.team_id, "deploy_approve")
     if deployment.status != "AWAITING_APPROVAL":
         raise Conflict(f"Nothing to approve: the deployment is {deployment.status}.")
@@ -69,6 +80,11 @@ def decide_approval(
             "The plan changed since you reviewed it; review the current plan and approve that one."
         )
     now, approved = _now(), data.decision == "APPROVED"
+    environment = db.get_one(Environment, deployment.environment_id)
+    if approved and environment.four_eyes and deployment.created_by == user.id:
+        raise Forbidden(
+            f"{environment.name} needs two people: somebody else has to approve what you asked for."
+        )
     revoke_approvals(db, deployment.id)
     approval = Approval(
         deployment_id=deployment.id,
@@ -109,7 +125,8 @@ def decide_approval(
 def apply_deployment(
     db: Session, deployment_id: uuid.UUID, user: User, request: Request | None = None
 ) -> DeploymentRead:
-    deployment, project = deployment_for(db, deployment_id, user, "ADMIN", lock=True)
+    deployment, project = deployment_for(db, deployment_id, user, "view", lock=True)
+    _require_a_part_in_it(db, deployment, project, user)
     require_deploy()
     approval = latest_approval(db, deployment.id)
     if approval is None or approval.status not in {"APPROVED", "CONSUMED"}:
@@ -141,13 +158,13 @@ def apply_deployment(
         request=audit.request_info(request),
     )
     db.commit()
-    return read(db, deployment)
+    return read(db, deployment, user)
 
 
 def cancel_deployment(
     db: Session, deployment_id: uuid.UUID, user: User, request: Request | None = None
 ) -> DeploymentRead:
-    deployment, project = deployment_for(db, deployment_id, user, "ADMIN", lock=True)
+    deployment, project = deployment_for(db, deployment_id, user, "deploy", lock=True)
     was = deployment.status
     if was in STOPPABLE:
         deployment.cancel_requested = True
@@ -166,7 +183,7 @@ def cancel_deployment(
         details={"status": was},
     )
     db.commit()
-    return read(db, deployment)
+    return read(db, deployment, user)
 
 
 def destroy_environment(
@@ -178,7 +195,7 @@ def destroy_environment(
 ) -> DeploymentRead:
     """Remove everything the environment has in AWS. The newest applied deployment carries the
     work and its proof."""
-    environment, project = environment_for(db, environment_id, user, "ADMIN")
+    environment, project = environment_for(db, environment_id, user, "environments")
     require_deploy()
     if data.confirm != environment.name:
         raise BadRequest(f"Type the environment's name, {environment.name}, to destroy it.")
@@ -196,7 +213,7 @@ def destroy_environment(
         close(db, current, code="SUPERSEDED", message="The environment is being destroyed.")
         db.flush()
     limit_team(db, project.team_id, "deploy_destroy")
-    deployment, _ = deployment_for(db, newest.id, user, "ADMIN", lock=True)
+    deployment, _ = deployment_for(db, newest.id, user, "environments", lock=True)
     deployment.status = "DESTROY_QUEUED"
     deployment.error_code = deployment.error_message = None
     deployment.completed_at = None
@@ -211,4 +228,4 @@ def destroy_environment(
         details={"environment": environment.name},
     )
     db.commit()
-    return read(db, deployment)
+    return read(db, deployment, user)

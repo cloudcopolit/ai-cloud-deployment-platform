@@ -286,9 +286,9 @@ def test_aws_refusing_the_role_is_an_upstream_error(world: World) -> None:
 
 
 # ───────────────────────── who may do what ─────────────────────────
-def test_members_look_and_admins_decide(world: World) -> None:
+def test_viewers_look_and_strangers_see_nothing(world: World) -> None:
     member, stranger = make_user(world.db), make_user(world.db)
-    world.db.add(TeamMember(team_id=world.team.id, user_id=member.id, role="MEMBER"))
+    world.db.add(TeamMember(team_id=world.team.id, user_id=member.id, role="VIEWER"))
     world.db.commit()
     created = world.deploy(source={"type": "image", "image_uri": IMAGE})
     path = f"/deployments/{created['id']}"

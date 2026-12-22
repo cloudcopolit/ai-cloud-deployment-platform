@@ -447,8 +447,8 @@ def create_deployment(
     promoted_from: uuid.UUID | None = None,
 ) -> DeploymentRead:
     """Queue the plan of a release. A person approves it before anything changes."""
-    project = get_project_for_user(db, user, project_id, "ADMIN")
-    environment, owner = environment_for(db, data.environment_id, user, "ADMIN")
+    project = get_project_for_user(db, user, project_id)
+    environment, owner = environment_for(db, data.environment_id, user, "deploy")
     if owner.id != project.id:
         raise NotFound("Environment not found.")
     deployment = release_version(
@@ -461,7 +461,7 @@ def create_deployment(
         image=data.source.image_uri if isinstance(data.source, ImageSource) else None,
         promoted_from=promoted_from,
     )
-    return read(db, deployment)
+    return read(db, deployment, user)
 
 
 def promote_deployment(
@@ -474,7 +474,8 @@ def promote_deployment(
     """The same commit and design in another environment, with that environment's own settings.
     The same image is used; only a value that is compiled into it, such as a public API address,
     or another AWS account makes a new build necessary."""
-    source, project = deployment_for(db, deployment_id, user, "ADMIN")
+    source, project = deployment_for(db, deployment_id, user)
+    environment_for(db, data.environment_id, user, "deploy")
     if source.status != "SUCCESS":
         raise Conflict("Only a successful deployment can be promoted.")
     if source.environment_id == data.environment_id:
@@ -531,6 +532,6 @@ def rollback_environment(
     request: Request | None = None,
 ) -> DeploymentRead:
     """Bring back an earlier release. The database keeps its data and its schema."""
-    environment, project = environment_for(db, environment_id, user, "ADMIN")
+    environment, project = environment_for(db, environment_id, user, "deploy")
     origin = Origin(user.id, request)
-    return read(db, go_back(db, environment, project, origin, data.target_deployment_id))
+    return read(db, go_back(db, environment, project, origin, data.target_deployment_id), user)

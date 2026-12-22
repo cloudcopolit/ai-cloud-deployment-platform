@@ -1,3 +1,6 @@
+import uuid
+from dataclasses import dataclass
+
 from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -5,8 +8,18 @@ from app.db.base import Base
 from app.models.type import TimestampMixin, UUIDPrimaryKeyMixin
 
 
+@dataclass(frozen=True)
+class TokenAccess:
+    """What the token of this request may do at most."""
+
+    id: uuid.UUID
+    team_id: uuid.UUID
+    permissions: frozenset[str]
+
+
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "users"
+    __allow_unmapped__ = True  # for `token`
 
     github_user_id: Mapped[str] = mapped_column(String(50), unique=True)
     name: Mapped[str | None] = mapped_column(String(255))
@@ -14,3 +27,7 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         String(320), unique=True
     )  # GitHub emails can be hidden
     avatar_url: Mapped[str | None] = mapped_column(String(500))
+    github_login: Mapped[str | None] = mapped_column(String(39), index=True)
+
+    # set for one request that signed in with an API token; never stored
+    token: TokenAccess | None = None

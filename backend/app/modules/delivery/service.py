@@ -105,7 +105,7 @@ def set_rule(
 ) -> DeliveryOverview:
     """The person who allows plans without a look is recorded as the one who approves them, and
     the permission ends when that person is no longer an admin of the team."""
-    environment, project = environment_for(db, environment_id, user, "ADMIN")
+    environment, project = environment_for(db, environment_id, user, "environments")
     before = stored(environment.delivery)
     stands = rule.approval != "always" or rule.undo_failed
     after = before.model_copy(
@@ -208,7 +208,7 @@ def deliver_now(
 ) -> DeliveryOverview:
     """Bring the newest commit of the branch, without waiting for a push. The same checks and
     the same approval apply."""
-    environment, project = environment_for(db, environment_id, user, "ADMIN")
+    environment, project = environment_for(db, environment_id, user, "deploy")
     if project.status != "ACTIVE":
         raise Conflict("The project is archived; it accepts no new work.")
     repository = live_repository(db, environment.id)

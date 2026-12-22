@@ -63,7 +63,7 @@ def seed_dev_data(db: Session, plans: dict[str, Plan]) -> None:
 
     get_or_create(db, TeamMember, {"team_id": team.id, "user_id": alice.id}, {"role": "OWNER"})
     get_or_create(db, TeamMember, {"team_id": team.id, "user_id": bob.id}, {"role": "ADMIN"})
-    get_or_create(db, TeamMember, {"team_id": team.id, "user_id": carol.id}, {"role": "MEMBER"})
+    get_or_create(db, TeamMember, {"team_id": team.id, "user_id": carol.id}, {"role": "DEVELOPER"})
 
     get_or_create(
         db,

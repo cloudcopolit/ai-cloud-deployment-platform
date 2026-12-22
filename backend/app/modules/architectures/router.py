@@ -15,7 +15,7 @@ from app.modules.architectures.schemas import (
     ArchitectureTemplateResponse,
     ArchitectureVersionRead,
 )
-from app.modules.auth.dependencies import CurrentUser
+from app.modules.auth.dependencies import CurrentUser, SignedInPerson
 
 router = APIRouter(tags=["architectures"])
 
@@ -51,7 +51,7 @@ def get_project_architectures(
 )
 def clarify_architecture_workload(
     data: ArchitectureClarifyRequest,
-    user: CurrentUser,
+    user: SignedInPerson,
 ) -> ArchitectureClarifyResponse:
     _ = user
     return service.clarify_workload_requirements(data)

@@ -5,8 +5,11 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.dependencies import DbSession
+from app.core.errors import Forbidden
+from app.core.one_time_secrets import API_TOKEN
 from app.core.security import ACCESS_COOKIE, decode_access_token
 from app.models import User
+from app.modules.tokens import service as api_tokens
 
 bearer_scheme = HTTPBearer(auto_error=False)  # don't fail automatically; the cookie may exist
 
@@ -25,6 +28,13 @@ def get_current_user(
     if not token:
         raise unauthorized
 
+    if token.startswith(f"{API_TOKEN}_"):
+        # only as a header: a browser never sends one of these by itself
+        holder = api_tokens.sign_in(db, token) if credentials else None
+        if holder is None:
+            raise unauthorized
+        return holder
+
     try:
         user_id = decode_access_token(token)
     except (jwt.PyJWTError, ValueError):
@@ -33,7 +43,16 @@ def get_current_user(
     user = db.get(User, user_id)
     if user is None:
         raise unauthorized
+    user.token = None
+    return user
+
+
+def get_signed_in_person(user: Annotated[User, Depends(get_current_user)]) -> User:
+    """For what a token must never do: more tokens, invitations, joining or leaving a team."""
+    if user.token is not None:
+        raise Forbidden("This needs a person who is signed in; a token cannot do it.")
     return user
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+SignedInPerson = Annotated[User, Depends(get_signed_in_person)]

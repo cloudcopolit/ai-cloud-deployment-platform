@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound
-from app.core.permissions import TeamRole, check_team_role, get_project_for_user
+from app.core.permissions import Permission, access_to, get_project_for_user, require
 from app.models import (
     Approval,
     AuditLog,
@@ -42,7 +42,7 @@ def deployment_for(
     db: Session,
     deployment_id: uuid.UUID,
     user: User,
-    role: TeamRole = "MEMBER",
+    permission: Permission = "view",
     *,
     lock: bool = False,
 ) -> tuple[Deployment, Project]:
@@ -51,7 +51,14 @@ def deployment_for(
     project = db.get(Project, deployment.project_id) if deployment else None
     if deployment is None or project is None:
         raise NotFound("Deployment not found.")
-    check_team_role(db, user, project.team_id, role)
+    require(
+        db,
+        user,
+        project.team_id,
+        permission,
+        project_id=project.id,
+        environment=db.get(Environment, deployment.environment_id),
+    )
     return deployment, project
 
 
@@ -111,7 +118,22 @@ def _services(config: dict[str, Any]) -> list[DeployedService]:
     ]
 
 
-def read(db: Session, deployment: Deployment) -> DeploymentRead:
+def _without_details(full: DeploymentRead) -> DeploymentRead:
+    """For people who may know that something happened here, and not what is inside."""
+    steps = [step.model_copy(update={"output_data": None}) for step in full.steps]
+    return full.model_copy(
+        update={
+            "details_hidden": True,
+            "steps": steps,
+            "resources": [],
+            "outputs": None,
+            "health": None,
+            "sessions": [],
+        }
+    )
+
+
+def read(db: Session, deployment: Deployment, user: User) -> DeploymentRead:
     environment = db.get(Environment, deployment.environment_id)
     commit = db.get(Commit, deployment.commit_id)
     assert environment is not None  # noqa: S101 - foreign keys guarantee both
@@ -130,7 +152,9 @@ def read(db: Session, deployment: Deployment) -> DeploymentRead:
     live = live_deployment(db, deployment.environment_id)
     config = deployment.config or {}
     variables = config.get("variables", {})
-    return DeploymentRead(
+    project = db.get_one(Project, deployment.project_id)
+    access = access_to(db, user, project.team_id, project_id=project.id, environment=environment)
+    full = DeploymentRead(
         **_summary(deployment, environment, commit.sha).model_dump(),
         repository_id=deployment.repository_id,
         commit_id=deployment.commit_id,
@@ -165,12 +189,14 @@ def read(db: Session, deployment: Deployment) -> DeploymentRead:
         steps=[DeploymentStepRead.model_validate(s) for s in steps],
         approval=ApprovalRead.model_validate(approval) if approval else None,
         resources=[InfrastructureResourceRead.model_validate(r) for r in resources],
+        permissions=sorted(access.permissions),
     )
+    return full if "details" in access.permissions else _without_details(full)
 
 
 def get_deployment(db: Session, deployment_id: uuid.UUID, user: User) -> DeploymentRead:
     deployment, _ = deployment_for(db, deployment_id, user)
-    return read(db, deployment)
+    return read(db, deployment, user)
 
 
 def list_deployments(
@@ -191,7 +217,7 @@ def list_deployments(
 
 
 def deployment_audit(db: Session, deployment_id: uuid.UUID, user: User) -> list[AuditEntryRead]:
-    deployment, project = deployment_for(db, deployment_id, user)
+    deployment, project = deployment_for(db, deployment_id, user, "details")
     rows = db.scalars(
         select(AuditLog)
         .where(

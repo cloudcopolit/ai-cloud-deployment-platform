@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.config import settings
+from app.core.one_time_secrets import API_TOKEN
 from app.core.security import decode_access_token
 
 CSRF_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -33,6 +34,8 @@ def _valid_bearer_token(raw_value: str | None) -> bool:
     token = raw_value.split(None, 1)[1].strip()
     if not token:
         return False
+    if token.startswith(f"{API_TOKEN}_"):
+        return True  # checked when the route runs, which then does not look at the cookie
     try:
         decode_access_token(token)
     except (TypeError, ValueError, jwt.PyJWTError):

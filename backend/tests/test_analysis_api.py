@@ -202,7 +202,7 @@ def test_member_can_analyze_and_outsiders_see_nothing(
     member = make_user(db_session)
     outsider = make_user(db_session)
     team, project, repo = connected_repository(db_session, fake_github, owner)
-    db_session.add(TeamMember(team_id=team.id, user_id=member.id, role="MEMBER"))
+    db_session.add(TeamMember(team_id=team.id, user_id=member.id, role="DEVELOPER"))
     db_session.commit()
 
     job = _start(client, repo.id, member)

@@ -100,6 +100,7 @@ def test_fetch_profile_uses_public_email(mock_github) -> None:
         name="Mona",
         email="mona@example.com",
         avatar_url="https://avatars.example.com/42",
+        login="octocat",
     )
     assert [r.url.path for r in requests] == ["/user"]
     assert requests[0].headers["Authorization"] == "Bearer gho_test"

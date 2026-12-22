@@ -2,7 +2,7 @@
 
 # Database schema
 
-26 tables.
+29 tables.
 
 ## agent_runs
 
@@ -51,6 +51,24 @@ An ordered step inside an agent run (fetch tree, detect, validate, …).
 
 - `ck_agent_tasks_status_valid`: status IN ('QUEUED','RUNNING','SUCCESS','FAILED','SKIPPED')
 - `ck_agent_tasks_step_order_positive`: step_order > 0
+
+## api_tokens
+
+A key for the command line or a pipeline: one person, one team, fewer rights than the person has. Only its hash is stored.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| user_id | UUID | no | users.id |
+| name | VARCHAR(60) | no |  |
+| prefix | VARCHAR(12) | no |  |
+| token_hash | VARCHAR(64) | no |  |
+| scopes | JSONB | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| last_used_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
 
 ## approvals
 
@@ -308,6 +326,8 @@ One running copy of a project: its AWS account, size, access, variables and doma
 | name | VARCHAR(20) | no |  |
 | size | VARCHAR(16) | no |  |
 | settings | JSONB | no |  |
+| restricted | BOOLEAN | no |  |
+| four_eyes | BOOLEAN | no |  |
 | delivery | JSONB | no |  |
 | branch_checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | protected | BOOLEAN | no |  |
@@ -432,6 +452,24 @@ GitHub repository metadata only. Source code is never stored.
 - `ck_repository_analyses_ck_repository_analyses_status`: status IN ('QUEUED','RUNNING','SUCCESS','BLOCKED','FAILED','TIMED_OUT','CANCELLED')
 - `uq_repository_analyses_requested_by_idempotency_key`: unique on requested_by, idempotency_key
 
+## role_overrides
+
+Another role for one member in one project, or in one of its environments.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| user_id | UUID | no | users.id |
+| project_id | UUID | no | projects.id |
+| environment_id | UUID | yes | environments.id |
+| role | VARCHAR(20) | no |  |
+| created_by | UUID | no | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ck_role_overrides_ck_role_overrides_role`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER') AND role <> 'OWNER'
+- `uq_role_overrides_place`: unique on user_id, project_id, environment_id
+
 ## services
 
 | Column | Type | Null | References |
@@ -470,6 +508,28 @@ A team's plan history. One row per plan period.
 - `ck_subscriptions_status_valid`: status IN ('ACTIVE','TRIALING','PAST_DUE','CANCELLED','EXPIRED')
 - `uq_subscriptions_one_active_per_team`: unique on team_id
 
+## team_invitations
+
+A link that lets one named person join a team. The link itself is never stored.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| email | VARCHAR(320) | yes |  |
+| github_login | VARCHAR(39) | yes |  |
+| role | VARCHAR(20) | no |  |
+| token_hash | VARCHAR(64) | no |  |
+| invited_by | UUID | no | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| accepted_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| accepted_by | UUID | yes | users.id |
+| revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_team_invitations_ck_team_invitations_one_person`: (email IS NULL) <> (github_login IS NULL)
+- `ck_team_invitations_ck_team_invitations_role`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER')
+
 ## team_members
 
 Junction table between users and teams (N:M).
@@ -481,7 +541,7 @@ Junction table between users and teams (N:M).
 | role | VARCHAR(20) | no |  |
 | joined_at | TIMESTAMP WITH TIME ZONE | no |  |
 
-- `ck_team_members_role_valid`: role IN ('OWNER','ADMIN','MEMBER')
+- `ck_team_members_role_valid`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER')
 
 ## teams
 
@@ -500,6 +560,7 @@ Junction table between users and teams (N:M).
 | name | VARCHAR(255) | yes |  |
 | email | VARCHAR(320) | yes |  |
 | avatar_url | VARCHAR(500) | yes |  |
+| github_login | VARCHAR(39) | yes |  |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
