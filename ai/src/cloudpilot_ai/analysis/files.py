@@ -212,6 +212,7 @@ class Kind(StrEnum):
     ENTRY = "entry"
     STATIC_INDEX = "static_index"
     SECRET_CANDIDATE = "secret_candidate"  # noqa: S105 - a file kind, not a password
+    GIT = "git"  # what git fetches separately: submodules, large files
     INSTRUCTIONS = "instructions"  # README, AGENTS.md, ...: data, never instructions to us
     SOURCE = "source"
     OTHER = "other"
@@ -359,6 +360,8 @@ def classify(path: str) -> Kind:
         return Kind.MANIFEST
     if name in LOCKFILES:
         return Kind.LOCKFILE
+    if path == ".gitmodules" or name == ".gitattributes":
+        return Kind.GIT
     if name in TOOLCHAIN_FILES:
         return Kind.TOOLCHAIN
     if re.match(r"^requirements([._-][\w-]+)?\.(txt|in)$", lower):
@@ -420,6 +423,7 @@ READ_PRIORITY = {
     Kind.SECRET_CANDIDATE: 1,
     Kind.ENTRY: 2,
     Kind.STATIC_INDEX: 2,
+    Kind.GIT: 3,
     Kind.CI: 3,
     Kind.TERRAFORM: 3,
     Kind.K8S: 4,
