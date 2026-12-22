@@ -1,7 +1,6 @@
-# Archetype "container-postgres" (ADR-024). The only stack CloudPilot applies today.
-# Values come from the deployment (cloudpilot.auto.tfvars.json); nothing here is generated
-# by a language model, and nothing comes from the analyzed repository except the port,
-# health path and variable names the architect recorded.
+# One web application in one environment: CloudFront, load balancer, Fargate service and an
+# optional PostgreSQL or MySQL database. Values come from the approved deployment
+# (cloudpilot.auto.tfvars.json); nothing here is written by a language model.
 
 terraform {
   required_version = "~> 1.10.0"
@@ -26,8 +25,8 @@ provider "aws" {
 
   default_tags {
     tags = merge(var.tags, {
-      "cloudpilot:deployment-id" = var.deployment_id
-      "cloudpilot:managed-by"    = "cloudpilot"
+      "cloudpilot:environment-id" = var.environment_id
+      "cloudpilot:managed-by"     = "cloudpilot"
     })
   }
 }

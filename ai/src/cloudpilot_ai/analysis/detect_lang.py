@@ -99,6 +99,16 @@ NODE_STORES = {
     "@aws-sdk/client-sqs": "sqs",
     "@aws-sdk/client-dynamodb": "dynamodb",
 }
+# Drivers that speak a provider's own HTTP or WebSocket protocol: a managed RDS database cannot
+# answer them, so the application keeps the database it has.
+HOSTED_DATABASES = {
+    "@neondatabase/serverless": "Neon",
+    "@vercel/postgres": "Neon (Vercel Postgres)",
+    "@planetscale/database": "PlanetScale",
+    "@libsql/client": "Turso",
+    "@supabase/supabase-js": "Supabase",
+    "@upstash/redis": "Upstash",
+}
 JVM_STORES = {
     "postgresql": "postgresql",
     "r2dbc-postgresql": "postgresql",
@@ -373,6 +383,15 @@ def detect_node(facts: Facts) -> None:
                     found = (display, kind, port, stype)
             if name in NODE_STORES and name in deps and not in_non_service_dir(path):
                 facts.data_store(NODE_STORES[name], f"{name} in {path}", 0.9, ev)
+            if name in HOSTED_DATABASES and name in deps and not in_non_service_dir(path):
+                facts.finding(
+                    "HOSTED_DATABASE",
+                    Severity.INFO,
+                    f"{path} connects to {HOSTED_DATABASES[name]} with its own driver ({name}).",
+                    evidence=[ev],
+                    action="Keep that database and set its connection variables as secrets of the "
+                    "environment. CloudPilot does not create a database for it.",
+                )
             if name in {"@prisma/client", "prisma"}:
                 facts.framework("Prisma", "other", _version(spec), 0.9, ev)
         raw_scripts = data.get("scripts")
@@ -498,16 +517,18 @@ def detect_go(facts: Facts) -> None:
             continue
         text = snap.files[path]
         requires = re.findall(
-            r"^\s*(?:require\s+)?([\w.\-/]+\.[\w.\-/]+)\s+(v[\w.\-+]+)", text, re.M
+            r"^\s*(?:require\s+)?([\w.\-/]+\.[\w.\-/]+)\s+(v[\w.\-+]+)([^\n]*)", text, re.M
         )
         framework = None
-        for module, version in requires[:500]:
+        for module, version, comment in requires[:500]:
             _add_dep(facts, "go", module, version, path, False)
             ev = facts.evidence(path, "go_mod", line_of(text, text.find(module)))
             for prefix, display in GO_FRAMEWORKS.items():
                 if module.startswith(prefix):
                     framework = display
                     facts.framework(display, "backend", version.lstrip("v"), 0.9, ev)
+            if "// indirect" in comment:
+                continue  # needed by another module: says nothing about this application
             for prefix, engine in GO_STORES.items():
                 if module.startswith(prefix):
                     facts.data_store(engine, f"{module} in {path}", 0.9, ev)
@@ -551,6 +572,30 @@ OTHER_MANIFESTS = {
 }
 
 
+RUBY_STORES = {
+    "pg": "postgresql",
+    "mysql2": "mysql",
+    "trilogy": "mysql",
+    "sqlite3": "sqlite",
+    "mongoid": "mongodb",
+    "redis": "redis",
+    "sidekiq": "redis",
+    "resque": "redis",
+    "bunny": "rabbitmq",
+}
+
+
+def _ruby_stores(facts: Facts, path: str) -> None:
+    """Gems of the default group; development and test gems are not deployed."""
+    text = facts.snapshot.files[path]
+    text = re.sub(r"^group\b[^\n]*\bdo\b.*?^end$", "", text, flags=re.M | re.S)
+    for match in re.finditer(r"^\s*gem\s+['\"]([\w-]+)['\"]([^\n]*)", text, re.M):
+        engine = RUBY_STORES.get(match.group(1))
+        if engine and not re.search(r"group(s)?:", match.group(2)):
+            ev = facts.evidence(path, "gemfile")
+            facts.data_store(engine, f"{match.group(1)} in {path}", 0.9, ev)
+
+
 def detect_other(facts: Facts) -> None:
     snap = facts.snapshot
     for path in snap.of_kind(Kind.MANIFEST):
@@ -559,6 +604,8 @@ def detect_other(facts: Facts) -> None:
             continue
         language, ecosystem, frameworks = OTHER_MANIFESTS[name]
         text = snap.files[path]
+        if name == "Gemfile":
+            _ruby_stores(facts, path)
         for dep, (display, port) in frameworks.items():
             index = text.find(dep)
             if index < 0:

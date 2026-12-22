@@ -12,7 +12,12 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
-from cloudpilot_ai.architecture.recommender import ArchitectureRefinement, recommend_architecture
+from cloudpilot_ai.architecture.recommender import (
+    ArchitectureRefinement,
+    _contradicts_plan,
+    recommend_architecture,
+)
+from cloudpilot_ai.contracts import Finding, Severity
 
 from tests.test_workload_profile import _report
 
@@ -74,14 +79,12 @@ def test_an_unavailable_gateway_is_not_called() -> None:
 
 
 def test_statements_that_contradict_the_plan_are_dropped() -> None:
-    """Seen live: HTTPS/ACM on an HTTP-only plan, a NAT gateway, and /health instead of /healthz."""
+    """Seen live: a NAT gateway the plan does not have, and /health instead of /healthz."""
     baseline = recommend_architecture(_report(), source_analysis_id=uuid4())
-    assert any(r.code == "HTTP_ONLY" for r in baseline.risks)
     health = next(c.config["health_path"] for c in baseline.components if "health_path" in c.config)
     gw = RecordingGateway(
         ArchitectureRefinement(
             additional_assumptions=[
-                "The ALB terminates HTTPS using an ACM certificate.",
                 "Outbound traffic goes through a NAT gateway.",
                 f"The health check uses {health}x for readiness.",
             ]
@@ -89,6 +92,15 @@ def test_statements_that_contradict_the_plan_are_dropped() -> None:
     )
     plan = recommend_architecture(_report(), source_analysis_id=uuid4(), llm=gw)
     assert [a.statement for a in plan.assumptions] == [a.statement for a in baseline.assumptions]
+
+    http_only = baseline.model_copy(
+        update={
+            "risks": [Finding(code="HTTP_ONLY", severity=Severity.WARNING, message="Plain HTTP.")]
+        }
+    )
+    claim = "The load balancer terminates HTTPS using an ACM certificate."
+    assert _contradicts_plan(claim, http_only)
+    assert not _contradicts_plan(claim, baseline)
 
     ok = RecordingGateway(
         ArchitectureRefinement(
@@ -103,6 +115,6 @@ def test_the_model_sees_the_whole_plan() -> None:
     gw = RecordingGateway(ArchitectureRefinement())
     recommend_architecture(_report(), source_analysis_id=uuid4(), llm=gw)
     user = gw.calls[0]["user"]
-    assert "Risk HTTP_ONLY" in user
+    assert "Risk SINGLE_TASK" in user
     assert "health_path=" in user
     assert "never contradict" in gw.calls[0]["system"]

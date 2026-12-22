@@ -101,6 +101,7 @@ class ComponentType(StrEnum):
     ECS_SERVICE = "ecs_service"
     LAMBDA = "lambda"
     ALB = "alb"
+    NLB = "nlb"
     RDS = "rds"
     ELASTICACHE = "elasticache"
     S3 = "s3"
@@ -280,10 +281,17 @@ class Finding(Strict):
     suggested_action: Annotated[str, StringConstraints(max_length=500)] | None = None
 
 
+class AnswerOption(Strict):
+    value: ShortStr  # what is sent back
+    label: ShortStr
+
+
 class MissingInfo(Strict):
     key: ShortStr
     question: Annotated[str, StringConstraints(max_length=500)]
     required: bool = True
+    # v1.2: the accepted answers when they are a closed list; empty means free text
+    options: Annotated[list[AnswerOption], Field(max_length=20)] = Field(default_factory=list)
 
 
 class UnsupportedTechnology(Strict):

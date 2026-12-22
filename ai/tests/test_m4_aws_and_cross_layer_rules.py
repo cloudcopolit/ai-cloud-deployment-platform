@@ -84,7 +84,7 @@ def test_stateless_and_worker_recommendations_align_with_architect_eligibility()
         }
     )
     assert stateless.report.recommendation is not None
-    assert stateless.report.recommendation.automated_by_cloudpilot is False
+    assert stateless.report.recommendation.automated_by_cloudpilot is True
 
     worker, _ = _run_analysis(
         {

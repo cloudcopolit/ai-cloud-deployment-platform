@@ -148,6 +148,7 @@ class GoProvider:
                     "main",
                     f"'{ctx.service.name}' has several programs: {', '.join(sorted(mains)[:10])}. "
                     "Which one should run?",
+                    sorted(mains)[:20],
                 )
             chosen = match
         if not re.fullmatch(r"[\w./-]+", chosen):  # it becomes part of a shell command

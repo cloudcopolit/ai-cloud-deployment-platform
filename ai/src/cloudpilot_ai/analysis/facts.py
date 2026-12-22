@@ -8,6 +8,7 @@ from typing import Literal
 
 from cloudpilot_ai.analysis.snapshot import Snapshot
 from cloudpilot_ai.contracts import (
+    AnswerOption,
     ConfigFile,
     DataStore,
     Dependency,
@@ -195,10 +196,26 @@ class Facts:
             )
         )
 
-    def ask(self, key: str, question: str, *, required: bool = True) -> None:
+    def ask(
+        self,
+        key: str,
+        question: str,
+        *,
+        required: bool = True,
+        options: dict[str, str] | None = None,
+    ) -> None:
+        """``options`` maps each accepted answer to its label; without it any text is accepted."""
         if not any(m.key == key for m in self.missing):
             self.missing.append(
-                MissingInfo(key=key[:255], question=question[:500], required=required)
+                MissingInfo(
+                    key=key[:255],
+                    question=question[:500],
+                    required=required,
+                    options=[
+                        AnswerOption(value=value[:255], label=label[:255])
+                        for value, label in (options or {}).items()
+                    ],
+                )
             )
 
     def unsupported_tech(self, name: str, reason: str) -> None:

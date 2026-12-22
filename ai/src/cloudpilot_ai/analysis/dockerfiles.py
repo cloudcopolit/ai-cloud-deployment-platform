@@ -80,7 +80,13 @@ def _report(
         )
         return
     if outcome.question:
-        facts.ask(outcome.question.key, outcome.question.question, required=required)
+        question = outcome.question
+        facts.ask(
+            question.key,
+            question.question,
+            required=required,
+            options={o.value: o.label for o in question.options},
+        )
     facts.finding(
         "NO_DOCKERFILE",
         Severity.WARNING,

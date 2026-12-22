@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from cloudpilot_ai.contracts import (
+    AnswerOption,
     BuildFact,
     Evidence,
     FactStatus,
@@ -84,9 +85,13 @@ class Context:
     def answer(self, topic: str) -> str | None:
         return self.answers.get(f"{topic}:{self.service.name}", "").strip() or None
 
-    def ask(self, topic: str, question: str) -> NeedsAnswer:
+    def ask(self, topic: str, question: str, options: list[str] | None = None) -> NeedsAnswer:
         return NeedsAnswer(
-            MissingInfo(key=f"{topic}:{self.service.name}"[:255], question=question[:500])
+            MissingInfo(
+                key=f"{topic}:{self.service.name}"[:255],
+                question=question[:500],
+                options=[AnswerOption(value=o, label=o) for o in options or []],
+            )
         )
 
     def cycle(
@@ -112,8 +117,8 @@ class Context:
             raise self.ask(
                 "runtime",
                 f"'{self.service.name}' asks for {label} {constraint}, which has no supported "
-                f"release. Answer one of: {', '.join(self.catalog.cycles(runtime))} "
-                f"(suggested: {suggested}).",
+                f"release. Which version should it run on (suggested: {suggested})?",
+                self.catalog.cycles(runtime),
             )
         if limit and choice.reason == "limited":
             return self.fact(

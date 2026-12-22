@@ -625,16 +625,11 @@ def _build_architecture(
             region_fallback = True
 
     if not grounded and workload_profile is None and prices is not None:
-        from cloudpilot_ai.architecture import container_postgres
+        from cloudpilot_ai.architecture import web_app
 
-        elig = container_postgres.eligibility(report)
-        if elig.ok and elig.service is not None:
-            plan = container_postgres.design(
-                report,
-                elig.service,
-                source_analysis_id=source_analysis_id,
-                prices=prices,
-            )
+        fit = web_app.eligibility(report)
+        if fit.ok:
+            plan = web_app.design(report, fit, source_analysis_id=source_analysis_id, prices=prices)
             baseline_lines = [
                 line.model_copy(update={"pricing_source": "fallback_baseline"})
                 for line in plan.cost.lines

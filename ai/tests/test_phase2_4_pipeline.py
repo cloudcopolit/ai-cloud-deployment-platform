@@ -23,6 +23,7 @@ from cloudpilot_ai.contracts import (
     DetectedService,
     RepositoryRef,
     ServiceType,
+    WorkloadProfile,
 )
 from cloudpilot_ai.deployment import (
     build_deployment_artifact,
@@ -160,9 +161,12 @@ def test_phase3_merge_edge_cases_and_conflict_explanations() -> None:
 
 
 def test_phase4_managed_vs_external_network_and_multi_archetype_cfn() -> None:
-    # Container managed network
+    # Container managed network. Automated plans ship as the real OpenTofu stack instead, so the
+    # template generator is exercised with a workload profile (the generic path).
     cplan = recommend_architecture(
-        _sample_report(stores=["postgresql"]), source_analysis_id=uuid4()
+        _sample_report(stores=["postgresql"]),
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(expected_users=5000),
     )
     managed_yaml = generate_cfn_template(cplan, network_mode="managed")
     assert "PublicSubnetA" in managed_yaml
@@ -217,9 +221,11 @@ def test_phase4_builtin_validator_fallback_when_cfn_lint_missing(
 
 
 @pytest.mark.skipif(shutil.which("cfn-lint") is None, reason="cfn-lint binary not installed")
-def test_phase4_cfn_lint_clean_on_container_postgres() -> None:
+def test_phase4_cfn_lint_clean_on_a_container_plan() -> None:
     cplan = recommend_architecture(
-        _sample_report(stores=["postgresql"]), source_analysis_id=uuid4()
+        _sample_report(stores=["postgresql"]),
+        source_analysis_id=uuid4(),
+        workload_profile=WorkloadProfile(expected_users=5000),
     )
     res = validate_cfn_template(generate_cfn_template(cplan, network_mode="managed"))
     assert res.cfn_lint_ran

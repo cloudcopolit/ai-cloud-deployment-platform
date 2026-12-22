@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from cloudpilot_ai.architecture import container_postgres
+from cloudpilot_ai.architecture import web_app
 from cloudpilot_ai.architecture.editor import (
     CanvasEvent,
     ChatEditIntent,
@@ -51,7 +51,7 @@ __all__ = [
 def design_architecture(
     report: AnalysisReport, *, source_analysis_id: UUID, region: str = "us-east-1"
 ) -> ArchitecturePlan:
-    fit = container_postgres.eligibility(report)
+    fit = web_app.eligibility(report)
     reasons = list(fit.reasons)
     if fit.ok and fit.service is not None:
         try:
@@ -59,9 +59,7 @@ def design_architecture(
         except PriceTableMissing:
             reasons.append(f"there is no price table for {region} yet")
         else:
-            return container_postgres.design(
-                report, fit.service, source_analysis_id=source_analysis_id, prices=prices
-            )
+            return web_app.design(report, fit, source_analysis_id=source_analysis_id, prices=prices)
     plan = run_architecture_agent(
         report=report, source_analysis_id=source_analysis_id, region=region
     )
@@ -73,7 +71,9 @@ def design_architecture(
             + "; ".join(reasons)[:400]
             + "."
         ),
-        suggested_action="Automated today: one HTTP service with a Dockerfile plus PostgreSQL.",
+        suggested_action=(
+            "Automated today: one HTTP service, with or without PostgreSQL or MySQL."
+        ),
     )
     return plan.model_copy(
         update={"automated": False, "archetype": None, "risks": [note, *plan.risks]}

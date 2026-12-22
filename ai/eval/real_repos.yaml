@@ -50,7 +50,7 @@ repositories:
   - {name: heroku-go, repo: heroku/go-getting-started, sha: 3a914bfe0d79451d4f7506ef041d3fe0a94fd97c}
   - {name: do-go, repo: digitalocean/sample-golang, sha: 206acc7417c36d15e2950d47cde8ea1325c6d033}
   - {name: render-go-gin, repo: render-examples/go-gin-web-server, sha: 1e659804e4f018166ffd70adc7581c171ee9c70f}
-  - {name: go-gin-sqlite, repo: gothinkster/golang-gin-realworld-example-app, sha: de2be2ab883217c609a22b3872f200d9fad9cfb9, path: /api/ping}
+  - {name: go-gin-sqlite, repo: gothinkster/golang-gin-realworld-example-app, sha: de2be2ab883217c609a22b3872f200d9fad9cfb9, path: /api/ping, env: {DB_PATH: /tmp/gorm.db}}
   # ── Java
   - {name: spring-petclinic, repo: spring-projects/spring-petclinic, sha: 3be767b4d6ebde5e331302c546d31a3e6884737c}
   - name: heroku-java
@@ -66,8 +66,7 @@ repositories:
   - name: do-rails
     repo: digitalocean/sample-rails
     sha: 088bf1b1e3f0bad5432b960672725f0a206a0cb9
-    needs: [postgres]
-    env: {DATABASE_URL: "postgresql://app:app@{postgres}:5432/app", SECRET_KEY_BASE: bench-only-bench-only-bench-only}
+    env: {SECRET_KEY_BASE: bench-only-bench-only-bench-only}
   # ── Repositories with a Dockerfile of their own, and more than one service
   - name: taskboard-crud
     repo: Yousefa7medmaher/taskboard-crud
