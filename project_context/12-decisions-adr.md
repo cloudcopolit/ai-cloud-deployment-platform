@@ -327,6 +327,14 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** Service accounts that belong to no person (needed later for large teams; until then every action in the audit log has a human behind it); OIDC from GitHub Actions to CloudPilot instead of a stored token (better for pipelines, planned: it needs no new permission model); OAuth device flow for the command line (planned with the same tokens underneath); JWTs as API tokens (cannot be revoked without a list, and then they are database rows anyway).
 **Consequences.** The prefix lets secret scanners find leaked tokens. Requests with a bearer token skip the check of the `Origin` header, which protects cookies, and their cookie is ignored.
 
+## ADR-054 · Programs for other people's machines are written in Go, with the standard library only — Accepted (2026-12-23)
+**Context.** Two programs run outside our servers: the `cloudpilot` command on laptops and in pipelines, and the agent on a customer's own server. Both hold a credential, both have to start on systems we do not choose, and the agent runs for months.
+**Decision.** One Go module, `go/`, without third-party packages. Every program is one static file for Linux, macOS and Windows on x86 and ARM. Builds are reproducible (CI builds twice and compares), releases carry checksums and a signed statement of the workflow that built them.
+- The programs are thin: rules, permissions and prices stay in the API. What they ask for is tested against an outline generated from the API.
+- The command sends results to standard output and everything else to standard error, has fixed exit codes, never takes a secret as an argument, sends its token only over HTTPS and only to the address it was stored for, and removes control characters from what others wrote.
+**Alternatives.** Python, which the backend uses (needs an interpreter and packages on the customer's machine); Node.js (the same, and a large tree of dependencies next to a credential); Rust (as good to ship, slower to write and to find people for); a framework such as cobra (comfort for a larger command; not worth the first dependency).
+**Consequences.** A third language in the repository, for a small and separate part. Go releases with security fixes have to be followed: `govulncheck` runs on every pull request and the version is in one file.
+
 ---
 
 ## Template

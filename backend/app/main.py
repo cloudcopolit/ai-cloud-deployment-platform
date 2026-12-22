@@ -41,6 +41,12 @@ app.add_middleware(
 )
 
 
+@app.get("/meta")
+def meta() -> dict[str, str]:
+    """For programs without a browser: where people open the same things."""
+    return {"app_url": settings.frontend_url}
+
+
 @app.get("/health/db")
 def health_db(db: DbSession):
     db.execute(text("SELECT 1"))

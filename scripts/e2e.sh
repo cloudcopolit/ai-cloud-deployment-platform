@@ -29,6 +29,12 @@ trap cleanup EXIT
 echo "==> starting the e2e stack (fake GitHub, isolated database)"
 $E2E up -d --build --wait db fake-github backend worker frontend
 
+if command -v go >/dev/null; then
+    echo "==> the cloudpilot command against the same API"
+    (cd go && go build -o "${TMPDIR:-/tmp}/cloudpilot" ./cmd/cloudpilot)
+    sh e2e/cli.sh "${TMPDIR:-/tmp}/cloudpilot" http://localhost:8100
+fi
+
 echo "==> running Playwright"
 cd frontend
 E2E_BASE_URL=http://localhost:3100 E2E_API_URL=http://localhost:8100 pnpm exec playwright test "$@"

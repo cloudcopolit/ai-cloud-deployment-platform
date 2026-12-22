@@ -30,6 +30,7 @@ run pytest-backend  "cd backend && $PY_BACKEND -m pytest -q -p no:cacheprovider 
 run pytest-ai       "cd ai && $PY_AI -m pytest -q -p no:cacheprovider -m 'not live_llm' --cov"
 run api-types       "scripts/dev/api-types.sh --check"
 run edge-function   "node --test infrastructure/opentofu/modules/edge/request.test.mjs"
+run go              "cd go && test -z \"\$(gofmt -l .)\" && go vet ./... && go test ./..."
 run frontend-lint   "cd frontend && pnpm lint"
 run frontend-types  "cd frontend && pnpm typecheck"
 run frontend-tests  "cd frontend && pnpm test"

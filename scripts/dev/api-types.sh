@@ -1,10 +1,12 @@
 #!/bin/sh
-# Regenerate what is derived from the backend: the frontend's API types and the reference pages in
-# project_context/generated. With --check: fail when any of them is stale.
+# Regenerate what is derived from the backend: the frontend's API types, the outline of the API the
+# Go programs are tested against, and the reference pages in project_context/generated.
+# With --check: fail when any of them is stale.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 PY_BACKEND=${PY_BACKEND:-python3}
-TARGET="$ROOT/frontend/src/lib/api"
+TYPES="$ROOT/frontend/src/lib/api/openapi.d.ts"
+OUTLINE="$ROOT/go/internal/api/testdata/outline.json"
 fresh=$(mktemp -d)
 trap 'rm -rf "$fresh"' EXIT
 
@@ -20,13 +22,15 @@ backend() {
 
 backend -m app.reference_docs "$ROOT/project_context/generated" "$@"
 backend -m app.openapi >"$fresh/openapi.json"
+backend -m app.openapi --outline >"$fresh/outline.json"
 (cd "$ROOT/frontend" && pnpm exec openapi-typescript "$fresh/openapi.json" -o "$fresh/openapi.d.ts" >/dev/null)
 
 if [ "${1:-}" = "--check" ]; then
-    if ! diff -q "$fresh/openapi.d.ts" "$TARGET/openapi.d.ts"; then
+    if ! diff -q "$fresh/openapi.d.ts" "$TYPES" || ! diff -q "$fresh/outline.json" "$OUTLINE"; then
         echo "The API types are stale: run scripts/dev/api-types.sh and commit the result." >&2
         exit 1
     fi
 else
-    cp "$fresh/openapi.d.ts" "$TARGET/openapi.d.ts"
+    cp "$fresh/openapi.d.ts" "$TYPES"
+    cp "$fresh/outline.json" "$OUTLINE"
 fi

@@ -1,16 +1,36 @@
-"""Print the API's OpenAPI document: `python -m app.openapi`.
-scripts/dev/api-types.sh turns it into the frontend's types, and CI fails when they are stale."""
+"""Print the API's OpenAPI document: `python -m app.openapi`. With `--outline`: only the routes and
+the fields of every answer and body, which the Go programs are tested against.
+scripts/dev/api-types.sh writes both, and CI fails when they are stale."""
 
 from __future__ import annotations
 
 import json
+import sys
+from typing import Any
 
 from app.main import app
 
 
-def document() -> str:
-    return json.dumps(app.openapi(), indent=1, sort_keys=True) + "\n"
+def outline(document: dict[str, Any]) -> dict[str, Any]:
+    routes = [
+        f"{method.upper()} {path}"
+        for path, operations in document["paths"].items()
+        for method in operations
+    ]
+    schemas = {
+        # true: the field can be null
+        name: {
+            field: any(option.get("type") == "null" for option in shape.get("anyOf", []))
+            for field, shape in sorted(schema["properties"].items())
+        }
+        for name, schema in document["components"]["schemas"].items()
+        if "properties" in schema
+    }
+    return {"routes": sorted(routes), "schemas": schemas}
 
 
 if __name__ == "__main__":
-    print(document(), end="")
+    found = app.openapi()
+    print(
+        json.dumps(outline(found) if "--outline" in sys.argv else found, indent=1, sort_keys=True)
+    )

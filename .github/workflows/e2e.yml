@@ -43,6 +43,13 @@ jobs:
             echo "::notice::scripts/e2e.sh or frontend/playwright.config.ts does not exist on this branch; E2E skipped."
           fi
 
+      - name: Set up Go
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/.go-version
+          cache: false
+
       - name: Set up Node.js
         if: steps.detect.outputs.present == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

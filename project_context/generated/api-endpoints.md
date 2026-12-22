@@ -111,6 +111,7 @@
 | Method | Path | Body | What it does |
 |---|---|---|---|
 | GET | `/health/db` |  | Health Db |
+| GET | `/meta` |  | For programs without a browser: where people open the same things. |
 
 ## projects
 

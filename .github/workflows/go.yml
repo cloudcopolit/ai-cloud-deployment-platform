@@ -1,0 +1,55 @@
+name: Go
+
+# The programs that run on other people's machines: the cloudpilot command and the host agent.
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev, testing]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: go
+
+jobs:
+  check:
+    name: Go checks and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go/.go-version
+          cache: false # nothing to download: the programs use the standard library only
+
+      - name: Formatting and vet
+        run: |
+          test -z "$(gofmt -l . | tee /dev/stderr)"
+          go vet ./...
+
+      - name: Tests (coverage at least 80%)
+        run: |
+          go test -race -coverpkg=./internal/... -coverprofile="$RUNNER_TEMP/cover" ./...
+          go tool cover -func="$RUNNER_TEMP/cover" | awk '/^total:/ { print; if ($3 + 0 < 80) exit 1 }'
+
+      - name: Known vulnerabilities (govulncheck)
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+      - name: Build for every system, twice with the same result
+        run: |
+          ../scripts/build-cli.sh 0.0.0 > "$RUNNER_TEMP/first"
+          ../scripts/build-cli.sh 0.0.0 | diff "$RUNNER_TEMP/first" -

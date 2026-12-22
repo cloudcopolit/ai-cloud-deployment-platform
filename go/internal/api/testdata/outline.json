@@ -1,0 +1,830 @@
+{
+ "routes": [
+  "DELETE /environments/{environment_id}",
+  "DELETE /environments/{environment_id}/domain",
+  "DELETE /teams/{team_id}/exceptions/{exception_id}",
+  "DELETE /teams/{team_id}/invitations/{invitation_id}",
+  "DELETE /teams/{team_id}/members/{user_id}",
+  "DELETE /teams/{team_id}/tokens/{token_id}",
+  "GET /analyses/{analysis_id}",
+  "GET /analyses/{analysis_id}/activity",
+  "GET /analyses/{analysis_id}/services",
+  "GET /architectures/{architecture_id}/versions/{version_number}",
+  "GET /architectures/{architecture_id}/versions/{version_number}/template",
+  "GET /auth/github/callback",
+  "GET /auth/github/login",
+  "GET /auth/google/callback",
+  "GET /auth/google/login",
+  "GET /auth/me",
+  "GET /aws-accounts/{account_id}/onboarding",
+  "GET /deliveries/{delivery_id}",
+  "GET /deployments/{deployment_id}",
+  "GET /deployments/{deployment_id}/audit",
+  "GET /environments/{environment_id}",
+  "GET /environments/{environment_id}/delivery",
+  "GET /environments/{environment_id}/domain",
+  "GET /environments/{environment_id}/estimate",
+  "GET /environments/{environment_id}/variables",
+  "GET /github/access",
+  "GET /health/db",
+  "GET /llm/providers",
+  "GET /meta",
+  "GET /network/egress-ip",
+  "GET /projects",
+  "GET /projects/{project_id}",
+  "GET /projects/{project_id}/analyses",
+  "GET /projects/{project_id}/architectures",
+  "GET /projects/{project_id}/deployments",
+  "GET /projects/{project_id}/environment-sizes",
+  "GET /projects/{project_id}/environments",
+  "GET /projects/{project_id}/repositories",
+  "GET /repositories/{repo_id}",
+  "GET /repositories/{repo_id}/analyses",
+  "GET /repositories/{repo_id}/branches",
+  "GET /repositories/{repo_id}/commits",
+  "GET /teams",
+  "GET /teams/{team_id}",
+  "GET /teams/{team_id}/audit",
+  "GET /teams/{team_id}/audit/actions",
+  "GET /teams/{team_id}/audit/export",
+  "GET /teams/{team_id}/audit/verification",
+  "GET /teams/{team_id}/aws-accounts",
+  "GET /teams/{team_id}/exceptions",
+  "GET /teams/{team_id}/invitations",
+  "GET /teams/{team_id}/members",
+  "GET /teams/{team_id}/projects",
+  "GET /teams/{team_id}/tokens",
+  "PATCH /environments/{environment_id}",
+  "PATCH /projects/{project_id}",
+  "PATCH /teams/{team_id}",
+  "PATCH /teams/{team_id}/members/{user_id}",
+  "POST /analyses/{analysis_id}/answers",
+  "POST /analyses/{analysis_id}/architectures",
+  "POST /analyses/{analysis_id}/cancel",
+  "POST /architectures/clarify",
+  "POST /architectures/{architecture_id}/versions/{version_number}/edit",
+  "POST /auth/dev-login",
+  "POST /auth/email-login",
+  "POST /auth/logout",
+  "POST /aws-accounts/{account_id}/verify",
+  "POST /deployments/{deployment_id}/apply",
+  "POST /deployments/{deployment_id}/approve",
+  "POST /deployments/{deployment_id}/cancel",
+  "POST /deployments/{deployment_id}/promote",
+  "POST /environments/{environment_id}/deliveries",
+  "POST /environments/{environment_id}/destroy",
+  "POST /environments/{environment_id}/domain",
+  "POST /environments/{environment_id}/estimate",
+  "POST /environments/{environment_id}/rollback",
+  "POST /invitations/accept",
+  "POST /invitations/preview",
+  "POST /projects/{project_id}/archive",
+  "POST /projects/{project_id}/deployments",
+  "POST /projects/{project_id}/environments",
+  "POST /projects/{project_id}/repositories",
+  "POST /repositories/{repo_id}/analyses",
+  "POST /repositories/{repo_id}/sync",
+  "POST /teams",
+  "POST /teams/{team_id}/aws-accounts",
+  "POST /teams/{team_id}/exceptions",
+  "POST /teams/{team_id}/invitations",
+  "POST /teams/{team_id}/projects",
+  "POST /teams/{team_id}/tokens",
+  "POST /webhooks/github",
+  "PUT /environments/{environment_id}/delivery",
+  "PUT /environments/{environment_id}/variables",
+  "PUT /repositories/{repo_id}/deployment-branch"
+ ],
+ "schemas": {
+  "AWSAccountConnectRequest": {
+   "aws_account_id": false,
+   "default_region": false
+  },
+  "AWSAccountRead": {
+   "aws_account_id": false,
+   "connected_at": false,
+   "default_region": false,
+   "external_id": false,
+   "external_id_enforced": true,
+   "id": false,
+   "last_verified_at": true,
+   "onboarding_stack": true,
+   "onboarding_version": true,
+   "role_arn": true,
+   "state_bucket": true,
+   "status": false,
+   "team_id": false,
+   "verification_message": true,
+   "verified_identity_arn": true
+  },
+  "ActivityRead": {
+   "analysis_id": false,
+   "attempts": false,
+   "cancel_requested": false,
+   "heartbeat_at": true,
+   "runs": false,
+   "status": false,
+   "terminal": false
+  },
+  "AgentRunRead": {
+   "agent_type": false,
+   "completed_at": true,
+   "duration_ms": true,
+   "error_code": true,
+   "error_message": true,
+   "id": false,
+   "input": true,
+   "model": true,
+   "output": true,
+   "started_at": true,
+   "status": false,
+   "tasks": false,
+   "usage": true
+  },
+  "AgentTaskRead": {
+   "completed_at": true,
+   "duration_ms": true,
+   "error_code": true,
+   "error_message": true,
+   "id": false,
+   "output": true,
+   "started_at": true,
+   "status": false,
+   "step_order": false,
+   "task_type": false
+  },
+  "AnalysisCreate": {
+   "branch": true,
+   "commit_sha": true
+  },
+  "AnalysisJobRead": {
+   "attempts": false,
+   "branch_name": true,
+   "cancel_requested": false,
+   "commit_id": false,
+   "commit_sha": false,
+   "completed_at": true,
+   "created_at": false,
+   "duration_ms": true,
+   "error_code": true,
+   "error_message": true,
+   "id": false,
+   "parent_analysis_id": true,
+   "project_id": false,
+   "report": true,
+   "repository_id": false,
+   "requested_by": true,
+   "services_count": false,
+   "started_at": true,
+   "status": false,
+   "terminal": false,
+   "user_answers": false,
+   "warnings": false
+  },
+  "AnswersCreate": {
+   "answers": false
+  },
+  "ApprovalDecisionRequest": {
+   "decision": false,
+   "plan_hash": false,
+   "reason": true
+  },
+  "ApprovalRead": {
+   "approved_by": true,
+   "consumed_at": true,
+   "decided_at": true,
+   "deployment_id": true,
+   "expires_at": true,
+   "id": false,
+   "plan_hash": true,
+   "reason": true,
+   "requested_at": false,
+   "requested_by": false,
+   "status": false
+  },
+  "ArchitectureClarifyRequest": {
+   "conversation_history": false
+  },
+  "ArchitectureClarifyResponse": {
+   "inferred_partial": false,
+   "questions": false,
+   "status": false,
+   "workload_profile": true
+  },
+  "ArchitectureEditRequest": {
+   "canvas_events": false,
+   "chat_message": true,
+   "format": false,
+   "network_mode": false,
+   "use_sam": false
+  },
+  "ArchitectureEditResponse": {
+   "applied_ops": false,
+   "conflicts": false,
+   "deploy_commands": false,
+   "diff_summary": false,
+   "template_yaml": false,
+   "validation": false,
+   "version": false
+  },
+  "ArchitectureGenerateRequest": {
+   "allow_blocked": false,
+   "name": true,
+   "region": false,
+   "workload_profile": true
+  },
+  "ArchitectureRead": {
+   "created_at": false,
+   "id": false,
+   "latest_version": true,
+   "name": false,
+   "project_id": false,
+   "status": false,
+   "updated_at": false,
+   "versions_count": false
+  },
+  "ArchitectureTemplateResponse": {
+   "deploy_commands": false,
+   "format": false,
+   "network_mode": false,
+   "region": false,
+   "stack_name": false,
+   "template_yaml": false,
+   "validation": false
+  },
+  "ArchitectureVersionRead": {
+   "architecture_data": false,
+   "architecture_id": false,
+   "created_at": false,
+   "created_by": true,
+   "id": false,
+   "monthly_cost": false,
+   "source_analysis_id": true,
+   "status": false,
+   "version_number": false
+  },
+  "AuditActions": {
+   "actions": false
+  },
+  "AuditEntryRead": {
+   "action": false,
+   "actor_user_id": true,
+   "created_at": false,
+   "details": false,
+   "entry_hash": false,
+   "id": false,
+   "ip": true,
+   "plan_hash": true,
+   "target_id": true,
+   "target_type": false
+  },
+  "AuditPage": {
+   "entries": false,
+   "next": true
+  },
+  "AuditVerification": {
+   "broken_entry_id": true,
+   "checked_at": false,
+   "entries": false,
+   "intact": false
+  },
+  "BranchRead": {
+   "id": false,
+   "is_default": false,
+   "is_deployment_branch": false,
+   "name": false,
+   "repository_id": false
+  },
+  "CacheSettings": {
+   "node_type": false,
+   "standby": false
+  },
+  "CommitRead": {
+   "author_name": true,
+   "branch_id": false,
+   "committed_at": false,
+   "id": false,
+   "message": false,
+   "repository_id": false,
+   "sha": false
+  },
+  "DatabaseSettings": {
+   "backup_days": false,
+   "final_snapshot": false,
+   "instance_class": false,
+   "max_storage_gb": false,
+   "multi_az": false,
+   "require_tls": false,
+   "storage_gb": false
+  },
+  "DeliveryCheck": {
+   "name": false,
+   "state": false
+  },
+  "DeliveryOverview": {
+   "approved_by": true,
+   "branches": false,
+   "has_webhook": false,
+   "recent": false,
+   "repository": true,
+   "rule": false
+  },
+  "DeliveryRead": {
+   "analysis_id": true,
+   "automatic": false,
+   "branch": false,
+   "checks": false,
+   "commit_message": false,
+   "commit_sha": false,
+   "completed_at": true,
+   "created_at": false,
+   "deployment_id": true,
+   "deployment_status": true,
+   "environment_id": false,
+   "id": false,
+   "reason": true,
+   "repository_id": false,
+   "status": false,
+   "terminal": false
+  },
+  "DeliveryRequest": {
+   "commit_sha": true
+  },
+  "DeliveryRule": {
+   "approval": false,
+   "branch": true,
+   "on_push": false,
+   "required_checks": false,
+   "show_on_github": false,
+   "undo_failed": false,
+   "wait_for_checks": false
+  },
+  "DeployedService": {
+   "command": true,
+   "cpu": false,
+   "image_uri": true,
+   "max_tasks": false,
+   "memory": false,
+   "min_tasks": false,
+   "name": false,
+   "path": true,
+   "release_command": true
+  },
+  "DeploymentBranchUpdate": {
+   "branch_name": false
+  },
+  "DeploymentCreateRequest": {
+   "allow_missing_variables": false,
+   "analysis_id": true,
+   "architecture_version_id": false,
+   "environment_id": false,
+   "source": false
+  },
+  "DeploymentEnvironment": {
+   "id": false,
+   "name": false,
+   "size": false
+  },
+  "DeploymentRead": {
+   "access": false,
+   "allowed_cidrs": false,
+   "analysis_id": false,
+   "approval": true,
+   "architecture_version_id": false,
+   "aws_account_id": false,
+   "cancel_requested": false,
+   "commit_id": false,
+   "commit_sha": false,
+   "completed_at": true,
+   "cost_estimate": true,
+   "created_at": false,
+   "created_by": true,
+   "destroy_check": true,
+   "details_hidden": false,
+   "domain": true,
+   "environment": false,
+   "error_code": true,
+   "error_message": true,
+   "from_repository": false,
+   "health": true,
+   "id": false,
+   "kind": false,
+   "monthly_budget_usd": true,
+   "monthly_cost_usd": true,
+   "outputs": true,
+   "permissions": false,
+   "plan_hash": true,
+   "plan_summary": true,
+   "policy_results": true,
+   "project_id": false,
+   "promoted_from_id": true,
+   "region": true,
+   "repository_id": false,
+   "resources": false,
+   "rollback_target_id": true,
+   "rolled_back_from_id": true,
+   "services": false,
+   "sessions": false,
+   "site": true,
+   "started_at": true,
+   "status": false,
+   "steps": false,
+   "terminal": false,
+   "trigger_type": false,
+   "url": true
+  },
+  "DeploymentStepRead": {
+   "completed_at": true,
+   "error_code": true,
+   "error_message": true,
+   "id": false,
+   "output_data": true,
+   "started_at": true,
+   "status": false,
+   "step_order": false,
+   "step_type": false
+  },
+  "DeploymentSummary": {
+   "commit_sha": false,
+   "completed_at": true,
+   "created_at": false,
+   "created_by": true,
+   "environment": false,
+   "error_code": true,
+   "error_message": true,
+   "id": false,
+   "kind": false,
+   "monthly_cost_usd": true,
+   "project_id": false,
+   "status": false,
+   "terminal": false
+  },
+  "DestroyRequest": {
+   "confirm": false
+  },
+  "DevLoginRequest": {
+   "github_user_id": false
+  },
+  "DnsRecord": {
+   "name": false,
+   "purpose": false,
+   "type": false,
+   "value": false
+  },
+  "DomainRead": {
+   "name": false,
+   "records": false,
+   "status": false
+  },
+  "DomainRequest": {
+   "name": false
+  },
+  "EgressIpRead": {
+   "cidr": false,
+   "ip": false,
+   "source": false
+  },
+  "EmailLoginRequest": {
+   "email": false,
+   "name": true
+  },
+  "EnvironmentCreateRequest": {
+   "aws_account_id": true,
+   "name": false,
+   "settings": false,
+   "size": false
+  },
+  "EnvironmentRead": {
+   "aws_account_id": true,
+   "created_at": false,
+   "four_eyes": false,
+   "has_infrastructure": false,
+   "id": false,
+   "latest_deployment_id": true,
+   "latest_deployment_status": true,
+   "live_deployment_id": true,
+   "name": false,
+   "pending_settings": false,
+   "permissions": false,
+   "project_id": false,
+   "protected": false,
+   "restricted": false,
+   "settings": false,
+   "size": false,
+   "updated_at": false,
+   "url": true
+  },
+  "EnvironmentSettings": {
+   "access": false,
+   "allowed_cidrs": false,
+   "cache": false,
+   "cpu": false,
+   "database": false,
+   "egress_ports": false,
+   "log_days": false,
+   "max_tasks": false,
+   "memory": false,
+   "min_tasks": false,
+   "monthly_budget_usd": false,
+   "services": false
+  },
+  "EnvironmentUpdateRequest": {
+   "aws_account_id": true,
+   "four_eyes": true,
+   "protected": true,
+   "restricted": true,
+   "settings": true
+  },
+  "EstimateLine": {
+   "basis": false,
+   "monthly_usd": false,
+   "part": false
+  },
+  "EstimateRead": {
+   "cache": false,
+   "database": true,
+   "lines": false,
+   "monthly_usd": false,
+   "pricing_as_of": false,
+   "region": false,
+   "services": false,
+   "site": false
+  },
+  "EstimateRequest": {
+   "settings": false
+  },
+  "ExceptionCreate": {
+   "environment_id": true,
+   "project_id": false,
+   "role": false,
+   "user_id": false
+  },
+  "ExceptionRead": {
+   "created_at": false,
+   "environment_id": true,
+   "environment_name": true,
+   "id": false,
+   "project_id": false,
+   "project_name": false,
+   "role": false,
+   "user_id": false,
+   "user_name": true
+  },
+  "GitHubAccessRead": {
+   "app_configured": false,
+   "app_install_url": true,
+   "app_installations": true,
+   "app_installations_usable": true,
+   "mode_for_public_repos": false,
+   "rate_limit_limit": true,
+   "rate_limit_remaining": true,
+   "token_configured": false,
+   "webhook_enabled": false
+  },
+  "HTTPValidationError": {
+   "detail": false
+  },
+  "ImageSource": {
+   "image_uri": false,
+   "type": false
+  },
+  "InfrastructureResourceRead": {
+   "aws_arn": true,
+   "aws_resource_id": true,
+   "id": false,
+   "region": false,
+   "resource_name": false,
+   "resource_type": false,
+   "status": false
+  },
+  "InvitationCreate": {
+   "email": true,
+   "github_login": true,
+   "role": false
+  },
+  "InvitationCreated": {
+   "created_at": false,
+   "email": true,
+   "expires_at": false,
+   "github_login": true,
+   "id": false,
+   "link": false,
+   "role": false
+  },
+  "InvitationKey": {
+   "key": false
+  },
+  "InvitationPreview": {
+   "invited_by": true,
+   "is_you": false,
+   "person": false,
+   "role": false,
+   "team_name": false
+  },
+  "InvitationRead": {
+   "created_at": false,
+   "email": true,
+   "expires_at": false,
+   "github_login": true,
+   "id": false,
+   "role": false
+  },
+  "JoinedTeam": {
+   "team_id": false
+  },
+  "MemberUpdate": {
+   "role": false
+  },
+  "OnboardingRead": {
+   "boundary_arn": false,
+   "cli_command": false,
+   "external_id": false,
+   "platform_principal_arn": false,
+   "quick_create_url": true,
+   "region": false,
+   "role_arn": false,
+   "stack_name": false,
+   "state_bucket": false,
+   "template": false
+  },
+  "ProjectCreate": {
+   "description": true,
+   "name": false
+  },
+  "ProjectRead": {
+   "created_at": false,
+   "deployment_count": false,
+   "description": true,
+   "id": false,
+   "name": false,
+   "permissions": true,
+   "repository_count": false,
+   "status": false,
+   "team_id": false,
+   "team_name": true,
+   "updated_at": false
+  },
+  "ProjectUpdate": {
+   "description": true,
+   "name": true
+  },
+  "PromoteDeploymentRequest": {
+   "allow_missing_variables": false,
+   "environment_id": false
+  },
+  "RepositoryConnect": {
+   "url": false
+  },
+  "RepositoryRead": {
+   "access_mode": false,
+   "branch_count": false,
+   "branches_truncated": false,
+   "connected_at": false,
+   "default_branch": false,
+   "deployment_branch": true,
+   "github_repository_id": false,
+   "id": false,
+   "is_private": false,
+   "last_synced_at": true,
+   "name": false,
+   "owner": false,
+   "project_id": false,
+   "updated_at": false,
+   "url": false
+  },
+  "RepositorySource": {
+   "type": false
+  },
+  "RollbackDeploymentRequest": {
+   "target_deployment_id": true
+  },
+  "ServiceEstimate": {
+   "name": false,
+   "size": false,
+   "worker": false
+  },
+  "ServiceSize": {
+   "cpu": false,
+   "max_tasks": false,
+   "memory": false,
+   "min_tasks": false
+  },
+  "SizeRead": {
+   "monthly_usd": false,
+   "settings": false,
+   "size": false
+  },
+  "TeamAuditEntry": {
+   "action": false,
+   "actor_name": true,
+   "actor_user_id": true,
+   "created_at": false,
+   "details": false,
+   "entry_hash": false,
+   "id": false,
+   "ip": true,
+   "plan_hash": true,
+   "target_id": true,
+   "target_name": true,
+   "target_type": false
+  },
+  "TeamCreate": {
+   "name": false
+  },
+  "TeamMemberRead": {
+   "avatar_url": true,
+   "email": true,
+   "joined_at": false,
+   "name": true,
+   "role": false,
+   "user_id": false
+  },
+  "TeamRead": {
+   "created_at": false,
+   "id": false,
+   "member_count": false,
+   "name": false,
+   "permissions": false,
+   "plan_code": false,
+   "project_count": false,
+   "role": false
+  },
+  "TeamUpdate": {
+   "name": false
+  },
+  "TokenCreate": {
+   "expires_in_days": false,
+   "name": false,
+   "scopes": false
+  },
+  "TokenCreated": {
+   "created_at": false,
+   "expires_at": false,
+   "id": false,
+   "last_used_at": true,
+   "name": false,
+   "prefix": false,
+   "scopes": false,
+   "token": false,
+   "user_id": false,
+   "user_name": true
+  },
+  "TokenRead": {
+   "created_at": false,
+   "expires_at": false,
+   "id": false,
+   "last_used_at": true,
+   "name": false,
+   "prefix": false,
+   "scopes": false,
+   "user_id": false,
+   "user_name": true
+  },
+  "TokenResponse": {
+   "access_token": false,
+   "token_type": false
+  },
+  "UserRead": {
+   "avatar_url": true,
+   "email": true,
+   "github_user_id": false,
+   "id": false,
+   "name": true
+  },
+  "ValidationError": {
+   "ctx": false,
+   "input": false,
+   "loc": false,
+   "msg": false,
+   "type": false
+  },
+  "VariableRead": {
+   "kind": false,
+   "name": false,
+   "plain_value": true,
+   "updated_at": false
+  },
+  "VariableWrite": {
+   "kind": false,
+   "name": false,
+   "value": false
+  },
+  "VariablesRead": {
+   "missing": false,
+   "pending": false,
+   "variables": false
+  },
+  "VariablesUpdateRequest": {
+   "remove": false,
+   "set": false
+  },
+  "WorkloadProfileInput": {
+   "availability_target": false,
+   "avg_requests_per_user_per_day": false,
+   "expected_users": false,
+   "monthly_data_growth_gb": false,
+   "peak_to_avg_ratio": false,
+   "region": false
+  }
+ }
+}
