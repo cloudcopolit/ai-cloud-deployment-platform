@@ -14,7 +14,8 @@ export function Hero() {
         </h1>
 
         <p className="mt-3 xl:text-xl text-base text-muted-foreground font-medium text-balance text-center xl:w-1/2">
-          Connect your repository and let CloudPilot prepare deployment plans for you.
+          Connect a repository. CloudPilot works out what it needs, shows the exact changes and the price, and deploys
+          to your own AWS account when you approve.
         </p>
 
         <GithubButton buttonClass="mt-5 w-50 h-15 font-bold text-lg" iconClass="size-7!" />

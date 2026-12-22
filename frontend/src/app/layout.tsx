@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import { ThemeProvider } from '@/components/app/theme'
 import { Toaster } from '@/components/ui/sonner'
+import { SITE, SITE_URL } from '@/lib/site'
 import './globals.css'
 
 /* Files come from @fontsource/rajdhani, so neither the build nor the browser contacts Google. */
@@ -56,10 +57,10 @@ const rajdhaniExt = localFont({
 })
 
 export const metadata: Metadata = {
-  title: { default: 'CloudPilot', template: '%s · CloudPilot' },
-  description:
-    'CloudPilot reads your GitHub repository, explains what it found, and has AI agents propose an AWS architecture you review and approve.',
-  applicationName: 'CloudPilot'
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE.name, template: `%s · ${SITE.name}` },
+  description: SITE.description,
+  applicationName: SITE.name
 }
 
 export const viewport: Viewport = {

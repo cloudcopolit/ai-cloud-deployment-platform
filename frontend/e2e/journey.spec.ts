@@ -67,7 +67,7 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0) // closed, incl. its exit animation
   await page.getByRole('button', { name: 'About the Architect agent' }).first().click()
-  await expect(page.getByRole('dialog')).toContainText('Writes Terraform')
+  await expect(page.getByRole('dialog')).toContainText('Writes infrastructure code')
   await page.keyboard.press('Escape')
   // wait for the exit animation: axe measures contrast through a fading backdrop otherwise
   await expect(page.getByRole('dialog')).toHaveCount(0)

@@ -1,79 +1,71 @@
-import {
-  Activity,
-  Cpu,
-  GitBranch,
-  Server,
-  Terminal,
-  Layers,
-  Shield,
-  FileText,
-  Users
-} from 'lucide-react'
+import { FileText, GitBranch, KeyRound, Layers, Rocket, Scale, SearchCheck, Shield, Users } from 'lucide-react'
+
+/* Only what works today. A feature gets a line here when customers can use it, not before. */
 
 export const steps = [
   {
     step: '01',
     title: 'Connect GitHub',
-    desc: 'Select your existing repository and branch with one click.',
+    desc: 'Choose a repository, a branch and a commit.',
     icon: GitBranch
   },
   {
     step: '02',
-    title: 'AI Analyzes',
-    desc: 'Specialized agents understand your application and runtime dependencies.',
-    icon: Cpu
+    title: 'See what it needs',
+    desc: 'CloudPilot reads the code: runtime, port, database and variables, with the file behind every finding.',
+    icon: SearchCheck
   },
   {
     step: '03',
-    title: 'Provision & Deploy',
-    desc: 'Review your AWS architecture and deploy securely using Terraform and Ansible.',
-    icon: Server
+    title: 'Review the plan',
+    desc: 'The exact changes in your AWS account and what they cost a month, before anything happens.',
+    icon: Scale
   },
   {
     step: '04',
-    title: 'Monitor & Heal',
-    desc: 'Detect incidents, diagnose failures, and recover infrastructure automatically.',
-    icon: Activity
+    title: 'Approve and deploy',
+    desc: 'The image is built in your account and goes live over HTTPS. A version that does not start is rolled back.',
+    icon: Rocket
   }
 ]
 
 export const features = [
   {
-    title: 'Intelligent Code Analysis',
-    desc: 'Automatically detect frameworks, dependencies, ports, environment configurations, and application requirements without manual setup files.',
-    icon: Terminal
+    title: 'No Dockerfile needed',
+    desc: 'CloudPilot writes one for Node.js, Python, Go, Java and Ruby applications, with pinned base images and a reason for every choice. Your own Dockerfile always wins.',
+    icon: FileText
   },
   {
-    title: 'Automated AWS Infrastructure',
-    desc: 'Generate secure, scalable production infrastructure using battle-tested Terraform modules and Ansible playbooks tailored to your stack.',
+    title: 'Environments',
+    desc: 'Development, staging and production, each with its own size, database, variables, domain and budget. Promote the same version from one to the next.',
     icon: Layers
   },
   {
-    title: 'Real-Time Monitoring',
-    desc: 'Track application health, performance bottlenecks, container logs, and cloud resource metrics from a unified developer dashboard.',
-    icon: Activity
+    title: 'HTTPS from the first deployment',
+    desc: 'Every environment gets a secure address of its own. Add your domain and the certificate is issued and renewed for free.',
+    icon: Shield
   },
   {
-    title: 'AI Self-Healing',
-    desc: 'Diagnose unexpected production incidents and execute safe recovery actions autonomously, with optional human approval workflows.',
-    icon: Cpu
+    title: 'Secrets stay with you',
+    desc: 'Secret values go straight to AWS Secrets Manager in your account. CloudPilot keeps their names and can never show the values.',
+    icon: KeyRound
   }
 ]
 
 export const controls = [
   {
-    title: 'Secure AWS Access',
-    desc: 'Role-based access control and least-privilege IAM permissions ensure your AWS environment remains fully secured.',
+    title: 'Your AWS account',
+    desc: 'CloudPilot works through a role you create and can delete at any time. It never asks for AWS keys and cannot touch what it did not create.',
     icon: Shield
   },
   {
-    title: 'Human-in-the-Loop',
-    desc: 'Sensitive infrastructure changes, scaling limits, and destructive updates always require explicit team member approval.',
+    title: 'You approve every change',
+    desc: 'An admin approves one exact plan. If anything in the plan changes, the approval no longer counts.',
     icon: Users
   },
   {
-    title: 'Transparent Operations',
-    desc: 'Review every generated infrastructure plan, deployment log, and AI-driven recovery action before and after execution.',
+    title: 'Nothing hidden',
+    desc: 'The price is itemised, every action is in an audit trail, and you can take the infrastructure code with you.',
     icon: FileText
   }
 ]

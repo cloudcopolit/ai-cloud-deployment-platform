@@ -106,7 +106,7 @@ async function VersionContent({ params, searchParams }: { params: Params; search
           <p className="font-display text-lg font-semibold">The Architect agent proposed this design</p>
           <p className="text-sm text-muted-foreground">
             Built from the analysis report: every component says why it is there. Nothing in AWS changes until a
-            Terraform plan is shown to you and an ADMIN or OWNER approves that exact plan.
+            plan is shown to you and an ADMIN or OWNER approves that exact plan.
           </p>
         </div>
         <dl className="grid grid-cols-3 gap-4 text-center">
