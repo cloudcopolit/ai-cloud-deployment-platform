@@ -62,6 +62,11 @@ SHARED_IMAGES = {
     "static": "public.ecr.aws/nginx/nginx-unprivileged:stable-trixie",
     "distroless-static": "gcr.io/distroless/static-debian13:nonroot",
     "debian-slim": "public.ecr.aws/docker/library/debian:trixie-slim",
+    # what CloudPilot runs next to an application on a customer's own server
+    "server-proxy": "public.ecr.aws/docker/library/caddy:2-alpine",
+    "server-postgres": "public.ecr.aws/docker/library/postgres:17-trixie",
+    "server-mysql": "public.ecr.aws/docker/library/mysql:8.4",
+    "server-cache": "public.ecr.aws/valkey/valkey:8-trixie",
 }
 REQUIRED_PLATFORMS = {"linux/amd64", "linux/arm64"}
 MANIFEST_TYPES = ", ".join(
