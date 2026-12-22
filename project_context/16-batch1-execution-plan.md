@@ -10,7 +10,7 @@ Constraints found in the code (plan around them):
 
 ## Workstreams (in order)
 
-### WS0 · Housekeeping (day 1)
+### WS0 · Housekeeping
 - Next.js → ≥16.4.5; orjson → patched version; re-run `pip-audit`/`pnpm audit`.
 - Self-host Rajdhani: `@fontsource/rajdhani` (npm) or `next/font/local` with committed woff2; build works offline.
 - `deploy.yml`: skip cleanly when the AWS role/environment variables are absent (no red runs).
@@ -66,6 +66,20 @@ Constraints found in the code (plan around them):
 - Status/severity chips (shape + symbol + text), question cards for BLOCKED answers, data states with request id.
 - Files tab with lazy Monaco showing the generated Dockerfile/.dockerignore; env vars & secrets table; deploy timeline with build logs.
 - Self-hosted fonts; SEO basics on the public pages (metadata, sitemap.ts, robots.ts, OG image, JSON-LD) and `noindex` on the app; bundle budget check in `pnpm build`.
+
+### Additions from the Dec 22 designs
+
+| Workstream | Added scope | Design |
+|---|---|---|
+| WS0 | `/projects` fixed query count, `scripts/dev/quick-check.sh` and `gate.sh`, deploy workflow behind `DEPLOY_ENABLED` | `28` |
+| WS1 | Provider model, `BuildPlan` contract, determinism kit (golden files, shuffled input, purity scan) | `19` |
+| WS3 | Quick-create link with callback instead of copying the role ARN, Connections page | `24` |
+| WS4 | Block manifests; autoscaling and size presets (min/max tasks); RDS storage autoscaling; Multi-AZ in the prod preset; scaling readiness findings | `20`, `25` |
+| WS6 | One Secrets Manager secret per environment, versions pinned per release, apply = rolling restart | `23` |
+| WS7 | Anything critical for a client is an explicit choice, off by default | `29`, `30` |
+| Cross-cutting | Tool registry v1 (typed tools, risk tiers, envelope); plain-language plan; benchmark corpus growth; batch report | `20`, `29`, `batch-reports/` |
+
+Owner decisions for the admin consoles (`31`): staff sign in with GitHub organization SSO; refunds above $100 need a second person; restricted environments are on every paid plan.
 
 ## Acceptance for the batch PR
 

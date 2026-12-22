@@ -1,16 +1,58 @@
 import type { Metadata, Viewport } from 'next'
-import { Rajdhani } from 'next/font/google'
+import localFont from 'next/font/local'
 import { ThemeProvider } from '@/components/app/theme'
 import { Toaster } from '@/components/ui/sonner'
 import './globals.css'
 
-/* Self-hosted at build time by next/font: no request to Google from the browser. */
+/* Files come from @fontsource/rajdhani, so neither the build nor the browser contacts Google. */
 /* Rajdhani ships 300–700; only the weights the UI uses are loaded. */
-const rajdhani = Rajdhani({
-  subsets: ['latin-ext', 'latin'],
-  weight: ['400', '500', '600', '700'],
+const rajdhani = localFont({
+  src: [
+    {
+      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-400-normal.woff2',
+      weight: '400'
+    },
+    {
+      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-500-normal.woff2',
+      weight: '500'
+    },
+    {
+      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-600-normal.woff2',
+      weight: '600'
+    },
+    {
+      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-700-normal.woff2',
+      weight: '700'
+    }
+  ],
   variable: '--font-rajdhani',
   display: 'swap'
+})
+
+/* Accented Latin letters (names, places). Not preloaded: most pages never need it. */
+const rajdhaniExt = localFont({
+  src: [
+    {
+      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-ext-400-normal.woff2',
+      weight: '400'
+    },
+    {
+      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-ext-500-normal.woff2',
+      weight: '500'
+    },
+    {
+      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-ext-600-normal.woff2',
+      weight: '600'
+    },
+    {
+      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-ext-700-normal.woff2',
+      weight: '700'
+    }
+  ],
+  variable: '--font-rajdhani-ext',
+  display: 'swap',
+  preload: false,
+  adjustFontFallback: false
 })
 
 export const metadata: Metadata = {
@@ -29,7 +71,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className={rajdhani.variable}>
+    <html lang="en" suppressHydrationWarning className={`${rajdhani.variable} ${rajdhaniExt.variable}`}>
       <body className="min-h-screen bg-background antialiased">
         <ThemeProvider>
           {children}

@@ -179,8 +179,8 @@ The permission-set change (A1) comes first: every later page depends on it, and 
 | Settings sprawl | one settings object per environment, presets, "changed from default" marker |
 | Staff act without the customer knowing | anything touching a team is mirrored into that team's own audit log |
 
-## 10. Open decisions for the owner
+## 10. Decisions (owner, Dec 22, 2026)
 
-1. Staff identity: Google Workspace or GitHub organization SSO.
-2. Refund limit above which a second person is required.
-3. Whether restricted environments are on every paid plan (proposed) or Team/Enterprise only.
+1. Staff identity: GitHub organization SSO, with MFA required by the organization.
+2. Refunds above $100 need a second staff member.
+3. Restricted environments are available on every paid plan.

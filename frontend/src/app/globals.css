@@ -58,9 +58,9 @@
 }
 
 :root {
-  /* Share Tech for all UI and display type (loaded in app/layout.tsx) */
-  --font-primary: var(--font-rajdhani), ui-sans-serif sans-serif;
-  --font-display: var(--font-rajdhani), var(--font-primary);
+  /* Rajdhani for all UI and display type (loaded in app/layout.tsx) */
+  --font-primary: var(--font-rajdhani), var(--font-rajdhani-ext), ui-sans-serif, sans-serif;
+  --font-display: var(--font-primary);
 
   --brand-blue: hsl(222, 100%, 59%); /* #2f6bff */
   --brand-teal: hsl(174, 79%, 46%); /* #19d3c5 */

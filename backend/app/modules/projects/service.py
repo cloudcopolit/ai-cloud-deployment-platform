@@ -1,37 +1,55 @@
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.core.errors import NotFound, QuotaExceeded
 from app.core.permissions import check_team_role
-from app.models import Plan, Project, Repository, Subscription, Team, TeamMember, User
+from app.models import Deployment, Plan, Project, Repository, Subscription, Team, TeamMember, User
 from app.modules.projects.schemas import ProjectCreate, ProjectRead, ProjectUpdate
 
 
-def _to_project_read(db: Session, project: Project) -> ProjectRead:
-    repo_count = (
-        db.scalar(
-            select(func.count()).select_from(Repository).where(Repository.project_id == project.id)
+def _rows_per_project(
+    db: Session, project_column: InstrumentedAttribute[UUID], project_ids: Sequence[UUID]
+) -> dict[UUID, int]:
+    """Count rows grouped by project in one query."""
+    rows = db.execute(
+        select(project_column, func.count())
+        .where(project_column.in_(project_ids))
+        .group_by(project_column)
+    )
+    return {project_id: count for project_id, count in rows.tuples()}  # noqa: C416 -- typed rows
+
+
+def _to_project_reads(db: Session, projects: Sequence[Project]) -> list[ProjectRead]:
+    """Read models for many projects with a fixed number of queries, however long the list is."""
+    if not projects:
+        return []
+    project_ids = [p.id for p in projects]
+    repo_counts = _rows_per_project(db, Repository.project_id, project_ids)
+    deployment_counts = _rows_per_project(db, Deployment.project_id, project_ids)
+    teams = db.scalars(select(Team).where(Team.id.in_({p.team_id for p in projects})))
+    team_names = {team.id: team.name for team in teams}
+    return [
+        ProjectRead(
+            id=p.id,
+            team_id=p.team_id,
+            team_name=team_names.get(p.team_id),
+            name=p.name,
+            description=p.description,
+            status=p.status,
+            created_at=p.created_at,
+            updated_at=p.updated_at,
+            repository_count=repo_counts.get(p.id, 0),
+            deployment_count=deployment_counts.get(p.id, 0),
         )
-        or 0
-    )
+        for p in projects
+    ]
 
-    team = db.get(Team, project.team_id)
-    team_name = team.name if team else None
 
-    return ProjectRead(
-        id=project.id,
-        team_id=project.team_id,
-        team_name=team_name,
-        name=project.name,
-        description=project.description,
-        status=project.status,
-        created_at=project.created_at,
-        updated_at=project.updated_at,
-        repository_count=repo_count,
-        deployment_count=0,
-    )
+def _to_project_read(db: Session, project: Project) -> ProjectRead:
+    return _to_project_reads(db, [project])[0]
 
 
 def list_team_projects(
@@ -45,7 +63,7 @@ def list_team_projects(
     query = query.order_by(Project.created_at.desc())
 
     projects = db.scalars(query).all()
-    return [_to_project_read(db, p) for p in projects]
+    return _to_project_reads(db, projects)
 
 
 def list_user_projects(
@@ -59,7 +77,7 @@ def list_user_projects(
     query = query.order_by(Project.created_at.desc())
 
     projects = db.scalars(query).all()
-    return [_to_project_read(db, p) for p in projects]
+    return _to_project_reads(db, projects)
 
 
 def get_project_details(db: Session, project_id: UUID, user: User) -> ProjectRead:
