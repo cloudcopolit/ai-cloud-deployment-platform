@@ -1,0 +1,47 @@
+name: Base images
+
+# Refreshes the catalog of supported runtimes and pinned base images the Dockerfile generator uses
+# (ai/src/cloudpilot_ai/deployment/dockerfile/data/catalog.json). Read-only: it publishes the new
+# catalog as an artifact and in the log; a person reviews and commits it.
+
+on:
+  push:
+    branches: ["feat/**"]
+    paths:
+      - ai/tools/refresh_base_images.py
+      - .github/workflows/base-images.yml
+  schedule:
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: base-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    name: Resolve supported runtimes and digests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the script's two dependencies
+        run: python -m pip install httpx==0.28.1 PyYAML==6.0.3
+
+      - name: Refresh the catalog
+        run: python ai/tools/refresh_base_images.py --print
+
+      - name: Show what changed
+        run: git --no-pager diff --stat -- ai/src || true
