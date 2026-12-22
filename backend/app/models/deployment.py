@@ -10,6 +10,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    column,
     func,
     text,
 )
@@ -58,7 +59,6 @@ IN_PROGRESS = (
     "DESTROY_QUEUED",
     "DESTROYING",
 )
-IN_PROGRESS_SQL = ",".join(f"'{s}'" for s in IN_PROGRESS)
 DEPLOYMENT_STATUSES_SQL = ",".join(f"'{s}'" for s in DEPLOYMENT_STATUSES)
 
 
@@ -74,7 +74,7 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
             "uq_deployments_in_progress",
             "environment_id",
             unique=True,
-            postgresql_where=text(f"status IN ({IN_PROGRESS_SQL})"),
+            postgresql_where=column("status").in_(IN_PROGRESS),
         ),
     )
 

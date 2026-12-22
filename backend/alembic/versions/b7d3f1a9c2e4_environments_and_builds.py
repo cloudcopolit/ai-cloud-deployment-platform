@@ -50,7 +50,7 @@ IN_PROGRESS = (
     "DESTROY_QUEUED",
     "DESTROYING",
 )
-OLD_ACTIVE = "'QUEUED', 'PLANNING', 'AWAITING_APPROVAL', 'APPLYING'"
+OLD_ACTIVE = ("QUEUED", "PLANNING", "AWAITING_APPROVAL", "APPLYING")
 
 
 def _listed(values: Sequence[str]) -> str:
@@ -195,7 +195,7 @@ def upgrade() -> None:
         "deployments",
         ["environment_id"],
         unique=True,
-        postgresql_where=sa.text(f"status IN ({_listed(IN_PROGRESS)})"),
+        postgresql_where=sa.column("status").in_(IN_PROGRESS),
     )
 
 
@@ -231,7 +231,7 @@ def downgrade() -> None:
             "deployments",
             [column, "environment"],
             unique=True,
-            postgresql_where=sa.text(f"{column} IS NOT NULL AND status IN ({OLD_ACTIVE})"),
+            postgresql_where=sa.column(column).is_not(None) & sa.column("status").in_(OLD_ACTIVE),
         )
     op.drop_index("ix_deployments_environment_id", table_name="deployments")
     op.drop_constraint(
