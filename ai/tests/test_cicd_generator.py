@@ -1,9 +1,10 @@
-"""Tests for Phase 4 CI/CD pipeline & hardened Dockerfile generator."""
+"""Tests for Phase 4 CI/CD pipeline generator."""
 
 from __future__ import annotations
 
 import uuid
 
+import pytest
 from cloudpilot_ai.contracts import (
     ArchitecturePlan,
     Component,
@@ -81,11 +82,8 @@ def test_build_all_four_cicd_targets() -> None:
     assert gl.file_path == ".gitlab-ci.yml"
     assert "when: manual" in gl.content
 
-    df = build_cicd_artifact(plan, target="dockerfile", runtime="python", port=8000)
-    assert df.validation.valid is True
-    assert df.file_path == "Dockerfile"
-    assert "USER appuser" in df.content
-    assert "EXPOSE 8000" in df.content
+    with pytest.raises(ValueError, match="No CI/CD template"):
+        build_cicd_artifact(plan, target="dockerfile")
 
 
 def test_cicd_validator_blocks_hardcoded_secrets_and_root_docker() -> None:
@@ -178,7 +176,6 @@ def test_github_actions_can_require_staging_before_production() -> None:
 
 
 def test_github_actions_staging_guards_and_arm64_qemu() -> None:
-    import pytest
 
     arm_plan = _sample_plan()
     arm_plan.components[1].config["cpu_architecture"] = "ARM64"

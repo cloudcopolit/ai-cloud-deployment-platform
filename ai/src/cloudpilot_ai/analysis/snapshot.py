@@ -14,10 +14,10 @@ from dataclasses import dataclass, field
 
 from cloudpilot_ai.analysis.files import (
     LANGUAGE_BY_EXT,
-    READ_PRIORITY,
     Kind,
     classify,
     is_skipped,
+    read_priority,
 )
 from cloudpilot_ai.contracts import ErrorCode, Stage
 from cloudpilot_ai.errors import AgentError, Budget
@@ -99,24 +99,25 @@ def take_snapshot(
             language_bytes[language] += entry.size
 
     sizes = {e.path: e.size for e in listing.entries}
-    candidates: list[str] = []
+    priority: dict[str, int] = {}
     for p, k in kinds.items():
+        order = read_priority(p, k)
         if sizes.get(p, 0) > MAX_FILE_BYTES:
             _record_skip("budget_or_unreadable", p)
-        elif k not in READ_PRIORITY:
+        elif order is None:
             _record_skip("low_signal", p)
         else:
-            candidates.append(p)
+            priority[p] = order
     # Source files: likely config / entry / health files first, then shallow and small.
     all_sources = sorted(
-        (p for p in candidates if kinds[p] is Kind.SOURCE),
+        (p for p in priority if kinds[p] is Kind.SOURCE),
         key=lambda p: (not SIGNAL_NAME.search(p.rsplit("/", 1)[-1]), p.count("/"), sizes.get(p, 0)),
     )
     sources = all_sources[:MAX_SOURCE_FILES]
     for extra_src in all_sources[MAX_SOURCE_FILES:]:
         _record_skip("low_signal", extra_src)
-    chosen = [p for p in candidates if kinds[p] is not Kind.SOURCE] + sources
-    chosen.sort(key=lambda p: (READ_PRIORITY[kinds[p]], p.count("/"), p))
+    chosen = [p for p in priority if kinds[p] is not Kind.SOURCE] + sources
+    chosen.sort(key=lambda p: (priority[p], p.count("/"), p))
 
     truncated = listing.truncated
     selected: list[str] = []

@@ -39,7 +39,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-cloudpilot_ai = ["py.typed"]
+cloudpilot_ai = ["py.typed", "deployment/dockerfile/data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

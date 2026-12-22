@@ -19,7 +19,6 @@ from cloudpilot_ai.deployment.cicd_generator import (
     build_cicd_artifact,
     generate_github_actions,
     generate_gitlab_ci,
-    generate_hardened_dockerfile,
     generate_jenkinsfile,
     validate_cicd_artifact,
 )
@@ -43,7 +42,6 @@ __all__ = [
     "generate_cfn_template",
     "generate_github_actions",
     "generate_gitlab_ci",
-    "generate_hardened_dockerfile",
     "generate_jenkinsfile",
     "generate_tf_template",
     "validate_ansible_playbook",

@@ -503,46 +503,6 @@ def generate_gitlab_ci(
     return yaml.safe_dump(doc, sort_keys=False)
 
 
-def generate_hardened_dockerfile(
-    *,
-    runtime: Literal["python", "node", "go", "java"] = "python",
-    port: int = 8000,
-) -> str:
-    """Generate a multi-stage, non-root hardened production Dockerfile."""
-    if runtime == "node":
-        return (
-            "FROM node:22-alpine AS builder\nWORKDIR /app\nCOPY package*.json ./\n"
-            "RUN npm ci --omit=dev\nCOPY . .\n\n"
-            "FROM node:22-alpine\nWORKDIR /app\n"
-            "RUN addgroup -S app && adduser -S app -G app\n"
-            "COPY --from=builder /app /app\nUSER app\n"
-            f'EXPOSE {port}\nCMD ["node", "index.js"]\n'
-        )
-    if runtime == "go":
-        return (
-            "FROM golang:1.23-alpine AS builder\nWORKDIR /src\nCOPY . .\n"
-            "RUN CGO_ENABLED=0 go build -o /out/server .\n\n"
-            "FROM gcr.io/distroless/static-debian12:nonroot\n"
-            "COPY --from=builder /out/server /server\nUSER nonroot:nonroot\n"
-            f'EXPOSE {port}\nENTRYPOINT ["/server"]\n'
-        )
-    if runtime == "java":
-        return (
-            "FROM eclipse-temurin:21-jre-alpine\nWORKDIR /app\n"
-            "RUN addgroup -S app && adduser -S app -G app\n"
-            "COPY target/*.jar app.jar\nUSER app\n"
-            f'EXPOSE {port}\nENTRYPOINT ["java", "-jar", "app.jar"]\n'
-        )
-    return (
-        "FROM python:3.12-slim AS builder\nWORKDIR /app\nCOPY requirements.txt .\n"
-        "RUN pip install --no-cache-dir --prefix=/install -r requirements.txt\n\n"
-        "FROM python:3.12-slim\nWORKDIR /app\n"
-        "RUN useradd --create-home --uid 10001 appuser\n"
-        "COPY --from=builder /install /usr/local\nCOPY . .\nUSER appuser\n"
-        f'EXPOSE {port}\nCMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "{port}"]\n'
-    )
-
-
 def _validate_oidc(parsed: dict[Any, Any], issues: list[str]) -> None:
     events = parsed.get("on", parsed.get(True))
     if not isinstance(events, dict) or not events or set(events) - {"push", "workflow_dispatch"}:
@@ -747,10 +707,9 @@ def build_cicd_artifact(
     target: CicdTarget = "github_actions",
     service_name: str = "cloudpilot-app",
     iac_tool: Literal["terraform", "cloudformation"] = "terraform",
-    runtime: Literal["python", "node", "go", "java"] = "python",
-    port: int = 8000,
 ) -> CicdArtifact:
-    """Build and validate a complete CI/CD or hardened Dockerfile artifact."""
+    """Build and validate a complete CI/CD artifact. Dockerfiles need repository facts and come
+    from ``cloudpilot_ai.deployment.dockerfile``."""
     if target == "github_actions":
         fpath = ".github/workflows/cloudpilot-deploy.yml"
         content = generate_github_actions(plan, service_name=service_name, iac_tool=iac_tool)
@@ -761,8 +720,7 @@ def build_cicd_artifact(
         fpath = ".gitlab-ci.yml"
         content = generate_gitlab_ci(plan, service_name=service_name, iac_tool=iac_tool)
     else:
-        fpath = "Dockerfile"
-        content = generate_hardened_dockerfile(runtime=runtime, port=port)
+        raise ValueError(f"No CI/CD template for {target}.")
 
     val = validate_cicd_artifact(target, content)
     return CicdArtifact(

@@ -207,6 +207,7 @@ class Kind(StrEnum):
     TERRAFORM = "terraform"
     K8S = "k8s"
     PLATFORM = "platform"  # Procfile, vercel.json, fly.toml, serverless.yml, …
+    TOOLCHAIN = "toolchain"  # pinned runtime and package manager versions
     APP_CONFIG = "app_config"  # application.properties/yml, next.config.*, …
     ENTRY = "entry"
     STATIC_INDEX = "static_index"
@@ -239,7 +240,9 @@ LOCKFILES = frozenset(
         "package-lock.json",
         "yarn.lock",
         "pnpm-lock.yaml",
+        "bun.lock",
         "bun.lockb",
+        "npm-shrinkwrap.json",
         "poetry.lock",
         "Pipfile.lock",
         "uv.lock",
@@ -248,6 +251,20 @@ LOCKFILES = frozenset(
         "Gemfile.lock",
         "composer.lock",
         "gradle.lockfile",
+    }
+)
+# Lockfiles whose text names the runtime or the package manager version.
+READ_LOCKFILES = frozenset({"pnpm-lock.yaml", "Gemfile.lock"})
+TOOLCHAIN_FILES = frozenset(
+    {
+        ".nvmrc",
+        ".node-version",
+        ".python-version",
+        ".ruby-version",
+        ".tool-versions",
+        ".yarnrc.yml",
+        "pnpm-workspace.yaml",
+        "runtime.txt",
     }
 )
 PLATFORM_FILES = frozenset(
@@ -340,6 +357,8 @@ def classify(path: str) -> Kind:
         return Kind.MANIFEST
     if name in LOCKFILES:
         return Kind.LOCKFILE
+    if name in TOOLCHAIN_FILES:
+        return Kind.TOOLCHAIN
     if re.match(r"^requirements([._-][\w-]+)?\.(txt|in)$", lower):
         return Kind.MANIFEST
     if name == "Dockerfile" or lower.startswith("dockerfile") or lower.endswith(".dockerfile"):
@@ -394,6 +413,7 @@ READ_PRIORITY = {
     Kind.ENV_EXAMPLE: 1,
     Kind.ENV_FILE: 1,
     Kind.PLATFORM: 1,
+    Kind.TOOLCHAIN: 1,
     Kind.APP_CONFIG: 1,
     Kind.SECRET_CANDIDATE: 1,
     Kind.ENTRY: 2,
@@ -403,3 +423,10 @@ READ_PRIORITY = {
     Kind.K8S: 4,
     Kind.SOURCE: 5,
 }
+
+
+def read_priority(path: str, kind: Kind) -> int | None:
+    """Lower is read first; ``None`` means the file is listed but never read."""
+    if kind is Kind.LOCKFILE:
+        return 1 if parts(path)[-1] in READ_LOCKFILES else None
+    return READ_PRIORITY.get(kind)

@@ -29,7 +29,7 @@ EOL_SOURCE = "https://raw.githubusercontent.com/endoflife-date/endoflife.date/ma
 # runtime -> (endoflife product, minimum age in days of a release before it becomes the default)
 RUNTIMES = {
     "node": ("nodejs", 180),
-    "python": ("python", 180),
+    "python": ("python", 540),
     "go": ("go", 90),
     "java": ("eclipse-temurin", 180),
     "ruby": ("ruby", 180),

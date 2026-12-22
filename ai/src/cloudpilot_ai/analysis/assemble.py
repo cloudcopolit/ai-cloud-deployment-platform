@@ -8,6 +8,7 @@ from collections import Counter
 from typing import Literal
 
 from cloudpilot_ai.analysis.candidate_selection import reportable_service_candidates
+from cloudpilot_ai.analysis.dockerfiles import plan_dockerfiles
 from cloudpilot_ai.analysis.facts import Facts, ServiceCandidate
 from cloudpilot_ai.analysis.files import LANGUAGE_BY_EXT
 from cloudpilot_ai.contracts import (
@@ -21,9 +22,10 @@ from cloudpilot_ai.contracts import (
     ServiceType,
     Severity,
 )
+from cloudpilot_ai.deployment.dockerfile import GenerationOutcome
 from cloudpilot_ai.ontology import classify_port_source
 
-ANALYZER_VERSION = "cloudpilot-analyzer/0.3.0"
+ANALYZER_VERSION = "cloudpilot-analyzer/0.4.0"
 
 # Stacks CloudPilot can plan for (ADR-022). Anything else is reported, not guessed.
 PLANNABLE_LANGUAGES = {
@@ -140,6 +142,7 @@ def _languages(facts: Facts) -> list[Language]:
 def _recommend(
     facts: Facts,
     services: list[ServiceCandidate],
+    dockerfiles: dict[str, GenerationOutcome],
 ) -> DeploymentRecommendation:
     stores = sorted(facts.data_stores)
 
@@ -218,15 +221,21 @@ def _recommend(
                 "behind a load balancer."
             )
 
-    missing_docker = [s.name for s in servers if not s.dockerfile]
+    written = [s.name for s in servers if s.name in dockerfiles and dockerfiles[s.name].generated]
+    missing_docker = [s.name for s in servers if not s.dockerfile and s.name not in written]
+
+    if written:
+        automated = False
+
+        reasons.append(
+            f"CloudPilot wrote a Dockerfile for {', '.join(written[:8])}; building it in your "
+            "AWS account is not automated yet, so add it to the repository to deploy."
+        )
 
     if missing_docker:
         automated = False
 
-        reasons.append(
-            f"No Dockerfile for {', '.join(missing_docker[:8])}; "
-            "CloudPilot does not generate Dockerfiles yet."
-        )
+        reasons.append(f"No Dockerfile for {', '.join(missing_docker[:8])}.")
 
     if "postgresql" not in stores:
         automated = False
@@ -335,6 +344,8 @@ def assemble(
             action="Point CloudPilot at the directory that contains the application.",
         )
 
+    dockerfiles = plan_dockerfiles(facts, services, answers)
+
     for svc in services:
         runnable_http = (
             svc.service_type in {ServiceType.API, ServiceType.WEB} and not svc.static_site
@@ -368,15 +379,6 @@ def assemble(
                 f"No health-check route was found for '{svc.name}'.",
                 evidence=svc.evidence[:1],
                 action="Add a lightweight GET /health route so the load balancer can check it.",
-            )
-
-        if not svc.static_site and svc.dockerfile is None and svc.service_type is not None:
-            facts.finding(
-                "NO_DOCKERFILE",
-                Severity.WARNING,
-                f"'{svc.name}' has no Dockerfile; a container deployment needs one.",
-                evidence=svc.evidence[:1],
-                action="Add a Dockerfile. CloudPilot does not generate Dockerfiles yet.",
             )
 
         if svc.language and svc.language not in PLANNABLE_LANGUAGES and svc.dockerfile is None:
@@ -460,7 +462,7 @@ def assemble(
             "results may be incomplete.",
         )
 
-    recommendation = _recommend(facts, services)
+    recommendation = _recommend(facts, services, dockerfiles)
 
     confidences = [s.confidence for s in services] or [0.3]
 
@@ -535,6 +537,7 @@ def assemble(
         missing_info=facts.missing[:50],
         unsupported=facts.unsupported[:50],
         recommendation=recommendation,
+        dockerfiles=[o.generated for o in dockerfiles.values() if o.generated][:50],
         overall_confidence=round(min(1.0, overall), 2),
         meta=AnalysisMeta(
             analyzer_version=ANALYZER_VERSION,

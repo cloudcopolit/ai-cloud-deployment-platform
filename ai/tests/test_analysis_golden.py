@@ -67,10 +67,11 @@ def test_express_mongo_without_dockerfile() -> None:
         "orders-api",
     )
     assert {d.engine for d in report.data_stores} == {"mongodb"}
-    assert {"NO_DOCKERFILE", "NO_LOCKFILE"} <= codes(report.warnings)
+    assert {"DOCKERFILE_GENERATED", "NO_LOCKFILE"} <= codes(report.warnings)
+    assert [d.service for d in report.dockerfiles] == ["orders-api"]
     assert "MONGO_URL" in {e.name for e in report.env_vars}
     assert report.recommendation is not None
-    assert report.recommendation.automated_by_cloudpilot is False  # needs Dockerfile + MongoDB
+    assert report.recommendation.automated_by_cloudpilot is False  # MongoDB
 
 
 def test_static_site_is_automatable_without_a_build() -> None:
