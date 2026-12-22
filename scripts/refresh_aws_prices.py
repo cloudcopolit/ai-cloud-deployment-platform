@@ -140,7 +140,7 @@ REGION_PREFIX = {
 
 
 # Not sold in every region; a plan that needs a missing price is not automated there.
-OPTIONAL = ("apigateway_", "aurora_", "codebuild_", "mq_", "msk_", "opensearch_", "rds_")
+OPTIONAL = ("apigateway_", "aurora_", "codebuild_", "elasticache_", "mq_", "msk_", "opensearch_", "rds_")
 
 
 def _download(offer: str, region: str | None) -> dict:
@@ -183,7 +183,7 @@ def refresh(region: str) -> dict:
                 {str(p.get("attributes", {}).get("usagetype")) for p in data["products"].values()}
             )
             raise SystemExit(
-                f"{key}: expected exactly one SKU, found {len(skus)}: {skus[:5]}\n{usage[:300]}"
+                f"{key}: expected exactly one SKU, found {len(skus)}: {skus[:5]}\n{usage[:60]}"
             )
         sku = skus[0]
         dimensions = [
