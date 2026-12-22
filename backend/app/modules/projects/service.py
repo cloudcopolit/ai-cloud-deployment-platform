@@ -19,7 +19,7 @@ def _rows_per_project(
         .where(project_column.in_(project_ids))
         .group_by(project_column)
     )
-    return {project_id: count for project_id, count in rows.tuples()}  # noqa: C416 -- typed rows
+    return {row[0]: row[1] for row in rows}
 
 
 def _to_project_reads(db: Session, projects: Sequence[Project]) -> list[ProjectRead]:
