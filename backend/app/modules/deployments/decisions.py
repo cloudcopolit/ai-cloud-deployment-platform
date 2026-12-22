@@ -1,0 +1,229 @@
+"""What people decide about a deployment: approve or reject a plan, apply it, cancel it, destroy
+the environment. Every decision locks its row, so it never races the runner."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from fastapi import Request
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core import audit
+from app.core.config import settings
+from app.core.errors import BadRequest, Conflict, Forbidden
+from app.core.ratelimit import limit_team
+from app.models import Approval, Deployment, DeploymentStep, User
+from app.modules.aws_accounts.access import require_deploy
+from app.modules.deployments.queries import deployment_for, latest_approval, read
+from app.modules.deployments.schemas import (
+    ApprovalDecisionRequest,
+    ApprovalRead,
+    DeploymentRead,
+    DestroyRequest,
+)
+from app.modules.environments.service import applied_deployment, environment_for, in_progress
+
+# nobody works on these yet, and AWS did not change
+CANCELLABLE = frozenset({"SOURCE_QUEUED", "QUEUED", "AWAITING_APPROVAL", "APPLY_QUEUED"})
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _steps(db: Session, deployment_id: uuid.UUID) -> dict[str, DeploymentStep]:
+    rows = db.scalars(select(DeploymentStep).where(DeploymentStep.deployment_id == deployment_id))
+    return {row.step_type: row for row in rows}
+
+
+def _revoke_approvals(db: Session, deployment_id: uuid.UUID) -> None:
+    for old in db.scalars(
+        select(Approval).where(
+            Approval.deployment_id == deployment_id, Approval.status == "APPROVED"
+        )
+    ):
+        old.status = "SUPERSEDED"
+
+
+def close(db: Session, deployment: Deployment, *, code: str, message: str) -> None:
+    """End a deployment that did not reach AWS. The caller commits."""
+    _revoke_approvals(db, deployment.id)
+    deployment.status = "CANCELLED"
+    deployment.error_code, deployment.error_message = code, message
+    deployment.completed_at = _now()
+    for step in _steps(db, deployment.id).values():
+        if step.status == "QUEUED":
+            step.status = "SKIPPED"
+        step.input_data = None  # may hold an upload address
+
+
+def decide_approval(
+    db: Session,
+    deployment_id: uuid.UUID,
+    user: User,
+    data: ApprovalDecisionRequest,
+    request: Request | None = None,
+) -> ApprovalRead:
+    deployment, project = deployment_for(db, deployment_id, user, "ADMIN", lock=True)
+    limit_team(db, project.team_id, "deploy_approve")
+    if deployment.status != "AWAITING_APPROVAL":
+        raise Conflict(f"Nothing to approve: the deployment is {deployment.status}.")
+    if data.plan_hash != deployment.plan_hash:
+        audit.record(
+            db,
+            team_id=project.team_id,
+            action="APPROVAL_REFUSED_HASH_MISMATCH",
+            target_type="deployment",
+            target_id=deployment.id,
+            actor_user_id=user.id,
+            plan_hash=data.plan_hash,
+            request=audit.request_info(request),
+            details={"current_plan_hash": deployment.plan_hash},
+        )
+        db.commit()
+        raise Conflict(
+            "The plan changed since you reviewed it; review the current plan and approve that one."
+        )
+    now, approved = _now(), data.decision == "APPROVED"
+    _revoke_approvals(db, deployment.id)
+    approval = Approval(
+        deployment_id=deployment.id,
+        requested_by=deployment.created_by or user.id,
+        approved_by=user.id,
+        status=data.decision,
+        reason=data.reason,
+        decided_at=now,
+        plan_hash=deployment.plan_hash,
+        expires_at=now + timedelta(hours=settings.deploy_approval_ttl_hours) if approved else None,
+    )
+    db.add(approval)
+    step = _steps(db, deployment.id)["APPROVAL"]
+    if not approved:
+        close(db, deployment, code="REJECTED", message="The plan was rejected.")
+    step.status = "SUCCESS" if approved else "FAILED"
+    step.started_at, step.completed_at = step.started_at or now, now
+    audit.record(
+        db,
+        team_id=project.team_id,
+        action="DEPLOYMENT_APPROVED" if approved else "DEPLOYMENT_REJECTED",
+        target_type="deployment",
+        target_id=deployment.id,
+        actor_user_id=user.id,
+        plan_hash=deployment.plan_hash,
+        request=audit.request_info(request),
+        details={
+            "reason": data.reason,
+            "self_approval": deployment.created_by == user.id,
+            "expires_at": approval.expires_at.isoformat() if approval.expires_at else None,
+        },
+    )
+    db.commit()
+    db.refresh(approval)
+    return ApprovalRead.model_validate(approval)
+
+
+def apply_deployment(
+    db: Session, deployment_id: uuid.UUID, user: User, request: Request | None = None
+) -> DeploymentRead:
+    deployment, project = deployment_for(db, deployment_id, user, "ADMIN", lock=True)
+    require_deploy()
+    approval = latest_approval(db, deployment.id)
+    if approval is None or approval.status not in {"APPROVED", "CONSUMED"}:
+        raise Forbidden(
+            "Deployment requires explicit human approval of the current plan before apply."
+        )
+    if deployment.status != "AWAITING_APPROVAL":
+        raise Conflict(f"Cannot apply: the deployment is {deployment.status}.")
+    if approval.status == "CONSUMED" or approval.consumed_at is not None:
+        raise Conflict("This approval was already used; plan and approve again.")
+    if approval.expires_at is not None and approval.expires_at < _now():
+        approval.status = "EXPIRED"
+        db.commit()
+        raise Conflict("The approval expired; approve the plan again.")
+    if approval.plan_hash != deployment.plan_hash:
+        raise Conflict("The approval is for a different plan; approve the current plan.")
+    limit_team(db, project.team_id, "deploy_apply")
+    deployment.status = "APPLY_QUEUED"
+    deployment.error_code = deployment.error_message = None
+    deployment.completed_at = None
+    audit.record(
+        db,
+        team_id=project.team_id,
+        action="APPLY_REQUESTED",
+        target_type="deployment",
+        target_id=deployment.id,
+        actor_user_id=user.id,
+        plan_hash=deployment.plan_hash,
+        request=audit.request_info(request),
+    )
+    db.commit()
+    return read(db, deployment)
+
+
+def cancel_deployment(
+    db: Session, deployment_id: uuid.UUID, user: User, request: Request | None = None
+) -> DeploymentRead:
+    deployment, project = deployment_for(db, deployment_id, user, "ADMIN", lock=True)
+    if deployment.status not in CANCELLABLE:
+        raise Conflict(f"Too late to cancel: the deployment is {deployment.status}.")
+    was = deployment.status
+    close(db, deployment, code="CANCELLED", message="Cancelled before anything changed in AWS.")
+    audit.record(
+        db,
+        team_id=project.team_id,
+        action="DEPLOYMENT_CANCELLED",
+        target_type="deployment",
+        target_id=deployment.id,
+        actor_user_id=user.id,
+        request=audit.request_info(request),
+        details={"status": was},
+    )
+    db.commit()
+    return read(db, deployment)
+
+
+def destroy_environment(
+    db: Session,
+    environment_id: uuid.UUID,
+    user: User,
+    data: DestroyRequest,
+    request: Request | None = None,
+) -> DeploymentRead:
+    """Remove everything the environment has in AWS. The newest applied deployment carries the
+    work and its proof."""
+    environment, project = environment_for(db, environment_id, user, "ADMIN")
+    require_deploy()
+    if data.confirm != environment.name:
+        raise BadRequest(f"Type the environment's name, {environment.name}, to destroy it.")
+    if environment.protected:
+        raise Conflict(
+            f"{environment.name} is protected. An owner can lift the protection in its settings."
+        )
+    newest = applied_deployment(db, environment.id)
+    if newest is None:
+        raise Conflict("Nothing is deployed in this environment.")
+    current = in_progress(db, environment.id)
+    if current is not None:
+        if current.status != "AWAITING_APPROVAL":
+            raise Conflict("Another deployment is changing this environment; wait for it.")
+        close(db, current, code="SUPERSEDED", message="The environment is being destroyed.")
+        db.flush()
+    limit_team(db, project.team_id, "deploy_destroy")
+    deployment, _ = deployment_for(db, newest.id, user, "ADMIN", lock=True)
+    deployment.status = "DESTROY_QUEUED"
+    deployment.error_code = deployment.error_message = None
+    deployment.completed_at = None
+    audit.record(
+        db,
+        team_id=project.team_id,
+        action="DESTROY_REQUESTED",
+        target_type="deployment",
+        target_id=deployment.id,
+        actor_user_id=user.id,
+        request=audit.request_info(request),
+        details={"environment": environment.name},
+    )
+    db.commit()
+    return read(db, deployment)

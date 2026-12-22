@@ -7,6 +7,11 @@ from app.models.aws_account import AWSAccount  # noqa: F401
 from app.models.branch import Branch  # noqa: F401
 from app.models.commit import Commit  # noqa: F401
 from app.models.deployment import Deployment, DeploymentStep, InfrastructureResource  # noqa: F401
+from app.models.environment import (  # noqa: F401
+    Environment,
+    EnvironmentDomain,
+    EnvironmentVariable,
+)
 from app.models.plan import Plan  # noqa: F401
 from app.models.project import Project  # noqa: F401
 from app.models.repository import Repository  # noqa: F401

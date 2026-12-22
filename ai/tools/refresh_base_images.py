@@ -123,11 +123,9 @@ def _token(client: httpx.Client, challenge: str) -> str:
 
 
 # Images are pulled from Amazon ECR Public: Docker Hub limits anonymous pulls, which breaks builds
-# in customers' accounts. The copy is trusted only when Docker Hub knows the same digest.
-ORIGIN = {
-    "public.ecr.aws/docker/library/": "docker.io/library/",
-    "public.ecr.aws/nginx/nginx-unprivileged": "docker.io/nginxinc/nginx-unprivileged",
-}
+# in customers' accounts. The copy of an official image is trusted only when Docker Hub knows the
+# same digest. public.ecr.aws/nginx belongs to NGINX itself, which builds for each registry.
+ORIGIN = {"public.ecr.aws/docker/library/": "docker.io/library/"}
 
 
 def published_by_origin(client: httpx.Client, reference: str, digest: str) -> bool:

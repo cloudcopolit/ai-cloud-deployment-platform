@@ -13,7 +13,7 @@ from uuid import UUID
 
 from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS, PRESETS, estimate, total
 from cloudpilot_ai.architecture.pricing import PriceTable
-from cloudpilot_ai.automation import MANAGED_DATABASES, not_automated
+from cloudpilot_ai.automation import MANAGED_DATABASES, WEB_APP, not_automated
 from cloudpilot_ai.contracts import (
     AnalysisReport,
     ArchitecturePlan,
@@ -31,7 +31,6 @@ from cloudpilot_ai.contracts import (
     Severity,
 )
 
-ARCHETYPE = "web-app"
 HTTP_TYPES = {ServiceType.API, ServiceType.WEB}
 # Variables the deployment provides itself.
 DATABASE_ENV = ("DATABASE_URL", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD")
@@ -230,7 +229,7 @@ def design(
     return ArchitecturePlan(
         source_analysis_id=source_analysis_id,
         region=prices.region,
-        archetype=ARCHETYPE,
+        archetype=WEB_APP,
         automated=True,
         components=components,
         assumptions=_assumptions(service, engine, health, by_preset, env_names),

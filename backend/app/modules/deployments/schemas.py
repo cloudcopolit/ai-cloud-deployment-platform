@@ -1,78 +1,55 @@
-import ipaddress
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 IMAGE_DIGEST = r"^[a-z0-9][a-z0-9._/:-]{0,250}@sha256:[0-9a-f]{64}$"
-REGION = r"^[a-z]{2}(-[a-z]+)+-\d$"
 
 
-# ───────────────────────── AWS accounts ─────────────────────────
-class AWSAccountConnectRequest(BaseModel):
-    aws_account_id: str = Field(..., pattern=r"^\d{12}$")
-    default_region: str = Field(default="us-east-1", pattern=REGION)
+# ───────────────────────── requests ─────────────────────────
+class RepositorySource(BaseModel):
+    """Build the analyzed commit in the customer's account; an image that exists is reused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["repository"] = "repository"
 
 
-class AWSAccountRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class ImageSource(BaseModel):
+    """An image that is already in the registry of the environment's AWS account."""
 
-    id: UUID
-    team_id: UUID
-    aws_account_id: str
-    role_arn: str | None = None
-    external_id: str
-    default_region: str
-    status: str
-    connected_at: datetime
-    last_verified_at: datetime | None = None
-    state_bucket: str | None = None
-    onboarding_stack: str | None = None
-    verified_identity_arn: str | None = None
-    external_id_enforced: bool | None = None
-    verification_message: str | None = None
+    model_config = ConfigDict(extra="forbid")
 
-
-class OnboardingRead(BaseModel):
-    """Everything the customer needs to deploy the onboarding stack. No secrets: the External ID
-    is a shared identifier, not a credential."""
-
-    stack_name: str
-    region: str
-    role_arn: str
-    state_bucket: str
-    boundary_arn: str
-    external_id: str
-    platform_principal_arn: str
-    template: str
-    cli_command: str
-
-
-# ───────────────────────── deployments ─────────────────────────
-class DeploymentCreateRequest(BaseModel):
-    architecture_version_id: UUID
-    aws_account_id: UUID
+    type: Literal["image"]
     image_uri: str = Field(..., max_length=300, pattern=IMAGE_DIGEST)
-    ingress_cidrs: list[str] = Field(..., min_length=1, max_length=5)
-    environment: Literal["development", "staging", "production"] = "staging"
-    # Public deployment (ADR-034): the load balancer also takes HTTP from anyone. Explicit opt-in
-    # by an ADMIN or OWNER, audited; ingress_cidrs stay required (and are what the runner's own
-    # health check comes from).
-    public: bool = False
 
-    @field_validator("ingress_cidrs")
-    @classmethod
-    def _cidrs(cls, values: list[str]) -> list[str]:
-        out = []
-        for value in values:
-            net = ipaddress.ip_network(value.strip(), strict=False)
-            if net.version != 4 or net.prefixlen < 16:
-                raise ValueError(
-                    "Use IPv4 CIDRs no wider than /16 (e.g. your IP as 203.0.113.7/32)."
-                )
-            out.append(str(net))
-        return out
+
+class DeploymentCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment_id: UUID
+    architecture_version_id: UUID
+    source: Annotated[RepositorySource | ImageSource, Field(discriminator="type")] = Field(
+        default_factory=RepositorySource
+    )
+    # a person looked at the list of missing variables and decided to go on
+    allow_missing_variables: bool = False
+
+
+class PromoteDeploymentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment_id: UUID
+    allow_missing_variables: bool = False
+
+
+class RollbackDeploymentRequest(BaseModel):
+    """Without a target: the release before the one that answers visitors now."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    target_deployment_id: UUID | None = None
 
 
 class ApprovalDecisionRequest(BaseModel):
@@ -82,26 +59,18 @@ class ApprovalDecisionRequest(BaseModel):
 
 
 class DestroyRequest(BaseModel):
-    confirm: Literal["destroy"]
+    # the environment's name, typed by the person who destroys it
+    confirm: str = Field(..., max_length=20)
 
 
-class PromoteDeploymentRequest(BaseModel):
-    target_environment: Literal["production"] = "production"
-
-
-class RollbackDeploymentRequest(BaseModel):
-    target_deployment_id: UUID | None = None
-
-
+# ───────────────────────── responses ─────────────────────────
 class DeploymentStepRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    deployment_id: UUID
     step_type: str
     step_order: int
     status: str
-    created_at: datetime
     started_at: datetime | None = None
     completed_at: datetime | None = None
     error_code: str | None = None
@@ -152,31 +121,49 @@ class AuditEntryRead(BaseModel):
     entry_hash: str
 
 
-class DeploymentRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class DeploymentEnvironment(BaseModel):
+    id: UUID
+    name: str
+    size: Literal["development", "staging", "production"]
+
+
+class DeploymentSummary(BaseModel):
+    """One row of a list."""
 
     id: UUID
     project_id: UUID
+    environment: DeploymentEnvironment
+    status: str
+    terminal: bool
+    # release: new version; promotion: from another environment; rollback: an earlier release
+    kind: Literal["release", "promotion", "rollback"]
+    commit_sha: str
+    created_at: datetime
+    completed_at: datetime | None = None
+    created_by: UUID | None = None
+    monthly_cost_usd: float | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+
+
+class DeploymentRead(DeploymentSummary):
     repository_id: UUID
     commit_id: UUID
     architecture_version_id: UUID
     aws_account_id: UUID
-    status: str
-    environment: Literal["development", "staging", "production"]
     promoted_from_id: UUID | None = None
     rolled_back_from_id: UUID | None = None
     rollback_target_id: UUID | None = None
     trigger_type: str
-    created_at: datetime
     started_at: datetime | None = None
-    completed_at: datetime | None = None
-    error_code: str | None = None
-    error_message: str | None = None
-    created_by: UUID | None = None
+    service: str | None = None
     image_uri: str | None = None
-    ingress_cidrs: list[str] = []
-    public: bool = False
+    release_command: str | None = None
     region: str | None = None
+    access: Literal["private", "public"]
+    allowed_cidrs: list[str] = []
+    domain: str | None = None
+    monthly_budget_usd: float | None = None
     plan_hash: str | None = None
     plan_summary: dict | None = None
     cost_estimate: dict | None = None
@@ -185,14 +172,8 @@ class DeploymentRead(BaseModel):
     health: dict | None = None
     destroy_check: dict | None = None
     sessions: list = []
-    live_endpoint: str | None = None
-    terminal: bool = False
+    # address of the application while this release is the one that answers
+    url: str | None = None
     steps: list[DeploymentStepRead] = []
     approval: ApprovalRead | None = None
     resources: list[InfrastructureResourceRead] = []
-
-
-class EgressIpRead(BaseModel):
-    ip: str
-    cidr: str
-    source: str

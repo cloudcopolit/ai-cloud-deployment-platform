@@ -4,6 +4,7 @@ Credentials are never logged, stored or returned by the API."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -13,6 +14,7 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from app.core.config import settings
+from app.deploy import onboarding
 
 # ignore_configured_endpoint_urls: the containers' AWS_ENDPOINT_URL points at LocalStack and
 # boto3 would otherwise send CloudPilot's real identity there (ADR-028)
@@ -71,6 +73,21 @@ def client(session: boto3.session.Session, service: str, region: str | None = No
     )
 
 
+def upload_url(session: boto3.session.Session, bucket: str, key: str, expires_s: int) -> str:
+    """Address that accepts one file and nothing else, for a process without credentials."""
+    s3 = session.client(
+        "s3",
+        region_name=session.region_name,
+        endpoint_url=settings.cloudpilot_aws_endpoint_url or None,
+        config=_BOTO.merge(Config(signature_version="s3v4")),
+    )
+    return str(
+        s3.generate_presigned_url(
+            "put_object", Params={"Bucket": bucket, "Key": key}, ExpiresIn=expires_s
+        )
+    )
+
+
 def platform_principal_arn() -> str:
     """The ARN customers trust in the onboarding template."""
     identity = client(platform_session(), "sts").get_caller_identity()
@@ -78,8 +95,14 @@ def platform_principal_arn() -> str:
 
 
 def assume(
-    role_arn: str, *, external_id: str | None, session_name: str, duration_s: int = 3600
+    role_arn: str,
+    *,
+    external_id: str | None,
+    session_name: str,
+    duration_s: int = 3600,
+    policy: dict[str, Any] | None = None,
 ) -> TempCredentials:
+    """``policy`` narrows the session below what the role allows, for single-purpose calls."""
     kwargs: dict[str, object] = {
         "RoleArn": role_arn,
         "RoleSessionName": session_name[:64],
@@ -87,6 +110,8 @@ def assume(
     }
     if external_id is not None:
         kwargs["ExternalId"] = external_id
+    if policy is not None:
+        kwargs["Policy"] = json.dumps(policy, separators=(",", ":"))
     creds = client(platform_session(), "sts").assume_role(**kwargs)["Credentials"]
     return TempCredentials(
         access_key_id=creds["AccessKeyId"],
@@ -106,6 +131,14 @@ def session_for(creds: TempCredentials, region: str) -> boto3.session.Session:
     )
 
 
+def narrow(actions: list[str], resources: list[str]) -> dict[str, Any]:
+    """Session policy for one purpose."""
+    return {
+        "Version": "2012-10-17",
+        "Statement": [{"Effect": "Allow", "Action": actions, "Resource": resources}],
+    }
+
+
 @dataclass(frozen=True)
 class Verification:
     ok: bool
@@ -113,6 +146,7 @@ class Verification:
     external_id_enforced: bool | None
     state_bucket_ok: bool | None
     message: str
+    onboarding_version: int | None = None
 
 
 def verify_account(
@@ -123,6 +157,7 @@ def verify_account(
     state_bucket: str,
     region: str,
     session_name: str,
+    build_project: str,
 ) -> Verification:
     """Real STS AssumeRole with the External ID; then prove the External ID is required and
     the state bucket is reachable with the assumed role."""
@@ -169,4 +204,25 @@ def verify_account(
             False,
             f"The state bucket {state_bucket} is not reachable with the role.",
         )
-    return Verification(True, identity["Arn"], True, True, "Verified.")
+    version = _onboarding_version(session, build_project)
+    if version < onboarding.VERSION:
+        return Verification(
+            False,
+            identity["Arn"],
+            True,
+            True,
+            "The CloudPilot stack in this account is an older version: open the setup page and "
+            "update it, then verify again.",
+            version,
+        )
+    return Verification(True, identity["Arn"], True, True, "Verified.", version)
+
+
+def _onboarding_version(session: boto3.session.Session, build_project: str) -> int:
+    """Version tag of the build project; the first version of the stack had none."""
+    try:
+        found = client(session, "codebuild").batch_get_projects(names=[build_project])["projects"]
+    except ClientError:
+        return 1
+    tags = {t["key"]: t["value"] for p in found for t in p.get("tags", [])}
+    return int(tags.get(onboarding.VERSION_TAG, "1"))

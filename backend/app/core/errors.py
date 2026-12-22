@@ -4,7 +4,6 @@ import uuid
 from typing import Any
 
 from fastapi import Request
-from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -138,6 +137,8 @@ def _http_error_code(status_code: int) -> str:
         return "FORBIDDEN"
     if status_code == 404:
         return "NOT_FOUND"
+    if status_code == 405:
+        return "METHOD_NOT_ALLOWED"
     if status_code == 409:
         return "CONFLICT"
     if status_code == 422:
@@ -225,7 +226,13 @@ async def handle_validation_error(request: Request, exc: Exception) -> JSONRespo
         content=_error_payload(
             code="VALIDATION_ERROR",
             message="Validation failed",
-            details={"errors": jsonable_encoder(validation_error.errors())},
+            # never the input: the refused value may be a secret
+            details={
+                "errors": [
+                    {"type": e["type"], "loc": list(e["loc"]), "msg": e["msg"]}
+                    for e in validation_error.errors()
+                ]
+            },
             correlation_id=_correlation_id(request),
         ),
     )

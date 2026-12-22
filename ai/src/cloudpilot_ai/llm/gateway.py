@@ -35,7 +35,7 @@ from cloudpilot_ai.llm.providers import (
 from cloudpilot_ai.ports import LLMResponse
 
 KNOWN_PROVIDERS = ("groq", "anthropic", "openai", "gemini", "xai", "openrouter", "ollama")
-DEFAULT_PROVIDER_PRIORITY = ("groq", "anthropic", "openai", "gemini", "xai")
+DEFAULT_PROVIDER_PRIORITY = ("anthropic", "groq", "openai", "gemini", "xai")
 MAX_PROMPT_CHARS = 24_000
 MODEL_CACHE_S = 600
 

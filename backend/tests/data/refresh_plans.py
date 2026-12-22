@@ -1,0 +1,64 @@
+"""Turns the stack's own offline tests into plan files for the policy and runner tests:
+
+    cd infrastructure/opentofu/stacks/web-app
+    tofu init -backend=false && tofu test -verbose -json > /tmp/plans.jsonl
+    python backend/tests/data/refresh_plans.py /tmp/plans.jsonl
+
+The tests then check the resources the stack really plans, not a hand-written imitation. Mocked
+providers leave ``tags_all`` empty; it is filled with what the provider's default tags give.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+RUNS = {
+    "smallest_public_app_without_a_database": "public_no_database",
+    "postgres_with_every_production_choice": "private_postgres",
+    "mysql": "public_mysql",
+}
+HERE = Path(__file__).with_name("plans")
+
+
+def trimmed(plan: dict) -> dict:
+    tags = {
+        "cloudpilot:environment-id": plan["variables"]["environment_id"]["value"],
+        "cloudpilot:managed-by": "cloudpilot",
+    }
+    changes = []
+    for change in plan["resource_changes"]:
+        after = change["change"].get("after") or {}
+        if "tags_all" in after:
+            after["tags_all"] = tags
+        changes.append(
+            {
+                "address": change["address"],
+                "mode": change["mode"],
+                "type": change["type"],
+                "change": {
+                    "actions": change["change"]["actions"],
+                    "before": change["change"].get("before"),
+                    "after": after,
+                },
+            }
+        )
+    return {
+        "terraform_version": plan["terraform_version"],
+        "variables": plan["variables"],
+        "resource_changes": changes,
+    }
+
+
+def main(source: str) -> None:
+    for line in Path(source).read_text(encoding="utf-8").splitlines():
+        message = json.loads(line)
+        name = RUNS.get(message.get("@testrun", ""))
+        if message.get("type") == "test_plan" and name:
+            text = json.dumps(trimmed(message["test_plan"]), indent=1, sort_keys=True)
+            (HERE / f"{name}.json").write_text(text + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

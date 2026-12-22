@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import UTC, datetime
 
@@ -114,12 +115,12 @@ def test_generate_and_retrieve_architecture(
     components = plan_data["architecture_data"]["components"]
     component_types = [c["type"] for c in components]
     assert "vpc" in component_types
-    assert "alb" in component_types
+    assert "cloudfront" in component_types
     assert "ecs_service" in component_types
     # FastAPI + psycopg with a Dockerfile fits the automated archetype: priced from the AWS
     # price table (not the prototype's literals) and deployable end to end
     data = plan_data["architecture_data"]
-    assert (data["archetype"], data["automated"]) == ("container-postgres", True)
+    assert (data["archetype"], data["automated"]) == ("web-app", True)
     assert "rds" in component_types
     assert data["cost"]["pricing_as_of"][:2] == "20"
     assert plan_data["monthly_cost"] == data["cost"]["monthly_total"]
@@ -312,3 +313,26 @@ def test_architecture_clarify_edit_and_template_endpoints(
         ).status_code
         == 404
     )
+
+
+def test_a_plan_cloudpilot_deploys_is_exported_as_the_stack_it_runs(
+    client: TestClient, db_session: Session, fake_github: FakeGitHub
+) -> None:
+    """Leaving CloudPilot means running the same stack with the same variables."""
+    *_, token, analysis_id = _setup_analyzed_repo(client, db_session, fake_github)
+    headers = {"Authorization": f"Bearer {token}", "Origin": "http://localhost:3000"}
+    created = client.post(f"/analyses/{analysis_id}/architectures", json={}, headers=headers)
+    versions = f"/architectures/{created.json()['architecture_id']}/versions"
+    export = client.get(f"{versions}/1/template", headers=headers).json()
+    assert export["format"] == "opentofu"
+    values = json.loads(export["template_yaml"])
+    assert (values["container_port"], values["database"]["engine"]) == (8000, "postgres")
+    assert any("infrastructure/opentofu/stacks/web-app" in c for c in export["deploy_commands"])
+
+    # a part the stack does not have: drawn and priced, no longer deployed by CloudPilot
+    edit = client.post(
+        f"{versions}/1/edit", json={"chat_message": "add redis cache"}, headers=headers
+    ).json()
+    assert edit["version"]["architecture_data"]["automated"] is False
+    assert any("elasticache" in line for line in edit["diff_summary"])
+    assert client.get(f"{versions}/2/template", headers=headers).json()["format"] != "opentofu"

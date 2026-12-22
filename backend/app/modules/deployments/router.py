@@ -4,18 +4,15 @@ from fastapi import APIRouter, Request, status
 
 from app.core.dependencies import DbSession
 from app.modules.auth.dependencies import CurrentUser
-from app.modules.deployments import service
+from app.modules.deployments import decisions, queries, service
 from app.modules.deployments.schemas import (
     ApprovalDecisionRequest,
     ApprovalRead,
     AuditEntryRead,
-    AWSAccountConnectRequest,
-    AWSAccountRead,
     DeploymentCreateRequest,
     DeploymentRead,
+    DeploymentSummary,
     DestroyRequest,
-    EgressIpRead,
-    OnboardingRead,
     PromoteDeploymentRequest,
     RollbackDeploymentRequest,
 )
@@ -23,80 +20,39 @@ from app.modules.deployments.schemas import (
 router = APIRouter(tags=["deployments"])
 
 
-# ───────────────────────── AWS accounts ─────────────────────────
-@router.post(
-    "/teams/{team_id}/aws-accounts",
-    response_model=AWSAccountRead,
-    status_code=status.HTTP_201_CREATED,
-)
-def connect_aws_account_to_team(
-    team_id: UUID,
-    data: AWSAccountConnectRequest,
-    db: DbSession,
-    user: CurrentUser,
-    request: Request,
-) -> AWSAccountRead:
-    return service.connect_aws_account(db, team_id, user, data, request)
-
-
-@router.get("/teams/{team_id}/aws-accounts", response_model=list[AWSAccountRead])
-def get_team_aws_accounts(team_id: UUID, db: DbSession, user: CurrentUser) -> list[AWSAccountRead]:
-    return service.list_team_aws_accounts(db, team_id, user)
-
-
-@router.get("/aws-accounts/{account_id}/onboarding", response_model=OnboardingRead)
-def get_onboarding(account_id: UUID, db: DbSession, user: CurrentUser) -> OnboardingRead:
-    """The CloudFormation template (and how to deploy it) for this account."""
-    return service.onboarding(db, account_id, user)
-
-
-@router.post("/aws-accounts/{account_id}/verify", response_model=AWSAccountRead)
-def verify_aws_account(
-    account_id: UUID, db: DbSession, user: CurrentUser, request: Request
-) -> AWSAccountRead:
-    """Real STS AssumeRole with the External ID; also proves it fails without it."""
-    return service.verify_aws_account(db, account_id, user, request)
-
-
-@router.get("/network/egress-ip", response_model=EgressIpRead)
-def get_egress_ip(_: CurrentUser) -> EgressIpRead:
-    return service.egress_ip()
-
-
-# ───────────────────────── deployments ─────────────────────────
 @router.post(
     "/projects/{project_id}/deployments",
     response_model=DeploymentRead,
     status_code=status.HTTP_201_CREATED,
 )
-def create_deployment_for_project(
+def create_deployment(
     project_id: UUID,
     data: DeploymentCreateRequest,
     db: DbSession,
     user: CurrentUser,
     request: Request,
 ) -> DeploymentRead:
-    """Queues an OpenTofu plan. Nothing in AWS changes until the plan is approved and applied."""
-    return service.create_deployment_plan(db, project_id, user, data, request)
+    """Queues the build and the plan. Nothing in AWS runs until the plan is approved and applied."""
+    return service.create_deployment(db, project_id, user, data, request)
 
 
-@router.get("/projects/{project_id}/deployments", response_model=list[DeploymentRead])
-def get_project_deployments(
-    project_id: UUID, db: DbSession, user: CurrentUser
-) -> list[DeploymentRead]:
-    return service.list_project_deployments(db, project_id, user)
+@router.get("/projects/{project_id}/deployments", response_model=list[DeploymentSummary])
+def list_deployments(
+    project_id: UUID, db: DbSession, user: CurrentUser, environment_id: UUID | None = None
+) -> list[DeploymentSummary]:
+    return queries.list_deployments(db, project_id, user, environment_id)
 
 
 @router.get("/deployments/{deployment_id}", response_model=DeploymentRead)
-def get_deployment_by_id(deployment_id: UUID, db: DbSession, user: CurrentUser) -> DeploymentRead:
-    return service.get_deployment_details(db, deployment_id, user)
+def get_deployment(deployment_id: UUID, db: DbSession, user: CurrentUser) -> DeploymentRead:
+    return queries.get_deployment(db, deployment_id, user)
 
 
 @router.get("/deployments/{deployment_id}/audit", response_model=list[AuditEntryRead])
 def get_deployment_audit(
     deployment_id: UUID, db: DbSession, user: CurrentUser
 ) -> list[AuditEntryRead]:
-    return service.deployment_audit(db, deployment_id, user)
+    return queries.deployment_audit(db, deployment_id, user)
 
 
 @router.post("/deployments/{deployment_id}/approve", response_model=ApprovalRead)
@@ -108,17 +64,29 @@ def approve_or_reject_deployment(
     request: Request,
 ) -> ApprovalRead:
     """ADMIN/OWNER only; the request must carry the hash of the plan that was reviewed."""
-    return service.decide_approval(db, deployment_id, user, data, request)
+    return decisions.decide_approval(db, deployment_id, user, data, request)
 
 
 @router.post("/deployments/{deployment_id}/apply", response_model=DeploymentRead)
 def apply_deployment(
     deployment_id: UUID, db: DbSession, user: CurrentUser, request: Request
 ) -> DeploymentRead:
-    return service.apply_deployment(db, deployment_id, user, request)
+    return decisions.apply_deployment(db, deployment_id, user, request)
 
 
-@router.post("/deployments/{deployment_id}/promote", response_model=DeploymentRead)
+@router.post("/deployments/{deployment_id}/cancel", response_model=DeploymentRead)
+def cancel_deployment(
+    deployment_id: UUID, db: DbSession, user: CurrentUser, request: Request
+) -> DeploymentRead:
+    """Stops a deployment that nobody works on yet."""
+    return decisions.cancel_deployment(db, deployment_id, user, request)
+
+
+@router.post(
+    "/deployments/{deployment_id}/promote",
+    response_model=DeploymentRead,
+    status_code=status.HTTP_201_CREATED,
+)
 def promote_deployment(
     deployment_id: UUID,
     data: PromoteDeploymentRequest,
@@ -126,24 +94,29 @@ def promote_deployment(
     user: CurrentUser,
     request: Request,
 ) -> DeploymentRead:
-    """Create a production plan from a successful staging deployment."""
+    """Plans the same release in another environment, with its own approval."""
     return service.promote_deployment(db, deployment_id, user, data, request)
 
 
-@router.post("/deployments/{deployment_id}/rollback", response_model=DeploymentRead)
-def rollback_deployment(
-    deployment_id: UUID,
+@router.post(
+    "/environments/{environment_id}/rollback",
+    response_model=DeploymentRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def rollback_environment(
+    environment_id: UUID,
     data: RollbackDeploymentRequest,
     db: DbSession,
     user: CurrentUser,
     request: Request,
 ) -> DeploymentRead:
-    """Create an approval-gated rollback plan restoring a previous successful deployment."""
-    return service.rollback_deployment(db, deployment_id, user, data, request)
+    """Plans an earlier release again: image, variables and secret version together."""
+    return service.rollback_environment(db, environment_id, user, data, request)
 
 
-@router.post("/deployments/{deployment_id}/destroy", response_model=DeploymentRead)
-def destroy_deployment(
-    deployment_id: UUID, data: DestroyRequest, db: DbSession, user: CurrentUser, request: Request
+@router.post("/environments/{environment_id}/destroy", response_model=DeploymentRead)
+def destroy_environment(
+    environment_id: UUID, data: DestroyRequest, db: DbSession, user: CurrentUser, request: Request
 ) -> DeploymentRead:
-    return service.destroy_deployment(db, deployment_id, user, data, request)
+    """Removes the environment's infrastructure and proves that nothing is left."""
+    return decisions.destroy_environment(db, environment_id, user, data, request)

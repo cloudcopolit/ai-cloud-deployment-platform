@@ -1,9 +1,9 @@
 """OpenTofu in a throwaway workspace (ADR-026/027).
 
-The stack is copied from the image's read-only module library into a temp dir; the backend is
-the customer's S3 bucket with native locking. The `tofu` process gets a minimal environment
-built from scratch: the job's temporary credentials, the egress proxy, and nothing else from
-the runner (never CloudPilot's own keys, never the LocalStack values).
+The image's read-only library (modules and stacks) is copied into a temp dir and the stack runs
+there; the backend is the customer's S3 bucket with native locking. The `tofu` process gets a
+minimal environment built from scratch: the job's temporary credentials, the egress proxy, and
+nothing else from the runner (never CloudPilot's own keys, never the LocalStack values).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import Any
 
 from app.deploy.aws import TempCredentials
 
-STACKS_DIR = Path(os.environ.get("CLOUDPILOT_STACKS_DIR", "/opt/cloudpilot/opentofu/stacks"))
+LIBRARY_DIR = Path(os.environ.get("CLOUDPILOT_IAC_DIR", "/opt/cloudpilot/opentofu"))
 # Fixed name, resolved on the runner image's PATH; never taken from the environment.
 TOFU = "tofu"
 PASSTHROUGH = (
@@ -62,26 +62,29 @@ class RunResult:
 @dataclass
 class Workspace:
     stack: str
-    deployment_id: str
+    environment_id: str
     region: str
     state_bucket: str
     variables: dict[str, Any]
     creds: TempCredentials
+    library: Path = field(init=False)
     workdir: Path = field(init=False)
 
     def __post_init__(self) -> None:
-        self.workdir = Path(tempfile.mkdtemp(prefix="tofu-", dir=os.environ.get("TMPDIR")))
-        shutil.copytree(STACKS_DIR / self.stack, self.workdir, dirs_exist_ok=True)
+        self.library = Path(tempfile.mkdtemp(prefix="tofu-", dir=os.environ.get("TMPDIR")))
+        shutil.copytree(LIBRARY_DIR / "modules", self.library / "modules")
+        self.workdir = self.library / "stacks" / self.stack
+        shutil.copytree(LIBRARY_DIR / "stacks" / self.stack, self.workdir)
         (self.workdir / "cloudpilot.auto.tfvars.json").write_text(
             json.dumps(self.variables, indent=2), encoding="utf-8"
         )
 
     @property
     def state_key(self) -> str:
-        return f"deployments/{self.deployment_id}/terraform.tfstate"
+        return f"environments/{self.environment_id}/terraform.tfstate"
 
     def plan_key(self, plan_hash: str) -> str:
-        return f"deployments/{self.deployment_id}/plans/{plan_hash}.tfplan"
+        return f"environments/{self.environment_id}/plans/{plan_hash}.tfplan"
 
     def _env(self) -> dict[str, str]:
         env = {k: os.environ[k] for k in PASSTHROUGH if k in os.environ}
@@ -210,7 +213,7 @@ class Workspace:
         return found
 
     def cleanup(self) -> None:
-        shutil.rmtree(self.workdir, ignore_errors=True)
+        shutil.rmtree(self.library, ignore_errors=True)
 
 
 def file_sha256(path: Path) -> str:

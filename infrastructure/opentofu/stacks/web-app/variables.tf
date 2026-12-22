@@ -25,7 +25,8 @@ variable "tags" {
 
 variable "permissions_boundary_arn" {
   type        = string
-  description = "Every role this stack creates carries the onboarding boundary (ADR-027)."
+  default     = null
+  description = "Boundary for every role this stack creates. CloudPilot always sets it (ADR-027)."
 }
 
 # ───────────── application

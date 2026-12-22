@@ -1,18 +1,26 @@
 """Plan policy checks and cost, in plain code over `tofu show -json` (ADR-033).
 
-A plan that breaks a rule is BLOCKED: it cannot be approved or applied.
+A plan that breaks a rule is BLOCKED: it cannot be approved or applied. The checks read the plan
+OpenTofu produced, not our own intentions, so a mistake in a module is caught as well.
 """
 
 from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from cloudpilot_ai.architecture.presets import (
+    LOG_GB_PER_MONTH,
+    NLB_AVERAGE_LCU,
+    database_price_key,
+)
 from cloudpilot_ai.architecture.pricing import HOURS_PER_MONTH, PriceTable
 
-# The only resource types the container-postgres stack may create.
+ENVIRONMENT_TAG = "cloudpilot:environment-id"
+# The only resource types the web-app stack may create.
 ALLOWED_TYPES = frozenset(
     {
         "aws_vpc",
@@ -27,7 +35,11 @@ ALLOWED_TYPES = frozenset(
         "aws_lb",
         "aws_lb_target_group",
         "aws_lb_listener",
+        "aws_cloudfront_vpc_origin",
+        "aws_cloudfront_function",
+        "aws_cloudfront_distribution",
         "aws_db_subnet_group",
+        "aws_db_parameter_group",
         "aws_db_instance",
         "aws_secretsmanager_secret",
         "aws_secretsmanager_secret_version",
@@ -38,7 +50,10 @@ ALLOWED_TYPES = frozenset(
         "aws_ecs_cluster",
         "aws_ecs_task_definition",
         "aws_ecs_service",
+        "aws_appautoscaling_target",
+        "aws_appautoscaling_policy",
         "random_password",
+        "random_id",
     }
 )
 UNTAGGABLE = frozenset(
@@ -46,17 +61,21 @@ UNTAGGABLE = frozenset(
         "aws_route",
         "aws_route_table_association",
         "aws_lb_listener",  # tagged, but tags are optional in older ELB APIs
+        "aws_cloudfront_function",
         "aws_secretsmanager_secret_version",
         "aws_iam_role_policy",
         "aws_iam_role_policy_attachment",
+        "aws_appautoscaling_policy",
         "random_password",
+        "random_id",
         "aws_vpc_security_group_egress_rule",
         "aws_vpc_security_group_ingress_rule",
     }
 )
-MAX_TASK_CPU = 1024
-MAX_TASK_MEMORY = 2048
-ALLOWED_DB_CLASSES = frozenset({"db.t4g.micro", "db.t4g.small"})
+# Losing one of these loses data or the address customers use.
+IRREPLACEABLE = frozenset({"aws_db_instance", "aws_cloudfront_distribution"})
+UNPRICED = "Not priced"
+CLOUDFRONT_RULE = "module.network.aws_vpc_security_group_ingress_rule.edge_from_cloudfront"
 
 
 @dataclass(frozen=True)
@@ -82,15 +101,17 @@ def _after(rc: dict[str, Any]) -> dict[str, Any]:
     return (rc.get("change") or {}).get("after") or {}
 
 
+def _of(changes: list[dict[str, Any]], type_: str) -> Iterator[tuple[str, dict[str, Any]]]:
+    return ((rc["address"], _after(rc)) for rc in changes if rc["type"] == type_)
+
+
 def summarize(plan: dict[str, Any]) -> PlanSummary:
     counts: Counter[str] = Counter()
     rows = []
     for rc in _changes(plan):
         actions = rc["change"]["actions"]
-        action = (
-            "replace" if actions in (["delete", "create"], ["create", "delete"]) else actions[0]
-        )
-        if action == "no-op" or action == "read":
+        action = "replace" if set(actions) == {"delete", "create"} else actions[0]
+        if action in {"no-op", "read"}:
             continue
         counts["add" if action == "create" else "destroy" if action == "delete" else "change"] += 1
         if action == "replace":
@@ -99,215 +120,231 @@ def summarize(plan: dict[str, Any]) -> PlanSummary:
     return PlanSummary(counts["add"], counts["change"], counts["destroy"], rows)
 
 
-PUBLIC_ALB_RULE = "aws_vpc_security_group_ingress_rule.alb_http_public[0]"
+def _listed(found: list[str]) -> str:
+    return ", ".join(found[:6]) + ("…" if len(found) > 6 else "")
 
 
-def _is_public_alb_http(rc: dict[str, Any], after: dict[str, Any]) -> bool:
-    """The public-deployment rule exactly: HTTP (tcp/80) from 0.0.0.0/0 on our ALB rule."""
-    return (
-        rc.get("address") == PUBLIC_ALB_RULE
-        and after.get("cidr_ipv4") == "0.0.0.0/0"
-        and after.get("ip_protocol") == "tcp"
-        and after.get("from_port") == 80
-        and after.get("to_port") == 80
-    )
+def _open_ingress(changes: list[dict[str, Any]]) -> list[str]:
+    """Rules that admit an address range. Only security groups and CloudFront may be sources."""
+    found = [
+        f"{address} ({rule.get('cidr_ipv4') or rule.get('cidr_ipv6')})"
+        for address, rule in _of(changes, "aws_vpc_security_group_ingress_rule")
+        if rule.get("cidr_ipv4")
+        or rule.get("cidr_ipv6")
+        or (rule.get("prefix_list_id") and address != CLOUDFRONT_RULE)
+    ]
+    return found + [
+        address for address, sg in _of(changes, "aws_security_group") if sg.get("ingress")
+    ]
+
+
+def _https_problems(changes: list[dict[str, Any]], private: bool) -> list[str]:
+    problems = []
+    for address, cdn in _of(changes, "aws_cloudfront_distribution"):
+        behaviour = (cdn.get("default_cache_behavior") or [{}])[0]
+        if behaviour.get("viewer_protocol_policy") not in {"redirect-to-https", "https-only"}:
+            problems.append(f"{address} accepts plain HTTP")
+        if private and not behaviour.get("function_association"):
+            problems.append(f"{address} has no access list although the environment is private")
+    problems += [
+        f"{address} faces the internet"
+        for address, balancer in _of(changes, "aws_lb")
+        if balancer.get("internal") is not True
+    ]
+    return problems
+
+
+def _iam_wildcards(changes: list[dict[str, Any]]) -> list[str]:
+    found = []
+    for address, policy in _of(changes, "aws_iam_role_policy"):
+        document = policy.get("policy")
+        statements = json.loads(document).get("Statement", []) if isinstance(document, str) else []
+        for statement in statements if isinstance(statements, list) else [statements]:
+            actions = statement.get("Action")
+            actions = [actions] if isinstance(actions, str) else actions or []
+            resources = statement.get("Resource")
+            if any(a == "*" or a.endswith(":*") for a in actions) or resources in ("*", ["*"]):
+                found.append(address)
+    return found
+
+
+def _database_problems(changes: list[dict[str, Any]]) -> list[str]:
+    return [
+        address
+        for address, database in _of(changes, "aws_db_instance")
+        if database.get("publicly_accessible") is True or database.get("storage_encrypted") is False
+    ]
 
 
 def check_plan(
     plan: dict[str, Any],
     *,
     region: str,
-    deployment_id: str,
-    ingress_cidrs: list[str],
-    monthly_cost: float,
-    monthly_cap: float,
-    public_ingress: bool = False,
+    environment_id: str,
+    private: bool,
+    cost: dict[str, Any],
+    monthly_budget: float,
 ) -> list[Check]:
-    changes = [rc for rc in _changes(plan) if rc["change"]["actions"] != ["no-op"]]
-    checks: list[Check] = []
+    """Every rule, passed or not, in the order people read them."""
+    everything = _changes(plan)
+    changes = [rc for rc in everything if rc["change"]["actions"] not in (["no-op"], ["read"])]
+    created = [rc for rc in changes if rc["change"]["actions"] != ["delete"]]
 
-    unknown = sorted({rc["type"] for rc in changes} - ALLOWED_TYPES)
-    checks.append(
-        Check(
+    def rule(id_: str, problems: list[str], good: str, bad: str) -> Check:
+        return Check(id_, not problems, good if not problems else f"{bad}: {_listed(problems)}")
+
+    lost = [
+        rc["address"]
+        for rc in changes
+        if rc["type"] in IRREPLACEABLE and "delete" in rc["change"]["actions"]
+    ]
+    untagged = [
+        rc["address"]
+        for rc in created
+        if rc["type"] not in UNTAGGABLE
+        and (_after(rc).get("tags_all") or {}).get(ENVIRONMENT_TAG) != environment_id
+    ]
+    unpriced = [x["basis"] for x in cost["lines"] if x["basis"].startswith(UNPRICED)]
+    region_value = (plan.get("variables", {}).get("region") or {}).get("value")
+    return [
+        rule(
             "allowed_resource_types",
-            not unknown,
-            "Only the archetype's resource types."
-            if not unknown
-            else f"Not allowed: {', '.join(unknown)}",
-        )
-    )
-
-    open_ingress = []
-    for rc in changes:
-        after = _after(rc)
-        if rc["type"] == "aws_vpc_security_group_ingress_rule":
-            cidr = after.get("cidr_ipv4")
-            if public_ingress and _is_public_alb_http(rc, after):
-                continue  # ADR-034: the one rule a public deployment may add
-            if cidr == "0.0.0.0/0" or (cidr and cidr not in ingress_cidrs):
-                open_ingress.append(f"{rc['address']} ({cidr})")
-        if rc["type"] == "aws_security_group":
-            for rule in after.get("ingress") or []:
-                if "0.0.0.0/0" in (rule.get("cidr_blocks") or []):
-                    open_ingress.append(rc["address"])
-    checks.append(
-        Check(
+            sorted({rc["type"] for rc in changes} - ALLOWED_TYPES),
+            "Only the resource types this stack is made of.",
+            "Not allowed",
+        ),
+        rule(
             "no_open_ingress",
-            not open_ingress,
-            (
-                "Ingress only from the allowed CIDRs, HTTP from anyone on the load balancer "
-                "(public deployment), and between our own security groups."
-                if public_ingress
-                else "Ingress only from the allowed CIDRs and between our own security groups."
-            )
-            if not open_ingress
-            else f"Ingress wider than allowed: {', '.join(open_ingress)}",
-        )
-    )
-
-    wildcard = []
-    for rc in changes:
-        if rc["type"] != "aws_iam_role_policy":
-            continue
-        doc = _after(rc).get("policy")
-        statements = json.loads(doc).get("Statement", []) if isinstance(doc, str) else []
-        for st in statements if isinstance(statements, list) else [statements]:
-            actions = st.get("Action")
-            actions = [actions] if isinstance(actions, str) else actions or []
-            if any(a == "*" or a.endswith(":*") for a in actions) or st.get("Resource") == "*":
-                wildcard.append(rc["address"])
-    checks.append(
-        Check(
+            _open_ingress(created),
+            "Nothing in the network accepts connections from the internet.",
+            "Accepts an address range",
+        ),
+        rule(
+            "https_only",
+            _https_problems(created, private),
+            "Visitors use HTTPS"
+            + (" and only the listed addresses get in." if private else ", open to everyone."),
+            "Problems",
+        ),
+        rule(
+            "data_is_kept",
+            lost,
+            "The database and the public address stay.",
+            "Would be deleted or replaced",
+        ),
+        rule(
+            "database_is_private",
+            _database_problems(created),
+            "Databases are encrypted and unreachable from the internet.",
+            "Not private or not encrypted",
+        ),
+        rule(
             "no_iam_wildcards",
-            not wildcard,
-            "IAM policies name exact actions and resources."
-            if not wildcard
-            else f"Wildcards in {', '.join(wildcard)}",
-        )
-    )
-
-    untagged = []
-    for rc in changes:
-        if rc["type"] in UNTAGGABLE or rc["change"]["actions"] == ["delete"]:
-            continue
-        tags = _after(rc).get("tags_all") or {}
-        if isinstance(tags, dict) and tags.get("cloudpilot:deployment-id") != deployment_id:
-            untagged.append(rc["address"])
-    checks.append(
+            _iam_wildcards(created),
+            "IAM policies name exact actions and resources.",
+            "Wildcards in",
+        ),
+        rule(
+            "environment_tag",
+            untagged,
+            "Every resource carries the environment's tag.",
+            "Missing the tag",
+        ),
+        Check("region", region_value == region, f"Everything is created in {region}."),
         Check(
-            "deployment_tag",
-            not untagged,
-            "Every taggable resource carries cloudpilot:deployment-id."
-            if not untagged
-            else f"Missing the deployment tag: {', '.join(untagged[:6])}",
-        )
-    )
-
-    region_ok = (plan.get("variables", {}).get("region") or {}).get("value") == region
-    checks.append(Check("region", region_ok, f"Everything is created in {region}."))
-
-    too_big = []
-    for rc in changes:
-        after = _after(rc)
-        if rc["type"] == "aws_ecs_task_definition" and (
-            int(after.get("cpu") or 0) > MAX_TASK_CPU
-            or int(after.get("memory") or 0) > MAX_TASK_MEMORY
-        ):
-            too_big.append(rc["address"])
-        if (
-            rc["type"] == "aws_db_instance"
-            and after.get("instance_class") not in ALLOWED_DB_CLASSES
-        ):
-            too_big.append(rc["address"])
-        if rc["type"] == "aws_ecs_service" and int(after.get("desired_count") or 0) > 2:
-            too_big.append(rc["address"])
-    checks.append(
-        Check(
-            "size_caps",
-            not too_big,
-            "Sizes within the sandbox caps."
-            if not too_big
-            else f"Over the caps: {', '.join(too_big)}",
-        )
-    )
-
-    checks.append(
-        Check(
-            "monthly_cost_cap",
-            monthly_cost <= monthly_cap,
-            f"Estimated ${monthly_cost:.2f}/month (cap ${monthly_cap:.2f}).",
-        )
-    )
-    return checks
+            "monthly_budget",
+            cost["monthly_total"] <= monthly_budget and not unpriced,
+            f"About ${cost['monthly_total']:.2f} a month; the budget is ${monthly_budget:.2f}."
+            + (f" {'; '.join(unpriced)}." if unpriced else ""),
+        ),
+    ]
 
 
-def plan_cost(plan: dict[str, Any], prices: PriceTable) -> dict[str, Any]:
-    """Monthly cost of what the plan creates, from the same price table as the architecture."""
-    lines: list[dict[str, Any]] = []
+# ───────────────────────── cost ─────────────────────────
+def _monthly(
+    resources: list[dict[str, Any]], prices: PriceTable, tasks: int
+) -> list[dict[str, Any]]:
+    """Monthly price of a set of planned resources with ``tasks`` always running, itemised."""
+    p, lines = prices, []
 
     def add(item: str, usd: float, basis: str) -> None:
         lines.append({"item": item, "monthly_usd": round(usd, 2), "basis": basis})
 
-    p = prices
-    public_ips = 0
-    for rc in _changes(plan):
-        if "create" not in rc["change"]["actions"]:
-            continue
-        after = _after(rc)
-        if rc["type"] == "aws_ecs_service":
-            count = int(after.get("desired_count") or 1)
-            public_ips += count
-            task = next(
-                (_after(t) for t in _changes(plan) if t["type"] == "aws_ecs_task_definition"), {}
-            )
-            vcpu = int(task.get("cpu") or 256) / 1024 * count
-            gb = int(task.get("memory") or 512) / 1024 * count
-            add(
-                rc["address"],
-                (p["fargate_vcpu_hour"].usd * vcpu + p["fargate_gb_hour"].usd * gb)
-                * HOURS_PER_MONTH,
-                f"{count} Fargate task(s): {vcpu:g} vCPU + {gb:g} GB, 730 h",
-            )
-        elif rc["type"] == "aws_lb":
-            public_ips += len(after.get("subnets") or []) or 2
-            add(
-                rc["address"],
-                (p["alb_hour"].usd + 0.5 * p["alb_lcu_hour"].usd) * HOURS_PER_MONTH,
-                "ALB hours + 0.5 LCU average, 730 h",
-            )
-        elif rc["type"] == "aws_db_instance":
-            klass = after.get("instance_class")
-            hourly = p["rds_postgres_t4g_micro_hour"].usd if klass == "db.t4g.micro" else None
-            storage = int(after.get("allocated_storage") or 20)
-            if hourly is None:
-                add(rc["address"], 0.0, f"{klass}: not in the price table (not priced)")
-            else:
-                add(
-                    rc["address"],
-                    hourly * HOURS_PER_MONTH + storage * p["rds_gp3_gb_month"].usd,
-                    f"{klass} Single-AZ, 730 h + {storage} GB gp3",
-                )
-        elif rc["type"] == "aws_secretsmanager_secret":
-            add(rc["address"], p["secretsmanager_secret_month"].usd, "1 secret")
-        elif rc["type"] == "aws_cloudwatch_log_group":
-            add(
-                rc["address"],
-                p["cloudwatch_logs_ingest_gb"].usd + p["cloudwatch_logs_storage_gb_month"].usd,
-                "1 GB ingested + 1 GB stored (assumption)",
-            )
-    if public_ips:
+    by_type: dict[str, list[dict[str, Any]]] = {}
+    for resource in resources:
+        by_type.setdefault(resource["type"], []).append(resource["values"])
+
+    for _ in by_type.get("aws_ecs_service", []):
+        task = (by_type.get("aws_ecs_task_definition") or [{}])[0]
+        vcpu = int(task.get("cpu") or 256) / 1024 * tasks
+        gb = int(task.get("memory") or 512) / 1024 * tasks
         add(
-            "public IPv4 addresses",
-            public_ips * p["public_ipv4_hour"].usd * HOURS_PER_MONTH,
-            f"{public_ips} in-use public IPv4 x ${p['public_ipv4_hour'].usd}/h, 730 h",
+            "Application",
+            (p["fargate_vcpu_hour"].usd * vcpu + p["fargate_gb_hour"].usd * gb) * HOURS_PER_MONTH,
+            f"{tasks} Fargate task(s): {vcpu:g} vCPU + {gb:g} GB, 730 h",
         )
+        add(
+            "Public IPv4 addresses",
+            tasks * p["public_ipv4_hour"].usd * HOURS_PER_MONTH,
+            f"{tasks} x ${p['public_ipv4_hour'].usd}/h",
+        )
+    for _ in by_type.get("aws_lb", []):
+        add(
+            "Load balancer",
+            (p["nlb_hour"].usd + NLB_AVERAGE_LCU * p["nlb_lcu_hour"].usd) * HOURS_PER_MONTH,
+            f"Network Load Balancer, 730 h + {NLB_AVERAGE_LCU} capacity units",
+        )
+    for database in by_type.get("aws_db_instance", []):
+        multi = bool(database.get("multi_az"))
+        size, storage = str(database.get("instance_class")), int(database["allocated_storage"])
+        key = database_price_key(str(database.get("engine")), size, multi_az=multi)
+        if key not in p.items:
+            add("Database", 0.0, f"{UNPRICED}: {size} is not in the price list of {p.region}")
+            continue
+        gigabyte = p["rds_gp3_multi_az_gb_month" if multi else "rds_gp3_gb_month"].usd
+        add(
+            "Database",
+            p[key].usd * HOURS_PER_MONTH + storage * gigabyte,
+            f"{size}{' with a standby' if multi else ''}, 730 h + {storage} GB",
+        )
+    secrets = len(by_type.get("aws_secretsmanager_secret", [])) + 1
+    add(
+        "Secrets",
+        secrets * p["secretsmanager_secret_month"].usd,
+        f"{secrets} secret(s), one of them for your variables",
+    )
+    if by_type.get("aws_cloudwatch_log_group"):
+        add(
+            "Logs",
+            LOG_GB_PER_MONTH
+            * (p["cloudwatch_logs_ingest_gb"].usd + p["cloudwatch_logs_storage_gb_month"].usd),
+            f"{LOG_GB_PER_MONTH:g} GB a month (assumption)",
+        )
+    return lines
+
+
+def plan_cost(plan: dict[str, Any], prices: PriceTable) -> dict[str, Any]:
+    """Monthly cost of the environment after this plan, and how much this plan changes it."""
+    tasks = int((plan.get("variables", {}).get("min_tasks") or {}).get("value") or 1)
+
+    def side(name: str) -> list[dict[str, Any]]:
+        return [
+            {"type": rc["type"], "values": rc["change"][name]}
+            for rc in _changes(plan)
+            if rc["change"].get(name)
+        ]
+
+    lines = _monthly(side("after"), prices, tasks)
+    total = sum(line["monthly_usd"] for line in lines)
+    had = side("before")
+    before = sum(line["monthly_usd"] for line in _monthly(had, prices, tasks)) if had else 0.0
     return {
         "currency": "USD",
-        "monthly_total": round(sum(line["monthly_usd"] for line in lines), 2),
+        "monthly_total": round(total, 2),
+        "monthly_change": round(total - before, 2),
         "lines": lines,
-        "pricing_as_of": p.pricing_as_of,
-        "source": p.source,
-        "delta_note": "First deployment: the whole stack is new, so the delta is the full cost.",
+        "pricing_as_of": prices.pricing_as_of,
+        "source": prices.source,
     }
 
 

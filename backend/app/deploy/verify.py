@@ -1,5 +1,5 @@
-"""After apply: wait for ECS and check real HTTP health. After destroy: prove nothing tagged
-with the deployment id is left (ADR-032)."""
+"""After a rollout: check real HTTP health from outside. After destroy: prove nothing tagged with
+the environment is left (ADR-032)."""
 
 from __future__ import annotations
 
@@ -11,11 +11,14 @@ from typing import Any
 
 import boto3
 import httpx
-from botocore.exceptions import ClientError, WaiterError
+from botocore.exceptions import ClientError
 
 from app.deploy.aws import client
 
-TAG_KEY = "cloudpilot:deployment-id"
+TAG_KEY = "cloudpilot:environment-id"
+# Kept on purpose when an environment is destroyed: the final database snapshot the customer asked
+# for, and the certificate of their domain (free, and usable by the next deployment).
+KEPT_KINDS = (":snapshot:", ":acm:")
 
 
 @dataclass
@@ -27,26 +30,10 @@ class HealthResult:
     latency_ms: int | None = None
     body_excerpt: str | None = None
     error: str | None = None
-    ecs_stable: bool | None = None
     log: list[str] = field(default_factory=list)
 
     def json(self) -> dict[str, Any]:
         return asdict(self)
-
-
-def wait_for_service(
-    session: boto3.session.Session, cluster: str, service: str, timeout_s: int
-) -> bool:
-    waiter = client(session, "ecs").get_waiter("services_stable")
-    try:
-        waiter.wait(
-            cluster=cluster,
-            services=[service],
-            WaiterConfig={"Delay": 15, "MaxAttempts": max(1, timeout_s // 15)},
-        )
-        return True
-    except WaiterError:
-        return False
 
 
 def http_health(
@@ -57,8 +44,8 @@ def http_health(
     sleep: Callable[[float], None] = time.sleep,
     transport: httpx.BaseTransport | None = None,
 ) -> HealthResult:
-    """GET the health URL until it answers 2xx or time runs out. The ALB needs a few minutes
-    to register the task, so early 502/503s are expected and retried."""
+    """GET the health URL until it answers 2xx or 3xx, like the load balancer does, or time runs
+    out. A new address needs a moment to work everywhere, so early errors are retried."""
     result = HealthResult(passed=False, url=url, attempts=0)
     deadline = time.monotonic() + timeout_s
     with httpx.Client(timeout=10, follow_redirects=False, transport=transport) as http:
@@ -74,7 +61,7 @@ def http_health(
                 result.log.append(
                     f"#{result.attempts} HTTP {response.status_code} in {result.latency_ms} ms"
                 )
-                if 200 <= response.status_code < 300:
+                if 200 <= response.status_code < 400:
                     result.passed = True
                     return result
             except httpx.HTTPError as exc:
@@ -91,6 +78,7 @@ class CleanCheck:
     clean: bool
     remaining: list[str]  # still exist, confirmed with the owning service
     indexed_but_gone: list[str]  # listed by the tagging index, but deleted / stopped
+    kept: list[str]  # stay on purpose: final snapshot, certificate
     deleted_task_definitions: int
     attempts: int
 
@@ -117,11 +105,21 @@ _ELB_DESCRIBE = {
     ":targetgroup/": ("describe_target_groups", "TargetGroupArns", "TargetGroups"),
     ":listener/": ("describe_listeners", "ListenerArns", "Listeners"),
 }
+# RDS ARN part -> (describe call, name parameter)
+_RDS_DESCRIBE = {
+    ":db:": ("describe_db_instances", "DBInstanceIdentifier"),
+    ":subgrp:": ("describe_db_subnet_groups", "DBSubnetGroupName"),
+    ":pg:": ("describe_db_parameter_groups", "DBParameterGroupName"),
+}
 
 
 def _not_found(exc: ClientError) -> bool:
     code = exc.response.get("Error", {}).get("Code", "")
-    return "NotFound" in code or code in {"NoSuchEntity", "ResourceNotFoundException"}
+    return (
+        "NotFound" in code
+        or code.startswith("NoSuch")
+        or code in {"ResourceNotFoundException", "EntityNotFound"}
+    )
 
 
 def _live(arn: str, session: boto3.session.Session) -> bool:
@@ -161,13 +159,17 @@ def _live(arn: str, session: boto3.session.Session) -> bool:
         if ":secretsmanager:" in arn:
             info = client(session, "secretsmanager").describe_secret(SecretId=arn)
             return "DeletedDate" not in info
-        if ":rds:" in arn and ":db:" in arn:
-            name = arn.split(":db:")[1]
-            client(session, "rds").describe_db_instances(DBInstanceIdentifier=name)
-            return True
-        if ":rds:" in arn and ":subgrp:" in arn:
-            name = arn.split(":subgrp:")[1]
-            client(session, "rds").describe_db_subnet_groups(DBSubnetGroupName=name)
+        if ":rds:" in arn:
+            for part, (call, param) in _RDS_DESCRIBE.items():
+                if part in arn:
+                    getattr(client(session, "rds"), call)(**{param: arn.split(part)[1]})
+                    return True
+        if ":cloudfront::" in arn:
+            cdn, resource_id = client(session, "cloudfront"), arn.rsplit("/", 1)[1]
+            if ":distribution/" in arn:
+                cdn.get_distribution(Id=resource_id)
+            else:
+                cdn.get_vpc_origin(Id=resource_id)
             return True
         if ":logs:" in arn:
             name = arn.split(":log-group:")[1].rstrip(":*")
@@ -200,25 +202,29 @@ def delete_inactive_task_definitions(session: boto3.session.Session, family: str
     return len(arns)
 
 
-def tagged_resources(session: boto3.session.Session, deployment_id: str) -> list[str]:
-    tagging = client(session, "resourcegroupstaggingapi")
-    arns: list[str] = []
-    token = ""
-    while True:
-        page = tagging.get_resources(
-            TagFilters=[{"Key": TAG_KEY, "Values": [deployment_id]}],
-            ResourcesPerPage=100,
-            **({"PaginationToken": token} if token else {}),
-        )
-        arns += [r["ResourceARN"] for r in page.get("ResourceTagMappingList", [])]
-        token = page.get("PaginationToken") or ""
-        if not token:
-            return arns
+def tagged_resources(session: boto3.session.Session, environment_id: str) -> list[str]:
+    """ARNs with the environment's tag, in its region and in us-east-1, where AWS lists the
+    global services such as CloudFront."""
+    arns: set[str] = set()
+    for region in {session.region_name, "us-east-1"}:
+        tagging = client(session, "resourcegroupstaggingapi", region)
+        token = ""
+        while True:
+            page = tagging.get_resources(
+                TagFilters=[{"Key": TAG_KEY, "Values": [environment_id]}],
+                ResourcesPerPage=100,
+                **({"PaginationToken": token} if token else {}),
+            )
+            arns |= {r["ResourceARN"] for r in page.get("ResourceTagMappingList", [])}
+            token = page.get("PaginationToken") or ""
+            if not token:
+                break
+    return sorted(arns)
 
 
 def verify_destroyed(
     session: boto3.session.Session,
-    deployment_id: str,
+    environment_id: str,
     *,
     task_family: str | None,
     timeout_s: int = 600,
@@ -230,9 +236,10 @@ def verify_destroyed(
     attempts = 0
     while True:
         attempts += 1
-        indexed = tagged_resources(session, deployment_id)
-        remaining = [arn for arn in indexed if _live(arn, session)]
+        indexed = tagged_resources(session, environment_id)
+        kept = [arn for arn in indexed if any(kind in arn for kind in KEPT_KINDS)]
+        remaining = [arn for arn in indexed if arn not in kept and _live(arn, session)]
         if not remaining or time.monotonic() + interval_s > deadline:
-            gone = [arn for arn in indexed if arn not in remaining]
-            return CleanCheck(not remaining, remaining, gone, deleted, attempts)
+            gone = [arn for arn in indexed if arn not in remaining and arn not in kept]
+            return CleanCheck(not remaining, remaining, gone, kept, deleted, attempts)
         sleep(interval_s)

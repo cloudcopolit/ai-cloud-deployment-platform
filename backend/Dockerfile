@@ -81,7 +81,7 @@ RUN cp /opt/tofu/pin/.terraform.lock.hcl /opt/cloudpilot/opentofu/stacks/web-app
 
 ENV TF_CLI_CONFIG_FILE=/opt/tofu/tofurc \
     TF_PLUGIN_CACHE_DIR=/opt/tofu/plugin-cache \
-    CLOUDPILOT_STACKS_DIR=/opt/cloudpilot/opentofu/stacks \
+    CLOUDPILOT_IAC_DIR=/opt/cloudpilot/opentofu \
     TF_IN_AUTOMATION=1 \
     CHECKPOINT_DISABLE=1 \
     HOME=/tmp \

@@ -17,8 +17,8 @@ def test_providers_without_keys_are_mocked_only(
     user = make_user(db_session)
     rows = client.get("/llm/providers?refresh=true", headers=headers_for(user)).json()
     assert [(r["provider"], r["mode"], r["configured"]) for r in rows] == [
-        ("groq", "MOCKED-ONLY", False),
         ("anthropic", "MOCKED-ONLY", False),
+        ("groq", "MOCKED-ONLY", False),
         ("openai", "MOCKED-ONLY", False),
         ("gemini", "MOCKED-ONLY", False),
         ("xai", "MOCKED-ONLY", False),

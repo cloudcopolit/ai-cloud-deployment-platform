@@ -19,14 +19,20 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 from app.models.type import UUIDPrimaryKeyMixin
 
-# ADR-032. QUEUED / APPLY_QUEUED / DESTROY_QUEUED are claimable by the deploy runner.
+# ADR-032. Two processes take turns: the worker reaches GitHub and the finished application but
+# holds no AWS credentials (SOURCE_QUEUED, VERIFY_QUEUED); the deploy runner acts in the
+# customer's account and reaches nothing else (QUEUED, APPLY_QUEUED, DESTROY_QUEUED).
 DEPLOYMENT_STATUSES = (
+    "SOURCE_QUEUED",
+    "FETCHING_SOURCE",
     "QUEUED",
+    "BUILDING",
     "PLANNING",
     "AWAITING_APPROVAL",
     "BLOCKED",
     "APPLY_QUEUED",
     "APPLYING",
+    "VERIFY_QUEUED",
     "VERIFYING",
     "SUCCESS",
     "FAILED",
@@ -37,6 +43,22 @@ DEPLOYMENT_STATUSES = (
     "DESTROYED",
     "DESTROY_FAILED",
 )
+# An environment changes one deployment at a time.
+IN_PROGRESS = (
+    "SOURCE_QUEUED",
+    "FETCHING_SOURCE",
+    "QUEUED",
+    "BUILDING",
+    "PLANNING",
+    "AWAITING_APPROVAL",
+    "APPLY_QUEUED",
+    "APPLYING",
+    "VERIFY_QUEUED",
+    "VERIFYING",
+    "DESTROY_QUEUED",
+    "DESTROYING",
+)
+IN_PROGRESS_SQL = ",".join(f"'{s}'" for s in IN_PROGRESS)
 DEPLOYMENT_STATUSES_SQL = ",".join(f"'{s}'" for s in DEPLOYMENT_STATUSES)
 
 
@@ -49,24 +71,10 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
             name="ck_deployments_trigger_type",
         ),
         Index(
-            "uq_deployments_active_promotion",
-            "promoted_from_id",
-            "environment",
+            "uq_deployments_in_progress",
+            "environment_id",
             unique=True,
-            postgresql_where=text(
-                "promoted_from_id IS NOT NULL "
-                "AND status IN ('QUEUED', 'PLANNING', 'AWAITING_APPROVAL', 'APPLYING')"
-            ),
-        ),
-        Index(
-            "uq_deployments_active_rollback",
-            "rolled_back_from_id",
-            "environment",
-            unique=True,
-            postgresql_where=text(
-                "rolled_back_from_id IS NOT NULL "
-                "AND status IN ('QUEUED', 'PLANNING', 'AWAITING_APPROVAL', 'APPLYING')"
-            ),
+            postgresql_where=text(f"status IN ({IN_PROGRESS_SQL})"),
         ),
     )
 
@@ -87,8 +95,9 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     )
     status: Mapped[str] = mapped_column(String(24), default="QUEUED", index=True)
     trigger_type: Mapped[str] = mapped_column(String(16), default="MANUAL")
-    # Explicit environment prevents a staging plan from being mistaken for production.
-    environment: Mapped[str] = mapped_column(String(16), default="staging", index=True)
+    environment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("environments.id", ondelete="RESTRICT"), index=True
+    )
     promoted_from_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("deployments.id", ondelete="SET NULL"), index=True
     )
@@ -98,7 +107,8 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     rollback_target_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("deployments.id", ondelete="SET NULL"), index=True
     )
-    # what to deploy (ADR-025) and how (ingress CIDRs, OpenTofu variables snapshot)
+    # what to deploy (ADR-025), known once the image is built, and how: the stack, its variables
+    # and the build recipe
     image_uri: Mapped[str | None] = mapped_column(Text)
     config: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
     # plan (ADR-029/033): CloudPilot keeps hash, summary, cost and checks; the plan file
