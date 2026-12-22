@@ -8,7 +8,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from cloudpilot_ai.contracts import Evidence
-from cloudpilot_ai.deployment.dockerfile.context import RUNTIME_USER, Context
+from cloudpilot_ai.deployment.dockerfile.context import (
+    RUNTIME_HOME,
+    RUNTIME_USER,
+    Context,
+    writable_workdir,
+)
 from cloudpilot_ai.deployment.dockerfile.model import (
     BuildPlan,
     BuildStage,
@@ -24,7 +29,15 @@ IGNORE = ["**/node_modules", "**/.next", "**/.nuxt", "**/dist", "**/.turbo", "**
 
 # Versions installed when the repository does not name one in "packageManager".
 PNPM_BY_LOCKFILE = {"5": "7.33.7", "6": "8.15.9", "9": "10.34.10"}
-YARN_CLASSIC, YARN_BERRY = "1.22.22", "4.19.0"
+YARN_CLASSIC, YARN_BERRY, BUN = "1.22.22", "4.19.0", "1.5.0"
+LOCKFILES = (
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "bun.lock",
+    "bun.lockb",
+)
 # Packages whose install scripts generate code from files in the repository.
 GENERATOR_INPUTS = ("prisma", "patches", "schema.prisma", "prisma.config.ts")
 
@@ -55,8 +68,7 @@ def _mapping(manifest: dict[str, Any], section: str) -> dict[str, Any]:
 
 def package_manager(ctx: Context) -> Manager:
     repo = ctx.repo
-    locks = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml")
-    if not any(repo.exists(name) for name in locks) and repo.parent_with(*locks) is not None:
+    if not any(map(repo.exists, LOCKFILES)) and repo.parent_with(*LOCKFILES) is not None:
         raise Unsupported(
             "This service is a member of a JavaScript monorepo: its dependencies are locked in "
             "another folder. Building such members is planned; add a Dockerfile for now."
@@ -109,8 +121,19 @@ def package_manager(ctx: Context) -> Manager:
             cache="/usr/local/share/.cache/yarn",
             run="yarn run",
         )
-    if repo.exists("bun.lock") or repo.exists("bun.lockb"):
-        raise Unsupported("Bun projects are not built automatically yet.")
+    bun = next((name for name in ("bun.lock", "bun.lockb") if repo.exists(name)), None)
+    if bun:
+        version = _pinned(ctx, "bun") or BUN
+        return Manager(
+            name="bun",
+            setup=[f"npm install -g bun@{version}"],
+            files=found(bun, f"Bun {version}"),
+            install="bun install --frozen-lockfile",
+            prune="rm -rf node_modules && bun install --production --frozen-lockfile "
+            "--ignore-scripts",
+            cache="/root/.bun/install/cache",
+            run="bun run",
+        )
     lockfile = next(
         (f for f in ("package-lock.json", "npm-shrinkwrap.json") if repo.exists(f)), None
     )
@@ -235,7 +258,7 @@ class NodeProvider:
             ctx.assume("The start command uses a development dependency, so none are removed.")
 
         telemetry = {"NEXT_TELEMETRY_DISABLED": "1"} if nextjs else {}
-        runtime_env = {"NODE_ENV": "production", **telemetry}
+        runtime_env = {"NODE_ENV": "production", **RUNTIME_HOME, **telemetry}
         if port:
             runtime_env |= {"PORT": str(port), "HOSTNAME": "0.0.0.0"}  # noqa: S104 - container
         return BuildPlan(
@@ -252,7 +275,8 @@ class NodeProvider:
                     image=ctx.image("node", cycle, "runtime"),
                     env={**runtime_env, "PATH": "/app/node_modules/.bin:$PATH"},
                     steps=[
-                        Copy(sources=["/app"], destination="/app", from_stage="build", owned=True)
+                        writable_workdir(),
+                        Copy(sources=["/app"], destination="/app", from_stage="build", owned=True),
                     ],
                     user=RUNTIME_USER,
                 ),
@@ -307,6 +331,8 @@ class NodeProvider:
                 if re.search(r"&&|\|\||;|\b(npm|yarn|pnpm|npx)\b|^\w+=", body):
                     return ["npm", "run", "--silent", script], self._uses_dev(repo, body)
                 text = body
+        if re.match(r"\s*bunx?\b", text):
+            raise Unsupported("Apps that run on the Bun runtime are not built automatically yet.")
         return shell_command(text), self._uses_dev(repo, text)
 
     @staticmethod

@@ -281,6 +281,41 @@ def _python_service(
         svc.set_port(best[2], 0.4, f"{best[0]} default")
 
 
+# ───────────────────────── Procfile ─────────────────────────
+PROCFILE_LANGUAGES = (
+    ("requirements.txt", "python"),
+    ("pyproject.toml", "python"),
+    ("Pipfile", "python"),
+    ("package.json", "javascript"),
+    ("Gemfile", "ruby"),
+    ("go.mod", "go"),
+    ("pom.xml", "java"),
+    ("build.gradle", "java"),
+    ("build.gradle.kts", "java"),
+)
+
+
+def detect_procfile(facts: Facts) -> None:
+    """A Procfile names the process to run, so a service without a known framework still counts."""
+    snap = facts.snapshot
+    for path in snap.of_kind(Kind.PLATFORM):
+        root, text = directory_of(path), snap.files[path]
+        if path.rsplit("/", 1)[-1] != "Procfile" or root in facts.services:
+            continue
+        process = re.search(r"^(web|worker):\s*\S", text, re.M)
+        prefix = "" if root == "." else f"{root}/"
+        language = next((lg for f, lg in PROCFILE_LANGUAGES if snap.exists(prefix + f)), None)
+        if not process or not language or not _service_root_allowed(facts, path):
+            continue
+        svc = facts.service(root)
+        svc.language = language
+        svc.service_type = (
+            ServiceType.API if re.search(r"^web:", text, re.M) else ServiceType.WORKER
+        )
+        svc.confidence = max(svc.confidence, 0.75)
+        svc.add_evidence(facts.evidence(path, "procfile", line_of(text, process.start())))
+
+
 def _version(spec: str | None) -> str | None:
     if not spec:
         return None
@@ -289,6 +324,16 @@ def _version(spec: str | None) -> str | None:
 
 
 # ───────────────────────── Node.js ─────────────────────────
+NODE_LOCKFILES = (
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "bun.lock",
+    "bun.lockb",
+)
+
+
 def detect_node(facts: Facts) -> None:
     snap = facts.snapshot
     for path in snap.of_kind(Kind.MANIFEST):
@@ -370,14 +415,11 @@ def detect_node(facts: Facts) -> None:
             port_flag = re.search(r"(?:-p|--port)[ =](\d{2,5})", start)
             if port_flag:
                 svc.set_port(int(port_flag.group(1)), 0.85, "start script")
-        lock = any(
-            snap.exists(f"{'' if root == '.' else root + '/'}{n}")
-            for n in ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb")
-        )
+        lock = any(snap.exists(f"{'' if root == '.' else root + '/'}{n}") for n in NODE_LOCKFILES)
         if not lock and not any(
             snap.exists(f"{r}/{n}" if r != "." else n)
             for r in facts.workspace_roots
-            for n in ("package-lock.json", "yarn.lock", "pnpm-lock.yaml")
+            for n in NODE_LOCKFILES
         ):
             facts.finding(
                 "NO_LOCKFILE",

@@ -28,6 +28,7 @@ from cloudpilot_ai.analysis.detect_lang import (
     detect_jvm,
     detect_node,
     detect_other,
+    detect_procfile,
     detect_python,
 )
 from cloudpilot_ai.analysis.facts import Facts
@@ -135,6 +136,7 @@ def analyze_repository_with_trace(
             detect_jvm,
             detect_go,
             detect_other,
+            detect_procfile,
         ):
             detector(facts)
 

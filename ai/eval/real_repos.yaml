@@ -1,0 +1,79 @@
+# Public repositories used to prove that generated Dockerfiles build, start and answer HTTP.
+# Pinned to one commit. Fields:
+#   needs    databases started next to the app (postgres, mysql, mongo, redis)
+#   env      variables of the running app; {postgres}, {mysql}, {mongo}, {redis} are host names
+#   answers  replies to the analyzer's questions, as a user would give them
+#   path     what to request (default "/"); any status below 500 proves the app is serving
+#   services only these services are built (default: every service that gets a Dockerfile)
+#   own      true: remove the repository's Dockerfiles first, to compare with a known-good app
+repositories:
+  # ── Node.js
+  - {name: heroku-node, repo: heroku/node-js-getting-started, sha: 8225dc9aa2da5bf03c63b97bf7a05ca9ff3aeb37}
+  - {name: do-node-yarn, repo: digitalocean/sample-nodejs, sha: 2bb2580764a0f98aeecc8c4cf8a9f70a7a4bf254}
+  - {name: do-express, repo: digitalocean/sample-expressjs, sha: 5b14b7fda3e0278557c5c4777da1a49faa16fc81}
+  - {name: render-express, repo: render-examples/express-hello-world, sha: 039c34770852fb07cef7f9f0f8534c5de408b207}
+  - {name: nest-starter, repo: nestjs/typescript-starter, sha: 3096ee7ccefed9afab2835f903ea9ad0956d62c5}
+  - name: express-mongo
+    repo: mdn/express-locallibrary-tutorial
+    sha: c58e408e8634765f0e32e60dd85de9f3dd65063d
+    needs: [mongo]
+    env: {MONGODB_URI: "mongodb://{mongo}:27017/library"}
+  # ── Next.js
+  - name: next-postgres-auth
+    repo: vercel/nextjs-postgres-nextauth-tailwindcss-template
+    sha: fe026711c19ac3ee4589c86a738f59b84e611559
+    path: /login
+    env: {POSTGRES_URL: "postgresql://app:app@{postgres}:5432/app", AUTH_SECRET: bench-only, AUTH_TRUST_HOST: "true"}
+  - {name: do-next-static, repo: digitalocean/sample-nextjs, sha: 8c3fcbb63e36867e79ff895195311cfb72064212}
+  # ── Static sites and single-page apps
+  - {name: do-html, repo: digitalocean/sample-html, sha: b658ada1c68912e9ac4026db63d687e8e2aa808a}
+  - {name: do-react-cra, repo: digitalocean/sample-react, sha: 2240712c56af2055fa612d20eedd9777209d2bca}
+  - {name: do-vue, repo: digitalocean/sample-vuejs, sha: a6d963270bdfcf6077a298af41c0ab29bc00a817}
+  - {name: do-gatsby, repo: digitalocean/sample-gatsby, sha: eecaa71f7beefb68205c917438685613dbba3b01}
+  - {name: angular-bun, repo: gothinkster/angular-realworld-example-app, sha: a7a19c511b0b25aab1d929a4c0fe6ba55aaeff5c}
+  # ── Python
+  - {name: heroku-django, repo: heroku/python-getting-started, sha: e6575ed49cc08a4ba0fb9e2dff2eb1289eae86cd, env: {DJANGO_SECRET_KEY: bench-only}}
+  - name: do-django
+    repo: digitalocean/sample-django
+    sha: 3bfa0e441415b1a7940f54e77c1b362ef72c81cf
+    needs: [postgres]
+    env: {DATABASE_URL: "postgresql://app:app@{postgres}:5432/app", DJANGO_ALLOWED_HOSTS: localhost}
+  - {name: render-django, repo: render-examples/django, sha: fbc60fcb44eebd63cfd45566e6973183e6f75aa4, env: {SECRET_KEY: bench-only}}
+  - {name: mdn-django, repo: mdn/django-locallibrary-tutorial, sha: e93dc17a6528dccec47117d01c31825062338c2a, env: {DJANGO_SECRET_KEY: bench-only}}
+  - {name: do-flask, repo: digitalocean/sample-flask, sha: 3f2269883cf430cf93352a832da80fee4094f159}
+  - {name: render-flask, repo: render-examples/flask-hello-world, sha: facfc73c44b35d00bb1f72e8986f0ea47cab0755}
+  - {name: render-fastapi, repo: render-examples/fastapi, sha: f829276c68503f7afae195c3e3f778f085242cb0}
+  - {name: do-python-procfile, repo: digitalocean/sample-python, sha: 6a59f205a6c1527e10c01b7731d6e367f655ec7b}
+  - {name: streamlit-demo, repo: streamlit/demo-self-driving, sha: 10583da39d514d8f0a8b410793c415258abc83ce}
+  # ── Go
+  - {name: heroku-go, repo: heroku/go-getting-started, sha: 3a914bfe0d79451d4f7506ef041d3fe0a94fd97c}
+  - {name: do-go, repo: digitalocean/sample-golang, sha: 206acc7417c36d15e2950d47cde8ea1325c6d033}
+  - {name: render-go-gin, repo: render-examples/go-gin-web-server, sha: 1e659804e4f018166ffd70adc7581c171ee9c70f}
+  - {name: go-gin-sqlite, repo: gothinkster/golang-gin-realworld-example-app, sha: de2be2ab883217c609a22b3872f200d9fad9cfb9, path: /api/ping}
+  # ── Java
+  - {name: spring-petclinic, repo: spring-projects/spring-petclinic, sha: 3be767b4d6ebde5e331302c546d31a3e6884737c}
+  - name: heroku-java
+    repo: heroku/java-getting-started
+    sha: 64f2be1e6035bc7bd39e3a128b4293ba18b49cb5
+  - {name: heroku-gradle, repo: heroku/gradle-getting-started, sha: 37b7d602e413bae6d6cc5f2e5af569df55696bad}
+  # ── Ruby
+  - name: heroku-rails
+    repo: heroku/ruby-getting-started
+    sha: 361f73a52110039d1109ff314d84f902e0f14924
+    needs: [postgres]
+    env: {DATABASE_URL: "postgresql://app:app@{postgres}:5432/app", SECRET_KEY_BASE: bench-only-bench-only-bench-only}
+  - name: do-rails
+    repo: digitalocean/sample-rails
+    sha: 088bf1b1e3f0bad5432b960672725f0a206a0cb9
+    needs: [postgres]
+    env: {DATABASE_URL: "postgresql://app:app@{postgres}:5432/app", SECRET_KEY_BASE: bench-only-bench-only-bench-only}
+  # ── Repositories with a Dockerfile of their own, and more than one service
+  - name: taskboard-crud
+    repo: Yousefa7medmaher/taskboard-crud
+    sha: 7f9f139568218a9a9c035b78878bbd717be5e7b3
+    own: true
+    needs: [postgres]
+    env: {DATABASE_URL: "postgresql://app:app@{postgres}:5432/app"}
+  - {name: voting-app-vote, repo: dockersamples/example-voting-app, sha: 63e9150ca17af4ed05880d4245e486481f73fcb4, own: true, services: [vote], needs: [redis]}
+  - {name: fullstack-fastapi, repo: fastapi/full-stack-fastapi-template, sha: 7578e890e346fad139e34ce8900fd6b72ef7ccb1, own: true}
+  - {name: do-monorepo, repo: digitalocean/sample-monorepo, sha: cdd4472ed4b4b1c037bb84c2a557f782d2567511, services: [api, webhook]}

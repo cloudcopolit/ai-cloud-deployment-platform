@@ -177,7 +177,15 @@ def test_several_go_programs_are_a_question() -> None:
 @pytest.mark.parametrize(
     ("files", "reason"),
     [
-        ({"package.json": package(**EXPRESS), "bun.lockb": "", "server.js": SERVER}, "Bun"),
+        (
+            {
+                "package.json": package(
+                    dependencies={"express": "5"}, scripts={"start": "bun server.js"}
+                ),
+                "bun.lock": "{}",
+            },
+            "Bun runtime",
+        ),
         (
             {
                 "Gemfile": 'gem "rails"\ngem "jsbundling-rails"\n',

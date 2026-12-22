@@ -74,6 +74,16 @@ REPOSITORIES: dict[str, dict[str, str]] = {
         "src/main.tsx": "console.log(import.meta.env.VITE_API_URL)\n",
         ".env.example": "VITE_API_URL=\nVITE_STRIPE_SECRET=\n",
     },
+    "express-bun": {
+        "package.json": package(**EXPRESS, packageManager="bun@1.3.1"),
+        "bun.lock": "{}",
+        "server.js": SERVER,
+    },
+    "python-procfile-only": {
+        "requirements.txt": "",
+        "Procfile": "web: python server.py\n",
+        "server.py": "import os\nport = int(os.getenv('PORT', 80))\n",
+    },
     "angular": {
         "package.json": package(
             scripts={"start": "ng serve", "build": "ng build"},

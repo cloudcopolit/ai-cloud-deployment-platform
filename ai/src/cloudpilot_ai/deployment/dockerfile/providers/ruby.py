@@ -5,7 +5,13 @@ from __future__ import annotations
 import re
 
 from cloudpilot_ai.contracts import Evidence
-from cloudpilot_ai.deployment.dockerfile.context import RUNTIME_USER, Context, apt_install
+from cloudpilot_ai.deployment.dockerfile.context import (
+    RUNTIME_HOME,
+    RUNTIME_USER,
+    Context,
+    apt_install,
+    writable_workdir,
+)
 from cloudpilot_ai.deployment.dockerfile.model import (
     BuildPlan,
     BuildStage,
@@ -113,6 +119,7 @@ class RubyProvider:
         libraries = sorted({lib for g in names for lib in SYSTEM_LIBRARIES.get(g, ())})
         runtime_steps: list[Step] = [
             Run(commands=apt_install("libjemalloc2", "libyaml-0-2", *libraries)),
+            writable_workdir(),
             Copy(sources=[BUNDLE], destination=BUNDLE, from_stage="build"),
             Copy(sources=["/app"], destination="/app", from_stage="build", owned=True),
         ]
@@ -120,7 +127,12 @@ class RubyProvider:
             runtime_steps.append(
                 Run(commands=["mkdir -p tmp log storage", "chown -R 10001:10001 tmp log storage"])
             )
-        env = {**bundle_env, "RAILS_LOG_TO_STDOUT": "1", "RAILS_SERVE_STATIC_FILES": "1"}
+        env = {
+            **bundle_env,
+            **RUNTIME_HOME,
+            "RAILS_LOG_TO_STDOUT": "1",
+            "RAILS_SERVE_STATIC_FILES": "1",
+        }
         if port:
             env["PORT"] = str(port)
         return BuildPlan(

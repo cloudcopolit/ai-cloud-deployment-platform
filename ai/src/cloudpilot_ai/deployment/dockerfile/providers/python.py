@@ -6,7 +6,13 @@ import re
 from dataclasses import dataclass, field
 
 from cloudpilot_ai.contracts import Evidence
-from cloudpilot_ai.deployment.dockerfile.context import RUNTIME_USER, Context, apt_install
+from cloudpilot_ai.deployment.dockerfile.context import (
+    RUNTIME_HOME,
+    RUNTIME_USER,
+    Context,
+    apt_install,
+    writable_workdir,
+)
 from cloudpilot_ai.deployment.dockerfile.model import (
     BuildPlan,
     BuildStage,
@@ -209,6 +215,7 @@ class PythonProvider:
             )
             runtime_steps.append(Run(commands=apt_install(*libraries)))
         runtime_steps += [
+            writable_workdir(),
             Copy(sources=[VENV], destination=VENV, from_stage="build"),
             Copy(sources=["."], destination=".", owned=True),
         ]
@@ -219,6 +226,7 @@ class PythonProvider:
             "PATH": f"{VENV}/bin:$PATH",
             "PYTHONUNBUFFERED": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
+            **RUNTIME_HOME,
         }
         if port:
             env["PORT"] = str(port)

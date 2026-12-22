@@ -17,6 +17,7 @@ from cloudpilot_ai.deployment.dockerfile.catalog import Catalog, Runtime
 from cloudpilot_ai.deployment.dockerfile.model import (
     BuildArg,
     NeedsAnswer,
+    Run,
     Unsupported,
 )
 from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
@@ -27,6 +28,8 @@ SECRET_NAME = re.compile(r"SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_TOKEN|CREDE
 
 RUNTIME_LABEL = {"node": "Node.js", "python": "Python", "go": "Go", "java": "Java", "ruby": "Ruby"}
 RUNTIME_USER = "10001:10001"
+# The runtime user has no home folder; tools that need one get the only place that is always there.
+RUNTIME_HOME = {"HOME": "/tmp"}  # noqa: S108
 
 # Values that only make framework build steps start. They are not credentials and are set for one
 # RUN command, never stored in the image configuration.
@@ -128,9 +131,11 @@ class Context:
         return image
 
     def port(self, fallback: int) -> int:
-        if self.service.port:
-            self.fact("Port", str(self.service.port), "detected")
-            return self.service.port
+        detected = self.service.port
+        # Ports below 1024 need extra rights; an app that reads PORT can listen on a normal one.
+        if detected and (detected >= 1024 or "PORT" not in self.repo.env_names):
+            self.fact("Port", str(detected), "detected")
+            return detected
         self.fact("Port", str(fallback), "default", note="Passed to the app as PORT.")
         return fallback
 
@@ -153,13 +158,22 @@ class Context:
 
     def public_args(self) -> list[BuildArg]:
         """Variables bundlers copy into browser code: public by design, given at build time."""
-        names = sorted(n for n in self.repo.env_names if n.startswith(_PUBLIC_PREFIXES))
+        names = sorted(
+            n
+            for n in self.repo.env_names
+            if n.startswith(_PUBLIC_PREFIXES) and n != "PUBLIC_URL"  # set by the bundler itself
+        )
         for name in filter(SECRET_NAME.search, names):
             self.assume(
                 f"{name} looks like a secret, but its prefix publishes it to every visitor. It is "
                 "not passed to the build; rename it and read it on the server."
             )
         return [BuildArg(name=name) for name in names if not SECRET_NAME.search(name)]
+
+
+def writable_workdir() -> Run:
+    """Apps write uploads, caches and pid files next to their code; WORKDIR belongs to root."""
+    return Run(commands=[f"chown {RUNTIME_USER} /app"])
 
 
 def apt_install(*packages: str) -> list[str]:

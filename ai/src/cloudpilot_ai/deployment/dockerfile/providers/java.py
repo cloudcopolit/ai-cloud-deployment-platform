@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from cloudpilot_ai.contracts import Evidence
-from cloudpilot_ai.deployment.dockerfile.context import RUNTIME_USER, Context
+from cloudpilot_ai.deployment.dockerfile.context import RUNTIME_USER, Context, writable_workdir
 from cloudpilot_ai.deployment.dockerfile.model import (
     BuildPlan,
     BuildStage,
@@ -112,7 +112,8 @@ class JavaProvider:
                     image=ctx.image("java", cycle, "runtime"),
                     env=env,
                     steps=[
-                        Copy(sources=["/out/"], destination="./", from_stage="build", owned=True)
+                        writable_workdir(),
+                        Copy(sources=["/out/"], destination="./", from_stage="build", owned=True),
                     ],
                     user=RUNTIME_USER,
                 ),
