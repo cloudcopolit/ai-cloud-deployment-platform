@@ -97,7 +97,7 @@ def upgrade() -> None:
         "ix_deliveries_next_at",
         "deliveries",
         ["next_at"],
-        postgresql_where=sa.text(f"status IN ({_listed(OPEN)})"),
+        postgresql_where=sa.column("status").in_(OPEN),
     )
 
 

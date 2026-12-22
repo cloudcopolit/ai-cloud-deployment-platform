@@ -54,7 +54,7 @@ def b64(raw: bytes) -> str:
 @dataclass
 class Agent:
     client: TestClient
-    key: Ed25519PrivateKey = field(default_factory=Ed25519PrivateKey.generate)
+    identity: Ed25519PrivateKey = field(default_factory=Ed25519PrivateKey.generate)
     sealing: X25519PrivateKey = field(default_factory=X25519PrivateKey.generate)
     server_id: str = ""
     facts: dict[str, Any] = field(default_factory=lambda: dict(FACTS))
@@ -62,7 +62,7 @@ class Agent:
     def join(self, token: str, status: int = 200) -> dict[str, Any]:
         body = {
             "token": token,
-            "public_key": b64(self.key.public_key().public_bytes_raw()),
+            "public_key": b64(self.identity.public_key().public_bytes_raw()),
             "sealing_key": b64(self.sealing.public_key().public_bytes_raw()),
             "version": "0.1.0",
             "facts": self.facts,
@@ -87,7 +87,7 @@ class Agent:
                 "Content-Type": "application/json",
                 "X-CloudPilot-Server": changed.get("server", self.server_id),
                 "X-CloudPilot-Time": at,
-                "X-CloudPilot-Signature": b64(self.key.sign(text)),
+                "X-CloudPilot-Signature": b64(self.identity.sign(text)),
             },
         )
         assert answer.status_code == status, answer.text
@@ -247,7 +247,7 @@ def test_every_request_is_signed_for_its_address_body_and_time(vps: OnServer) ->
         {"server": "vps"},
     ):
         agent.call("POST", path, body, 401, **wrong)
-    agent.key = Ed25519PrivateKey.generate()
+    agent.identity = Ed25519PrivateKey.generate()
     agent.call("POST", path, body, 401)
     assert vps.world.client.post(path, json=body).status_code == 401
 

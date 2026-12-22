@@ -105,7 +105,7 @@ def written(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return {
         "server_seed": b64(SERVER_SEED),
         "sealing_seed": b64(SEALING_SEED),
-        "cloudpilot_key": b64(
+        "signed_by": b64(
             Ed25519PrivateKey.from_private_bytes(CLOUDPILOT_SEED).public_key().public_bytes_raw()
         ),
         "secret": "s3cret über\nline two",

@@ -18,10 +18,28 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 IN_PROGRESS = (
-    "'SOURCE_QUEUED','FETCHING_SOURCE','QUEUED','BUILDING','PLANNING','AWAITING_APPROVAL',"
-    "'APPLY_QUEUED','APPLYING','VERIFY_QUEUED','VERIFYING','DESTROY_QUEUED','DESTROYING'"
+    "SOURCE_QUEUED",
+    "FETCHING_SOURCE",
+    "QUEUED",
+    "BUILDING",
+    "PLANNING",
+    "AWAITING_APPROVAL",
+    "APPLY_QUEUED",
+    "APPLYING",
+    "VERIFY_QUEUED",
+    "VERIFYING",
+    "DESTROY_QUEUED",
+    "DESTROYING",
 )
-FINISHED = "'BLOCKED','SUCCESS','FAILED','TIMED_OUT','CANCELLED','DESTROYED','DESTROY_FAILED'"
+FINISHED = (
+    "BLOCKED",
+    "SUCCESS",
+    "FAILED",
+    "TIMED_OUT",
+    "CANCELLED",
+    "DESTROYED",
+    "DESTROY_FAILED",
+)
 
 
 def _time(name: str, *, now: bool = False) -> sa.Column:
@@ -33,19 +51,18 @@ def _time(name: str, *, now: bool = False) -> sa.Column:
     )
 
 
-def _statuses(extra: str) -> None:
+def _statuses(*extra: str) -> None:
     """The list of statuses, and the rule that an environment has one deployment at a time."""
     op.drop_constraint("ck_deployments_status", "deployments", type_="check")
-    op.create_check_constraint(
-        "ck_deployments_status", "deployments", f"status IN ({IN_PROGRESS}{extra},{FINISHED})"
-    )
+    listed = ",".join(f"'{s}'" for s in (*IN_PROGRESS, *extra, *FINISHED))
+    op.create_check_constraint("ck_deployments_status", "deployments", f"status IN ({listed})")
     op.drop_index("uq_deployments_in_progress", table_name="deployments")
     op.create_index(
         "uq_deployments_in_progress",
         "deployments",
         ["environment_id"],
         unique=True,
-        postgresql_where=sa.text(f"status IN ({IN_PROGRESS}{extra})"),
+        postgresql_where=sa.column("status").in_((*IN_PROGRESS, *extra)),
     )
 
 
@@ -125,7 +142,7 @@ def upgrade() -> None:
         "deployments",
         "(aws_account_id IS NULL) <> (server_id IS NULL)",
     )
-    _statuses(",'SERVER_QUEUED'")
+    _statuses("SERVER_QUEUED")
 
     op.create_table(
         "server_work",
@@ -155,7 +172,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("server_work")
-    _statuses("")
+    _statuses()
     op.drop_constraint("ck_deployments_one_place", "deployments", type_="check")
     op.drop_index("ix_deployments_server_id", table_name="deployments")
     op.drop_constraint("deployments_server_id_fkey", "deployments", type_="foreignkey")

@@ -17,7 +17,7 @@ import (
 type wire struct {
 	ServerSeed       []byte `json:"server_seed"`
 	SealingSeed      []byte `json:"sealing_seed"`
-	CloudPilotKey    []byte `json:"cloudpilot_key"`
+	CloudPilotKey    []byte `json:"signed_by"`
 	Secret           string `json:"secret"`
 	Order            string `json:"order"`
 	OrderSignature   string `json:"order_signature"`
