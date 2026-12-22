@@ -10,6 +10,7 @@ with anonymous pulls only. The generator never touches the network: it reads thi
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -156,7 +157,7 @@ def resolve(client: httpx.Client, reference: str) -> dict[str, Any] | None:
         if m.get("platform", {}).get("os") == "linux"
     )
     return {
-        "digest": response.headers["docker-content-digest"],
+        "digest": f"sha256:{hashlib.sha256(response.content).hexdigest()}",
         "platforms": sorted(set(platforms)),
     }
 
