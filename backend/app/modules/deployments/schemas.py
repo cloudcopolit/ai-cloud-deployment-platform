@@ -146,6 +146,20 @@ class DeploymentSummary(BaseModel):
     error_message: str | None = None
 
 
+class DeployedService(BaseModel):
+    """A container of this release. Without a path it is a worker, or only for other services."""
+
+    name: str
+    image_uri: str | None = None  # None until it is built
+    path: str | None = None
+    command: str | None = None
+    release_command: str | None = None
+    cpu: int
+    memory: int
+    min_tasks: int
+    max_tasks: int
+
+
 class DeploymentRead(DeploymentSummary):
     repository_id: UUID
     commit_id: UUID
@@ -156,9 +170,9 @@ class DeploymentRead(DeploymentSummary):
     rollback_target_id: UUID | None = None
     trigger_type: str
     started_at: datetime | None = None
-    service: str | None = None
-    image_uri: str | None = None
-    release_command: str | None = None
+    services: list[DeployedService] = []
+    # folder of the static files this release shows
+    site: str | None = None
     region: str | None = None
     access: Literal["private", "public"]
     allowed_cidrs: list[str] = []

@@ -4,6 +4,7 @@ only what the onboarding template grants. A call nobody granted fails here, not 
 
 from __future__ import annotations
 
+import io
 import itertools
 import json
 from collections.abc import Callable
@@ -23,6 +24,8 @@ _ACTIONS = {
     ("s3", "upload_file"): "s3:PutObject",
     ("s3", "download_file"): "s3:GetObject",
     ("s3", "generate_presigned_url"): "s3:PutObject",
+    ("s3", "list_objects_v2"): "s3:ListBucket",
+    ("s3", "delete_objects"): "s3:DeleteObject",
     ("ecr", "create_repository"): "ecr:CreateRepository",
 }
 _FREE = {"sts:GetCallerIdentity", "sts:AssumeRole"}
@@ -70,12 +73,27 @@ class FakeAWS:
         self.bucket_ok = True
         self.onboarding_version = "2"
         self.fail: dict[str, str] = {}  # action -> error code
-        # ECS
-        self.service = {
-            "desiredCount": 0,
-            "runningCount": 0,
-            "deployments": [{"id": "ecs-0", "status": "PRIMARY", "rolloutState": "COMPLETED"}],
-        }
+        self.unhealthy: set[str] = set()  # services whose new version never works
+        self.services: dict[str, dict[str, Any]] = {}  # ECS
+
+    def service_named(self, name: str) -> dict[str, Any]:
+        first = {"id": "ecs-0", "status": "PRIMARY", "rolloutState": "COMPLETED"}
+        return self.services.setdefault(
+            name,
+            {
+                "serviceName": name,
+                "taskDefinition": "arn:td:none",
+                "desiredCount": 0,
+                "runningCount": 0,
+                "deployments": [first],
+            },
+        )
+
+    @property
+    def service(self) -> dict[str, Any]:
+        """The only service of a world that has one."""
+        [service] = self.services.values()
+        return service
 
     def install(self, monkeypatch: Any) -> None:
         from app.core.config import settings
@@ -121,7 +139,9 @@ class FakeClient:
         if operation.startswith("_"):
             raise AttributeError(operation)
         handler = getattr(type(self), f"_{self._service.replace('-', '_')}__{operation}", None)
-        if handler is None and self._service in {"ec2", "elbv2", "rds", "cloudfront", "iam"}:
+        if handler is None and self._service in {
+            *("ec2", "elbv2", "rds", "cloudfront", "iam", "elasticache"),
+        }:
             handler = type(self)._exists
         if handler is None:
             raise AttributeError(f"FakeAWS has no {self._service}.{operation}")
@@ -190,6 +210,18 @@ class FakeClient:
         with open(path, "wb") as out:
             out.write(aws.objects[key])
 
+    def _s3__get_object(self, aws: FakeAWS, Bucket: str, Key: str) -> dict[str, Any]:
+        if Key not in aws.objects:
+            raise aws_error("NoSuchKey", "GetObject")
+        return {"Body": io.BytesIO(aws.objects[Key])}
+
+    def _s3__list_objects_v2(self, aws: FakeAWS, Prefix: str, **_: Any) -> dict[str, Any]:
+        return {"Contents": [{"Key": k} for k in sorted(aws.objects) if k.startswith(Prefix)]}
+
+    def _s3__delete_objects(self, aws: FakeAWS, Bucket: str, Delete: dict[str, Any]) -> None:
+        for item in Delete["Objects"]:
+            aws.objects.pop(item["Key"], None)
+
     def _s3__delete_object(self, aws: FakeAWS, Bucket: str, Key: str) -> None:
         aws.objects.pop(Key, None)
 
@@ -234,25 +266,33 @@ class FakeClient:
         return {"build": {"id": build_id}}
 
     def _codebuild__batch_get_builds(self, aws: FakeAWS, ids: list[str]) -> dict[str, Any]:
-        build = aws.builds[ids[0]]
+        return {"builds": [self._build_state(aws, build_id) for build_id in ids]}
+
+    def _build_state(self, aws: FakeAWS, build_id: str) -> dict[str, Any]:
+        build = aws.builds[build_id]
         build["polls"] += 1
-        logs = {"groupName": "/cloudpilot/build", "streamName": "b"}
         if build["polls"] == 1:
-            return {"builds": [{"buildStatus": "IN_PROGRESS", "currentPhase": "BUILD"}]}
+            return {"id": build_id, "buildStatus": "IN_PROGRESS", "currentPhase": "BUILD"}
         if aws.build_status == "SUCCEEDED":
-            repository, tag = build["values"]["IMAGE"].split("/", 1)[1].rsplit(":", 1)
-            aws.images[repository][tag] = "sha256:" + f"{aws.next_id():064x}"
+            self._store_result(aws, build["values"])
         failed = [{"phaseType": aws.build_phase, "phaseStatus": "FAILED"}]
         return {
-            "builds": [
-                {
-                    "buildStatus": aws.build_status,
-                    "currentPhase": "COMPLETED",
-                    "phases": [] if aws.build_status == "SUCCEEDED" else failed,
-                    "logs": logs,
-                }
-            ]
+            "id": build_id,
+            "buildStatus": aws.build_status,
+            "currentPhase": "COMPLETED",
+            "phases": [] if aws.build_status == "SUCCEEDED" else failed,
+            "logs": {"groupName": "/cloudpilot/build", "streamName": "b"},
         }
+
+    def _store_result(self, aws: FakeAWS, values: dict[str, str]) -> None:
+        repository, tag = values["IMAGE"].split("/", 1)[1].rsplit(":", 1)
+        if values["OUTPUT"] == "image":
+            aws.images[repository][tag] = "sha256:" + f"{aws.next_id():064x}"
+            return
+        folder, prefix = f"{aws.next_id():032x}", values["SITE_PREFIX"]
+        aws.objects[f"{prefix}/{folder}/index.html"] = b"<html></html>"
+        manifest = {"folder": folder, "files": 1, "bytes": 13, "spa": True}
+        aws.objects[f"manifests/{prefix}/{tag}.json"] = json.dumps(manifest).encode()
 
     def _codebuild__stop_build(self, aws: FakeAWS, id: str) -> None: ...
 
@@ -359,21 +399,30 @@ class FakeClient:
     def _ecs__stop_task(self, aws: FakeAWS, **kw: Any) -> None: ...
 
     def _ecs__update_service(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
-        old = [{**d, "status": "ACTIVE"} for d in aws.service["deployments"]]  # type: ignore[attr-defined]
+        service = aws.service_named(kw["service"])
+        old = [{**d, "status": "ACTIVE"} for d in service["deployments"]]
         ours = {"id": f"ecs-{aws.next_id()}", "status": "PRIMARY", "rolloutState": "IN_PROGRESS"}
-        aws.service |= {"desiredCount": kw["desiredCount"], "deployments": [ours, *old]}
-        return {"service": aws.service}
+        service |= {
+            "taskDefinition": kw["taskDefinition"],
+            "desiredCount": kw["desiredCount"],
+            "deployments": [ours, *old],
+        }
+        return {"service": service}
 
     def _ecs__describe_services(
         self, aws: FakeAWS, cluster: str, services: list[str]
     ) -> dict[str, Any]:
         if services[0].startswith("arn:"):  # the check after a destroy
             return {"services": [{"status": "ACTIVE" if services[0] in aws.live else "INACTIVE"}]}
-        newest = aws.service["deployments"][0]  # type: ignore[index]
-        if newest["rolloutState"] == "IN_PROGRESS":
-            newest["rolloutState"] = aws.rollout
-            aws.service["runningCount"] = aws.service["desiredCount"]
-        return {"services": [aws.service]}
+        found = []
+        for name in services:
+            service = aws.service_named(name)
+            newest = service["deployments"][0]
+            if newest["rolloutState"] == "IN_PROGRESS":
+                newest["rolloutState"] = "FAILED" if name in aws.unhealthy else aws.rollout
+                service["runningCount"] = service["desiredCount"]
+            found.append(json.loads(json.dumps(service)))  # AWS answers with a copy
+        return {"services": found}
 
     def _ecs__describe_clusters(self, aws: FakeAWS, clusters: list[str]) -> dict[str, Any]:
         return {"clusters": [{"status": "ACTIVE" if clusters[0] in aws.live else "INACTIVE"}]}
@@ -384,6 +433,9 @@ class FakeClient:
     def _ecs__describe_task_definition(self, aws: FakeAWS, taskDefinition: str) -> dict[str, Any]:
         live = taskDefinition in aws.live
         return {"taskDefinition": {"status": "INACTIVE" if live else "DELETE_IN_PROGRESS"}}
+
+    def _ecs__list_task_definition_families(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        return {"families": [f"{kw['familyPrefix']}app"]}
 
     def _ecs__list_task_definitions(
         self, aws: FakeAWS, familyPrefix: str, status: str

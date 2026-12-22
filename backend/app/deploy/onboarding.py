@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from pathlib import Path
+from textwrap import indent
 from typing import Any
 from urllib.parse import quote, urlencode
 
@@ -61,6 +63,10 @@ class OnboardingNames:
         return f"cloudpilot-state-{self.account_id}-{self.suffix}"
 
     @property
+    def sites_bucket(self) -> str:
+        return f"cloudpilot-sites-{self.account_id}-{self.suffix}"
+
+    @property
     def build_project(self) -> str:
         return build_project(self.suffix)
 
@@ -77,6 +83,7 @@ _IN_REGION = {"StringEquals": {"aws:RequestedRegion": {"Ref": "AWS::Region"}}}
 _GLOBAL = {"StringEquals": {"aws:RequestedRegion": "us-east-1"}}
 _ROLES = "arn:aws:iam::${AWS::AccountId}:role" + APP_ROLE_PATH + "*"
 _BUCKET = "arn:aws:s3:::cloudpilot-state-${AWS::AccountId}-${Suffix}"
+_SITES = "arn:aws:s3:::cloudpilot-sites-${AWS::AccountId}-${Suffix}"
 _REPOSITORIES = "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/cloudpilot/*"
 _BUILD_PROJECT = "arn:aws:codebuild:${AWS::Region}:${AWS::AccountId}:project/cloudpilot-build-"
 
@@ -91,6 +98,8 @@ def _only_what_cloudpilot_created() -> dict[str, Any]:
         "Action": [
             "rds:ModifyDBInstance",
             "rds:DeleteDBInstance",
+            "elasticache:ModifyReplicationGroup",
+            "elasticache:DeleteReplicationGroup",
             "ecs:UpdateService",
             "ecs:DeleteService",
             "ecs:DeleteCluster",
@@ -103,6 +112,7 @@ def _only_what_cloudpilot_created() -> dict[str, Any]:
         ],
         "Resource": [
             _sub(f"arn:aws:rds:{in_account}db:*"),
+            _sub(f"arn:aws:elasticache:{in_account}replicationgroup:*"),
             _sub(f"arn:aws:ecs:{in_account}service/*"),
             _sub(f"arn:aws:ecs:{in_account}cluster/*"),
             _sub(f"arn:aws:elasticloadbalancing:{in_account}loadbalancer/*"),
@@ -143,6 +153,7 @@ def _deploy_permissions() -> list[dict[str, Any]]:
                 "ecs:*",
                 "application-autoscaling:*",
                 "rds:*",
+                "elasticache:*",
                 "logs:*",
                 "tag:GetResources",
                 "cloudwatch:*Alarm*",
@@ -155,6 +166,7 @@ def _deploy_permissions() -> list[dict[str, Any]]:
                 "cloudfront:*Distribution*",
                 "cloudfront:*VpcOrigin*",
                 "cloudfront:*Function*",
+                "cloudfront:*OriginAccessControl*",
                 "cloudfront:*Tag*",
                 "acm:*Certificate",
                 "tag:GetResources",
@@ -241,6 +253,7 @@ def _deploy_permissions() -> list[dict[str, Any]]:
                         "ecs.amazonaws.com",
                         "elasticloadbalancing.amazonaws.com",
                         "rds.amazonaws.com",
+                        "elasticache.amazonaws.com",
                         "ecs.application-autoscaling.amazonaws.com",
                         "vpcorigin.cloudfront.amazonaws.com",
                     ]
@@ -256,7 +269,7 @@ def _deploy_permissions() -> list[dict[str, Any]]:
                 "s3:PutObject",
                 "s3:DeleteObject",
             ],
-            [_sub(_BUCKET), _sub(_BUCKET + "/*")],
+            [_sub(_BUCKET), _sub(_BUCKET + "/*"), _sub(_SITES), _sub(_SITES + "/*")],
         ),
         _only_what_cloudpilot_created(),
     ]
@@ -292,8 +305,30 @@ phases:
   post_build:
     commands:
       - test "$CODEBUILD_BUILD_SUCCEEDING" = 1
-      - docker push --quiet "$IMAGE"
-"""
+      - |
+        set -eu
+        if [ "$OUTPUT" = image ]; then
+          docker push --quiet "$IMAGE"
+        else
+          docker cp --quiet "$(docker create "$IMAGE"):$SITE_FILES" /tmp/site
+          cat > /tmp/arrange_site.py <<'END_OF_SCRIPT'
+@@arrange_site.py@@
+        END_OF_SCRIPT
+          FOLDER="$SITE_PREFIX/$(python3 /tmp/arrange_site.py /tmp/site /tmp/release)"
+          publish() {
+            aws s3 cp --recursive --only-show-errors "/tmp/release/$1" \\
+              "s3://$SITE_BUCKET/$FOLDER/" --cache-control "public, $2"
+          }
+          publish hashed "max-age=31536000, immutable"
+          publish named "max-age=0, must-revalidate"
+          aws s3 cp --only-show-errors /tmp/release/manifest.json \\
+            "s3://$SITE_BUCKET/manifests/$SITE_PREFIX/${IMAGE##*:}.json"
+        fi
+""".replace(
+    "@@arrange_site.py@@",
+    # the YAML block removes eight spaces from every line, so the script arrives as it is
+    indent(Path(__file__).with_name("arrange_site.py").read_text(encoding="utf-8"), " " * 8),
+)
 
 
 def _build_resources(tags: list[dict[str, str]]) -> dict[str, Any]:
@@ -334,6 +369,7 @@ def _build_resources(tags: list[dict[str, str]]) -> dict[str, Any]:
                                     _sub(logs + ":*"),
                                 ),
                                 _allow("Source", "s3:GetObject", _sub(_BUCKET + "/builds/*")),
+                                _allow("Sites", "s3:PutObject", _sub(_SITES + "/*")),
                                 # signed in, base images from ECR Public have no pull limit
                                 _allow(
                                     "Login",
@@ -389,65 +425,92 @@ def _build_resources(tags: list[dict[str, str]]) -> dict[str, Any]:
     }
 
 
-def _state_bucket() -> dict[str, Any]:
+def _private_bucket(name: str, purpose: str, rules: list[dict[str, Any]]) -> dict[str, Any]:
     return {
-        "StateBucket": {
-            "Type": "AWS::S3::Bucket",
-            "DeletionPolicy": "Retain",
-            "UpdateReplacePolicy": "Retain",
-            "Properties": {
-                "BucketName": _sub("cloudpilot-state-${AWS::AccountId}-${Suffix}"),
-                "VersioningConfiguration": {"Status": "Enabled"},
-                "BucketEncryption": {
-                    "ServerSideEncryptionConfiguration": [
-                        {"ServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}
-                    ]
-                },
-                "PublicAccessBlockConfiguration": {
-                    "BlockPublicAcls": True,
-                    "BlockPublicPolicy": True,
-                    "IgnorePublicAcls": True,
-                    "RestrictPublicBuckets": True,
-                },
-                "OwnershipControls": {"Rules": [{"ObjectOwnership": "BucketOwnerEnforced"}]},
-                "LifecycleConfiguration": {
-                    "Rules": [
-                        {
-                            "Id": "expire-old-versions",
-                            "Status": "Enabled",
-                            "NoncurrentVersionExpiration": {"NoncurrentDays": 30},
-                        },
-                        {  # CloudPilot deletes each archive after its build; this is the backstop
-                            "Id": "expire-source-archives",
-                            "Status": "Enabled",
-                            "Prefix": "builds/",
-                            "ExpirationInDays": 1,
-                            "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
-                        },
-                    ]
-                },
-                "Tags": [{"Key": "cloudpilot:purpose", "Value": "state"}],
+        "Type": "AWS::S3::Bucket",
+        "DeletionPolicy": "Retain",
+        "UpdateReplacePolicy": "Retain",
+        "Properties": {
+            "BucketName": _sub(name),
+            "VersioningConfiguration": {"Status": "Enabled"},
+            "BucketEncryption": {
+                "ServerSideEncryptionConfiguration": [
+                    {"ServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}
+                ]
+            },
+            "PublicAccessBlockConfiguration": {
+                "BlockPublicAcls": True,
+                "BlockPublicPolicy": True,
+                "IgnorePublicAcls": True,
+                "RestrictPublicBuckets": True,
+            },
+            "OwnershipControls": {"Rules": [{"ObjectOwnership": "BucketOwnerEnforced"}]},
+            "LifecycleConfiguration": {
+                "Rules": [
+                    {
+                        "Id": "expire-old-versions",
+                        "Status": "Enabled",
+                        "NoncurrentVersionExpiration": {"NoncurrentDays": 30},
+                    },
+                    *rules,
+                ]
+            },
+            "Tags": [{"Key": "cloudpilot:purpose", "Value": purpose}],
+        },
+    }
+
+
+def _bucket_policy(bucket: str, arn: str, *allowed: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "Type": "AWS::S3::BucketPolicy",
+        "Properties": {
+            "Bucket": {"Ref": bucket},
+            "PolicyDocument": {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Sid": "DenyPlainHttp",
+                        "Effect": "Deny",
+                        "Principal": "*",
+                        "Action": "s3:*",
+                        "Resource": [_sub(arn), _sub(arn + "/*")],
+                        "Condition": {"Bool": {"aws:SecureTransport": "false"}},
+                    },
+                    *allowed,
+                ],
             },
         },
-        "StateBucketTlsOnly": {
-            "Type": "AWS::S3::BucketPolicy",
-            "Properties": {
-                "Bucket": {"Ref": "StateBucket"},
-                "PolicyDocument": {
-                    "Version": "2012-10-17",
-                    "Statement": [
-                        {
-                            "Sid": "DenyPlainHttp",
-                            "Effect": "Deny",
-                            "Principal": "*",
-                            "Action": "s3:*",
-                            "Resource": [_sub(_BUCKET), _sub(_BUCKET + "/*")],
-                            "Condition": {"Bool": {"aws:SecureTransport": "false"}},
-                        }
-                    ],
-                },
-            },
+    }
+
+
+def _buckets() -> dict[str, Any]:
+    """One for state, plans and sources; one for the files of static sites, which CloudFront
+    reads. The public access block stays on: only this account's distributions get in."""
+    archives = {  # CloudPilot deletes each archive after its build; this is the backstop
+        "Id": "expire-source-archives",
+        "Status": "Enabled",
+        "Prefix": "builds/",
+        "ExpirationInDays": 1,
+        "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
+    }
+    readers = {
+        "Sid": "OwnDistributionsOnly",
+        "Effect": "Allow",
+        "Principal": {"Service": "cloudfront.amazonaws.com"},
+        "Action": "s3:GetObject",
+        "Resource": _sub(_SITES + "/*"),
+        "Condition": {
+            "ArnLike": {
+                "aws:SourceArn": _sub("arn:aws:cloudfront::${AWS::AccountId}:distribution/*")
+            }
         },
+    }
+    state, sites = _BUCKET.removeprefix("arn:aws:s3:::"), _SITES.removeprefix("arn:aws:s3:::")
+    return {
+        "StateBucket": _private_bucket(state, "state", [archives]),
+        "StateBucketTlsOnly": _bucket_policy("StateBucket", _BUCKET),
+        "SitesBucket": _private_bucket(sites, "sites", []),
+        "SitesBucketReaders": _bucket_policy("SitesBucket", _SITES, readers),
     }
 
 
@@ -511,7 +574,7 @@ def render_template() -> str:
                     "Tags": tags,
                 },
             },
-            **_state_bucket(),
+            **_buckets(),
             **_build_resources(tags),
         },
         "Outputs": {

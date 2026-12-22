@@ -1,6 +1,7 @@
 import json
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -326,16 +327,27 @@ def test_a_plan_cloudpilot_deploys_is_exported_as_the_stack_it_runs(
     export = client.get(f"{versions}/1/template", headers=headers).json()
     assert export["format"] == "opentofu"
     values = json.loads(export["template_yaml"])
-    assert (values["container_port"], values["database"]["engine"]) == (8000, "postgres")
+    [service] = values["services"].values()
+    assert (service["port"], values["database"]["engine"]) == (8000, "postgres")
     assert any("infrastructure/opentofu/stacks/web-app" in c for c in export["deploy_commands"])
 
+    def edited(version: int, message: str) -> dict[str, Any]:
+        path = f"{versions}/{version}/edit"
+        body: dict[str, Any] = client.post(
+            path, json={"chat_message": message}, headers=headers
+        ).json()
+        return body
+
+    # a part the stack has: deployed as well
+    assert edited(1, "add redis cache")["version"]["architecture_data"]["automated"] is True
+    export = client.get(f"{versions}/2/template", headers=headers).json()
+    assert json.loads(export["template_yaml"])["cache"]["node_type"] == "cache.t4g.micro"
+
     # a part the stack does not have: drawn and priced, no longer deployed by CloudPilot
-    edit = client.post(
-        f"{versions}/1/edit", json={"chat_message": "add redis cache"}, headers=headers
-    ).json()
+    edit = edited(2, "add ec2")
     assert edit["version"]["architecture_data"]["automated"] is False
-    assert any("elasticache" in line for line in edit["diff_summary"])
-    assert client.get(f"{versions}/2/template", headers=headers).json()["format"] != "opentofu"
+    assert any("cannot deploy this by itself" in line for line in edit["diff_summary"])
+    assert client.get(f"{versions}/3/template", headers=headers).json()["format"] != "opentofu"
 
 
 def test_describing_the_load_keeps_the_design_deployable(

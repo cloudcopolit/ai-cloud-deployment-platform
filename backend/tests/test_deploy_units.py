@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 import pytest
+import yaml
 from cloudpilot_ai.contracts import AnalysisReport
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
@@ -22,12 +23,13 @@ from app.core.config import settings
 from app.core.errors import BadRequest, RateLimited
 from app.core.ratelimit import hit
 from app.db.session import SessionLocal
-from app.deploy import source, verify
+from app.deploy import arrange_site, source, verify
+from app.deploy.arrange_site import arrange
 from app.deploy.onboarding import BUILDSPEC, OnboardingNames, render_template
-from app.deploy.recipe import recipe_for, release_command
+from app.deploy.recipe import recipe_for, recipes_for, release_commands
 from app.deploy.tofu import sanitize
 from app.models import RateLimitBucket
-from tests.factories import headers_for, make_team, make_user
+from tests.factories import headers_for, make_team, make_user, plan_with
 from tests.fakes import tar_gz
 
 SHA = "c" * 40
@@ -159,8 +161,6 @@ def test_a_generated_dockerfile_travels_with_the_source() -> None:
     assert set(recipe["files"]) == {"apps/web/Dockerfile", "apps/web/.dockerignore"}
     assert recipe["build_args"] == {"NEXT_PUBLIC_API": "https://api.example.com"}
     assert recipe["tag"].startswith("c" * 12 + "-")
-    assert release_command(report(), "web") == "npm run migrate"
-    assert release_command(report(), "other") is None
 
 
 def test_the_tag_changes_with_what_goes_into_the_image() -> None:
@@ -188,6 +188,67 @@ def test_a_recipe_needs_a_service_and_a_dockerfile() -> None:
     nothing = _report(services=report().services, dockerfiles=[])
     with pytest.raises(BadRequest, match="no Dockerfile"):
         recipe_for(nothing, "web", commit_sha=SHA, variables={})
+
+
+def test_one_image_serves_every_container_that_runs_it() -> None:
+    plan = plan_with(
+        ("web", "ecs_service", {"image_of": "web", "release_command": "npm run migrate"}),
+        ("jobs", "ecs_service", {"image_of": "web", "path": None, "command": "node jobs.js"}),
+    )
+    recipes = recipes_for(report(), plan, commit_sha=SHA, variables={})
+    assert [(r["service"], r["output"]) for r in recipes] == [("web", "image")]
+    assert release_commands(plan) == [{"service": "web", "command": "npm run migrate"}]
+
+
+def test_a_site_is_built_into_files() -> None:
+    site = plan_with(("site", "s3", {}), serves="web")
+    [recipe] = recipes_for(report(), site, commit_sha=SHA, variables={})
+    image = recipe_for(report(), "web", commit_sha=SHA, variables={})
+    assert recipe["output"] == "site"
+    assert recipe["tag"] != image["tag"]
+
+
+# ───────────────────────── files of a site ─────────────────────────
+def arranged(tmp_path: Path, files: dict[str, str]) -> tuple[dict[str, Any], Path]:
+    site, release = tmp_path / "site", tmp_path / "release"
+    for name, text in files.items():
+        (site / name).parent.mkdir(parents=True, exist_ok=True)
+        (site / name).write_text(text)
+    return arrange(site, release), release
+
+
+def test_pages_answer_without_their_ending(tmp_path: Path) -> None:
+    files = {"index.html": "home", "about.html": "about", "docs/index.html": "docs"}
+    manifest, release = arranged(tmp_path, files)
+    assert manifest["spa"] is False
+    assert (release / "named/about/index.html").read_text() == "about"
+    assert (release / "named/404.html").exists()  # a site without one gets a plain one
+
+
+def test_only_files_with_a_changing_name_are_kept_by_browsers(tmp_path: Path) -> None:
+    files = dict.fromkeys(
+        ["index.html", "assets/index-4f2a1b3c.js", "main.9a8b7c6d5e.chunk.css"], ""
+    ) | dict.fromkeys(["hero-background.png", "photo-20240101.png", "jquery-3.7.1.min.js"], "")
+    manifest, release = arranged(tmp_path, files)
+    hashed = {p.name for p in (release / "hashed").rglob("*") if p.is_file()}
+    assert hashed == {"index-4f2a1b3c.js", "main.9a8b7c6d5e.chunk.css"}
+    assert manifest["spa"] is True
+
+
+def test_what_is_hidden_is_not_published(tmp_path: Path) -> None:
+    files = {"index.html": "", ".env": "KEY=1", ".git/config": "", ".well-known/security.txt": ""}
+    manifest, release = arranged(tmp_path, files)
+    names = {p.relative_to(release / "named").as_posix() for p in (release / "named").rglob("*")}
+    assert ".well-known/security.txt" in names
+    assert not {".env", ".git/config"} & names
+    assert manifest["files"] == 2
+
+
+def test_the_folder_changes_with_the_content(tmp_path: Path) -> None:
+    first, _ = arranged(tmp_path / "a", {"index.html": "1"})
+    same, _ = arranged(tmp_path / "b", {"index.html": "1"})
+    other, _ = arranged(tmp_path / "c", {"index.html": "2"})
+    assert first["folder"] == same["folder"] != other["folder"]
 
 
 # ───────────────────────── onboarding ─────────────────────────
@@ -250,6 +311,23 @@ def test_the_build_checks_the_archive_before_it_uses_it() -> None:
     bucket = template()["Resources"]["StateBucket"]["Properties"]
     assert bucket["VersioningConfiguration"] == {"Status": "Enabled"}
     assert all(bucket["PublicAccessBlockConfiguration"].values())
+
+
+def test_sites_are_read_by_this_accounts_distributions_only() -> None:
+    resources = template()["Resources"]
+    assert all(resources["SitesBucket"]["Properties"]["PublicAccessBlockConfiguration"].values())
+    policy = resources["SitesBucketReaders"]["Properties"]["PolicyDocument"]["Statement"]
+    [readers] = [s for s in policy if s["Effect"] == "Allow"]
+    assert readers["Principal"] == {"Service": "cloudfront.amazonaws.com"}
+    assert readers["Action"] == "s3:GetObject"
+    source = readers["Condition"]["ArnLike"]["aws:SourceArn"]["Fn::Sub"]
+    assert source == "arn:aws:cloudfront::${AWS::AccountId}:distribution/*"
+
+
+def test_the_publisher_arrives_in_the_build_as_it_is() -> None:
+    commands = yaml.safe_load(BUILDSPEC)["phases"]["post_build"]["commands"][-1]
+    script = Path(arrange_site.__file__).read_text(encoding="utf-8")
+    assert script in commands
 
 
 # ───────────────────────── health check ─────────────────────────

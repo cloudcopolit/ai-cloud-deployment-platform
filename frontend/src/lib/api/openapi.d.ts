@@ -1556,6 +1556,13 @@ export interface components {
              */
             repository_id: string;
         };
+        /** CacheSettings */
+        CacheSettings: {
+            /** Node Type */
+            node_type: string;
+            /** Standby */
+            standby: boolean;
+        };
         /** CommitRead */
         CommitRead: {
             /** Author Name */
@@ -1604,6 +1611,30 @@ export interface components {
             require_tls: boolean;
             /** Storage Gb */
             storage_gb: number;
+        };
+        /**
+         * DeployedService
+         * @description A container of this release. Without a path it is a worker, or only for other services.
+         */
+        DeployedService: {
+            /** Command */
+            command?: string | null;
+            /** Cpu */
+            cpu: number;
+            /** Image Uri */
+            image_uri?: string | null;
+            /** Max Tasks */
+            max_tasks: number;
+            /** Memory */
+            memory: number;
+            /** Min Tasks */
+            min_tasks: number;
+            /** Name */
+            name: string;
+            /** Path */
+            path?: string | null;
+            /** Release Command */
+            release_command?: string | null;
         };
         /** DeploymentBranchUpdate */
         DeploymentBranchUpdate: {
@@ -1708,8 +1739,6 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Image Uri */
-            image_uri?: string | null;
             /**
              * Kind
              * @enum {string}
@@ -1740,8 +1769,6 @@ export interface components {
             promoted_from_id?: string | null;
             /** Region */
             region?: string | null;
-            /** Release Command */
-            release_command?: string | null;
             /**
              * Repository Id
              * Format: uuid
@@ -1756,13 +1783,18 @@ export interface components {
             rollback_target_id?: string | null;
             /** Rolled Back From Id */
             rolled_back_from_id?: string | null;
-            /** Service */
-            service?: string | null;
+            /**
+             * Services
+             * @default []
+             */
+            services: components["schemas"]["DeployedService"][];
             /**
              * Sessions
              * @default []
              */
             sessions: unknown[];
+            /** Site */
+            site?: string | null;
             /** Started At */
             started_at?: string | null;
             /** Status */
@@ -1989,6 +2021,7 @@ export interface components {
             access: "private" | "public";
             /** Allowed Cidrs */
             allowed_cidrs?: string[];
+            cache: components["schemas"]["CacheSettings"];
             /** Cpu */
             cpu: number;
             database: components["schemas"]["DatabaseSettings"];
@@ -2007,6 +2040,10 @@ export interface components {
             min_tasks: number;
             /** Monthly Budget Usd */
             monthly_budget_usd: number;
+            /** Services */
+            services?: {
+                [key: string]: components["schemas"]["ServiceSize"];
+            };
         };
         /** EnvironmentUpdateRequest */
         EnvironmentUpdateRequest: {
@@ -2033,6 +2070,8 @@ export interface components {
          * @description Before any plan: the plan of a deployment prices what OpenTofu will really create.
          */
         EstimateRead: {
+            /** Cache */
+            cache: boolean;
             /** Database */
             database: string | null;
             /** Lines */
@@ -2043,6 +2082,10 @@ export interface components {
             pricing_as_of: string;
             /** Region */
             region: string;
+            /** Services */
+            services: components["schemas"]["ServiceEstimate"][];
+            /** Site */
+            site: boolean;
         };
         /** EstimateRequest */
         EstimateRequest: {
@@ -2295,6 +2338,31 @@ export interface components {
         RollbackDeploymentRequest: {
             /** Target Deployment Id */
             target_deployment_id?: string | null;
+        };
+        /**
+         * ServiceEstimate
+         * @description A service of the project and the size it gets in this environment.
+         */
+        ServiceEstimate: {
+            /** Name */
+            name: string;
+            size: components["schemas"]["ServiceSize"];
+            /** Worker */
+            worker: boolean;
+        };
+        /**
+         * ServiceSize
+         * @description How big one service is and how many copies run.
+         */
+        ServiceSize: {
+            /** Cpu */
+            cpu: number;
+            /** Max Tasks */
+            max_tasks: number;
+            /** Memory */
+            memory: number;
+            /** Min Tasks */
+            min_tasks: number;
         };
         /** SizeRead */
         SizeRead: {

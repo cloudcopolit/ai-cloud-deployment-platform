@@ -48,7 +48,9 @@ def _take_upload_url(job: DeploymentJob) -> str:
 
 
 def fetch_source(job: DeploymentJob, github: GitHubClient) -> None:
-    recipe = job.config["recipe"]
+    recipes = job.config["recipes"]
+    commit_sha = recipes[0]["commit_sha"]
+    files = {path: text for recipe in recipes for path, text in recipe["files"].items()}
     repository = job.db.get(Repository, job.deployment.repository_id)
     job.step("SOURCE", "RUNNING")
     url = _take_upload_url(job)
@@ -61,11 +63,11 @@ def fetch_source(job: DeploymentJob, github: GitHubClient) -> None:
             github.download_archive(
                 repository.owner,
                 repository.name,
-                recipe["commit_sha"],
+                commit_sha,
                 archive,
                 settings.source_archive_max_mb * 1_000_000,
             )
-            packed = source.pack(archive, packed_path, recipe["files"])
+            packed = source.pack(archive, packed_path, files)
             _put(url, packed_path)
         except CloudPilotError as exc:
             job.fail("SOURCE", "SOURCE_FETCH_FAILED", exc.message)
@@ -79,7 +81,7 @@ def fetch_source(job: DeploymentJob, github: GitHubClient) -> None:
             return
     details = {"sha256": packed.sha256, "size": packed.size, "files": packed.files}
     job.update_config(source=details)
-    job.step("SOURCE", "SUCCESS", output={**details, "commit_sha": recipe["commit_sha"]})
+    job.step("SOURCE", "SUCCESS", output={**details, "commit_sha": commit_sha})
     job.hand_over("QUEUED")
 
 

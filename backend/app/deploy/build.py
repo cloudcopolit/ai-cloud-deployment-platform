@@ -1,7 +1,9 @@
-"""One image from one source archive, built by CodeBuild in the customer's account (ADR-040)."""
+"""Images and static sites from one source archive, built by CodeBuild in the customer's account
+(ADR-040)."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import time
 from collections.abc import Callable
@@ -9,12 +11,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from botocore.exceptions import ClientError
+from cloudpilot_ai.deployment.dockerfile.providers.static import WEB_ROOT
 
 from app.deploy.aws import client
 from app.deploy.tofu import sanitize
 
 LOG_LINES = 80
-KEEP_IMAGES = 30
+KEEP_IMAGES = 60  # of every service of the project together
 
 
 class BuildFailed(RuntimeError):
@@ -95,59 +98,133 @@ def image_digest(session: Any, repository: str, tag: str) -> str | None:
     return str(details[0]["imageDigest"]) if details else None
 
 
-def run_build(
+def site_prefix(project_id: str) -> str:
+    return project_id.replace("-", "")[:12]
+
+
+def site_release(session: Any, bucket: str, prefix: str, tag: str) -> dict[str, Any] | None:
+    """What an earlier build of the same recipe published, or None."""
+    try:
+        body = client(session, "s3").get_object(
+            Bucket=bucket, Key=f"manifests/{prefix}/{tag}.json"
+        )["Body"]
+    except ClientError as exc:
+        # without the right to list, AWS says a missing object is forbidden
+        if exc.response["Error"]["Code"] in {"NoSuchKey", "404", "AccessDenied"}:
+            return None
+        raise
+    manifest = json.loads(body.read())
+    return {
+        "bucket": bucket,
+        "release": f"{prefix}/{manifest['folder']}",
+        "spa": bool(manifest["spa"]),
+    }
+
+
+def delete_sites(session: Any, bucket: str, prefix: str) -> None:
+    """Every release a project published, and what the builds noted about them."""
+    storage = client(session, "s3")
+    for start in (f"{prefix}/", f"manifests/{prefix}/"):
+        while True:
+            page = storage.list_objects_v2(Bucket=bucket, Prefix=start, MaxKeys=1000)
+            keys = [{"Key": item["Key"]} for item in page.get("Contents", [])]
+            if not keys:
+                break
+            storage.delete_objects(Bucket=bucket, Delete={"Objects": keys, "Quiet": True})
+
+
+@dataclass(frozen=True)
+class Build:
+    """One recipe to run. ``image`` is the registry address with the recipe's tag."""
+
+    service: str
+    recipe: dict[str, Any]
+    image: str
+
+
+def _values(build: Build, source: dict[str, str], site: dict[str, str]) -> dict[str, str]:
+    arguments = build.recipe.get("build_args") or {}
+    output = build.recipe["output"]
+    return {
+        **source,
+        "OUTPUT": output,
+        "IMAGE": build.image,
+        "CONTEXT": build.recipe["context"],
+        "DOCKERFILE": build.recipe["dockerfile"],
+        "BUILD_ARGS": " ".join(sorted(arguments)),
+        **(site if output == "site" else {}),
+        **arguments,
+    }
+
+
+def run_builds(
     session: Any,
+    builds: list[Build],
     *,
     project: str,
     bucket: str,
     archive_sha256: str,
     deployment_id: str,
-    image: str,
-    recipe: dict[str, Any],
-    report: Callable[[BuildProgress], None],
+    sites_bucket: str,
+    prefix: str,
+    report: Callable[[dict[str, BuildProgress]], None],
     timeout_s: int = 2400,
     poll_s: float = 5,
 ) -> int:
-    """Start the build and follow it. Returns how many seconds it took."""
-    arguments = recipe.get("build_args") or {}
-    values = {
+    """Start every build at once and follow them. The first failure stops the others. Returns how
+    many seconds the slowest took."""
+    source = {
         "SOURCE_BUCKET": bucket,
         "SOURCE_KEY": source_key(deployment_id),
         "SOURCE_SHA256": archive_sha256,
-        "IMAGE": image,
-        "CONTEXT": recipe["context"],
-        "DOCKERFILE": recipe["dockerfile"],
-        "BUILD_ARGS": " ".join(sorted(arguments)),
-        **arguments,
     }
+    site = {"SITE_BUCKET": sites_bucket, "SITE_PREFIX": prefix, "SITE_FILES": WEB_ROOT}
     builder = client(session, "codebuild")
-    build_id = str(
-        builder.start_build(
+    waiting: dict[str, str] = {}  # build id -> service
+    for number, item in enumerate(builds):
+        started_build = builder.start_build(
             projectName=project,
-            idempotencyToken=deployment_id,
+            idempotencyToken=f"{deployment_id}-{number}",
             environmentVariablesOverride=[
-                {"name": k, "value": v, "type": "PLAINTEXT"} for k, v in values.items()
+                {"name": k, "value": v, "type": "PLAINTEXT"}
+                for k, v in _values(item, source, site).items()
             ],
-        )["build"]["id"]
-    )
+        )["build"]
+        waiting[str(started_build["id"])] = item.service
     started = time.monotonic()
+    progress: dict[str, BuildProgress] = {}
     while True:
-        build = builder.batch_get_builds(ids=[build_id])["builds"][0]
-        progress = BuildProgress(
-            build_id, str(build.get("currentPhase", "QUEUED")), _log_tail(session, build)
-        )
-        report(progress)
-        status = build["buildStatus"]
-        if status == "SUCCEEDED":
-            return round(time.monotonic() - started)
-        if status != "IN_PROGRESS":
-            raise BuildFailed(_reason(build, status), progress.log)
-        if time.monotonic() - started > timeout_s:
-            builder.stop_build(id=build_id)
-            raise BuildFailed(
-                f"The build took longer than {timeout_s // 60} minutes.", progress.log
+        for state in builder.batch_get_builds(ids=list(waiting))["builds"]:
+            build_id, status = str(state["id"]), state["buildStatus"]
+            service = waiting[build_id]
+            progress[service] = BuildProgress(
+                build_id, str(state.get("currentPhase", "QUEUED")), _log_tail(session, state)
             )
+            if status == "SUCCEEDED":
+                del waiting[build_id]
+            elif status != "IN_PROGRESS":
+                report(progress)
+                _stop(builder, [other for other in waiting if other != build_id])
+                raise BuildFailed(
+                    f"{service}: {_reason(state, status)}"
+                    if len(builds) > 1
+                    else _reason(state, status),
+                    progress[service].log,
+                )
+        report(progress)
+        if not waiting:
+            return round(time.monotonic() - started)
+        if time.monotonic() - started > timeout_s:
+            _stop(builder, list(waiting))
+            slowest = progress[next(iter(waiting.values()))]
+            raise BuildFailed(f"The build took longer than {timeout_s // 60} minutes.", slowest.log)
         time.sleep(poll_s)
+
+
+def _stop(builder: Any, build_ids: list[str]) -> None:
+    for build_id in build_ids:
+        with contextlib.suppress(ClientError):  # it may have ended a moment ago
+            builder.stop_build(id=build_id)
 
 
 def _reason(build: dict[str, Any], status: str) -> str:
@@ -160,7 +237,7 @@ def _reason(build: dict[str, Any], status: str) -> str:
     if phase == "PRE_BUILD":
         return "The build could not fetch the source or sign in to the image registry."
     if phase == "POST_BUILD":
-        return "The image was built but could not be stored in the registry."
+        return "The build worked but its result could not be stored; the log shows why."
     return "The image did not build; the log shows the command that failed."
 
 

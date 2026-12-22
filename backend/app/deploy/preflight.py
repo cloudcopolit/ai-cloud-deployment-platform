@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
 
 from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
 from cloudpilot_ai.automation import WEB_APP, unsupported_parts
@@ -41,10 +40,10 @@ def check_account(account: AWSAccount | None) -> list[Finding]:
     return []
 
 
-def check_architecture(plan: dict[str, Any]) -> list[Finding]:
-    """The stack deploys one HTTP service and at most one database. A plan with more parts is
-    priced and drawn, but deploying it would silently leave something out."""
-    if plan.get("archetype") != WEB_APP:
+def check_architecture(plan: ArchitecturePlan) -> list[Finding]:
+    """The stack deploys files, services, workers, one database and one cache. A plan with other
+    parts is priced and drawn, but deploying it would silently leave something out."""
+    if plan.archetype != WEB_APP:
         return [
             Finding(
                 "NOT_AUTOMATED",
@@ -52,8 +51,8 @@ def check_architecture(plan: dict[str, Any]) -> list[Finding]:
                 "a question, answer it and design the architecture again.",
             )
         ]
-    parts = unsupported_parts(ArchitecturePlan.model_validate(plan, strict=False))
-    if parts or not plan.get("automated"):
+    parts = unsupported_parts(plan)
+    if parts or not plan.automated:
         return [
             Finding(
                 "UNSUPPORTED_PARTS",

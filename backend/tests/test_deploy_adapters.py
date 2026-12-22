@@ -162,11 +162,8 @@ def account(monkeypatch: pytest.MonkeyPatch) -> FakeAWS:
 
 def verified(account: FakeAWS, **options: Any) -> verify.CleanCheck:
     session = FakeSession(account, "us-east-1", ["*"])
-    return verify.verify_destroyed(
-        session,
-        "d",
-        **{"task_family": None, "timeout_s": 0, "sleep": lambda s: None} | options,
-    )
+    defaults: dict[str, Any] = {"name_prefix": "cp-x", "timeout_s": 0, "sleep": lambda _: None}
+    return verify.verify_destroyed(session, "d", **(defaults | options))
 
 
 def test_destroy_proof_separates_live_leftovers_from_a_lagging_index(account: FakeAWS) -> None:
@@ -194,7 +191,7 @@ def test_destroy_proof_separates_live_leftovers_from_a_lagging_index(account: Fa
         "arn:aws:cloudfront::1:vpcorigin/vo_1",
     ]
     account.tagged = list(gone)
-    check = verified(account, task_family="cp-x-app")
+    check = verified(account, name_prefix="cp-x")
     assert check.clean
     assert sorted(check.indexed_but_gone) == sorted(gone)
     assert check.deleted_task_definitions == 1

@@ -111,6 +111,12 @@ _RDS_DESCRIBE = {
     ":subgrp:": ("describe_db_subnet_groups", "DBSubnetGroupName"),
     ":pg:": ("describe_db_parameter_groups", "DBParameterGroupName"),
 }
+# ElastiCache ARN part -> (describe call, name parameter)
+_CACHE_DESCRIBE = {
+    ":replicationgroup:": ("describe_replication_groups", "ReplicationGroupId"),
+    ":cluster:": ("describe_cache_clusters", "CacheClusterId"),
+    ":subnetgroup:": ("describe_cache_subnet_groups", "CacheSubnetGroupName"),
+}
 
 
 def _not_found(exc: ClientError) -> bool:
@@ -159,10 +165,10 @@ def _live(arn: str, session: boto3.session.Session) -> bool:
         if ":secretsmanager:" in arn:
             info = client(session, "secretsmanager").describe_secret(SecretId=arn)
             return "DeletedDate" not in info
-        if ":rds:" in arn:
-            for part, (call, param) in _RDS_DESCRIBE.items():
-                if part in arn:
-                    getattr(client(session, "rds"), call)(**{param: arn.split(part)[1]})
+        for service, calls in (("rds", _RDS_DESCRIBE), ("elasticache", _CACHE_DESCRIBE)):
+            for part, (call, param) in calls.items():
+                if f":{service}:" in arn and part in arn:
+                    getattr(client(session, service), call)(**{param: arn.split(part)[1]})
                     return True
         if ":cloudfront::" in arn:
             cdn, resource_id = client(session, "cloudfront"), arn.rsplit("/", 1)[1]
@@ -182,17 +188,16 @@ def _live(arn: str, session: boto3.session.Session) -> bool:
     return True  # a type with no check: trust the index
 
 
-def delete_inactive_task_definitions(session: boto3.session.Session, family: str | None) -> int:
-    """ECS keeps deregistered revisions (INACTIVE, still tagged) until they are deleted."""
-    if not family:
-        return 0
+def delete_task_definitions(session: boto3.session.Session, prefix: str) -> int:
+    """ECS keeps every revision, still tagged, until it is deleted. ``prefix`` starts the name of
+    each of the environment's families."""
     ecs = client(session, "ecs")
-    arns = ecs.list_task_definitions(familyPrefix=family, status="INACTIVE").get(
-        "taskDefinitionArns", []
-    )
-    arns += ecs.list_task_definitions(familyPrefix=family, status="ACTIVE").get(
-        "taskDefinitionArns", []
-    )
+    arns = []
+    for status in ("ACTIVE", "INACTIVE"):
+        families = ecs.list_task_definition_families(familyPrefix=prefix, status=status)
+        for family in families.get("families", []):
+            listed = ecs.list_task_definitions(familyPrefix=family, status=status)
+            arns += listed.get("taskDefinitionArns", [])
     for i in range(0, len(arns), 10):
         batch = arns[i : i + 10]
         for arn in batch:
@@ -226,12 +231,12 @@ def verify_destroyed(
     session: boto3.session.Session,
     environment_id: str,
     *,
-    task_family: str | None,
+    name_prefix: str,
     timeout_s: int = 600,
     interval_s: float = 20,
     sleep: Callable[[float], None] = time.sleep,
 ) -> CleanCheck:
-    deleted = delete_inactive_task_definitions(session, task_family)
+    deleted = delete_task_definitions(session, f"{name_prefix}-")
     deadline = time.monotonic() + timeout_s
     attempts = 0
     while True:

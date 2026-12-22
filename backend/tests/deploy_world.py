@@ -93,16 +93,18 @@ class FakeWorkspace:
     def show_json(self, plan: Path | None = None) -> dict[str, Any]:
         document = plan_for(self.values["environment_id"], self.plan_name)
         document["variables"]["region"]["value"] = self.values["region"]
-        document["variables"]["min_tasks"]["value"] = self.variables["min_tasks"]
-        change(document, "aws_ecs_task_definition.app")["after"].update(
-            cpu=str(self.variables["cpu"]), memory=str(self.variables["memory"])
-        )
-        database = self.variables["database"]
-        change(document, "aws_db_instance.this")["after"].update(
-            instance_class=database["instance_class"],
-            allocated_storage=database["storage_gb"],
-            multi_az=database["multi_az"],
-        )
+        if self.plan_name == "private_postgres":
+            [(_, app)] = self.variables["services"].items()
+            document["variables"]["services"]["value"] = {"app": app}
+            change(document, 'aws_ecs_task_definition.this["app"]')["after"].update(
+                cpu=str(app["cpu"]), memory=str(app["memory"])
+            )
+            database = self.variables["database"]
+            change(document, "aws_db_instance.this")["after"].update(
+                instance_class=database["instance_class"],
+                allocated_storage=database["storage_gb"],
+                multi_az=database["multi_az"],
+            )
         if self.break_rule:
             change(document, "aws_lb.this")["after"]["internal"] = False
         return document
@@ -124,9 +126,17 @@ class FakeWorkspace:
             "health_url": "https://d111.cloudfront.net/health",
             "cloudfront_domain": "d111.cloudfront.net",
             "cluster_name": "cp-x",
-            "service_name": "app",
-            "task_definition_arn": "arn:aws:ecs:eu-west-1:1:task-definition/cp-x-app:1",
-            "task_family": "cp-x-app",
+            "services": {
+                name: {
+                    "service_name": f"cp-x-{name}",
+                    "task_definition_arn": f"arn:aws:ecs:eu-west-1:1:task-definition/cp-x-{name}:"
+                    f"{len(self.made)}",
+                    "task_family": f"cp-x-{name}",
+                    "min_tasks": service["min_tasks"],
+                    "max_tasks": service["max_tasks"],
+                }
+                for name, service in self.variables["services"].items()
+            },
             "log_group": "/cloudpilot/x",
             "subnet_ids": ["subnet-1"],
             "task_security_group_id": "sg-1",

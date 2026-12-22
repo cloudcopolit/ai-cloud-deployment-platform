@@ -9,10 +9,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
-from cloudpilot_ai.architecture.presets import total
+from cloudpilot_ai.architecture.presets import Shape, total
 from cloudpilot_ai.architecture.pricing import PriceTable, PriceTableMissing, load_prices
-from cloudpilot_ai.architecture.web_app import DATABASE_ENV
-from cloudpilot_ai.automation import MANAGED_DATABASES
+from cloudpilot_ai.architecture.web_app import CACHE_ENV, DATABASE_ENV, eligibility
+from cloudpilot_ai.automation import MANAGED_CACHES, MANAGED_DATABASES
+from cloudpilot_ai.contracts import AnalysisReport
 from fastapi import Request
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -47,6 +48,7 @@ from app.modules.environments.schemas import (
     EnvironmentUpdateRequest,
     EstimateLine,
     EstimateRead,
+    ServiceEstimate,
     SizeRead,
     VariableRead,
     VariablesRead,
@@ -172,11 +174,13 @@ def _read(db: Session, environment: Environment) -> EnvironmentRead:
     )
 
 
-def _database_engine(db: Session, project_id: uuid.UUID) -> str | None:
-    """Engine CloudPilot would create for this project's code."""
-    stores = {d.get("engine") for d in _newest_report(db, project_id).get("data_stores", [])}
-    found = sorted(stores & MANAGED_DATABASES.keys())
-    return MANAGED_DATABASES[found[0]] if found else None
+def _shape(db: Session, project_id: uuid.UUID) -> Shape:
+    """What CloudPilot would run for this project's code."""
+    report = _newest_report(db, project_id)
+    if not report:
+        return Shape()
+    fit = eligibility(AnalysisReport.model_validate(report, strict=False))
+    return fit.shape if fit.containers or fit.site else Shape(engine=fit.engine)
 
 
 def _prices(region: str) -> PriceTable:
@@ -189,13 +193,13 @@ def _prices(region: str) -> PriceTable:
 def list_sizes(db: Session, project_id: uuid.UUID, user: User, region: str) -> list[SizeRead]:
     """The sizes to start from, with what each costs for this project in a region."""
     get_project_for_user(db, user, project_id)
-    engine, prices = _database_engine(db, project_id), _prices(region)
+    shape, prices = _shape(db, project_id), _prices(region)
     sizes: tuple[Size, ...] = ("development", "staging", "production")
     return [
         SizeRead(
             size=size,
             settings=defaults(size),
-            monthly_usd=total(monthly_lines(defaults(size), engine, prices)),
+            monthly_usd=total(monthly_lines(defaults(size), shape, prices)),
         )
         for size in sizes
     ]
@@ -208,14 +212,24 @@ def estimate_settings(
     environment, _ = environment_for(db, environment_id, user)
     account = account_of(db, environment)
     prices = _prices(account.default_region if account else "us-east-1")
-    engine = _database_engine(db, environment.project_id)
+    shape = _shape(db, environment.project_id)
     settings = EnvironmentSettings.model_validate(
         _validated(environment.size, environment.settings, change)
     )
-    lines = monthly_lines(settings, engine, prices)
+    lines = monthly_lines(settings, shape, prices)
     return EstimateRead(
         region=prices.region,
-        database=engine,
+        database=shape.engine,
+        cache=shape.cache,
+        site=shape.site,
+        services=[
+            ServiceEstimate(
+                name=name,
+                worker=name in shape.single,
+                size=settings.size_of(name, worker=name in shape.single),
+            )
+            for name in shape.containers
+        ],
         monthly_usd=total(lines),
         lines=[
             EstimateLine(part=line.part, monthly_usd=line.monthly_usd, basis=line.basis)
@@ -361,9 +375,14 @@ def variables_of(db: Session, environment_id: uuid.UUID) -> list[EnvironmentVari
 
 def needed_variables(report: dict[str, Any]) -> set[str]:
     """Names the analyzed code needs and the deployment does not provide by itself."""
-    wanted = {v["name"] for v in report.get("env_vars", []) if v.get("required")} - {"PORT"}
+    wanted = {v["name"] for v in report.get("env_vars", []) if v.get("required")} - {
+        "PORT",
+        "APP_URL",
+    }
     engines = {d.get("engine") for d in report.get("data_stores", [])}
-    return wanted - DATABASE_VARIABLES if engines & MANAGED_DATABASES.keys() else wanted
+    if engines & MANAGED_DATABASES.keys():
+        wanted -= DATABASE_VARIABLES
+    return wanted - set(CACHE_ENV) if engines & MANAGED_CACHES else wanted
 
 
 def _newest_report(db: Session, project_id: uuid.UUID) -> dict[str, Any]:

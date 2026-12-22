@@ -1,171 +1,7 @@
 {
  "resource_changes": [
   {
-   "address": "module.edge.aws_cloudfront_distribution.this",
-   "change": {
-    "actions": [
-     "create"
-    ],
-    "after": {
-     "aliases": [],
-     "arn": "F3QJ0CI6ECyF",
-     "caller_reference": "mocked-value",
-     "comment": "CloudPilot cp-0b8f7f0e",
-     "continuous_deployment_policy_id": "g0oMsXwsvRHSm",
-     "custom_error_response": [],
-     "default_cache_behavior": [
-      {
-       "allowed_methods": [
-        "DELETE",
-        "GET",
-        "HEAD",
-        "OPTIONS",
-        "PATCH",
-        "POST",
-        "PUT"
-       ],
-       "cache_policy_id": "4cc15a8a-d715-48a4-82b8-cc0b614638fe",
-       "cached_methods": [
-        "GET",
-        "HEAD"
-       ],
-       "compress": true,
-       "default_ttl": 0,
-       "field_level_encryption_id": null,
-       "forwarded_values": [],
-       "function_association": [],
-       "grpc_config": [],
-       "lambda_function_association": [],
-       "max_ttl": 0,
-       "min_ttl": null,
-       "origin_request_policy_id": "216adef6-5c7f-47e4-b989-5492eafa07d3",
-       "realtime_log_config_arn": null,
-       "response_headers_policy_id": null,
-       "smooth_streaming": null,
-       "target_origin_id": "app",
-       "trusted_key_groups": [],
-       "trusted_signers": [],
-       "viewer_protocol_policy": "redirect-to-https"
-      }
-     ],
-     "default_root_object": null,
-     "domain_name": "Q9er2OW",
-     "enabled": true,
-     "etag": "z17CsVMbVc",
-     "hosted_zone_id": "hwXKrvPnY",
-     "http_version": "http2and3",
-     "id": "oyD2wakEz5",
-     "in_progress_validation_batches": 0,
-     "is_ipv6_enabled": true,
-     "last_modified_time": "Fx2OtO",
-     "logging_config": [],
-     "ordered_cache_behavior": [],
-     "origin": [
-      {
-       "connection_attempts": null,
-       "connection_timeout": null,
-       "custom_header": [
-        {
-         "name": "X-Forwarded-Proto",
-         "value": "https"
-        }
-       ],
-       "custom_origin_config": [],
-       "domain_name": "app.elb.eu-west-1.amazonaws.com",
-       "origin_access_control_id": null,
-       "origin_id": "app",
-       "origin_path": null,
-       "origin_shield": [],
-       "s3_origin_config": [],
-       "vpc_origin_config": [
-        {
-         "origin_keepalive_timeout": 5,
-         "origin_read_timeout": 60,
-         "vpc_origin_id": "XHauNwaSdW"
-        }
-       ]
-      }
-     ],
-     "origin_group": [],
-     "price_class": "PriceClass_200",
-     "restrictions": [
-      {
-       "geo_restriction": [
-        {
-         "locations": [],
-         "restriction_type": "none"
-        }
-       ]
-      }
-     ],
-     "retain_on_delete": null,
-     "staging": null,
-     "status": "Xt4Gv7uHwtHC",
-     "tags": null,
-     "tags_all": {
-      "cloudpilot:environment-id": "0b8f7f0e-0000-4000-8000-000000000001",
-      "cloudpilot:managed-by": "cloudpilot"
-     },
-     "trusted_key_groups": [],
-     "trusted_signers": [],
-     "viewer_certificate": [
-      {
-       "acm_certificate_arn": null,
-       "cloudfront_default_certificate": true,
-       "iam_certificate_id": null,
-       "minimum_protocol_version": "TLSv1",
-       "ssl_support_method": null
-      }
-     ],
-     "wait_for_deployment": null,
-     "web_acl_id": null
-    },
-    "before": null
-   },
-   "mode": "managed",
-   "type": "aws_cloudfront_distribution"
-  },
-  {
-   "address": "module.edge.aws_cloudfront_vpc_origin.this",
-   "change": {
-    "actions": [
-     "create"
-    ],
-    "after": {
-     "arn": "itiJM",
-     "etag": "6Uen0IxkX1nA",
-     "id": "XHauNwaSdW",
-     "tags": null,
-     "tags_all": {
-      "cloudpilot:environment-id": "0b8f7f0e-0000-4000-8000-000000000001",
-      "cloudpilot:managed-by": "cloudpilot"
-     },
-     "timeouts": null,
-     "vpc_origin_endpoint_config": [
-      {
-       "arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/net/app/0",
-       "http_port": 80,
-       "https_port": 443,
-       "name": "cp-0b8f7f0e-origin",
-       "origin_protocol_policy": "http-only",
-       "origin_ssl_protocols": [
-        {
-         "items": [
-          "TLSv1.2"
-         ],
-         "quantity": 1
-        }
-       ]
-      }
-     ]
-    },
-    "before": null
-   },
-   "mode": "managed",
-   "type": "aws_cloudfront_vpc_origin"
-  },
-  {
-   "address": "module.edge.aws_lb.this",
+   "address": "module.balancer[0].aws_lb.this",
    "change": {
     "actions": [
      "create"
@@ -222,7 +58,7 @@
    "type": "aws_lb"
   },
   {
-   "address": "module.edge.aws_lb_listener.app",
+   "address": "module.balancer[0].aws_lb_listener.this[\"app\"]",
    "change": {
     "actions": [
      "create"
@@ -246,7 +82,7 @@
      "id": "hEBMlG7NhRN",
      "load_balancer_arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/net/app/0",
      "mutual_authentication": [],
-     "port": 80,
+     "port": 13370,
      "protocol": "TCP",
      "routing_http_request_x_amzn_mtls_clientcert_header_name": "h59e",
      "routing_http_request_x_amzn_mtls_clientcert_issuer_header_name": "Z6q9",
@@ -282,7 +118,7 @@
    "type": "aws_lb_listener"
   },
   {
-   "address": "module.edge.aws_lb_target_group.app",
+   "address": "module.balancer[0].aws_lb_target_group.this[\"app\"]",
    "change": {
     "actions": [
      "create"
@@ -312,7 +148,7 @@
      "load_balancing_algorithm_type": "mocked-value",
      "load_balancing_anomaly_mitigation": "WfRIcj4IXj6q",
      "load_balancing_cross_zone_enabled": "u05fkYdKIRse",
-     "name": "cp-0b8f7f0e-tg",
+     "name": "cp-0b8f7f0e-app",
      "name_prefix": "mt83eHWY6WEZM0",
      "port": 3000,
      "preserve_client_ip": "false",
@@ -338,7 +174,171 @@
    "type": "aws_lb_target_group"
   },
   {
-   "address": "module.network.aws_internet_gateway.this",
+   "address": "module.edge.aws_cloudfront_distribution.this",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "aliases": [],
+     "arn": "F3QJ0CI6ECyF",
+     "caller_reference": "mocked-value",
+     "comment": "CloudPilot cp-0b8f7f0e",
+     "continuous_deployment_policy_id": "g0oMsXwsvRHSm",
+     "custom_error_response": [],
+     "default_cache_behavior": [
+      {
+       "allowed_methods": [
+        "DELETE",
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "PATCH",
+        "POST",
+        "PUT"
+       ],
+       "cache_policy_id": "4cc15a8a-d715-48a4-82b8-cc0b614638fe",
+       "cached_methods": [
+        "GET",
+        "HEAD"
+       ],
+       "compress": true,
+       "default_ttl": 0,
+       "field_level_encryption_id": null,
+       "forwarded_values": [],
+       "function_association": [],
+       "grpc_config": [],
+       "lambda_function_association": [],
+       "max_ttl": 0,
+       "min_ttl": null,
+       "origin_request_policy_id": "216adef6-5c7f-47e4-b989-5492eafa07d3",
+       "realtime_log_config_arn": null,
+       "response_headers_policy_id": null,
+       "smooth_streaming": null,
+       "target_origin_id": "app",
+       "trusted_key_groups": [],
+       "trusted_signers": [],
+       "viewer_protocol_policy": "redirect-to-https"
+      }
+     ],
+     "default_root_object": null,
+     "domain_name": "d111111abcdef8.cloudfront.net",
+     "enabled": true,
+     "etag": "Q9er2OW",
+     "hosted_zone_id": "z17CsVMbVc",
+     "http_version": "http2and3",
+     "id": "hwXKrvPnY",
+     "in_progress_validation_batches": 0,
+     "is_ipv6_enabled": true,
+     "last_modified_time": "oyD2wakEz5",
+     "logging_config": [],
+     "ordered_cache_behavior": [],
+     "origin": [
+      {
+       "connection_attempts": null,
+       "connection_timeout": null,
+       "custom_header": [
+        {
+         "name": "X-Forwarded-Proto",
+         "value": "https"
+        }
+       ],
+       "custom_origin_config": [],
+       "domain_name": "app.elb.eu-west-1.amazonaws.com",
+       "origin_access_control_id": null,
+       "origin_id": "app",
+       "origin_path": null,
+       "origin_shield": [],
+       "s3_origin_config": [],
+       "vpc_origin_config": [
+        {
+         "origin_keepalive_timeout": 5,
+         "origin_read_timeout": 60,
+         "vpc_origin_id": "XHauNwaSdW"
+        }
+       ]
+      }
+     ],
+     "origin_group": [],
+     "price_class": "PriceClass_200",
+     "restrictions": [
+      {
+       "geo_restriction": [
+        {
+         "locations": [],
+         "restriction_type": "none"
+        }
+       ]
+      }
+     ],
+     "retain_on_delete": null,
+     "staging": null,
+     "status": "Fx2OtO",
+     "tags": null,
+     "tags_all": {
+      "cloudpilot:environment-id": "0b8f7f0e-0000-4000-8000-000000000001",
+      "cloudpilot:managed-by": "cloudpilot"
+     },
+     "trusted_key_groups": [],
+     "trusted_signers": [],
+     "viewer_certificate": [
+      {
+       "acm_certificate_arn": null,
+       "cloudfront_default_certificate": true,
+       "iam_certificate_id": null,
+       "minimum_protocol_version": "TLSv1",
+       "ssl_support_method": null
+      }
+     ],
+     "wait_for_deployment": null,
+     "web_acl_id": null
+    },
+    "before": null
+   },
+   "mode": "managed",
+   "type": "aws_cloudfront_distribution"
+  },
+  {
+   "address": "module.edge.aws_cloudfront_vpc_origin.this[\"app\"]",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "arn": "itiJM",
+     "etag": "6Uen0IxkX1nA",
+     "id": "XHauNwaSdW",
+     "tags": null,
+     "tags_all": {
+      "cloudpilot:environment-id": "0b8f7f0e-0000-4000-8000-000000000001",
+      "cloudpilot:managed-by": "cloudpilot"
+     },
+     "timeouts": null,
+     "vpc_origin_endpoint_config": [
+      {
+       "arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/net/app/0",
+       "http_port": 13370,
+       "https_port": 443,
+       "name": "cp-0b8f7f0e-app",
+       "origin_protocol_policy": "http-only",
+       "origin_ssl_protocols": [
+        {
+         "items": [
+          "TLSv1.2"
+         ],
+         "quantity": 1
+        }
+       ]
+      }
+     ]
+    },
+    "before": null
+   },
+   "mode": "managed",
+   "type": "aws_cloudfront_vpc_origin"
+  },
+  {
+   "address": "module.network[0].aws_internet_gateway.this",
    "change": {
     "actions": [
      "create"
@@ -363,7 +363,7 @@
    "type": "aws_internet_gateway"
   },
   {
-   "address": "module.network.aws_route.internet",
+   "address": "module.network[0].aws_route.internet",
    "change": {
     "actions": [
      "create"
@@ -396,7 +396,7 @@
    "type": "aws_route"
   },
   {
-   "address": "module.network.aws_route_table.public",
+   "address": "module.network[0].aws_route_table.public",
    "change": {
     "actions": [
      "create"
@@ -423,7 +423,7 @@
    "type": "aws_route_table"
   },
   {
-   "address": "module.network.aws_route_table_association.public[0]",
+   "address": "module.network[0].aws_route_table_association.public[0]",
    "change": {
     "actions": [
      "create"
@@ -441,7 +441,7 @@
    "type": "aws_route_table_association"
   },
   {
-   "address": "module.network.aws_route_table_association.public[1]",
+   "address": "module.network[0].aws_route_table_association.public[1]",
    "change": {
     "actions": [
      "create"
@@ -459,7 +459,7 @@
    "type": "aws_route_table_association"
   },
   {
-   "address": "module.network.aws_security_group.edge",
+   "address": "module.network[0].aws_security_group.edge",
    "change": {
     "actions": [
      "create"
@@ -488,7 +488,7 @@
    "type": "aws_security_group"
   },
   {
-   "address": "module.network.aws_security_group.task",
+   "address": "module.network[0].aws_security_group.task",
    "change": {
     "actions": [
      "create"
@@ -517,7 +517,7 @@
    "type": "aws_security_group"
   },
   {
-   "address": "module.network.aws_subnet.private[0]",
+   "address": "module.network[0].aws_subnet.private[0]",
    "change": {
     "actions": [
      "create"
@@ -558,7 +558,7 @@
    "type": "aws_subnet"
   },
   {
-   "address": "module.network.aws_subnet.private[1]",
+   "address": "module.network[0].aws_subnet.private[1]",
    "change": {
     "actions": [
      "create"
@@ -599,7 +599,7 @@
    "type": "aws_subnet"
   },
   {
-   "address": "module.network.aws_subnet.public[0]",
+   "address": "module.network[0].aws_subnet.public[0]",
    "change": {
     "actions": [
      "create"
@@ -640,7 +640,7 @@
    "type": "aws_subnet"
   },
   {
-   "address": "module.network.aws_subnet.public[1]",
+   "address": "module.network[0].aws_subnet.public[1]",
    "change": {
     "actions": [
      "create"
@@ -681,7 +681,7 @@
    "type": "aws_subnet"
   },
   {
-   "address": "module.network.aws_vpc.this",
+   "address": "module.network[0].aws_vpc.this",
    "change": {
     "actions": [
      "create"
@@ -722,7 +722,7 @@
    "type": "aws_vpc"
   },
   {
-   "address": "module.network.aws_vpc_security_group_egress_rule.edge_to_task",
+   "address": "module.network[0].aws_vpc_security_group_egress_rule.edge_to_task[\"3000\"]",
    "change": {
     "actions": [
      "create"
@@ -731,7 +731,7 @@
      "arn": "R0Vs3z",
      "cidr_ipv4": null,
      "cidr_ipv6": null,
-     "description": "To the task only",
+     "description": "To the tasks only",
      "from_port": 3000,
      "id": "zifV",
      "ip_protocol": "tcp",
@@ -752,7 +752,37 @@
    "type": "aws_vpc_security_group_egress_rule"
   },
   {
-   "address": "module.network.aws_vpc_security_group_egress_rule.task_to_internet[\"443\"]",
+   "address": "module.network[0].aws_vpc_security_group_egress_rule.task_to_edge",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "arn": "R0Vs3z",
+     "cidr_ipv4": null,
+     "cidr_ipv6": null,
+     "description": "To the environment's other services",
+     "from_port": 10000,
+     "id": "zifV",
+     "ip_protocol": "tcp",
+     "prefix_list_id": null,
+     "referenced_security_group_id": "HJTg",
+     "security_group_id": "HJTg",
+     "security_group_rule_id": "mocked-value",
+     "tags": null,
+     "tags_all": {
+      "cloudpilot:environment-id": "0b8f7f0e-0000-4000-8000-000000000001",
+      "cloudpilot:managed-by": "cloudpilot"
+     },
+     "to_port": 14095
+    },
+    "before": null
+   },
+   "mode": "managed",
+   "type": "aws_vpc_security_group_egress_rule"
+  },
+  {
+   "address": "module.network[0].aws_vpc_security_group_egress_rule.task_to_internet[\"443\"]",
    "change": {
     "actions": [
      "create"
@@ -782,7 +812,7 @@
    "type": "aws_vpc_security_group_egress_rule"
   },
   {
-   "address": "module.network.aws_vpc_security_group_ingress_rule.edge_from_cloudfront",
+   "address": "module.network[0].aws_vpc_security_group_ingress_rule.edge_from_cloudfront",
    "change": {
     "actions": [
      "create"
@@ -792,7 +822,7 @@
      "cidr_ipv4": null,
      "cidr_ipv6": null,
      "description": "From CloudFront",
-     "from_port": 80,
+     "from_port": 10000,
      "id": "EMWQo",
      "ip_protocol": "tcp",
      "prefix_list_id": "pl-0000000000000000a",
@@ -804,7 +834,7 @@
       "cloudpilot:environment-id": "0b8f7f0e-0000-4000-8000-000000000001",
       "cloudpilot:managed-by": "cloudpilot"
      },
-     "to_port": 80
+     "to_port": 14095
     },
     "before": null
    },
@@ -812,7 +842,37 @@
    "type": "aws_vpc_security_group_ingress_rule"
   },
   {
-   "address": "module.network.aws_vpc_security_group_ingress_rule.task_from_edge",
+   "address": "module.network[0].aws_vpc_security_group_ingress_rule.edge_from_task",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "arn": "VqZaQKYXn",
+     "cidr_ipv4": null,
+     "cidr_ipv6": null,
+     "description": "From the environment's own services",
+     "from_port": 10000,
+     "id": "EMWQo",
+     "ip_protocol": "tcp",
+     "prefix_list_id": null,
+     "referenced_security_group_id": "HJTg",
+     "security_group_id": "HJTg",
+     "security_group_rule_id": "IS4V7vT9",
+     "tags": null,
+     "tags_all": {
+      "cloudpilot:environment-id": "0b8f7f0e-0000-4000-8000-000000000001",
+      "cloudpilot:managed-by": "cloudpilot"
+     },
+     "to_port": 14095
+    },
+    "before": null
+   },
+   "mode": "managed",
+   "type": "aws_vpc_security_group_ingress_rule"
+  },
+  {
+   "address": "module.network[0].aws_vpc_security_group_ingress_rule.task_from_edge[\"3000\"]",
    "change": {
     "actions": [
      "create"
@@ -842,7 +902,7 @@
    "type": "aws_vpc_security_group_ingress_rule"
   },
   {
-   "address": "module.service.aws_cloudwatch_log_group.app",
+   "address": "module.services[0].aws_cloudwatch_log_group.this",
    "change": {
     "actions": [
      "create"
@@ -868,7 +928,7 @@
    "type": "aws_cloudwatch_log_group"
   },
   {
-   "address": "module.service.aws_ecs_cluster.this",
+   "address": "module.services[0].aws_ecs_cluster.this",
    "change": {
     "actions": [
      "create"
@@ -892,7 +952,7 @@
    "type": "aws_ecs_cluster"
   },
   {
-   "address": "module.service.aws_ecs_service.app",
+   "address": "module.services[0].aws_ecs_service.this[\"app\"]",
    "change": {
     "actions": [
      "create"
@@ -965,7 +1025,7 @@
    "type": "aws_ecs_service"
   },
   {
-   "address": "module.service.aws_ecs_task_definition.app",
+   "address": "module.services[0].aws_ecs_task_definition.this[\"app\"]",
    "change": {
     "actions": [
      "create"
@@ -973,7 +1033,7 @@
     "after": {
      "arn": "mocked-value",
      "arn_without_revision": "Hs75HnNKejhIz",
-     "container_definitions": "[{\"environment\":[{\"name\":\"PORT\",\"value\":\"3000\"}],\"essential\":true,\"image\":\"111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"linuxParameters\":{\"initProcessEnabled\":true},\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/cloudpilot/0b8f7f0e-0000-4000-8000-000000000001\",\"awslogs-region\":\"eu-west-1\",\"awslogs-stream-prefix\":\"app\"}},\"name\":\"app\",\"portMappings\":[{\"containerPort\":3000,\"protocol\":\"tcp\"}],\"secrets\":[]}]",
+     "container_definitions": "[{\"environment\":[{\"name\":\"APP_URL\",\"value\":\"https://d111111abcdef8.cloudfront.net\"},{\"name\":\"PORT\",\"value\":\"3000\"}],\"essential\":true,\"image\":\"111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"linuxParameters\":{\"initProcessEnabled\":true},\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/cloudpilot/0b8f7f0e-0000-4000-8000-000000000001\",\"awslogs-region\":\"eu-west-1\",\"awslogs-stream-prefix\":\"app\"}},\"name\":\"app\",\"portMappings\":[{\"containerPort\":3000,\"protocol\":\"tcp\"}],\"secrets\":[]}]",
      "cpu": "256",
      "enable_fault_injection": false,
      "ephemeral_storage": [],
@@ -1013,7 +1073,7 @@
    "type": "aws_ecs_task_definition"
   },
   {
-   "address": "module.service.aws_iam_role.execution",
+   "address": "module.services[0].aws_iam_role.execution",
    "change": {
     "actions": [
      "create"
@@ -1045,7 +1105,7 @@
    "type": "aws_iam_role"
   },
   {
-   "address": "module.service.aws_iam_role.task",
+   "address": "module.services[0].aws_iam_role.task",
    "change": {
     "actions": [
      "create"
@@ -1077,7 +1137,7 @@
    "type": "aws_iam_role"
   },
   {
-   "address": "module.service.aws_iam_role_policy_attachment.execution",
+   "address": "module.services[0].aws_iam_role_policy_attachment.execution",
    "change": {
     "actions": [
      "create"
@@ -1101,11 +1161,8 @@
   "app_secret": {
    "value": null
   },
-  "container_port": {
-   "value": 3000
-  },
-  "cpu": {
-   "value": 256
+  "cache": {
+   "value": null
   },
   "database": {
    "value": null
@@ -1122,23 +1179,8 @@
   "environment_id": {
    "value": "0b8f7f0e-0000-4000-8000-000000000001"
   },
-  "health_path": {
-   "value": "/healthz"
-  },
-  "image": {
-   "value": "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
-  },
   "log_retention_days": {
    "value": 7
-  },
-  "max_tasks": {
-   "value": 1
-  },
-  "memory": {
-   "value": 512
-  },
-  "min_tasks": {
-   "value": 1
   },
   "name_prefix": {
    "value": "cp-0b8f7f0e"
@@ -1148,6 +1190,19 @@
   },
   "region": {
    "value": "eu-west-1"
+  },
+  "services": {
+   "value": {
+    "app": {
+     "health_path": "/healthz",
+     "image": "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+     "path": "/",
+     "port": 3000
+    }
+   }
+  },
+  "site": {
+   "value": null
   },
   "tags": {
    "value": {}

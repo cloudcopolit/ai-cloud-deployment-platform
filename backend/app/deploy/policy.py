@@ -15,6 +15,7 @@ from typing import Any
 from cloudpilot_ai.architecture.presets import (
     LOG_GB_PER_MONTH,
     NLB_AVERAGE_LCU,
+    cache_price_key,
     database_price_key,
 )
 from cloudpilot_ai.architecture.pricing import HOURS_PER_MONTH, PriceTable
@@ -37,7 +38,10 @@ ALLOWED_TYPES = frozenset(
         "aws_lb_listener",
         "aws_cloudfront_vpc_origin",
         "aws_cloudfront_function",
+        "aws_cloudfront_origin_access_control",
         "aws_cloudfront_distribution",
+        "aws_elasticache_subnet_group",
+        "aws_elasticache_replication_group",
         "aws_db_subnet_group",
         "aws_db_parameter_group",
         "aws_db_instance",
@@ -62,6 +66,7 @@ UNTAGGABLE = frozenset(
         "aws_route_table_association",
         "aws_lb_listener",  # tagged, but tags are optional in older ELB APIs
         "aws_cloudfront_function",
+        "aws_cloudfront_origin_access_control",
         "aws_secretsmanager_secret_version",
         "aws_iam_role_policy",
         "aws_iam_role_policy_attachment",
@@ -75,7 +80,7 @@ UNTAGGABLE = frozenset(
 # Losing one of these loses data or the address customers use.
 IRREPLACEABLE = frozenset({"aws_db_instance", "aws_cloudfront_distribution"})
 UNPRICED = "Not priced"
-CLOUDFRONT_RULE = "module.network.aws_vpc_security_group_ingress_rule.edge_from_cloudfront"
+CLOUDFRONT_RULE = "module.network[0].aws_vpc_security_group_ingress_rule.edge_from_cloudfront"
 
 
 @dataclass(frozen=True)
@@ -141,11 +146,13 @@ def _open_ingress(changes: list[dict[str, Any]]) -> list[str]:
 def _https_problems(changes: list[dict[str, Any]], private: bool) -> list[str]:
     problems = []
     for address, cdn in _of(changes, "aws_cloudfront_distribution"):
-        behaviour = (cdn.get("default_cache_behavior") or [{}])[0]
-        if behaviour.get("viewer_protocol_policy") not in {"redirect-to-https", "https-only"}:
-            problems.append(f"{address} accepts plain HTTP")
-        if private and not behaviour.get("function_association"):
-            problems.append(f"{address} has no access list although the environment is private")
+        paths = [("/", b) for b in cdn.get("default_cache_behavior") or [{}]]
+        paths += [(b.get("path_pattern"), b) for b in cdn.get("ordered_cache_behavior") or []]
+        for path, behaviour in paths:
+            if behaviour.get("viewer_protocol_policy") not in {"redirect-to-https", "https-only"}:
+                problems.append(f"{address} accepts plain HTTP at {path}")
+            if private and not behaviour.get("function_association"):
+                problems.append(f"{path} has no access list although the environment is private")
     problems += [
         f"{address} faces the internet"
         for address, balancer in _of(changes, "aws_lb")
@@ -168,11 +175,15 @@ def _iam_wildcards(changes: list[dict[str, Any]]) -> list[str]:
     return found
 
 
-def _database_problems(changes: list[dict[str, Any]]) -> list[str]:
+def _data_problems(changes: list[dict[str, Any]]) -> list[str]:
     return [
         address
         for address, database in _of(changes, "aws_db_instance")
         if database.get("publicly_accessible") is True or database.get("storage_encrypted") is False
+    ] + [
+        address
+        for address, cache in _of(changes, "aws_elasticache_replication_group")
+        if cache.get("at_rest_encryption_enabled") not in (True, "true")
     ]
 
 
@@ -234,8 +245,8 @@ def check_plan(
         ),
         rule(
             "database_is_private",
-            _database_problems(created),
-            "Databases are encrypted and unreachable from the internet.",
+            _data_problems(created),
+            "Databases and caches are encrypted and unreachable from the internet.",
             "Not private or not encrypted",
         ),
         rule(
@@ -261,32 +272,45 @@ def check_plan(
 
 
 # ───────────────────────── cost ─────────────────────────
+def _instance(address: str) -> str:
+    """app for ``module.services[0].aws_ecs_service.this["app"]``."""
+    return address.rpartition('["')[2].removesuffix('"]')
+
+
 def _monthly(
-    resources: list[dict[str, Any]], prices: PriceTable, tasks: int
+    resources: list[dict[str, Any]], prices: PriceTable, tasks: dict[str, int], own_secret: bool
 ) -> list[dict[str, Any]]:
-    """Monthly price of a set of planned resources with ``tasks`` always running, itemised."""
+    """Monthly price of a set of planned resources with the least tasks running, itemised."""
     p, lines = prices, []
 
     def add(item: str, usd: float, basis: str) -> None:
         lines.append({"item": item, "monthly_usd": round(usd, 2), "basis": basis})
 
     by_type: dict[str, list[dict[str, Any]]] = {}
+    sizes: dict[str, dict[str, Any]] = {}
+    names = []
     for resource in resources:
         by_type.setdefault(resource["type"], []).append(resource["values"])
+        if resource["type"] == "aws_ecs_task_definition":
+            sizes[_instance(resource["address"])] = resource["values"]
+        if resource["type"] == "aws_ecs_service":
+            names.append(_instance(resource["address"]))
 
-    for _ in by_type.get("aws_ecs_service", []):
-        task = (by_type.get("aws_ecs_task_definition") or [{}])[0]
-        vcpu = int(task.get("cpu") or 256) / 1024 * tasks
-        gb = int(task.get("memory") or 512) / 1024 * tasks
+    for name in sorted(names):
+        size, count = sizes.get(name, {}), tasks.get(name, 1)
+        vcpu = int(size.get("cpu") or 256) / 1024 * count
+        gb = int(size.get("memory") or 512) / 1024 * count
         add(
-            "Application",
+            f"Service {name}",
             (p["fargate_vcpu_hour"].usd * vcpu + p["fargate_gb_hour"].usd * gb) * HOURS_PER_MONTH,
-            f"{tasks} Fargate task(s): {vcpu:g} vCPU + {gb:g} GB, 730 h",
+            f"{count} Fargate task(s): {vcpu:g} vCPU + {gb:g} GB, 730 h",
         )
+    if names:
+        addresses = sum(tasks.get(name, 1) for name in names)
         add(
             "Public IPv4 addresses",
-            tasks * p["public_ipv4_hour"].usd * HOURS_PER_MONTH,
-            f"{tasks} x ${p['public_ipv4_hour'].usd}/h",
+            addresses * p["public_ipv4_hour"].usd * HOURS_PER_MONTH,
+            f"{addresses} x ${p['public_ipv4_hour'].usd}/h",
         )
     for _ in by_type.get("aws_lb", []):
         add(
@@ -296,23 +320,27 @@ def _monthly(
         )
     for database in by_type.get("aws_db_instance", []):
         multi = bool(database.get("multi_az"))
-        size, storage = str(database.get("instance_class")), int(database["allocated_storage"])
-        key = database_price_key(str(database.get("engine")), size, multi_az=multi)
+        kind, storage = str(database.get("instance_class")), int(database["allocated_storage"])
+        key = database_price_key(str(database.get("engine")), kind, multi_az=multi)
         if key not in p.items:
-            add("Database", 0.0, f"{UNPRICED}: {size} is not in the price list of {p.region}")
+            add("Database", 0.0, f"{UNPRICED}: {kind} is not in the price list of {p.region}")
             continue
         gigabyte = p["rds_gp3_multi_az_gb_month" if multi else "rds_gp3_gb_month"].usd
         add(
             "Database",
             p[key].usd * HOURS_PER_MONTH + storage * gigabyte,
-            f"{size}{' with a standby' if multi else ''}, 730 h + {storage} GB",
+            f"{kind}{' with a standby' if multi else ''}, 730 h + {storage} GB",
         )
-    secrets = len(by_type.get("aws_secretsmanager_secret", [])) + 1
-    add(
-        "Secrets",
-        secrets * p["secretsmanager_secret_month"].usd,
-        f"{secrets} secret(s), one of them for your variables",
-    )
+    for cache in by_type.get("aws_elasticache_replication_group", []):
+        node, nodes = str(cache.get("node_type")), int(cache.get("num_cache_clusters") or 1)
+        key = cache_price_key(node)
+        if key not in p.items:
+            add("Cache", 0.0, f"{UNPRICED}: {node} is not in the price list of {p.region}")
+            continue
+        add("Cache", nodes * p[key].usd * HOURS_PER_MONTH, f"{nodes} x {node}, 730 h")
+    secrets = len(by_type.get("aws_secretsmanager_secret", [])) + own_secret
+    if secrets:
+        add("Secrets", secrets * p["secretsmanager_secret_month"].usd, f"{secrets} secret(s)")
     if by_type.get("aws_cloudwatch_log_group"):
         add(
             "Logs",
@@ -320,24 +348,31 @@ def _monthly(
             * (p["cloudwatch_logs_ingest_gb"].usd + p["cloudwatch_logs_storage_gb_month"].usd),
             f"{LOG_GB_PER_MONTH:g} GB a month (assumption)",
         )
+    if by_type.get("aws_cloudfront_distribution"):
+        add("CloudFront", 0.0, "The first 1 TB and 10 million requests every month are free")
     return lines
 
 
 def plan_cost(plan: dict[str, Any], prices: PriceTable) -> dict[str, Any]:
     """Monthly cost of the environment after this plan, and how much this plan changes it."""
-    tasks = int((plan.get("variables", {}).get("min_tasks") or {}).get("value") or 1)
+
+    def variable(name: str) -> Any:
+        return (plan.get("variables", {}).get(name) or {}).get("value")
+
+    tasks = {n: int(s.get("min_tasks") or 1) for n, s in (variable("services") or {}).items()}
+    own_secret = variable("app_secret") is not None
 
     def side(name: str) -> list[dict[str, Any]]:
         return [
-            {"type": rc["type"], "values": rc["change"][name]}
+            {"type": rc["type"], "address": rc["address"], "values": rc["change"][name]}
             for rc in _changes(plan)
             if rc["change"].get(name)
         ]
 
-    lines = _monthly(side("after"), prices, tasks)
+    lines = _monthly(side("after"), prices, tasks, own_secret)
     total = sum(line["monthly_usd"] for line in lines)
     had = side("before")
-    before = sum(line["monthly_usd"] for line in _monthly(had, prices, tasks)) if had else 0.0
+    before = sum(x["monthly_usd"] for x in _monthly(had, prices, tasks, own_secret)) if had else 0.0
     return {
         "currency": "USD",
         "monthly_total": round(total, 2),

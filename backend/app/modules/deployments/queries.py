@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -24,6 +25,7 @@ from app.models.deployment import IN_PROGRESS
 from app.modules.deployments.schemas import (
     ApprovalRead,
     AuditEntryRead,
+    DeployedService,
     DeploymentEnvironment,
     DeploymentRead,
     DeploymentStepRead,
@@ -90,6 +92,25 @@ def _summary(deployment: Deployment, environment: Environment, sha: str) -> Depl
     )
 
 
+def _services(config: dict[str, Any]) -> list[DeployedService]:
+    commands = {c["service"]: c["command"] for c in config.get("release_commands") or []}
+    services = config.get("variables", {}).get("services") or {}
+    return [
+        DeployedService(
+            name=name,
+            image_uri=service.get("image"),
+            path=service.get("path"),
+            command=" ".join(service["command"]) if service.get("command") else None,
+            release_command=commands.get(name),
+            cpu=service["cpu"],
+            memory=service["memory"],
+            min_tasks=service["min_tasks"],
+            max_tasks=service["max_tasks"],
+        )
+        for name, service in services.items()
+    ]
+
+
 def read(db: Session, deployment: Deployment) -> DeploymentRead:
     environment = db.get(Environment, deployment.environment_id)
     commit = db.get(Commit, deployment.commit_id)
@@ -120,9 +141,8 @@ def read(db: Session, deployment: Deployment) -> DeploymentRead:
         rollback_target_id=deployment.rollback_target_id,
         trigger_type=deployment.trigger_type,
         started_at=deployment.started_at,
-        service=(config.get("recipe") or {}).get("service"),
-        image_uri=deployment.image_uri,
-        release_command=config.get("release_command"),
+        services=_services(config),
+        site=(variables.get("site") or {}).get("release"),
         region=variables.get("region"),
         access="private" if variables.get("allowed_cidrs") else "public",
         allowed_cidrs=variables.get("allowed_cidrs") or [],

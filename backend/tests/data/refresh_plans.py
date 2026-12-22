@@ -20,6 +20,8 @@ RUNS = {
     "smallest_public_app_without_a_database": "public_no_database",
     "postgres_with_every_production_choice": "private_postgres",
     "mysql": "public_mysql",
+    "a_site_on_its_own_needs_no_network": "site_only",
+    "site_api_worker_and_cache": "site_api_worker",
 }
 HERE = Path(__file__).with_name("plans")
 

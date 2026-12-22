@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
-from app.modules.environments.settings import EnvironmentSettings, Size
+from app.modules.environments.settings import EnvironmentSettings, ServiceSize, Size
 
 ENVIRONMENT_NAME = r"^[a-z][a-z0-9-]{0,18}[a-z0-9]$"
 VARIABLE_NAME = r"^[A-Za-z_][A-Za-z0-9_]{0,127}$"
@@ -36,11 +36,22 @@ class EstimateLine(BaseModel):
     basis: str
 
 
+class ServiceEstimate(BaseModel):
+    """A service of the project and the size it gets in this environment."""
+
+    name: str
+    worker: bool
+    size: ServiceSize
+
+
 class EstimateRead(BaseModel):
     """Before any plan: the plan of a deployment prices what OpenTofu will really create."""
 
     region: str
     database: str | None
+    cache: bool
+    site: bool
+    services: list[ServiceEstimate]
     monthly_usd: float
     lines: list[EstimateLine]
     pricing_as_of: str
