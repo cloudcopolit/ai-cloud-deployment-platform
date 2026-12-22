@@ -12,6 +12,23 @@ Assumption: 6 people at about 20 h/week each, with Claude assistance; all gap wo
 | Sep 2027 | **v1.1** | wider market | GitLab; host replicas/fleet; MCP server; pen test; T2 hardening; AWS Partner application |
 | Q4 2027+ | Enterprise | banks/government | K3s cluster mode, self-hosted control plane, CODA, Jocks research |
 
+
+## Execution model (owner clarification, Dec 22, 17:20): Claude implements
+
+Claude writes the code for all batches on `feat/fix-gaps` (commits pushed as it goes, one PR to `dev` per batch with the full pipeline). The team reviews, tests, decides and handles what only humans can do. Estimated pace with Claude implementing (working sessions, not calendar promises; quality gates decide, not dates):
+
+| Batch | Claude working time (estimate) | Gate before next |
+|---|---|---|
+| Phase 0 + Batch 1 | ~1–2 weeks | tests green, dockerfile-bench ≥6/8, deploy guard ≥5/8, one real E2E on the owner's sandbox account (owner approves cost) |
+| Batch 2 | ~2 weeks | CD + host agent on a real VPS (owner provides a test VPS) |
+| Batch 3 | ~2 weeks | Day-2 + billing in Paymob test mode (needs a Paymob merchant/test account) |
+| Batch 4 | ~2 weeks | GitLab, fleet, MCP |
+
+Possible result: feature-complete v1.0 in about 2 months of sessions (around Feb–Mar 2027), launch date then set by the human-only items below.
+
+Needs humans (cannot be done by Claude): approvals for AWS spend, merges to `dev`, rotating/adding keys in GitHub Secrets, company registration + Paymob merchant onboarding, domain + email, a test VPS, real user testing, external pen test, AWS Partner application, legal texts review.
+Claude's limits: no Docker daemon in its sandbox (container builds run in GitHub Actions/CodeBuild), work happens in sessions (the plugin keeps continuity), never stores secrets, never deploys or merges without approval.
+
 ## Phase 0: kickoff (Dec 22 – Jan 4)
 
 Update batch 1 plan with today's designs; WS0 (Next.js ≥16.4.5, orjson, self-hosted font, Deploy workflow skips cleanly, Anthropic params check, `/projects` N+1); `cloudpilot-sandbox` budget; team onboarding on the plugin; assign workstreams. **Start company registration now** (commercial register, tax card, bank account): Paymob onboarding depends on it and is on the critical path for v1.0.
