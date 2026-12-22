@@ -58,9 +58,13 @@ def _step(step: Step) -> list[str]:
 
 def _stage(stage: BuildStage) -> list[str]:
     lines = [f"FROM {stage.image} AS {stage.name}", "WORKDIR /app", *_env(stage.env)]
+    switched = False
     for step in stage.steps:
+        if isinstance(step, Run) and step.as_user and not switched:
+            lines.append(f"USER {stage.user}")
+            switched = True
         lines += _step(step)
-    if stage.user:
+    if stage.user and not switched:
         lines.append(f"USER {stage.user}")
     return lines
 

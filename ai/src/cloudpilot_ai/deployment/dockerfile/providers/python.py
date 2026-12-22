@@ -23,6 +23,7 @@ from cloudpilot_ai.deployment.dockerfile.model import (
 )
 from cloudpilot_ai.deployment.dockerfile.providers.node import shell_command
 from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
+from cloudpilot_ai.deployment.dockerfile.wheels import python_limit
 
 VENV = "/opt/venv"
 ANY_ADDRESS = "0.0.0.0"  # noqa: S104 - a container is reached through its published port
@@ -172,6 +173,17 @@ def installer(ctx: Context) -> Installer:
     )
 
 
+def gunicorn_port(repo: RepoView) -> tuple[int, Evidence] | None:
+    """Port written in the Gunicorn configuration, which wins over the PORT variable."""
+    command = repo.procfile("web") or ""
+    named = re.search(r"gunicorn\b.*?(?:-c|--config)[ =](?:file:)?([\w./-]+)", command)
+    path = named.group(1).removeprefix("./") if named else "gunicorn.conf.py"
+    bound = re.search(r"^bind\s*=\s*['\"][^'\"]*:(\d{2,5})['\"]", repo.read(path) or "", re.M)
+    if not bound:
+        return None
+    return int(bound.group(1)), repo.evidence(path, "gunicorn_config", bound.group(0))
+
+
 class PythonProvider:
     name = "python"
 
@@ -180,10 +192,10 @@ class PythonProvider:
 
     def plan(self, ctx: Context) -> BuildPlan:
         constraint, source = python_constraint(ctx.repo)
-        cycle = ctx.cycle("python", constraint, source)
+        cycle = ctx.cycle("python", constraint, source, limit=python_limit(ctx.repo))
         install = installer(ctx)
         packages = declared_packages(ctx.repo)
-        port = None if ctx.is_worker else ctx.port(8000)
+        port = None if ctx.is_worker else ctx.port(8000, gunicorn_port(ctx.repo))
         command, extra = self._start(ctx, packages, port)
 
         steps: list[Step] = [
@@ -353,6 +365,7 @@ class PythonProvider:
         required = set(re.findall(r"environ\[['\"]([A-Z][A-Z0-9_]*)['\"]\]", settings[0][1]))
         placeholders = dict.fromkeys(sorted(required), "build-only-placeholder")
         return Run(
+            as_user=True,  # some apps collect again when they start
             commands=["python manage.py collectstatic --noinput"],
             env={**placeholders, **ctx.build_placeholders()},
         )

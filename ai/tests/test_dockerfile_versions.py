@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import pytest
 from cloudpilot_ai.deployment.dockerfile.catalog import load_catalog
+from cloudpilot_ai.deployment.dockerfile.repo import RepoView
 from cloudpilot_ai.deployment.dockerfile.versions import UnreadableRange, satisfies
+from cloudpilot_ai.deployment.dockerfile.wheels import python_limit
 
 
 @pytest.mark.parametrize(
@@ -39,6 +41,21 @@ def test_satisfies(version: str, constraint: str, expected: bool) -> None:
 def test_names_are_not_ranges(text: str) -> None:
     with pytest.raises(UnreadableRange):
         satisfies("26.0.0", text)
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({"requirements.txt": "psycopg2-binary[x] == 2.9.9\nnumpy>=1.20\n"}, "3.12"),
+        ({"requirements.txt": "flask==3.0.3\ncryptography==43.0.0\n"}, None),
+        ({"poetry.lock": '[[package]]\nname = "pandas"\nversion = "2.1.4"\n'}, "3.12"),
+        ({"Pipfile.lock": '{"default": {"orjson": {"version": "==3.9.10"}}}'}, "3.12"),
+        ({}, None),
+    ],
+)
+def test_python_limit(files: dict[str, str], expected: str | None) -> None:
+    limit = python_limit(RepoView(files=files, paths=frozenset(files), hashes={}))
+    assert (limit.newest if limit else None) == expected
 
 
 def test_catalog_choice() -> None:

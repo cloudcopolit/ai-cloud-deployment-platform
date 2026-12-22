@@ -123,6 +123,12 @@ REPOSITORIES: dict[str, dict[str, str]] = {
         "shop/settings.py": DJANGO_SETTINGS,
         "shop/wsgi.py": "application = get_wsgi_application()\n",
     },
+    "flask-old-pins-gunicorn-config": {
+        "requirements.txt": "flask==2.0.1\npsycopg2-binary==2.9.5\ngunicorn==20.1.0\n",
+        "Procfile": "web: gunicorn --config gunicorn_config.py app:app\n",
+        "gunicorn_config.py": 'bind = "0.0.0.0:9090"\nworkers = 2\n',
+        "app.py": "from flask import Flask\n\napp = Flask(__name__)\n",
+    },
     "streamlit-pipenv": {
         "Pipfile": '[packages]\nstreamlit = "*"\n[requires]\npython_version = "3.12"\n',
         "Pipfile.lock": "{}",
@@ -146,6 +152,13 @@ REPOSITORIES: dict[str, dict[str, str]] = {
         "go.mod": "module acme/api\n\ngo 1.26\n\nrequire (\n\tgithub.com/gin-gonic/gin v1.10.0\n"
         "\tgithub.com/mattn/go-sqlite3 v1.14.24\n)\n",
         "main.go": 'package main\n\nfunc main() {\n\tr.Run(":8080")\n}\n',
+    },
+    "go-named-asset-folder": {
+        "go.mod": "module acme/api\n\ngo 1.26\n\nrequire github.com/gin-gonic/gin v1.10.0\n",
+        "main.go": 'package main\n\nfunc main() {\n\tr.LoadHTMLGlob("resources/*.html")\n'
+        '\tr.Run(":8080")\n}\n',
+        "resources/index.html": "<h1>hi</h1>",
+        "docs/notes.txt": "not used by the program",
     },
     "spring-maven-no-wrapper": {k: v for k, v in repos.SPRING_BOOT.items() if k != "Dockerfile"},
     "spring-gradle-wrapper": {

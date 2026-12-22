@@ -125,6 +125,31 @@ const ServiceSchema = z.object({
 })
 export type DetectedService = z.infer<typeof ServiceSchema>
 
+const GeneratedDockerfileSchema = z.object({
+  service: z.string(),
+  path: z.string(),
+  provider: z.string(),
+  dockerfile: z.string(),
+  dockerignore: z.string(),
+  plan_hash: z.string(),
+  port: z.number().nullable(),
+  release_command: z.string().nullable(),
+  build_args: z.array(z.string()).default([]),
+  facts: z
+    .array(
+      z.object({
+        name: z.string(),
+        value: z.string(),
+        status: z.enum(['detected', 'inferred', 'default', 'answered']),
+        note: z.string().nullable(),
+        evidence: z.array(EvidenceSchema).default([])
+      })
+    )
+    .default([]),
+  assumptions: z.array(z.string()).default([])
+})
+export type GeneratedDockerfile = z.infer<typeof GeneratedDockerfileSchema>
+
 export const ReportSchema = z.object({
   schema_version: z.string(),
   summary: z.string(),
@@ -151,6 +176,7 @@ export const ReportSchema = z.object({
     })
     .nullable()
     .optional(),
+  dockerfiles: z.array(GeneratedDockerfileSchema).default([]),
   overall_confidence: z.number(),
   meta: z.object({
     analyzer_version: z.string(),

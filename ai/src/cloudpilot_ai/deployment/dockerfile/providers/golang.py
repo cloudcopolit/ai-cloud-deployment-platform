@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import re
 
-from cloudpilot_ai.deployment.dockerfile.context import RUNTIME_USER, Context, apt_install
+from cloudpilot_ai.deployment.dockerfile.context import (
+    RUNTIME_USER,
+    Context,
+    apt_install,
+    writable_workdir,
+)
 from cloudpilot_ai.deployment.dockerfile.model import (
     BuildPlan,
     BuildStage,
@@ -70,7 +75,7 @@ class GoProvider:
                 cache=[modules, build],
             ),
         ]
-        assets = [d for d in ASSET_DIRS if repo.has_dir(d) and self._has_data(repo, d)]
+        assets = [d for d in self._mentioned_dirs(repo) if self._has_data(repo, d)]
         if assets:
             ctx.fact(
                 "Files next to the binary",
@@ -78,7 +83,9 @@ class GoProvider:
                 "inferred",
                 note="Folders servers commonly read at run time",
             )
-        runtime_steps: list[Step] = [Run(commands=apt_install("ca-certificates"))] if cgo else []
+        runtime_steps: list[Step] = []
+        if cgo:
+            runtime_steps = [Run(commands=apt_install("ca-certificates")), writable_workdir()]
         runtime_steps.append(
             Copy(sources=["/out/server"], destination="/server", from_stage="build")
         )
@@ -99,6 +106,15 @@ class GoProvider:
             port=port,
             ignore=["bin", "tmp"],
         )
+
+    @staticmethod
+    def _mentioned_dirs(repo: RepoView) -> list[str]:
+        """Usual asset folders, plus folders named in a string such as "resources/*.html"."""
+        names = set(ASSET_DIRS)
+        for path, text in repo.sources(".go"):
+            if not path.endswith("_test.go"):
+                names |= set(re.findall(r'"(?:\./)?([\w-]+)(?:/[^"\n]*)?"', text))
+        return sorted(name for name in names if repo.has_dir(name))
 
     @staticmethod
     def _has_data(repo: RepoView, directory: str) -> bool:

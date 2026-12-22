@@ -253,8 +253,10 @@ LOCKFILES = frozenset(
         "gradle.lockfile",
     }
 )
-# Lockfiles whose text names the runtime or the package manager version.
-READ_LOCKFILES = frozenset({"pnpm-lock.yaml", "Gemfile.lock"})
+# Lockfiles whose text decides the runtime or the package manager version.
+READ_LOCKFILES = frozenset(
+    {"pnpm-lock.yaml", "Gemfile.lock", "uv.lock", "poetry.lock", "Pipfile.lock"}
+)
 TOOLCHAIN_FILES = frozenset(
     {
         ".nvmrc",

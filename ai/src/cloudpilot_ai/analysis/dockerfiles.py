@@ -23,9 +23,13 @@ def plan_dockerfiles(
     for svc in todo:
         outcome = generate(repo_view(facts, svc.root), _input(svc), answers=answers)
         outcomes[svc.name] = outcome
-        port = outcome.generated.port if outcome.generated else None
-        if port and port != svc.port and _reads_port(facts, svc.root):
-            # The image sets PORT and the code reads it, so there is nothing to ask.
+        item = outcome.generated
+        port = item.port if item else None
+        configured = item is not None and any(
+            f.name == "Port" and f.status == "detected" for f in item.facts
+        )
+        if port and port != svc.port and (configured or _reads_port(facts, svc.root)):
+            # The image fixes the port (start configuration, or PORT that the code reads).
             svc.port, svc.port_confidence = port, 0.9
             svc.port_source = "PORT in the generated Dockerfile"
         if not svc.static_site:  # static sites are published without a container

@@ -24,14 +24,14 @@ from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
 
 PORT = 8080
 WEB_ROOT = "/usr/share/nginx/html"
-OUTPUT_BY_TOOL = (
-    ("react-scripts", "build"),
-    ("gatsby", "public"),
-    ("vite", "dist"),
-    ("astro", "dist"),
-    ("@vue/cli-service", "dist"),
-    ("parcel", "dist"),
-    ("webpack", "dist"),
+# Copies the new folder closest to the root that holds a page; index.csr.html is Angular's name.
+COLLECT_SITE = (
+    "page=$(find . -path ./node_modules -prune -o -newer /tmp/before -type f "
+    "\\( -name index.html -o -name index.csr.html \\) -print "
+    "| awk -F/ '{print NF, $0}' | sort -n | head -n 1 | cut -d ' ' -f 2-)",
+    'test -n "$page"',
+    'cp -r "$(dirname "$page")" .site',
+    "if [ ! -f .site/index.html ]; then cp .site/index.csr.html .site/index.html; fi",
 )
 
 NGINX = """server {{
@@ -108,7 +108,12 @@ class StaticProvider:
             "detected",
             evidence=repo.evidence("package.json", "package_json_scripts", '"build"'),
         )
-        output = self._output(ctx)
+        ctx.fact(
+            "Build output",
+            "the folder where the build writes index.html",
+            "inferred",
+            note="Found after the build, so any bundler and any folder name works.",
+        )
         args = ctx.public_args()
         if args:
             ctx.assume(
@@ -123,42 +128,6 @@ class StaticProvider:
             steps=[
                 *install_and_copy(ctx, manager),
                 *args,
-                Run(commands=[f"{manager.run} build", *output]),
+                Run(commands=["touch /tmp/before", f"{manager.run} build", *COLLECT_SITE]),
             ],
         )
-
-    @staticmethod
-    def _output(ctx: Context) -> list[str]:
-        """Commands that move the built site to one known place, whatever the bundler calls it."""
-        repo = ctx.repo
-        manifest = repo.json("package.json")
-        deps = {
-            **(manifest.get("dependencies") or {}),
-            **(manifest.get("devDependencies") or {}),
-        }
-        if "@angular/core" in deps:
-            ctx.fact("Build output", "dist/**/index.html", "inferred", note="Angular layout")
-            return [
-                "page=$(find dist -name index.html -o -name index.csr.html | sort | head -n 1)",
-                'test -n "$page"',
-                'dir=$(dirname "$page")',
-                'cp -r "$dir" .site',
-                "if [ -f .site/index.csr.html ]; then cp .site/index.csr.html .site/index.html; fi",
-            ]
-        if exports_static_next(repo, ctx.service):
-            ctx.fact("Build output", "out", "detected", note="Next.js static export")
-            return ["cp -r out .site"]
-        configured = None
-        for name in ("vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs"):
-            match = re.search(r"outDir:\s*['\"]([\w./-]+)['\"]", repo.read(name) or "")
-            if match and ".." not in match.group(1):
-                configured = (match.group(1), name)
-        if configured:
-            folder, name = configured
-            ctx.fact(
-                "Build output", folder, "detected", evidence=repo.evidence(name, "vite", "outDir")
-            )
-        else:
-            folder = next((out for tool, out in OUTPUT_BY_TOOL if tool in deps), "dist")
-            ctx.fact("Build output", folder, "inferred", note="Default folder of the bundler")
-        return [f"cp -r {folder.strip('/').removeprefix('./')} .site"]

@@ -21,7 +21,8 @@ from cloudpilot_ai.deployment.dockerfile.model import (
     Unsupported,
 )
 from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
-from cloudpilot_ai.deployment.dockerfile.versions import UnreadableRange
+from cloudpilot_ai.deployment.dockerfile.versions import UnreadableRange, parse
+from cloudpilot_ai.deployment.dockerfile.wheels import PythonLimit
 
 # Names that must never be stored in an image, whatever their value.
 SECRET_NAME = re.compile(r"SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_TOKEN|CREDENTIAL|AUTH_TOKEN")
@@ -89,18 +90,23 @@ class Context:
         )
 
     def cycle(
-        self, runtime: Runtime, constraint: str | None, source: Evidence | None = None
+        self,
+        runtime: Runtime,
+        constraint: str | None,
+        source: Evidence | None = None,
+        limit: PythonLimit | None = None,
     ) -> str:
         """Supported release cycle for the service, or a question when none fits."""
         label = RUNTIME_LABEL[runtime]
         answered = self.answer("runtime")
         if answered and answered in self.catalog.cycles(runtime):
             return self.fact(f"{label} version", answered, "answered")
+        newest = limit.newest if limit else None
         try:
-            choice = self.catalog.choose(runtime, constraint)
+            choice = self.catalog.choose(runtime, constraint, newest)
         except UnreadableRange:
             self.assume(f"The {label} version '{constraint}' is not a range; the default is used.")
-            choice = self.catalog.choose(runtime, None)
+            choice = self.catalog.choose(runtime, None, newest)
         if choice is None:
             suggested = self.catalog.nearest(runtime, constraint or "")
             raise self.ask(
@@ -108,6 +114,18 @@ class Context:
                 f"'{self.service.name}' asks for {label} {constraint}, which has no supported "
                 f"release. Answer one of: {', '.join(self.catalog.cycles(runtime))} "
                 f"(suggested: {suggested}).",
+            )
+        if limit and parse(choice.cycle) > parse(limit.newest):
+            self.assume(
+                f"{limit.package} supports {label} up to {limit.newest}, but the image uses "
+                f"{choice.cycle}. If the build fails, update that package."
+            )
+        if limit and choice.reason == "limited":
+            return self.fact(
+                f"{label} version",
+                choice.cycle,
+                "inferred",
+                note=f"{limit.package} supports {label} up to {limit.newest}.",
             )
         if choice.reason == "default":
             return self.fact(
@@ -130,7 +148,11 @@ class Context:
             raise Unsupported(f"No {role} image for {RUNTIME_LABEL[runtime]} {cycle}.")
         return image
 
-    def port(self, fallback: int) -> int:
+    def port(self, fallback: int, configured: tuple[int, Evidence] | None = None) -> int:
+        """Port of the service. ``configured`` is one the start command sets by itself."""
+        if configured:
+            self.fact("Port", str(configured[0]), "detected", evidence=configured[1])
+            return configured[0]
         detected = self.service.port
         # Ports below 1024 need extra rights; an app that reads PORT can listen on a normal one.
         if detected and (detected >= 1024 or "PORT" not in self.repo.env_names):

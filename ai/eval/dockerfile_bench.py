@@ -85,13 +85,17 @@ def start_databases(names: list[str]) -> None:
                 time.sleep(1)
 
 
+def require_running(container: str) -> None:
+    if docker("inspect", "-f", "{{.State.Running}}", container, stage="run") != "true":
+        raise Failed("run", "the container stopped\n" + logs(container))
+
+
 def probe(port: str, path: str, container: str) -> int:
     """First HTTP status below 500. Connection errors are retried until the time is over."""
     last = "no answer"
     deadline = time.monotonic() + START_SECONDS
     while time.monotonic() < deadline:
-        if docker("inspect", "-f", "{{.State.Running}}", container, stage="run") != "true":
-            raise Failed("run", "the container stopped\n" + logs(container))
+        require_running(container)
         try:
             with urllib.request.urlopen(f"http://localhost:{port}{path}", timeout=10) as reply:
                 return int(reply.status)
@@ -137,12 +141,13 @@ def measure(item: GeneratedDockerfile, checkout: Path, entry: dict[str, Any]) ->
         if item.port is None:
             docker("run", "-d", "--name", container, *hardened, *flags, image, stage="run")
             time.sleep(10)
-            if docker("inspect", "-f", "{{.State.Running}}", container, stage="run") != "true":
-                raise Failed("run", logs(container))
+            require_running(container)
         else:
             started = time.monotonic()
             docker("run", "-d", "--name", container, "-p", f"0:{item.port}", *hardened, *flags,
                    image, stage="run")  # fmt: skip
+            time.sleep(1)
+            require_running(container)
             address = docker("port", container, str(item.port), stage="run").splitlines()[0]
             port = address.rsplit(":", 1)[-1]
             result["status"] = probe(port, entry.get("path", "/"), container)

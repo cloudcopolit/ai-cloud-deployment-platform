@@ -36,6 +36,7 @@ class Run(Strict):
     commands: Annotated[list[OneLine], Field(min_length=1)]
     cache: list[SafePath] = Field(default_factory=list)  # package manager caches, never in a layer
     env: dict[EnvName, OneLine] = Field(default_factory=dict)  # for this command only
+    as_user: bool = False  # after switching to the stage's user, who then owns what it writes
 
 
 class WriteFile(Strict):

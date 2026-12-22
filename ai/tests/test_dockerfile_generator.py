@@ -162,6 +162,51 @@ def test_missing_start_command_is_asked_then_used() -> None:
     assert any("gunicorn is added" in text for text in item.assumptions)
 
 
+def test_old_pinned_packages_choose_the_python_they_support() -> None:
+    fact = only(analyze(REPOSITORIES["flask-old-pins-gunicorn-config"])).facts[0]
+    # 3.11 is not in the frozen catalog: the oldest supported release is the closest one
+    assert (fact.name, fact.value) == ("Python version", "3.12")
+    assert "psycopg2-binary 2.9.5 supports Python up to 3.11" in (fact.note or "")
+
+
+def test_the_port_of_the_server_configuration_wins() -> None:
+    report = analyze(REPOSITORIES["flask-old-pins-gunicorn-config"])
+    assert only(report).port == 9090
+    assert report.services[0].port == 9090
+
+
+RAILS_EXACT = {
+    "Gemfile": 'ruby "3.4.5"\ngem "rails", "~> 8.0"\n',
+    "Gemfile.lock": "",
+    "config/application.rb": "",
+    "config/puma.rb": "",
+}
+
+
+def test_an_exact_ruby_release_needs_its_own_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    refused = analyze(RAILS_EXACT)
+    assert refused.dockerfiles == []
+    assert any("accepts only Ruby 3.4.5" in (w.suggested_action or "") for w in refused.warnings)
+
+    catalog = frozen_catalog()
+    pair = {role: f"docker.io/library/ruby:3.4.5-{role}" for role in ("build", "runtime")}
+    catalog.data["runtimes"]["ruby"]["cycles"]["3.4"]["patches"] = {"3.4.5": pair}
+    catalog.data["images"] |= {ref: {"digest": f"sha256:{'1' * 64}"} for ref in pair.values()}
+    monkeypatch.setattr(generator, "load_catalog", lambda: catalog)
+    item = only(analyze(RAILS_EXACT))
+    assert "FROM ruby:3.4.5-build@" in item.dockerfile
+    assert any("newer security fixes" in text for text in item.assumptions)
+
+
+def test_ruby_version_file_named_in_the_gemfile_is_exact_too() -> None:
+    files = {
+        **RAILS_EXACT,
+        "Gemfile": 'ruby file: ".ruby-version"\ngem "rails"\n',
+        ".ruby-version": "ruby-3.4.6\n",
+    }
+    assert any("Ruby 3.4.6" in (w.suggested_action or "") for w in analyze(files).warnings)
+
+
 def test_several_go_programs_are_a_question() -> None:
     files = {
         "go.mod": "module acme/x\n\ngo 1.26\n\nrequire github.com/gin-gonic/gin v1.10.0\n",

@@ -72,8 +72,7 @@ repositories:
     repo: Yousefa7medmaher/taskboard-crud
     sha: 7f9f139568218a9a9c035b78878bbd717be5e7b3
     own: true
-    needs: [postgres]
-    env: {DATABASE_URL: "postgresql://app:app@{postgres}:5432/app"}
+    env: {DATABASE_PATH: /tmp/taskboard.db}
   - {name: voting-app-vote, repo: dockersamples/example-voting-app, sha: 63e9150ca17af4ed05880d4245e486481f73fcb4, own: true, services: [vote], needs: [redis]}
   - {name: fullstack-fastapi, repo: fastapi/full-stack-fastapi-template, sha: 7578e890e346fad139e34ce8900fd6b72ef7ccb1, own: true}
   - {name: do-monorepo, repo: digitalocean/sample-monorepo, sha: cdd4472ed4b4b1c037bb84c2a557f782d2567511, services: [api, webhook]}

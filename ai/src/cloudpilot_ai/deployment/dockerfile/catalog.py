@@ -17,7 +17,7 @@ Runtime = Literal["node", "python", "go", "java", "ruby"]
 @dataclass(frozen=True)
 class CycleChoice:
     cycle: str
-    reason: Literal["default", "requested", "nearest"]
+    reason: Literal["default", "requested", "limited"]
 
 
 @dataclass(frozen=True)
@@ -35,16 +35,38 @@ class Catalog:
     def default(self, runtime: Runtime) -> str:
         return str(self.data["runtimes"][runtime]["default"])
 
-    def choose(self, runtime: Runtime, constraint: str | None) -> CycleChoice | None:
+    def choose(
+        self, runtime: Runtime, constraint: str | None, newest: str | None = None
+    ) -> CycleChoice | None:
         """Cycle for a repository's constraint. The default wins when it fits, then the newest
-        cycle that fits. ``None`` means no supported cycle fits (end of life, or not released)."""
-        if constraint is None:
-            return CycleChoice(self.default(runtime), "default")
-        fitting = [c for c in self.cycles(runtime) if self._fits(runtime, c, constraint)]
+        cycle that fits. ``None`` means no supported cycle fits (end of life, or not released).
+        ``newest`` is the last cycle the dependencies support; when every supported cycle is
+        newer than that, the oldest one is the closest."""
+        fitting = [
+            c
+            for c in self.cycles(runtime)
+            if constraint is None or self._fits(runtime, c, constraint)
+        ]
         if not fitting:
             return None
+        allowed = [c for c in fitting if newest is None or parse(c) <= parse(newest)]
+        pool = allowed or fitting[-1:]
         default = self.default(runtime)
-        return CycleChoice(default if default in fitting else fitting[0], "requested")
+        cycle = default if default in pool else pool[0]
+        unlimited = default if default in fitting else fitting[0]
+        if cycle != unlimited:
+            return CycleChoice(cycle, "limited")
+        return CycleChoice(cycle, "default" if constraint is None else "requested")
+
+    def patch_image(self, runtime: Runtime, version: str, role: str) -> str | None:
+        """Image of one exact patch release, kept for runtimes whose tools insist on it."""
+        cycle = ".".join(version.split(".")[:2])
+        known = self.data["runtimes"][runtime]["cycles"].get(cycle, {}).get("patches", {})
+        reference = known.get(version, {}).get(role)
+        return self._pinned(reference) if reference else None
+
+    def latest(self, runtime: Runtime, cycle: str) -> str:
+        return str(self.data["runtimes"][runtime]["cycles"][cycle]["latest"])
 
     def nearest(self, runtime: Runtime, constraint: str) -> str:
         """Supported cycle to suggest when the requested one is not available."""

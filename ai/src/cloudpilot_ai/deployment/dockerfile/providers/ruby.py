@@ -53,6 +53,18 @@ def ruby_constraint(repo: RepoView) -> tuple[str | None, Evidence | None]:
     return None, None
 
 
+def enforced_patch(repo: RepoView) -> str | None:
+    """Exact release Bundler insists on: it refuses to run on any other patch release."""
+    line = re.search(r"^ruby\b(.+)$", repo.read("Gemfile") or "", re.M)
+    if not line:
+        return None
+    if ".ruby-version" in line.group(1):
+        text = (repo.read(".ruby-version") or "").strip().removeprefix("ruby-")
+    else:
+        text = "".join(re.findall(r"^\s*\(?\s*['\"]([^'\"]+)['\"]\s*\)?\s*$", line.group(1)))
+    return text if re.fullmatch(r"\d+\.\d+\.\d+", text) else None
+
+
 class RubyProvider:
     name = "ruby"
 
@@ -70,6 +82,7 @@ class RubyProvider:
             )
         constraint, source = ruby_constraint(repo)
         cycle = ctx.cycle("ruby", constraint, source)
+        build_image, runtime_image = self._images(ctx, cycle)
         rails = ctx.service.framework == "Ruby on Rails"
         port = None if ctx.is_worker else ctx.port(3000)
         locked = repo.exists("Gemfile.lock")
@@ -140,13 +153,13 @@ class RubyProvider:
             stages=[
                 BuildStage(
                     name="build",
-                    image=ctx.image("ruby", cycle, "build"),
+                    image=build_image,
                     env=bundle_env,
                     steps=steps,
                 ),
                 BuildStage(
                     name="runtime",
-                    image=ctx.image("ruby", cycle, "runtime"),
+                    image=runtime_image,
                     env=env,
                     steps=runtime_steps,
                     user=RUNTIME_USER,
@@ -158,6 +171,24 @@ class RubyProvider:
             release_command=repo.procfile("release")
             or ("bundle exec rails db:migrate" if rails and repo.has_dir("db/migrate") else None),
         )
+
+    @staticmethod
+    def _images(ctx: Context, cycle: str) -> tuple[str, str]:
+        exact = enforced_patch(ctx.repo)
+        if exact is None or exact == ctx.catalog.latest("ruby", cycle):
+            return ctx.image("ruby", cycle, "build"), ctx.image("ruby", cycle, "runtime")
+        build = ctx.catalog.patch_image("ruby", exact, "build")
+        runtime = ctx.catalog.patch_image("ruby", exact, "runtime")
+        if not build or not runtime:
+            raise Unsupported(
+                f"The Gemfile accepts only Ruby {exact}, which has no supported image. "
+                f'Allow newer patch releases, for example: ruby "~> {cycle}.0".'
+            )
+        ctx.assume(
+            f"The Gemfile accepts only Ruby {exact}, so newer security fixes of Ruby {cycle} "
+            f'are not used. Prefer: ruby "~> {cycle}.0".'
+        )
+        return build, runtime
 
     @staticmethod
     def _start(ctx: Context, rails: bool) -> list[str]:

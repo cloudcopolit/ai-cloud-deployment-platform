@@ -145,6 +145,24 @@ def resolve(client: httpx.Client, reference: str) -> dict[str, Any] | None:
     }
 
 
+def patch_tags(client: httpx.Client, repository: str) -> set[str]:
+    """Every tag of a Docker Hub repository."""
+    url: str | None = f"https://registry-1.docker.io/v2/{repository}/tags/list?n=1000"
+    headers: dict[str, str] = {}
+    tags: set[str] = set()
+    while url:
+        response = client.get(url, headers=headers)
+        if response.status_code == 401:
+            token = _token(client, response.headers["www-authenticate"])
+            headers["Authorization"] = f"Bearer {token}"
+            continue
+        response.raise_for_status()
+        tags |= set(response.json()["tags"])
+        following = response.links.get("next", {}).get("url")
+        url = str(response.url.join(following)) if following else None
+    return tags
+
+
 def build_catalog(client: httpx.Client, today: date) -> dict[str, Any]:
     runtimes: dict[str, Any] = {}
     images: dict[str, Any] = {}
@@ -172,6 +190,18 @@ def build_catalog(client: httpx.Client, today: date) -> dict[str, Any]:
             }
             if "build" in roles and ("runtime" in roles or runtime == "go"):
                 kept[cycle] = {**info, "images": roles}
+        if runtime == "ruby":  # Bundler refuses to run on another patch release
+            tags = patch_tags(client, "library/ruby")
+            for cycle, entry in kept.items():
+                entry["patches"] = {}
+                for tag in sorted(t for t in tags if re.fullmatch(rf"{cycle}\.\d+-trixie", t)):
+                    version = tag.removesuffix("-trixie")
+                    pair = {
+                        "build": f"docker.io/library/ruby:{version}-trixie",
+                        "runtime": f"docker.io/library/ruby:{version}-slim-trixie",
+                    }
+                    if version != entry["latest"] and all(add(r) for r in pair.values()):
+                        entry["patches"][version] = pair
         runtimes[runtime] = {"default": default_cycle(kept, today, min_age), "cycles": kept}
     shared = {name: ref for name, ref in SHARED_IMAGES.items() if add(ref)}
     missing = set(SHARED_IMAGES) - set(shared)
