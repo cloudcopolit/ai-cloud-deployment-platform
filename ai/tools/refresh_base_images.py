@@ -37,29 +37,29 @@ RUNTIMES = {
 # runtime -> image templates per role; {c} is the release cycle
 RUNTIME_IMAGES = {
     "node": {
-        "build": "docker.io/library/node:{c}-trixie",
-        "runtime": "docker.io/library/node:{c}-trixie-slim",
+        "build": "public.ecr.aws/docker/library/node:{c}-trixie",
+        "runtime": "public.ecr.aws/docker/library/node:{c}-trixie-slim",
     },
     "python": {
-        "build": "docker.io/library/python:{c}-trixie",
-        "runtime": "docker.io/library/python:{c}-slim-trixie",
+        "build": "public.ecr.aws/docker/library/python:{c}-trixie",
+        "runtime": "public.ecr.aws/docker/library/python:{c}-slim-trixie",
     },
-    "go": {"build": "docker.io/library/golang:{c}-trixie"},
+    "go": {"build": "public.ecr.aws/docker/library/golang:{c}-trixie"},
     "java": {
-        "build": "docker.io/library/eclipse-temurin:{c}-jdk-noble",
-        "runtime": "docker.io/library/eclipse-temurin:{c}-jre-noble",
-        "maven": "docker.io/library/maven:3-eclipse-temurin-{c}-noble",
-        "gradle": "docker.io/library/gradle:jdk{c}-noble",
+        "build": "public.ecr.aws/docker/library/eclipse-temurin:{c}-jdk-noble",
+        "runtime": "public.ecr.aws/docker/library/eclipse-temurin:{c}-jre-noble",
+        "maven": "public.ecr.aws/docker/library/maven:3-eclipse-temurin-{c}-noble",
+        "gradle": "public.ecr.aws/docker/library/gradle:jdk{c}-noble",
     },
     "ruby": {
-        "build": "docker.io/library/ruby:{c}-trixie",
-        "runtime": "docker.io/library/ruby:{c}-slim-trixie",
+        "build": "public.ecr.aws/docker/library/ruby:{c}-trixie",
+        "runtime": "public.ecr.aws/docker/library/ruby:{c}-slim-trixie",
     },
 }
 SHARED_IMAGES = {
-    "static": "docker.io/nginxinc/nginx-unprivileged:stable-trixie",
+    "static": "public.ecr.aws/nginx/nginx-unprivileged:stable-trixie",
     "distroless-static": "gcr.io/distroless/static-debian13:nonroot",
-    "debian-slim": "docker.io/library/debian:trixie-slim",
+    "debian-slim": "public.ecr.aws/docker/library/debian:trixie-slim",
 }
 REQUIRED_PLATFORMS = {"linux/amd64", "linux/arm64"}
 MANIFEST_TYPES = ", ".join(
@@ -120,10 +120,26 @@ def _token(client: httpx.Client, challenge: str) -> str:
     return str(body.get("token") or body.get("access_token"))
 
 
+# Images are pulled from Amazon ECR Public: Docker Hub limits anonymous pulls, which breaks builds
+# in customers' accounts. The copy is trusted only when Docker Hub knows the same digest.
+ORIGIN = {
+    "public.ecr.aws/docker/library/": "docker.io/library/",
+    "public.ecr.aws/nginx/nginx-unprivileged": "docker.io/nginxinc/nginx-unprivileged",
+}
+
+
+def published_by_origin(client: httpx.Client, reference: str, digest: str) -> bool:
+    for copy, origin in ORIGIN.items():
+        if reference.startswith(copy):
+            repository = reference.replace(copy, origin, 1).rsplit(":", 1)[0]
+            return resolve(client, f"{repository}@{digest}") is not None
+    return True
+
+
 def resolve(client: httpx.Client, reference: str) -> dict[str, Any] | None:
-    """Digest and platforms of one tag, or None when the tag does not exist."""
+    """Digest and platforms of one tag or digest, or None when it does not exist."""
     registry, rest = reference.split("/", 1)
-    repository, tag = rest.rsplit(":", 1)
+    repository, tag = rest.split("@") if "@" in rest else rest.rsplit(":", 1)
     host = "registry-1.docker.io" if registry == "docker.io" else registry
     url = f"https://{host}/v2/{repository}/manifests/{tag}"
     headers = {"Accept": MANIFEST_TYPES}
@@ -174,6 +190,8 @@ def build_catalog(client: httpx.Client, today: date) -> dict[str, Any]:
         if not set(found["platforms"]) >= REQUIRED_PLATFORMS:
             print(f"skip {reference}: platforms {found['platforms']}", file=sys.stderr)
             return False
+        if not published_by_origin(client, reference, found["digest"]):
+            raise SystemExit(f"{reference}: the publisher does not know {found['digest']}")
         images[reference] = found
         return True
 
@@ -197,8 +215,8 @@ def build_catalog(client: httpx.Client, today: date) -> dict[str, Any]:
                 for tag in sorted(t for t in tags if re.fullmatch(rf"{cycle}\.\d+-trixie", t)):
                     version = tag.removesuffix("-trixie")
                     pair = {
-                        "build": f"docker.io/library/ruby:{version}-trixie",
-                        "runtime": f"docker.io/library/ruby:{version}-slim-trixie",
+                        "build": f"public.ecr.aws/docker/library/ruby:{version}-trixie",
+                        "runtime": f"public.ecr.aws/docker/library/ruby:{version}-slim-trixie",
                     }
                     if version != entry["latest"] and all(add(r) for r in pair.values()):
                         entry["patches"][version] = pair
