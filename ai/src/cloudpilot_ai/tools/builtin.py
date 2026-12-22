@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from cloudpilot_ai.architecture.presets import PRESETS, estimate, total
+from cloudpilot_ai.architecture.presets import PRESETS, Shape, estimate, total
 from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_price_table
 from cloudpilot_ai.deployment.dockerfile.catalog import load_catalog
 from cloudpilot_ai.deployment.dockerfile.validate import parse_dockerfile
@@ -166,6 +166,9 @@ class EstimateCost(Args):
     size: Literal["development", "staging", "production"]
     region: str = Field(default="us-east-1", max_length=32)
     database: Literal["postgres", "mysql"] | None = None
+    cache: bool = False
+    services: int = Field(default=1, ge=0, le=10)
+    site: bool = False
 
 
 def estimate_cost(_: Context, args: EstimateCost) -> dict[str, Any]:
@@ -173,7 +176,17 @@ def estimate_cost(_: Context, args: EstimateCost) -> dict[str, Any]:
         prices = load_price_table(args.region)
     except PriceTableMissing:
         raise ToolFailure("NO_PRICES", f"There are no prices for {args.region} yet.") from None
-    lines = estimate(PRESETS[args.size], args.database, prices)
+    lines = estimate(
+        PRESETS[args.size],
+        Shape(
+            containers=tuple(f"service {n + 1}" for n in range(args.services)),
+            listening=args.services > 0,
+            engine=args.database,
+            cache=args.cache,
+            site=args.site,
+        ),
+        prices,
+    )
     return {
         "monthly_usd": total(lines),
         "lines": [{"part": x.part, "monthly_usd": x.monthly_usd, "basis": x.basis} for x in lines],

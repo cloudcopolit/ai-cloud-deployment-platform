@@ -3,7 +3,9 @@ costs more or protects data is hidden: the plan lists it with its price."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Protocol
 
 from cloudpilot_ai.architecture.pricing import PriceTable, monthly
 
@@ -16,10 +18,12 @@ FARGATE_SIZES: dict[int, tuple[int, ...]] = {
 }
 DATABASE_CLASSES = ("db.t4g.micro", "db.t4g.small", "db.t4g.medium", "db.t4g.large", "db.m7g.large")
 ENGINE_VERSIONS = {"postgres": "17", "mysql": "8.4"}
+CACHE_NODES = ("cache.t4g.micro", "cache.t4g.small", "cache.t4g.medium", "cache.m7g.large")
 
 NLB_AVERAGE_LCU = 0.2
 LOG_GB_PER_MONTH = 1.0
 IMAGE_GB = 1.0
+SITE_GB = 0.5
 
 
 @dataclass(frozen=True)
@@ -36,6 +40,8 @@ class Preset:
     final_snapshot: bool
     log_days: int
     monthly_budget_usd: float
+    cache_node: str = "cache.t4g.micro"
+    cache_standby: bool = False
 
 
 PRESETS: dict[str, Preset] = {
@@ -79,14 +85,37 @@ PRESETS: dict[str, Preset] = {
         backup_days=7,
         final_snapshot=True,
         log_days=30,
-        monthly_budget_usd=250,
+        monthly_budget_usd=300,
+        cache_standby=True,
     ),
 }
 
 
+class ContainerSize(Protocol):
+    @property
+    def cpu(self) -> int: ...
+    @property
+    def memory(self) -> int: ...
+    @property
+    def min_tasks(self) -> int: ...
+
+
+@dataclass(frozen=True)
+class Shape:
+    """What an environment runs, whatever its size."""
+
+    containers: tuple[str, ...] = ("app",)
+    listening: bool = True  # at least one container answers HTTP
+    engine: str | None = None
+    cache: bool = False
+    site: bool = False
+    # one container runs once however large the environment is
+    single: frozenset[str] = field(default_factory=frozenset)
+
+
 @dataclass(frozen=True)
 class Line:
-    part: str  # network | edge | service | database | secrets | logs | registry
+    part: str  # a container's name | network | balancer | cdn | database | cache | secrets | logs…
     monthly_usd: float
     basis: str
 
@@ -96,69 +125,114 @@ def database_price_key(engine: str, instance_class: str, *, multi_az: bool) -> s
     return f"rds_{engine}_{size}_{'multi' if multi_az else 'single'}_hour"
 
 
-def estimate(preset: Preset, engine: str | None, prices: PriceTable) -> list[Line]:
-    """Monthly cost of one environment with the least number of tasks, itemised."""
-    p, tasks = prices, preset.min_tasks
-    vcpu, gb = preset.cpu / 1024 * tasks, preset.memory / 1024 * tasks
-    lines = [
-        Line(
-            "service",
-            monthly(p["fargate_vcpu_hour"], vcpu, hourly=True)
-            + monthly(p["fargate_gb_hour"], gb, hourly=True),
-            f"{tasks} Fargate task(s): {vcpu:g} vCPU x ${p['fargate_vcpu_hour'].usd}/h + "
-            f"{gb:g} GB x ${p['fargate_gb_hour'].usd}/h, 730 h",
-        ),
-        Line(
-            "network",
-            monthly(p["public_ipv4_hour"], tasks, hourly=True),
-            f"{tasks} public IPv4 address(es), one per task, x ${p['public_ipv4_hour'].usd}/h; "
-            "no NAT gateway",
-        ),
-        Line(
-            "balancer",
-            monthly(p["nlb_hour"], 1, hourly=True)
-            + monthly(p["nlb_lcu_hour"], NLB_AVERAGE_LCU, hourly=True),
-            f"1 Network Load Balancer x ${p['nlb_hour'].usd}/h + {NLB_AVERAGE_LCU} capacity "
-            f"units x ${p['nlb_lcu_hour'].usd}/h",
-        ),
-        Line(
-            "cdn",
-            0.0,
-            "CloudFront: the first 1 TB and 10 million requests every month are free",
-        ),
-        Line(
-            "logs",
-            monthly(p["cloudwatch_logs_ingest_gb"], LOG_GB_PER_MONTH, hourly=False)
-            + monthly(p["cloudwatch_logs_storage_gb_month"], LOG_GB_PER_MONTH, hourly=False),
-            f"{LOG_GB_PER_MONTH:g} GB of logs a month",
-        ),
-        Line(
-            "registry",
-            monthly(p["ecr_storage_gb_month"], IMAGE_GB, hourly=False),
-            f"{IMAGE_GB:g} GB of images x ${p['ecr_storage_gb_month'].usd}/GB-month",
-        ),
-    ]
-    secrets = 1
-    if engine:
-        secrets = 2
-        hour = p[database_price_key(engine, preset.database_class, multi_az=preset.multi_az)]
-        storage = p["rds_gp3_multi_az_gb_month" if preset.multi_az else "rds_gp3_gb_month"]
+def cache_price_key(node_type: str) -> str:
+    return f"elasticache_valkey_{node_type.removeprefix('cache.').replace('.', '_')}_hour"
+
+
+def estimate(
+    preset: Preset,
+    shape: Shape,
+    prices: PriceTable,
+    sizes: Mapping[str, ContainerSize] | None = None,
+) -> list[Line]:
+    """Monthly cost of one environment with the least number of tasks, itemised. ``sizes`` holds
+    the containers that differ from the environment's own size."""
+    p, lines, addresses = prices, [], 0
+    for name in shape.containers:
+        own = (sizes or {}).get(name)
+        size: ContainerSize = own or preset
+        tasks = 1 if own is None and name in shape.single else size.min_tasks
+        addresses += tasks
+        vcpu, gb = size.cpu / 1024 * tasks, size.memory / 1024 * tasks
         lines.append(
             Line(
-                "database",
-                monthly(hour, 1, hourly=True) + monthly(storage, preset.storage_gb, hourly=False),
-                f"{preset.database_class} {'with a standby' if preset.multi_az else 'single'} x "
-                f"${hour.usd}/h, 730 h + {preset.storage_gb} GB x ${storage.usd}/GB-month",
+                name,
+                monthly(p["fargate_vcpu_hour"], vcpu, hourly=True)
+                + monthly(p["fargate_gb_hour"], gb, hourly=True),
+                f"{tasks} Fargate task(s): {vcpu:g} vCPU x ${p['fargate_vcpu_hour'].usd}/h + "
+                f"{gb:g} GB x ${p['fargate_gb_hour'].usd}/h, 730 h",
+            )
+        )
+    if addresses:
+        lines.append(
+            Line(
+                "network",
+                monthly(p["public_ipv4_hour"], addresses, hourly=True),
+                f"{addresses} public IPv4 address(es), one per task, x "
+                f"${p['public_ipv4_hour'].usd}/h; no NAT gateway",
+            )
+        )
+    if shape.listening:
+        lines.append(
+            Line(
+                "balancer",
+                monthly(p["nlb_hour"], 1, hourly=True)
+                + monthly(p["nlb_lcu_hour"], NLB_AVERAGE_LCU, hourly=True),
+                f"1 Network Load Balancer x ${p['nlb_hour'].usd}/h + {NLB_AVERAGE_LCU} capacity "
+                f"units x ${p['nlb_lcu_hour'].usd}/h",
             )
         )
     lines.append(
         Line(
-            "secrets",
-            monthly(p["secretsmanager_secret_month"], secrets, hourly=False),
-            f"{secrets} secret(s) x ${p['secretsmanager_secret_month'].usd}/month",
+            "cdn",
+            0.0,
+            "CloudFront: the first 1 TB and 10 million requests every month are free",
         )
     )
+    if shape.site:
+        lines.append(
+            Line(
+                "site",
+                monthly(p["s3_standard_gb_month"], SITE_GB, hourly=False),
+                f"{SITE_GB:g} GB of files x ${p['s3_standard_gb_month'].usd}/GB-month",
+            )
+        )
+    if shape.containers:
+        lines += [
+            Line(
+                "logs",
+                monthly(p["cloudwatch_logs_ingest_gb"], LOG_GB_PER_MONTH, hourly=False)
+                + monthly(p["cloudwatch_logs_storage_gb_month"], LOG_GB_PER_MONTH, hourly=False),
+                f"{LOG_GB_PER_MONTH:g} GB of logs a month",
+            ),
+            Line(
+                "registry",
+                monthly(p["ecr_storage_gb_month"], IMAGE_GB, hourly=False),
+                f"{IMAGE_GB:g} GB of images x ${p['ecr_storage_gb_month'].usd}/GB-month",
+            ),
+        ]
+    if shape.engine:
+        lines.append(_database(preset, shape.engine, p))
+    if shape.cache:
+        node, nodes = p[cache_price_key(preset.cache_node)], 2 if preset.cache_standby else 1
+        lines.append(
+            Line(
+                "cache",
+                monthly(node, nodes, hourly=True),
+                f"{nodes} x {preset.cache_node} x ${node.usd}/h, 730 h",
+            )
+        )
+    if shape.containers:
+        secrets = 2 if shape.engine else 1
+        lines.append(
+            Line(
+                "secrets",
+                monthly(p["secretsmanager_secret_month"], secrets, hourly=False),
+                f"{secrets} secret(s) x ${p['secretsmanager_secret_month'].usd}/month",
+            )
+        )
     return [Line(x.part, round(x.monthly_usd, 2), x.basis) for x in lines]
+
+
+def _database(preset: Preset, engine: str, p: PriceTable) -> Line:
+    hour = p[database_price_key(engine, preset.database_class, multi_az=preset.multi_az)]
+    storage = p["rds_gp3_multi_az_gb_month" if preset.multi_az else "rds_gp3_gb_month"]
+    return Line(
+        "database",
+        monthly(hour, 1, hourly=True) + monthly(storage, preset.storage_gb, hourly=False),
+        f"{preset.database_class} {'with a standby' if preset.multi_az else 'single'} x "
+        f"${hour.usd}/h, 730 h + {preset.storage_gb} GB x ${storage.usd}/GB-month",
+    )
 
 
 def total(lines: list[Line]) -> float:

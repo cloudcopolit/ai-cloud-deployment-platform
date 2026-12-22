@@ -43,21 +43,24 @@ def test_a_registry_limit_is_no_result_and_a_broken_build_is(
 def test_plan_says_what_stops_a_deployment(
     bench: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(bench, "corpus", lambda: {"ready": {}, "asks": {}, "mongo": {}, "gone": {}})
+    monkeypatch.setattr(
+        bench, "corpus", lambda: {"ready": {}, "asks": {}, "static": {}, "gone": {}}
+    )
     app = "from fastapi import FastAPI\napp = FastAPI()\n"
-    stores = {"ready": "", "asks": "import sqlite3\nsqlite3.connect('a.db')\n", "mongo": ""}
+    stores = {"ready": "", "asks": "import sqlite3\nsqlite3.connect('a.db')\n"}
     for name, extra in stores.items():
         (tmp_path / name).mkdir()
         (tmp_path / name / "main.py").write_text(app + extra)
-        packages = "fastapi==0.115.0\nuvicorn==0.30.0\n" + ("pymongo==4.8.0\n" * (name == "mongo"))
+        packages = "fastapi==0.115.0\nuvicorn==0.30.0\n"
         (tmp_path / name / "requirements.txt").write_text(packages)
+    (tmp_path / "static").mkdir()
+    (tmp_path / "static" / "package.json").write_text('{"dependencies": {"react": "18.3.1"}}')
     lines = bench.plan(tmp_path).splitlines()
     assert [line.split()[:2] for line in lines[:3]] == [
         ["yes", "ready"],
         ["asks", "asks"],
-        ["no", "mongo"],
+        ["no", "static"],
     ]
-    assert "mongodb" in lines[2]
     assert lines[3] == "1 of 3 without a question, 2 after its answer"
 
 

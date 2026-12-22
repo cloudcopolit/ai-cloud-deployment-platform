@@ -19,6 +19,7 @@ from cloudpilot_ai.analysis.assemble import assemble
 from cloudpilot_ai.analysis.detect_infra import (
     detect_code_signals,
     detect_compose,
+    detect_compose_hosts,
     detect_config_files,
     detect_dockerfiles,
     detect_env,
@@ -109,6 +110,7 @@ def build_diagnostic_graph(
         detect_files_outside_the_commit(facts)
         detect_env(facts)
         detect_code_signals(facts)
+        detect_compose_hosts(facts)
         detect_secrets(facts)
         return {"snapshot": snap, "facts": facts, "partial_errors": []}
 

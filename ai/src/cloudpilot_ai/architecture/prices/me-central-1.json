@@ -99,6 +99,14 @@
       "description": "USD0.1 per GB-Mo for TimedStorage-ByteHrs in Middle East (UAE)",
       "published": "2026-12-10"
     },
+    "elasticache_valkey_m7g_large_hour": {
+      "usd": 0.153,
+      "unit": "Hrs",
+      "sku": "9FENAUXMMXTEWW3F",
+      "offer": "AmazonElastiCache",
+      "description": "$0.153 per Standard cache.m7g.large node-hour running Valkey",
+      "published": "2026-12-10"
+    },
     "fargate_gb_hour": {
       "usd": 0.0058,
       "unit": "hours",

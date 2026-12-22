@@ -17,8 +17,8 @@ def plan_dockerfiles(
 ) -> dict[str, GenerationOutcome]:
     """Outcome per service name. A Dockerfile in the repository is always used as it is."""
     todo = [s for s in services if s.dockerfile is None and s.service_type is not None]
-    # With one server the answer decides the whole plan; with several it is only one detail.
-    decisive = sum(not s.static_site for s in services) == 1
+    # With one service the answer decides the whole plan; with several it is only one detail.
+    decisive = len(services) == 1 or sum(not s.static_site for s in services) == 1
     outcomes: dict[str, GenerationOutcome] = {}
     for svc in todo:
         outcome = generate(repo_view(facts, svc.root), _input(svc), answers=answers)
@@ -32,8 +32,7 @@ def plan_dockerfiles(
             # The image fixes the port (start configuration, or PORT that the code reads).
             svc.port, svc.port_confidence = port, 0.9
             svc.port_source = "PORT in the generated Dockerfile"
-        if not svc.static_site:  # static sites are published without a container
-            _report(facts, svc, outcome, required=decisive)
+        _report(facts, svc, outcome, required=decisive)
     return outcomes
 
 
@@ -74,7 +73,12 @@ def _report(
         facts.finding(
             "DOCKERFILE_GENERATED",
             Severity.INFO,
-            f"'{svc.name}' has no Dockerfile, so CloudPilot wrote one from the repository.",
+            f"'{svc.name}' has no Dockerfile, so CloudPilot wrote one"
+            + (
+                " that builds the files of the site."
+                if svc.static_site
+                else " from the repository."
+            ),
             evidence=svc.evidence[:1],
             action="Review it here. A Dockerfile you add to the repository is used instead.",
         )

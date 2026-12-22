@@ -50,12 +50,19 @@ class ServiceCandidate:
     dockerfile: str | None = None
     entry_command: str | None = None
     health: str | None = None
+    serves_api_path: bool = False  # its own routes start with /api
+    assumed_worker: str | None = None  # the file that suggests it answers no requests
     static_site: bool = False
     needs_build: bool = False
     compose_name: str | None = None
     manifest: str | None = None
     confidence: float = 0.5
     evidence: list[Evidence] = field(default_factory=list)
+
+    @property
+    def files_only(self) -> bool:
+        """A site CloudPilot publishes itself; with a Dockerfile it is a container as any other."""
+        return self.static_site and self.dockerfile is None
 
     def add_evidence(self, ev: Evidence) -> None:
         if len(self.evidence) < MAX_EVIDENCE and ev not in self.evidence:
@@ -64,6 +71,16 @@ class ServiceCandidate:
     def set_port(self, port: int, confidence: float, source: str) -> None:
         if 0 < port < 65536 and confidence > self.port_confidence:
             self.port, self.port_confidence, self.port_source = port, confidence, source
+
+
+@dataclass(frozen=True)
+class Process:
+    """Runs beside a service in the same image with another command, for example a queue worker."""
+
+    name: str
+    root: str  # of the service whose image it uses
+    command: str
+    evidence: Evidence
 
 
 @dataclass
@@ -84,6 +101,8 @@ class Facts:
     frameworks: dict[str, FrameworkHit] = field(default_factory=dict)
     data_stores: dict[str, DataStore] = field(default_factory=dict)
     env_vars: dict[str, EnvVar] = field(default_factory=dict)
+    processes: list[Process] = field(default_factory=list)
+    compose_stores: dict[str, str] = field(default_factory=dict)  # name in compose -> engine
     config_files: list[ConfigFile] = field(default_factory=list)
     entry_points: list[EntryPoint] = field(default_factory=list)
     blockers: list[Finding] = field(default_factory=list)
