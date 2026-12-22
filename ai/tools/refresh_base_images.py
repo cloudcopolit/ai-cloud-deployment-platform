@@ -14,6 +14,7 @@ import hashlib
 import json
 import re
 import sys
+import time
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -144,10 +145,15 @@ def resolve(client: httpx.Client, reference: str) -> dict[str, Any] | None:
     host = "registry-1.docker.io" if registry == "docker.io" else registry
     url = f"https://{host}/v2/{repository}/manifests/{tag}"
     headers = {"Accept": MANIFEST_TYPES}
-    response = client.get(url, headers=headers)
-    if response.status_code == 401:
-        headers["Authorization"] = f"Bearer {_token(client, response.headers['www-authenticate'])}"
+    for attempt in range(8):
         response = client.get(url, headers=headers)
+        if response.status_code == 401:
+            token = _token(client, response.headers["www-authenticate"])
+            headers["Authorization"] = f"Bearer {token}"
+        elif response.status_code == 429:
+            time.sleep(2 + attempt * 2)  # anonymous callers get about one request a second
+        else:
+            break
     if response.status_code == 404:
         return None
     response.raise_for_status()
