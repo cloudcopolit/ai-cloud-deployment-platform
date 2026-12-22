@@ -43,6 +43,7 @@ export function InteractiveArchitectureWorkspace({
   const [format, setFormat] = useState<'cloudformation' | 'sam' | 'terraform' | 'ansible'>('cloudformation')
   const [networkMode, setNetworkMode] = useState<'managed' | 'external'>('managed')
   const [template, setTemplate] = useState<ArchitectureTemplate | null>(null)
+  const isStack = template?.format === 'opentofu'
 
   useEffect(() => {
     let active = true
@@ -245,9 +246,9 @@ export function InteractiveArchitectureWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 font-semibold">
               <FileCode2 className="size-4" aria-hidden />
-              IaC Template: CloudFormation / SAM / Terraform (Phase 4)
+              {isStack ? 'Take it with you' : 'Infrastructure as code'}
             </h3>
-            <div className="flex items-center gap-2">
+            <div className={isStack ? 'hidden' : 'flex flex-wrap items-center gap-2'}>
               <Button
                 type="button"
                 size="sm"
@@ -291,6 +292,12 @@ export function InteractiveArchitectureWorkspace({
             </div>
           </div>
 
+          {isStack ? (
+            <p className="text-sm text-muted-foreground">
+              CloudPilot deploys this design with a public OpenTofu stack. With these variables and commands you can run
+              the same stack yourself, so leaving CloudPilot never means rebuilding your infrastructure.
+            </p>
+          ) : null}
           {template ? (
             <>
               <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -312,7 +319,7 @@ export function InteractiveArchitectureWorkspace({
               <div className="space-y-1.5">
                 <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   <Terminal className="size-3.5" aria-hidden />
-                  Deploy commands (non-executing)
+                  Commands to run it yourself
                 </p>
                 {template.deploy_commands.map((cmd) => (
                   <pre
@@ -323,21 +330,10 @@ export function InteractiveArchitectureWorkspace({
                     {cmd}
                   </pre>
                 ))}
-                <div className="rounded-lg border bg-muted/30 p-2.5 text-[11px] text-muted-foreground">
-                  <p className="font-medium text-foreground">CI/CD vs. Web UI rollback</p>
-                  <p className="mt-0.5">
-                    Generated GitHub Actions automated rollback requires{' '}
-                    <code className="font-mono">PREVIOUS_STAGING_IMAGE_DIGEST</code>,{' '}
-                    <code className="font-mono">PREVIOUS_PRODUCTION_IMAGE_DIGEST</code>,{' '}
-                    <code className="font-mono">STAGING_HEALTH_URL</code>, and{' '}
-                    <code className="font-mono">PRODUCTION_HEALTH_URL</code>. Web UI rollback creates an
-                    approval-gated deployment plan instead of mutating AWS automatically.
-                  </p>
-                </div>
               </div>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">Loading CloudFormation template…</p>
+            <p className="text-sm text-muted-foreground">Loading…</p>
           )}
         </div>
       </section>

@@ -150,6 +150,15 @@ const GeneratedDockerfileSchema = z.object({
 })
 export type GeneratedDockerfile = z.infer<typeof GeneratedDockerfileSchema>
 
+/** Something only a person knows. With options it is a choice; without, a free answer. */
+export const QuestionSchema = z.object({
+  key: z.string(),
+  question: z.string(),
+  required: z.boolean(),
+  options: z.array(z.object({ value: z.string(), label: z.string() })).default([])
+})
+export type Question = z.infer<typeof QuestionSchema>
+
 export const ReportSchema = z.object({
   schema_version: z.string(),
   summary: z.string(),
@@ -164,7 +173,7 @@ export const ReportSchema = z.object({
   env_vars: z.array(z.object({ name: z.string(), required: z.boolean(), referenced_in: z.string().nullable().optional() })).default([]),
   blockers: z.array(FindingSchema).default([]),
   warnings: z.array(FindingSchema).default([]),
-  missing_info: z.array(z.object({ key: z.string(), question: z.string(), required: z.boolean() })).default([]),
+  missing_info: z.array(QuestionSchema).default([]),
   unsupported: z.array(z.object({ name: z.string(), reason: z.string() })).default([]),
   recommendation: z
     .object({
@@ -403,7 +412,7 @@ export const LlmProviderSchema = z.object({
 })
 export type LlmProvider = z.infer<typeof LlmProviderSchema>
 
-/* ── AWS accounts and deployments (ADR-027..033) ── */
+/* ── AWS accounts, environments and deployments (ADR-027..041) ── */
 
 export const AwsAccountSchema = z.object({
   id: z.string(),
@@ -417,6 +426,7 @@ export const AwsAccountSchema = z.object({
   last_verified_at: z.string().nullable(),
   state_bucket: z.string().nullable(),
   onboarding_stack: z.string().nullable(),
+  onboarding_version: z.number().nullable(),
   verified_identity_arn: z.string().nullable(),
   external_id_enforced: z.boolean().nullable(),
   verification_message: z.string().nullable()
@@ -432,11 +442,96 @@ export const OnboardingSchema = z.object({
   external_id: z.string(),
   platform_principal_arn: z.string(),
   template: z.string(),
-  cli_command: z.string()
+  cli_command: z.string(),
+  quick_create_url: z.string().nullable()
 })
 export type Onboarding = z.infer<typeof OnboardingSchema>
 
 export const EgressIpSchema = z.object({ ip: z.string(), cidr: z.string(), source: z.string() })
+
+export const EnvironmentSizeSchema = z.enum(['development', 'staging', 'production'])
+export type EnvironmentSize = z.infer<typeof EnvironmentSizeSchema>
+
+export const EnvironmentSettingsSchema = z.object({
+  cpu: z.number(),
+  memory: z.number(),
+  min_tasks: z.number(),
+  max_tasks: z.number(),
+  log_days: z.number(),
+  monthly_budget_usd: z.number(),
+  access: z.enum(['private', 'public']),
+  allowed_cidrs: z.array(z.string()),
+  egress_ports: z.array(z.number()),
+  database: z.object({
+    instance_class: z.string(),
+    storage_gb: z.number(),
+    max_storage_gb: z.number(),
+    multi_az: z.boolean(),
+    backup_days: z.number(),
+    final_snapshot: z.boolean(),
+    require_tls: z.boolean()
+  })
+})
+export type EnvironmentSettings = z.infer<typeof EnvironmentSettingsSchema>
+
+export const EnvironmentSchema = z.object({
+  id: z.string(),
+  project_id: z.string(),
+  aws_account_id: z.string().nullable(),
+  name: z.string(),
+  size: EnvironmentSizeSchema,
+  settings: EnvironmentSettingsSchema,
+  protected: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  pending_settings: z.array(z.string()),
+  has_infrastructure: z.boolean(),
+  url: z.string().nullable(),
+  live_deployment_id: z.string().nullable(),
+  latest_deployment_id: z.string().nullable(),
+  latest_deployment_status: z.string().nullable()
+})
+export type Environment = z.infer<typeof EnvironmentSchema>
+
+export const SizeSchema = z.object({
+  size: EnvironmentSizeSchema,
+  settings: EnvironmentSettingsSchema,
+  monthly_usd: z.number()
+})
+export type Size = z.infer<typeof SizeSchema>
+
+export const EstimateSchema = z.object({
+  region: z.string(),
+  database: z.string().nullable(),
+  monthly_usd: z.number(),
+  lines: z.array(z.object({ part: z.string(), monthly_usd: z.number(), basis: z.string() })),
+  pricing_as_of: z.string()
+})
+export type Estimate = z.infer<typeof EstimateSchema>
+
+export const VariableSchema = z.object({
+  name: z.string(),
+  kind: z.enum(['plain', 'secret']),
+  plain_value: z.string().nullable(),
+  updated_at: z.string()
+})
+export type Variable = z.infer<typeof VariableSchema>
+
+export const VariablesSchema = z.object({
+  variables: z.array(VariableSchema),
+  missing: z.array(z.string()),
+  pending: z.boolean()
+})
+export type Variables = z.infer<typeof VariablesSchema>
+
+export const DomainSchema = z.object({
+  name: z.string(),
+  status: z.enum(['PENDING_VALIDATION', 'ISSUED', 'FAILED']),
+  records: z.array(
+    z.object({ purpose: z.enum(['certificate', 'traffic']), name: z.string(), type: z.string(), value: z.string() })
+  )
+})
+export type Domain = z.infer<typeof DomainSchema>
 
 const DeployStepSchema = z.object({
   id: z.string(),
@@ -464,30 +559,41 @@ export const ApprovalSchema = z.object({
 
 export const PolicyCheckSchema = z.object({ id: z.string(), passed: z.boolean(), message: z.string() })
 
-export const DeploymentEnvironmentSchema = z.enum(['development', 'staging', 'production'])
-export type DeploymentEnvironment = z.infer<typeof DeploymentEnvironmentSchema>
-
-export const DeploymentSchema = z.object({
+/** One row of a list of deployments. */
+export const DeploymentSummarySchema = z.object({
   id: z.string(),
   project_id: z.string(),
+  environment: z.object({ id: z.string(), name: z.string(), size: EnvironmentSizeSchema }),
+  status: z.string(),
+  /** nothing moves until a person acts */
+  terminal: z.boolean(),
+  kind: z.enum(['release', 'promotion', 'rollback']),
+  commit_sha: z.string(),
+  created_at: z.string(),
+  completed_at: z.string().nullable(),
+  created_by: z.string().nullable(),
+  monthly_cost_usd: z.number().nullable(),
+  error_code: z.string().nullable(),
+  error_message: z.string().nullable()
+})
+export type DeploymentSummary = z.infer<typeof DeploymentSummarySchema>
+
+export const DeploymentSchema = DeploymentSummarySchema.extend({
   repository_id: z.string(),
   architecture_version_id: z.string(),
   aws_account_id: z.string(),
-  status: z.string(),
-  environment: DeploymentEnvironmentSchema.default('staging'),
-  promoted_from_id: z.string().nullable().optional().default(null),
-  rolled_back_from_id: z.string().nullable().optional().default(null),
-  rollback_target_id: z.string().nullable().optional().default(null),
-  created_at: z.string(),
+  promoted_from_id: z.string().nullable(),
+  rolled_back_from_id: z.string().nullable(),
+  rollback_target_id: z.string().nullable(),
   started_at: z.string().nullable(),
-  completed_at: z.string().nullable(),
-  error_code: z.string().nullable(),
-  error_message: z.string().nullable(),
-  created_by: z.string().nullable(),
+  service: z.string().nullable(),
   image_uri: z.string().nullable(),
-  ingress_cidrs: z.array(z.string()).default([]),
-  public: z.boolean().default(false),
+  release_command: z.string().nullable(),
   region: z.string().nullable(),
+  access: z.enum(['private', 'public']),
+  allowed_cidrs: z.array(z.string()),
+  domain: z.string().nullable(),
+  monthly_budget_usd: z.number().nullable(),
   plan_hash: z.string().nullable(),
   plan_summary: z
     .object({
@@ -495,17 +601,15 @@ export const DeploymentSchema = z.object({
       change: z.number(),
       destroy: z.number(),
       resources: z.array(z.object({ address: z.string(), type: z.string(), action: z.string() })).default([]),
-      tofu_version: z.string().nullable().optional(),
-      plan_key: z.string().optional()
+      tofu_version: z.string().nullable().optional()
     })
     .nullable(),
   cost_estimate: z
     .object({
       monthly_total: z.number(),
+      monthly_change: z.number(),
       lines: z.array(z.object({ item: z.string(), monthly_usd: z.number(), basis: z.string() })).default([]),
-      pricing_as_of: z.string(),
-      source: z.string().optional(),
-      delta_note: z.string().optional()
+      pricing_as_of: z.string()
     })
     .nullable(),
   policy_results: z.array(PolicyCheckSchema).nullable(),
@@ -518,9 +622,7 @@ export const DeploymentSchema = z.object({
       status_code: z.number().nullable(),
       latency_ms: z.number().nullable(),
       body_excerpt: z.string().nullable(),
-      error: z.string().nullable(),
-      ecs_stable: z.boolean().nullable(),
-      log: z.array(z.string()).default([])
+      error: z.string().nullable()
     })
     .nullable(),
   destroy_check: z
@@ -528,27 +630,17 @@ export const DeploymentSchema = z.object({
       clean: z.boolean(),
       remaining: z.array(z.string()).default([]),
       indexed_but_gone: z.array(z.string()).default([]),
-      deleted_task_definitions: z.number().default(0),
-      attempts: z.number().default(0),
+      kept: z.array(z.string()).default([]),
       remaining_in_state: z.number().optional(),
       checked_at: z.string().optional()
     })
     .nullable(),
   sessions: z.array(z.object({ action: z.string(), session_name: z.string(), at: z.string() })).default([]),
-  live_endpoint: z.string().nullable(),
-  terminal: z.boolean(),
+  url: z.string().nullable(),
   steps: z.array(DeployStepSchema).default([]),
   approval: ApprovalSchema.nullable(),
   resources: z
-    .array(
-      z.object({
-        id: z.string(),
-        resource_type: z.string(),
-        resource_name: z.string(),
-        aws_resource_id: z.string().nullable(),
-        status: z.string()
-      })
-    )
+    .array(z.object({ id: z.string(), resource_type: z.string(), resource_name: z.string(), status: z.string() }))
     .default([])
 })
 export type Deployment = z.infer<typeof DeploymentSchema>

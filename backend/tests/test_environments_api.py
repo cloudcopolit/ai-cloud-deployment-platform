@@ -375,3 +375,23 @@ def test_aws_errors_about_domains_are_upstream_errors(world: World) -> None:
 @pytest.mark.parametrize("name", ["localhost", "http://x.example.com", "*.example.com", "a b.com"])
 def test_only_a_plain_host_name_is_a_domain(world: World, name: str) -> None:
     add_domain(world, name, 422)
+
+
+# ───────────────────────── prices ─────────────────────────
+def test_sizes_come_with_their_price_for_this_project(world: World) -> None:
+    path = f"/projects/{world.project.id}/environment-sizes"
+    sizes = world.get(f"{path}?region=eu-west-1")
+    assert [s["size"] for s in sizes] == ["development", "staging", "production"]
+    assert 0 < sizes[0]["monthly_usd"] < sizes[2]["monthly_usd"]
+    refused = world.client.get(f"{path}?region=mars-1", headers=world.h)
+    assert (refused.status_code, "no prices for mars-1" in refused.text) == (400, True)
+
+
+def test_a_change_is_priced_before_it_is_saved(world: World) -> None:
+    path = f"/environments/{world.environment.id}"
+    now = world.post(f"{path}/estimate")
+    assert (now["region"], now["database"]) == ("eu-west-1", "postgres")
+    larger = world.post(f"{path}/estimate", {"settings": {"min_tasks": 2, "max_tasks": 2}})
+    assert larger["monthly_usd"] > now["monthly_usd"]
+    assert world.get(path)["settings"]["min_tasks"] == 1
+    world.post(f"{path}/estimate", {"settings": {"min_tasks": 9, "max_tasks": 2}}, 400)

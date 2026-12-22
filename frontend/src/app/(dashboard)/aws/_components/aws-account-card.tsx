@@ -1,8 +1,8 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
-import { Check, Copy, Download, ShieldCheck, X } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { Check, Copy, Download, ExternalLink, Loader2, ShieldCheck, X } from 'lucide-react'
 
 import { ErrorState } from '@/components/app/states'
 import { TechLogo } from '@/components/brand/icons'
@@ -11,6 +11,7 @@ import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { AwsAccountSchema, OnboardingSchema, type AwsAccount, type Onboarding } from '@/lib/api/schemas'
 import { formatRelative } from '@/lib/format'
+import { usePoll } from '@/lib/use-poll'
 import { cn } from '@/lib/utils'
 
 const STATUS: Record<string, { label: string; className: string }> = {
@@ -67,23 +68,62 @@ export function AwsAccountCard({ account: initial, canAdmin }: { account: AwsAcc
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null)
   const [busy, setBusy] = useState<'template' | 'verify' | null>(null)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
+  // the person went to AWS to create the stack: keep asking until the role answers
+  const [waiting, setWaiting] = useState(false)
   const status = STATUS[account.status] ?? { label: account.status, className: '' }
 
-  async function loadTemplate(download: boolean) {
+  const checkAgain = useCallback(
+    async (signal: AbortSignal) => {
+      const res = await apiFetch(`/aws-accounts/${account.id}/verify`, AwsAccountSchema, { method: 'POST', signal })
+      if (!res.ok) return { done: res.status === 429, changed: false }
+      setAccount(res.data)
+      const active = res.data.status === 'ACTIVE'
+      if (active) {
+        setWaiting(false)
+        router.refresh()
+      }
+      return { done: active, changed: false }
+    },
+    [account.id, router]
+  )
+  usePoll(checkAgain, { enabled: waiting, intervalMs: 20_000, maxMs: 45_000 })
+
+  async function setup(): Promise<Onboarding | null> {
+    if (onboarding) return onboarding
     setBusy('template')
     setFailure(null)
     const res = await apiFetch(`/aws-accounts/${account.id}/onboarding`, OnboardingSchema)
     setBusy(null)
-    if (!res.ok) return setFailure(res)
-    setOnboarding(res.data)
-    if (download) {
-      const url = URL.createObjectURL(new Blob([res.data.template], { type: 'application/json' }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'cloudpilot-onboarding.json'
-      a.click()
-      URL.revokeObjectURL(url)
+    if (!res.ok) {
+      setFailure(res)
+      return null
     }
+    setOnboarding(res.data)
+    return res.data
+  }
+
+  async function openAws() {
+    // opened before the request: browsers block windows that a click did not open
+    const tab = window.open('about:blank', '_blank')
+    const data = await setup()
+    if (data?.quick_create_url && tab) {
+      tab.opener = null
+      tab.location.href = data.quick_create_url
+      setWaiting(true)
+    } else {
+      tab?.close()
+    }
+  }
+
+  async function download() {
+    const data = await setup()
+    if (!data) return
+    const url = URL.createObjectURL(new Blob([data.template], { type: 'application/json' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'cloudpilot-onboarding.json'
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   async function verify() {
@@ -124,31 +164,24 @@ export function AwsAccountCard({ account: initial, canAdmin }: { account: AwsAcc
       </dl>
 
       {account.status !== 'ACTIVE' ? (
-        <ol className="space-y-2 rounded-xl bg-muted/60 p-4 text-sm">
-          <li>
-            <span className="font-medium">1.</span> Download the onboarding template. It creates the deploy role (trusted
-            only by CloudPilot, only with this External ID), its permission boundary and an encrypted state bucket.
-          </li>
-          <li>
-            <span className="font-medium">2.</span> Deploy it in this account (CloudFormation console, or the CLI command).
-          </li>
-          <li>
-            <span className="font-medium">3.</span> Verify: CloudPilot calls STS AssumeRole with the External ID and checks
-            that the role cannot be assumed without it.
-          </li>
-        </ol>
-      ) : null}
-
-      {onboarding ? (
-        <div className="space-y-1">
-          <p className="text-xs text-muted-foreground">Deploy with the AWS CLI</p>
-          <pre className="overflow-x-auto rounded-lg bg-black p-3 font-mono text-xs text-zinc-200 ring-1 ring-white/10">
-            {onboarding.cli_command}
-          </pre>
-          <p className="text-xs text-muted-foreground">
-            CloudPilot&apos;s principal: <code className="font-mono">{onboarding.platform_principal_arn}</code>
+        <div className="space-y-2 rounded-xl bg-muted/60 p-4 text-sm">
+          <p>
+            CloudPilot works in your account through a role that you create and can delete at any time. The stack holds
+            that role, the limit on what it may ever do, a private bucket and an image builder. It costs nothing until
+            you deploy.
+          </p>
+          <p className="text-muted-foreground">
+            The role answers only to CloudPilot with this account&apos;s External ID, and it cannot touch anything
+            CloudPilot did not create.
           </p>
         </div>
+      ) : null}
+
+      {waiting ? (
+        <p role="status" className="flex items-center gap-2 text-sm">
+          <Loader2 className="size-4 animate-spin text-info" aria-hidden />
+          Press “Create stack” in the AWS window. This page notices when it is ready.
+        </p>
       ) : null}
 
       {account.verification_message ? (
@@ -169,21 +202,48 @@ export function AwsAccountCard({ account: initial, canAdmin }: { account: AwsAcc
       {failure ? <ErrorState failure={failure} /> : null}
 
       {canAdmin ? (
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => loadTemplate(true)} disabled={busy !== null}>
-            <Download className="size-4" aria-hidden />
-            {busy === 'template' ? 'Preparing…' : 'Download onboarding template'}
-          </Button>
-          <Button type="button" variant="outline" onClick={() => loadTemplate(false)} disabled={busy !== null}>
-            Show CLI command
-          </Button>
-          <Button type="button" onClick={verify} disabled={busy !== null}>
-            <ShieldCheck className="size-4" aria-hidden />
-            {busy === 'verify' ? 'Verifying with AWS STS…' : account.status === 'ACTIVE' ? 'Verify again' : 'Verify connection'}
-          </Button>
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {account.status !== 'ACTIVE' && onboarding?.quick_create_url !== null ? (
+              <Button type="button" size="lg" onClick={() => void openAws()} disabled={busy !== null}>
+                <ExternalLink className="size-4" aria-hidden />
+                {busy === 'template' ? 'Preparing…' : 'Create the role in AWS'}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="lg"
+              variant={account.status === 'ACTIVE' ? 'outline' : 'default'}
+              onClick={() => void verify()}
+              disabled={busy !== null}
+            >
+              <ShieldCheck className="size-4" aria-hidden />
+              {busy === 'verify' ? 'Asking AWS…' : account.status === 'ACTIVE' ? 'Check again' : 'Check the connection'}
+            </Button>
+          </div>
+          <details className="text-sm" onToggle={(event) => event.currentTarget.open && void setup()}>
+            <summary className="cursor-pointer text-muted-foreground">
+              Read the template first, or use the command line
+            </summary>
+            <div className="mt-3 space-y-2">
+              <Button type="button" variant="outline" onClick={() => void download()} disabled={busy !== null}>
+                <Download className="size-4" aria-hidden />
+                Download the template
+              </Button>
+              {onboarding ? (
+                <pre
+                  tabIndex={0}
+                  aria-label="AWS CLI command"
+                  className="overflow-x-auto rounded-lg bg-black p-3 font-mono text-xs text-zinc-200 ring-1 ring-white/10"
+                >
+                  {onboarding.cli_command}
+                </pre>
+              ) : null}
+            </div>
+          </details>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">Only an ADMIN or OWNER can change this connection.</p>
+        <p className="text-xs text-muted-foreground">Only an admin or owner can change this connection.</p>
       )}
     </li>
   )

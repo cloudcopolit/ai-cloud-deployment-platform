@@ -6,10 +6,15 @@ import json
 import uuid
 
 import pytest
-from cloudpilot_ai.architecture import design_architecture
+from cloudpilot_ai.architecture import design_architecture, propose_architecture
 from cloudpilot_ai.architecture.presets import FARGATE_SIZES, PRESETS, estimate, total
 from cloudpilot_ai.architecture.pricing import HOURS_PER_MONTH, load_prices
-from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, ComponentType
+from cloudpilot_ai.contracts import (
+    AnalysisReport,
+    ArchitecturePlan,
+    ComponentType,
+    WorkloadProfile,
+)
 
 from tests import fixture_repos as repos
 from tests.test_analysis_golden import analyze
@@ -159,3 +164,29 @@ def test_v1_0_plans_stored_before_the_upgrade_still_load() -> None:
     # stored as JSON and read back the way the backend reads it
     loaded = ArchitecturePlan.model_validate_json(json.dumps(stored))
     assert (loaded.automated, loaded.archetype) == (False, None)
+
+
+def test_a_described_load_does_not_change_what_can_be_deployed() -> None:
+    """The product proposes the deployable design with or without a workload profile."""
+    report = analyze(repos.FASTAPI_POSTGRES)
+    plans = [
+        propose_architecture(
+            report,
+            source_analysis_id=ANALYSIS_ID,
+            workload_profile=WorkloadProfile(expected_users=users, region="eu-west-1"),
+        )
+        for users in (500, 20_000_000)
+    ]
+    for plan in plans:
+        assert (plan.archetype, plan.automated, plan.region) == ("web-app", True, "eu-west-1")
+    assert plans[0].components == plans[1].components
+    assert "2 copies production starts with are enough" in plans[0].assumptions[0].statement
+    assert "let production grow to" in plans[1].assumptions[0].statement
+
+
+def test_a_region_without_prices_gets_a_recommendation_only() -> None:
+    far = WorkloadProfile(expected_users=500, region="sa-east-1")
+    plan = propose_architecture(
+        analyze(repos.FASTAPI_POSTGRES), source_analysis_id=ANALYSIS_ID, workload_profile=far
+    )
+    assert plan.automated is False

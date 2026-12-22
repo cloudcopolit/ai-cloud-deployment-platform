@@ -1,23 +1,20 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
 
-import { AgentAvatar } from '@/components/agents/agent-avatar'
 import { PageHeader } from '@/components/app/page-header'
-import { CapabilityBadge, ErrorState, Notice } from '@/components/app/states'
+import { ErrorState, Notice } from '@/components/app/states'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AGENTS } from '@/lib/agents'
-import { apiGet } from '@/lib/api/server'
 import {
   ArchitecturePlanSchema,
   ArchitectureVersionSchema,
   AwsAccountSchema,
-  ProjectSchema,
-  TeamSchema
+  EnvironmentSchema
 } from '@/lib/api/schemas'
-import { formatUsd } from '@/lib/format'
+import { apiGet } from '@/lib/api/server'
+import { projectContext } from '@/lib/project-context'
 import { DeployForm } from './_components/deploy-form'
 
-export const metadata = { title: 'Plan a deployment' }
+export const metadata = { title: 'Deploy' }
 
 type Params = Promise<{ projectId: string }>
 type Search = Promise<{ arch?: string; v?: string }>
@@ -39,86 +36,50 @@ async function NewDeployment({ params, searchParams }: { params: Params; searchP
       </Notice>
     )
   }
-  const [version, project, teams] = await Promise.all([
+  const [version, context, environments] = await Promise.all([
     apiGet(`/architectures/${encodeURIComponent(arch)}/versions/${encodeURIComponent(v)}`, ArchitectureVersionSchema),
-    apiGet(`/projects/${projectId}`, ProjectSchema),
-    apiGet('/teams', TeamSchema.array())
+    projectContext(projectId),
+    apiGet(`/projects/${projectId}/environments`, EnvironmentSchema.array())
   ])
   if (!version.ok) return <ErrorState failure={version} />
-  if (!project.ok) return <ErrorState failure={project} />
+  if (!context.ok) return <ErrorState failure={context} />
+  if (!environments.ok) return <ErrorState failure={environments} />
+  const { project, canAdmin } = context.data
   const plan = ArchitecturePlanSchema.safeParse(version.data.architecture_data)
-  const role = teams.ok ? teams.data.find((t) => t.id === project.data.team_id)?.role : undefined
-  const canAdmin = role === 'OWNER' || role === 'ADMIN'
-  const accounts = await apiGet(`/teams/${project.data.team_id}/aws-accounts`, AwsAccountSchema.array())
-  const active = accounts.ok ? accounts.data.filter((a) => a.status === 'ACTIVE') : []
+  const accounts = await apiGet(`/teams/${project.team_id}/aws-accounts`, AwsAccountSchema.array())
   const architectureHref = `/projects/${projectId}/architectures/${arch}/versions/${v}`
 
   return (
     <>
       <PageHeader
-        title="Plan a deployment"
+        title="Deploy"
         crumbs={[
           { label: 'Overview', href: '/dashboard' },
-          { label: project.data.name, href: `/projects/${projectId}` },
+          { label: project.name, href: `/projects/${projectId}` },
           { label: `Architecture v${v}`, href: architectureHref },
           { label: 'Deploy' }
         ]}
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            OpenTofu plans the architecture in your AWS account; you approve the exact plan before anything is created.
-            <CapabilityBadge level="REAL" />
-          </span>
-        }
+        description="Into your own AWS account, with your approval before anything changes."
       />
-
       {!plan.success || !plan.data.automated ? (
-        <Notice tone="warning" title="This architecture cannot be deployed">
-          Only automated archetypes are deployable. <Link href={architectureHref} className="underline">Back to the architecture</Link>.
+        <Notice tone="warning" title="CloudPilot cannot deploy this design by itself yet">
+          <Link href={architectureHref} className="underline underline-offset-4">
+            Back to the architecture
+          </Link>
         </Notice>
       ) : !canAdmin ? (
-        <Notice tone="warning" title="ADMIN or OWNER role required">
-          Planning a deployment uses the team&apos;s AWS account, so it needs the ADMIN or OWNER role.
+        <Notice tone="warning" title="An admin or owner of the team has to deploy">
+          A deployment changes the team&apos;s AWS account.
         </Notice>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-          <section className="space-y-4 rounded-2xl border bg-card p-5">
-            <div className="flex items-start gap-3">
-              <AgentAvatar agent={AGENTS.DEPLOYMENT} size="lg" />
-              <div>
-                <p className="font-display text-lg font-semibold">Deployment engine</p>
-                <p className="text-sm text-muted-foreground">
-                  Deterministic OpenTofu from CloudPilot&apos;s module library, run in an isolated runner with short-lived
-                  credentials. No language model takes part.
-                </p>
-              </div>
-            </div>
-            {active.length === 0 ? (
-              <Notice tone="warning" title="No verified AWS account">
-                Connect and verify an AWS account first: <Link href="/aws" className="underline">AWS accounts</Link>.
-              </Notice>
-            ) : (
-              <DeployForm projectId={projectId} versionId={version.data.id} accounts={active} />
-            )}
-          </section>
-
-          <aside className="h-fit space-y-3 rounded-2xl border bg-card p-4 text-sm">
-            <p className="font-semibold">What will be planned</p>
-            <ul className="space-y-1 text-muted-foreground">
-              {plan.data.components.map((c) => (
-                <li key={c.id} className="flex justify-between gap-2">
-                  <span className="font-mono text-xs">{c.id}</span>
-                  <span className="text-xs">{c.type.replaceAll('_', ' ')}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="border-t pt-3">
-              Architecture estimate <span className="font-mono">{formatUsd(plan.data.cost.monthly_total)}</span>/month
-              <span className="block text-xs text-muted-foreground">
-                pricing as of {plan.data.cost.pricing_as_of}; the plan step re-prices what OpenTofu will really create
-              </span>
-            </p>
-          </aside>
-        </div>
+        <section aria-label="Deploy" className="max-w-3xl rounded-2xl border bg-card p-5">
+          <DeployForm
+            projectId={projectId}
+            versionId={version.data.id}
+            environments={environments.data}
+            accounts={accounts.ok ? accounts.data.filter((a) => a.status === 'ACTIVE') : []}
+          />
+        </section>
       )}
     </>
   )

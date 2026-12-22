@@ -7,6 +7,7 @@ price before anyone approves it."""
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from uuid import UUID
@@ -29,6 +30,7 @@ from cloudpilot_ai.contracts import (
     SecurityDesign,
     ServiceType,
     Severity,
+    WorkloadProfile,
 )
 
 HTTP_TYPES = {ServiceType.API, ServiceType.WEB}
@@ -268,6 +270,36 @@ def design(
 
 
 _ENGINE_LABEL = {"postgres": "PostgreSQL", "mysql": "MySQL"}
+
+
+HEADROOM = 0.7  # plan for 70% of what a copy can do, so a peak has room
+
+
+def with_workload(
+    plan: ArchitecturePlan, profile: WorkloadProfile, requests_per_vcpu: float
+) -> ArchitecturePlan:
+    """Say what the expected load means for the sizes people choose per environment."""
+    size = PRESETS["production"]
+    daily = profile.expected_users * profile.avg_requests_per_user_per_day
+    peak = daily / 86_400 * profile.peak_to_avg_ratio
+    one_copy = size.cpu / 1024 * requests_per_vcpu * HEADROOM
+    copies = max(size.min_tasks, math.ceil(peak / one_copy))
+    enough = (
+        f"the {size.min_tasks} copies production starts with are enough"
+        if copies <= size.min_tasks
+        else f"let production grow to {copies} copies or choose a larger processor"
+    )
+    note = Assumption(
+        statement=(
+            f"{profile.expected_users:,} users a day mean about {peak:.1f} requests per second at "
+            f"the peak. One copy with {size.cpu / 1024:g} vCPU answers about {one_copy:.0f}, so "
+            f"{enough}. This is an estimate: measure your application before you rely on it."
+        ),
+        impact=Impact.MEDIUM,
+    )
+    return plan.model_copy(
+        update={"workload_profile": profile, "assumptions": [note, *plan.assumptions]}
+    )
 
 
 def _assumptions(

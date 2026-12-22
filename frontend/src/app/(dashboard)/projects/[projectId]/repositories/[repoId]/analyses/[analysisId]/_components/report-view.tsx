@@ -9,7 +9,7 @@ import type { DetectedService, Finding, Report } from '@/lib/api/schemas'
 import { DockerfilesView } from './dockerfiles-view'
 
 const METHOD_LABEL = {
-  container: 'Containers (ECS Fargate behind a load balancer)',
+  container: 'A container on ECS Fargate, behind CloudFront',
   static_site: 'Static website (S3, with CloudFront on real AWS)',
   serverless: 'Serverless functions',
   unsupported: 'Not deployable yet'

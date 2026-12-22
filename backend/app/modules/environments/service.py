@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
+from cloudpilot_ai.architecture.presets import total
+from cloudpilot_ai.architecture.pricing import PriceTable, PriceTableMissing, load_prices
 from cloudpilot_ai.architecture.web_app import DATABASE_ENV
 from cloudpilot_ai.automation import MANAGED_DATABASES
 from fastapi import Request
@@ -43,11 +45,21 @@ from app.modules.environments.schemas import (
     EnvironmentCreateRequest,
     EnvironmentRead,
     EnvironmentUpdateRequest,
+    EstimateLine,
+    EstimateRead,
+    SizeRead,
     VariableRead,
     VariablesRead,
     VariablesUpdateRequest,
 )
-from app.modules.environments.settings import changed_keys, merged
+from app.modules.environments.settings import (
+    EnvironmentSettings,
+    Size,
+    changed_keys,
+    defaults,
+    merged,
+    monthly_lines,
+)
 
 # Provided by the deployment when it creates a database.
 DATABASE_VARIABLES = frozenset(DATABASE_ENV)
@@ -157,6 +169,59 @@ def _read(db: Session, environment: Environment) -> EnvironmentRead:
         live_deployment_id=live.id if live else None,
         latest_deployment_id=latest.id if latest else None,
         latest_deployment_status=latest.status if latest else None,
+    )
+
+
+def _database_engine(db: Session, project_id: uuid.UUID) -> str | None:
+    """Engine CloudPilot would create for this project's code."""
+    stores = {d.get("engine") for d in _newest_report(db, project_id).get("data_stores", [])}
+    found = sorted(stores & MANAGED_DATABASES.keys())
+    return MANAGED_DATABASES[found[0]] if found else None
+
+
+def _prices(region: str) -> PriceTable:
+    try:
+        return load_prices(region)
+    except PriceTableMissing:
+        raise BadRequest(f"CloudPilot has no prices for {region} yet.") from None
+
+
+def list_sizes(db: Session, project_id: uuid.UUID, user: User, region: str) -> list[SizeRead]:
+    """The sizes to start from, with what each costs for this project in a region."""
+    get_project_for_user(db, user, project_id)
+    engine, prices = _database_engine(db, project_id), _prices(region)
+    sizes: tuple[Size, ...] = ("development", "staging", "production")
+    return [
+        SizeRead(
+            size=size,
+            settings=defaults(size),
+            monthly_usd=total(monthly_lines(defaults(size), engine, prices)),
+        )
+        for size in sizes
+    ]
+
+
+def estimate_settings(
+    db: Session, environment_id: uuid.UUID, user: User, change: dict[str, Any]
+) -> EstimateRead:
+    """What a change of the settings would cost, before it is saved."""
+    environment, _ = environment_for(db, environment_id, user)
+    account = account_of(db, environment)
+    prices = _prices(account.default_region if account else "us-east-1")
+    engine = _database_engine(db, environment.project_id)
+    settings = EnvironmentSettings.model_validate(
+        _validated(environment.size, environment.settings, change)
+    )
+    lines = monthly_lines(settings, engine, prices)
+    return EstimateRead(
+        region=prices.region,
+        database=engine,
+        monthly_usd=total(lines),
+        lines=[
+            EstimateLine(part=line.part, monthly_usd=line.monthly_usd, basis=line.basis)
+            for line in lines
+        ],
+        pricing_as_of=prices.pricing_as_of,
     )
 
 

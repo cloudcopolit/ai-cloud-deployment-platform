@@ -30,11 +30,11 @@ def customer_session(
     duration_s: int = 900,
 ) -> Any:
     """A session that can do ``actions`` on ``resources`` and nothing else."""
-    require_deploy()
     if account is None:
         raise BadRequest("Choose an AWS account for this environment first.")
     if account.status != "ACTIVE":
         raise BadRequest("The AWS account is not active: verify the connection first.")
+    require_deploy()
     try:
         credentials = aws.assume(
             account.role_arn or "",

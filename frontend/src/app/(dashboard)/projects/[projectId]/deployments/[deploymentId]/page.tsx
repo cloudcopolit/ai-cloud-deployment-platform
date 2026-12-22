@@ -1,17 +1,20 @@
 import { Suspense } from 'react'
 
 import { PageHeader } from '@/components/app/page-header'
-import { CapabilityBadge, ErrorState } from '@/components/app/states'
+import { ErrorState } from '@/components/app/states'
 import { Skeleton } from '@/components/ui/skeleton'
+import { AuditEntrySchema, DeploymentSchema, EnvironmentSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
-import { AuditEntrySchema, DeploymentSchema, ProjectSchema, TeamSchema } from '@/lib/api/schemas'
+import { shortId } from '@/lib/deployments/helpers'
 import { formatRelative } from '@/lib/format'
+import { projectContext } from '@/lib/project-context'
 import { DeploymentLive } from './_components/deployment-live'
-import { environmentLabel } from '@/lib/deployments/helpers'
 
 export const metadata = { title: 'Deployment' }
 
 type Params = Promise<{ projectId: string; deploymentId: string }>
+
+const TITLE = { release: 'Deployment', promotion: 'Promotion', rollback: 'Rollback' } as const
 
 export default function DeploymentPage({ params }: { params: Params }) {
   return (
@@ -23,43 +26,34 @@ export default function DeploymentPage({ params }: { params: Params }) {
 
 async function DeploymentContent({ params }: { params: Params }) {
   const { projectId, deploymentId } = await params
-  const [deployment, audit, project, teams, projectDeployments] = await Promise.all([
+  const [deployment, audit, context, environments] = await Promise.all([
     apiGet(`/deployments/${deploymentId}`, DeploymentSchema),
     apiGet(`/deployments/${deploymentId}/audit`, AuditEntrySchema.array()),
-    apiGet(`/projects/${projectId}`, ProjectSchema),
-    apiGet('/teams', TeamSchema.array()),
-    apiGet(`/projects/${projectId}/deployments`, DeploymentSchema.array())
+    projectContext(projectId),
+    apiGet(`/projects/${projectId}/environments`, EnvironmentSchema.array())
   ])
   if (!deployment.ok) return <ErrorState failure={deployment} />
-  if (!project.ok) return <ErrorState failure={project} />
-  const role = teams.ok ? teams.data.find((t) => t.id === project.data.team_id)?.role : undefined
+  if (!context.ok) return <ErrorState failure={context} />
+  const { project, canAdmin } = context.data
+  const name = `${TITLE[deployment.data.kind]} ${shortId(deployment.data.id)}`
 
   return (
     <>
       <PageHeader
-        title={`Deployment ${deployment.data.id.slice(0, 8)}`}
+        title={name}
         crumbs={[
           { label: 'Overview', href: '/dashboard' },
-          { label: project.data.name, href: `/projects/${projectId}` },
+          { label: project.name, href: `/projects/${projectId}` },
           { label: 'Deployments', href: `/projects/${projectId}/deployments` },
-          { label: deployment.data.id.slice(0, 8) }
+          { label: name }
         ]}
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-border-strong px-2 py-0.5 font-mono text-[11px] font-semibold">
-              {environmentLabel(deployment.data.environment)}
-            </span>
-            {deployment.data.region} · requested {formatRelative(deployment.data.created_at)} · real AWS, through an
-            assumed role
-            <CapabilityBadge level="REAL" />
-          </span>
-        }
+        description={`To ${deployment.data.environment.name}, requested ${formatRelative(deployment.data.created_at)}`}
       />
       <DeploymentLive
         initial={deployment.data}
         initialAudit={audit.ok ? audit.data : []}
-        projectDeployments={projectDeployments.ok ? projectDeployments.data : []}
-        canAdmin={role === 'OWNER' || role === 'ADMIN'}
+        environments={environments.ok ? environments.data : []}
+        canAdmin={canAdmin}
       />
     </>
   )

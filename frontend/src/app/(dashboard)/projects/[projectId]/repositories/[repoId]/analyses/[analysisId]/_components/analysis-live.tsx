@@ -6,8 +6,6 @@ import { useCallback, useId, useState } from 'react'
 import { ErrorState, Notice } from '@/components/app/states'
 import { StatusBadge } from '@/components/app/status-badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { ActivitySchema, AnalysisJobSchema, type Activity, type AnalysisJob } from '@/lib/api/schemas'
@@ -15,6 +13,7 @@ import { formatRelative, shortSha } from '@/lib/format'
 import { usePoll } from '@/lib/use-poll'
 import { ActivityView } from './activity-view'
 import { ArchitectHandoff } from './architect-handoff'
+import { QuestionCard } from './question-card'
 import { ReportView } from './report-view'
 
 type Props = {
@@ -62,20 +61,13 @@ function AnswersForm({ job, basePath }: { job: AnalysisJob; basePath: string }) 
       <h3 id={`${formId}-t`} className="font-semibold">
         Answer these questions to continue
       </h3>
-      {questions.map((q, i) => (
-        <div key={q.key} className="space-y-1.5">
-          <Label htmlFor={`${formId}-${i}`}>
-            {q.question}
-            {q.required ? <span className="text-destructive"> (required)</span> : null}
-          </Label>
-          <Input
-            id={`${formId}-${i}`}
-            required={q.required}
-            maxLength={255}
-            value={answers[q.key] ?? ''}
-            onChange={(e) => setAnswers((a) => ({ ...a, [q.key]: e.target.value }))}
-          />
-        </div>
+      {questions.map((question) => (
+        <QuestionCard
+          key={question.key}
+          question={question}
+          value={answers[question.key] ?? ''}
+          onChange={(value) => setAnswers((all) => ({ ...all, [question.key]: value }))}
+        />
       ))}
       {failure ? <ErrorState failure={failure} /> : null}
       <Button type="submit" size="lg" disabled={busy}>

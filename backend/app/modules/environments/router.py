@@ -1,6 +1,7 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Query, Request, status
 
 from app.core.dependencies import DbSession
 from app.modules.auth.dependencies import CurrentUser
@@ -11,6 +12,9 @@ from app.modules.environments.schemas import (
     EnvironmentCreateRequest,
     EnvironmentRead,
     EnvironmentUpdateRequest,
+    EstimateRead,
+    EstimateRequest,
+    SizeRead,
     VariablesRead,
     VariablesUpdateRequest,
 )
@@ -36,6 +40,24 @@ def create_environment(
     request: Request,
 ) -> EnvironmentRead:
     return service.create_environment(db, project_id, user, data, request)
+
+
+@router.get("/projects/{project_id}/environment-sizes", response_model=list[SizeRead])
+def list_sizes(
+    project_id: UUID,
+    db: DbSession,
+    user: CurrentUser,
+    region: Annotated[str, Query(max_length=32)] = "us-east-1",
+) -> list[SizeRead]:
+    return service.list_sizes(db, project_id, user, region)
+
+
+@router.post("/environments/{environment_id}/estimate", response_model=EstimateRead)
+def estimate_settings(
+    environment_id: UUID, data: EstimateRequest, db: DbSession, user: CurrentUser
+) -> EstimateRead:
+    """Price of a change of the settings; nothing is saved."""
+    return service.estimate_settings(db, environment_id, user, data.settings)
 
 
 @router.get("/environments/{environment_id}", response_model=EnvironmentRead)

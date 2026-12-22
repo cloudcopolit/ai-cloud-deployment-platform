@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { expectAccessible, openDemoProject, openRepository, signIn } from './helpers'
+import { expectAccessible, field, openDemoProject, openRepository, signIn } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -54,7 +54,7 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await expect(page.getByText(/Reasoning · \d+ steps/)).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('list', { name: 'Reasoning steps' })).toContainText('Stopped for human approval')
   const diagram = page.getByRole('figure', { name: 'Architecture diagram' })
-  await expect(diagram.getByRole('button', { name: /Application Load Balancer/ })).toBeVisible()
+  await expect(diagram.getByRole('button', { name: /Internal load balancer/ })).toBeVisible()
   await expect(diagram.locator('img[src="/aws-icons/ecs_service.svg"]')).toBeVisible()
   // the accessible alternative lists every component
   await expect(page.getByRole('table', { name: /Every component/ })).toContainText('Amazon Elastic Container Service')
@@ -62,7 +62,7 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await expect(
     page.getByText(/Deterministic plan for the .* archetype|Prototype architect: same template for every repository/)
   ).toBeVisible()
-  await diagram.getByRole('button', { name: /Application Load Balancer/ }).click()
+  await diagram.getByRole('button', { name: /Internal load balancer/ }).click()
   await expect(page.getByText('Why the Architect chose it')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0) // closed, incl. its exit animation
@@ -85,10 +85,58 @@ test('a blocked analysis asks a question and the answer unblocks it', async ({ p
   await expect(page.getByText('REQUIRES_LOCAL_ONLY_RESOURCE')).toBeVisible()
   await expectAccessible(page, 'blocked analysis')
 
-  await page.getByLabel(/SQLite data does not survive/).fill('postgresql')
+  // the possible answers are choices, not a text box
+  await page.getByRole('group', { name: /SQLite/ }).getByRole('radio', { name: /PostgreSQL/ }).check()
   await page.getByRole('button', { name: 'Re-run the analysis with these answers' }).click()
   await expect(page.getByText('Analysis finished.')).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText('SQLITE_PRIMARY_DATABASE').first()).toBeAttached()
+})
+
+test('prepare an environment: size, variables, access and price before anything exists in AWS', async ({ page }) => {
+  await signIn(page, 'owner')
+  await openDemoProject(page)
+  await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Environments' }).click()
+  await expect(page.getByRole('heading', { name: 'Create your first environment' })).toBeVisible()
+  await expect(page.getByText(/about \$\d+\.\d\d a month to AWS/).first()).toBeVisible()
+  await expectAccessible(page, 'environments')
+  await page.getByRole('button', { name: 'Create environment' }).click()
+  await expect(page.getByRole('heading', { name: 'dev', exact: true })).toBeVisible()
+  await expectAccessible(page, 'environment')
+
+  await page.getByRole('tab', { name: 'Variables and secrets' }).click()
+  await page.getByRole('button', { name: 'Add variable' }).click()
+  await field(page, 'Name').fill('LOG_LEVEL')
+  await expect(page.getByRole('checkbox', { name: /Secret/ })).not.toBeChecked()
+  await field(page, 'Value').fill('info')
+  await page.getByRole('button', { name: 'Save' }).click()
+  const table = page.getByRole('table', { name: 'Variables of this environment' })
+  await expect(table.getByRole('row', { name: /LOG_LEVEL/ })).toContainText('info')
+  // a name that looks like a secret starts as one; without an AWS account there is nowhere to keep it
+  await page.getByRole('button', { name: 'Add variable' }).click()
+  await field(page, 'Name').fill('JWT_SECRET')
+  await expect(page.getByRole('checkbox', { name: /Secret/ })).toBeChecked()
+  await field(page, 'Value').fill('never-stored-here')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Choose an AWS account')
+  await expectAccessible(page, 'variables')
+
+  await page.getByRole('tab', { name: 'Size and access' }).click()
+  await expect(page).toHaveURL(/tab=settings/)
+  const price = page.getByText(/^\$\d+\.\d\d a month to AWS$/)
+  await expect(price).toBeVisible()
+  const before = await price.textContent()
+  await field(page, 'Copies that always run').fill('3')
+  await expect(price).not.toHaveText(before ?? '')
+  await field(page, 'Addresses').fill('203.0.113.7')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await page.reload()
+  await expect(field(page, 'Addresses')).toHaveValue('203.0.113.7/32')
+  await expect(field(page, 'Copies that always run')).toHaveValue('3')
+  await expectAccessible(page, 'settings')
+
+  await page.getByRole('tab', { name: 'Domain' }).click()
+  await expect(page.getByRole('textbox', { name: 'Domain' })).toBeVisible()
+  await expectAccessible(page, 'domain')
 })
 
 test('a MEMBER can analyze but cannot connect repositories', async ({ page }) => {

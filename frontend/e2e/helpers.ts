@@ -18,6 +18,7 @@ export async function signIn(page: Page, who: keyof typeof USERS) {
 
 /** WCAG 2.2 A/AA rules; serious and critical violations fail the test. */
 export async function expectAccessible(page: Page, label: string) {
+  await expect(page).toHaveTitle(/.+/) // the title streams in after a client-side navigation
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
   const bad = result.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
   expect(bad.map((v) => `${label}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(' ')}`)).toEqual([])
@@ -38,4 +39,9 @@ export async function openRepository(page: Page, fullName: string) {
     await page.getByRole('button', { name: 'Connect' }).click()
   }
   await expect(page.getByRole('heading', { name: fullName })).toBeVisible()
+}
+
+/** A form field of the page on screen. Next.js keeps earlier pages in the document, hidden. */
+export function field(page: Page, label: string) {
+  return page.getByLabel(label, { exact: true }).filter({ visible: true })
 }

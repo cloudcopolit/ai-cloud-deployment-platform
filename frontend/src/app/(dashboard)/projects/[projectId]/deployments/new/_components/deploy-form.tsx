@@ -1,231 +1,200 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
-import { Crosshair } from 'lucide-react'
 
-import { ErrorState } from '@/components/app/states'
+import { ErrorState, Notice } from '@/components/app/states'
+import { EnvironmentForm } from '@/components/deployments/environment-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
-import { DeploymentSchema, EgressIpSchema, type AwsAccount } from '@/lib/api/schemas'
-import { buildCreateDeploymentPayload, environmentLabel, shortDigest } from '@/lib/deployments/helpers'
+import { DeploymentSchema, type AwsAccount, type Environment } from '@/lib/api/schemas'
+import { hasReason } from '@/lib/deployments/helpers'
 import { cn } from '@/lib/utils'
 
-const DIGEST = /@sha256:[0-9a-f]{64}$/
+/** Where each problem the API can report is solved. */
+const FIX: Record<string, { tab: string; label: string }> = {
+  MISSING_VARIABLES: { tab: 'variables', label: 'Add the variables' },
+  NO_ALLOWED_ADDRESSES: { tab: 'settings', label: 'Choose who can open it' },
+  NO_AWS_ACCOUNT: { tab: 'settings', label: 'Choose an AWS account' }
+}
+
+function Reasons({ failure, environmentHref }: { failure: ApiFailure; environmentHref: string }) {
+  if (!failure.details) return <ErrorState failure={failure} />
+  return (
+    <Notice tone="warning" title="Before this can be deployed">
+      <ul className="mt-1 space-y-2">
+        {failure.details.map((reason) => {
+          const fix = reason.code ? FIX[reason.code] : undefined
+          return (
+            <li key={reason.message}>
+              {reason.message}{' '}
+              {fix ? (
+                <Link href={`${environmentHref}?tab=${fix.tab}`} className="font-medium text-foreground underline underline-offset-4">
+                  {fix.label}
+                </Link>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </Notice>
+  )
+}
 
 export function DeployForm({
   projectId,
   versionId,
+  environments: known,
   accounts
 }: {
   projectId: string
   versionId: string
+  environments: Environment[]
   accounts: AwsAccount[]
 }) {
   const router = useRouter()
   const id = useId()
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? '')
-  const [environment, setEnvironment] = useState<'staging' | 'production'>('staging')
-  const [confirmDirectProd, setConfirmDirectProd] = useState(false)
+  const [environments, setEnvironments] = useState(known)
+  const [environmentId, setEnvironmentId] = useState(known[0]?.id ?? '')
+  const [creating, setCreating] = useState(false)
   const [image, setImage] = useState('')
-  const [cidr, setCidr] = useState('')
-  const [isPublic, setIsPublic] = useState(false)
+  const [allowMissing, setAllowMissing] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [detecting, setDetecting] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
-  const imageOk = DIGEST.test(image.trim())
-  const selectedAccount = accounts.find((a) => a.id === accountId)
-  const prodGateSatisfied = environment === 'staging' || confirmDirectProd
 
-  async function detectIp() {
-    setDetecting(true)
-    const res = await apiFetch('/network/egress-ip', EgressIpSchema)
-    setDetecting(false)
-    if (res.ok) setCidr(res.data.cidr)
-    else setFailure(res)
+  function choose(environment: string) {
+    setEnvironmentId(environment)
+    setAllowMissing(false)
+    setFailure(null)
   }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (!prodGateSatisfied) return
     setBusy(true)
     setFailure(null)
-    const res = await apiFetch(`/projects/${projectId}/deployments`, DeploymentSchema, {
+    const result = await apiFetch(`/projects/${projectId}/deployments`, DeploymentSchema, {
       method: 'POST',
-      body: buildCreateDeploymentPayload({
-        architectureVersionId: versionId,
-        awsAccountId: accountId,
-        imageUri: image,
-        cidrText: cidr,
-        environment,
-        isPublic
-      })
+      body: {
+        environment_id: environmentId,
+        architecture_version_id: versionId,
+        source: image.trim() ? { type: 'image', image_uri: image.trim() } : { type: 'repository' },
+        allow_missing_variables: allowMissing
+      }
     })
-    if (!res.ok) {
+    if (!result.ok) {
       setBusy(false)
-      return setFailure(res)
+      return setFailure(result)
     }
-    router.push(`/projects/${projectId}/deployments/${res.data.id}`)
+    router.push(`/projects/${projectId}/deployments/${result.data.id}`)
+  }
+
+  if (!environments.length || creating) {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h2 className="font-display text-lg font-semibold">
+            {creating ? 'New environment' : 'Where should it run?'}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            An environment is one running copy with its own address, database, variables and price.
+          </p>
+        </div>
+        <EnvironmentForm
+          projectId={projectId}
+          accounts={accounts}
+          taken={environments.map((e) => e.name)}
+          onCreated={(created) => {
+            setEnvironments((all) => [...all, created])
+            choose(created.id)
+            setCreating(false)
+          }}
+        />
+      </div>
+    )
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <div className="space-y-1.5">
-        <Label htmlFor={`${id}-env`}>Target environment</Label>
-        <div role="radiogroup" aria-label="Target environment" className="grid gap-2 sm:grid-cols-2">
-          {(['staging', 'production'] as const).map((env) => {
-            const active = environment === env
-            return (
-              <button
-                key={env}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => {
-                  setEnvironment(env)
-                  if (env === 'staging') setConfirmDirectProd(false)
-                }}
-                className={cn(
-                  'rounded-lg border p-3 text-left text-sm transition-colors',
-                  active
-                    ? env === 'production'
-                      ? 'border-warning bg-warning/10'
-                      : 'border-primary bg-primary/5'
-                    : 'border-input bg-background hover:bg-muted/40'
-                )}
-              >
-                <span className="flex items-center justify-between gap-2 font-medium">
-                  <span>{env === 'staging' ? 'Staging (recommended)' : 'Production'}</span>
-                  <span
-                    className={cn(
-                      'rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold',
-                      env === 'production'
-                        ? 'border-warning/60 text-warning'
-                        : 'border-info/50 text-info'
-                    )}
-                  >
-                    {environmentLabel(env)}
-                  </span>
-                </span>
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  {env === 'staging'
-                    ? 'Validate the immutable digest in staging first, then promote to production.'
-                    : 'Direct production deployment. Requires explicit confirmation below.'}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Staging is recommended before production so you can verify health checks and promote the exact same SHA-256
-          digest with a fresh production plan and approval.
-        </p>
-        {environment === 'production' ? (
-          <label className="mt-2 flex items-start gap-2 rounded-lg border border-warning/50 bg-warning/5 p-3 text-xs">
-            <input
-              type="checkbox"
-              className="mt-0.5"
-              checked={confirmDirectProd}
-              onChange={(e) => setConfirmDirectProd(e.target.checked)}
-            />
-            <span>
-              I explicitly choose to create a <strong>PRODUCTION</strong> plan directly instead of deploying to
-              staging first.
-            </span>
-          </label>
-        ) : null}
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor={`${id}-account`}>AWS account</Label>
-        <select
-          id={`${id}-account`}
-          value={accountId}
-          onChange={(e) => setAccountId(e.target.value)}
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-        >
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.aws_account_id} · {a.default_region} · verified
-            </option>
+    <form onSubmit={(event) => void submit(event)} className="space-y-5">
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Environment</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {environments.map((e) => (
+            <label
+              key={e.id}
+              className={cn(
+                'cursor-pointer rounded-xl border p-3 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
+                environmentId === e.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'
+              )}
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <input
+                  type="radio"
+                  name={`${id}-environment`}
+                  checked={environmentId === e.id}
+                  onChange={() => choose(e.id)}
+                />
+                {e.name}
+              </span>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {e.size} · {e.settings.access === 'public' ? 'open to everyone' : 'only listed addresses'} ·{' '}
+                {e.url ? 'running' : 'not running'}
+              </span>
+            </label>
           ))}
-        </select>
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor={`${id}-image`}>Container image, pinned by digest</Label>
-        <Input
-          id={`${id}-image`}
-          required
-          placeholder="123456789012.dkr.ecr.us-east-1.amazonaws.com/app@sha256:…"
-          value={image}
-          onChange={(e) => setImage(e.target.value)}
-          aria-describedby={`${id}-image-help`}
-          className="font-mono text-xs"
-        />
-        <p
-          id={`${id}-image-help`}
-          className={`text-xs ${image && !imageOk ? 'text-destructive' : 'text-muted-foreground'}`}
-        >
-          Built by your own CI from the repository&apos;s Dockerfile. CloudPilot never builds images from analyzed code;
-          a digest (not a tag) makes the deployment exactly reproducible.
-        </p>
-      </div>
-
-      <div className="space-y-1.5">
-        <Label htmlFor={`${id}-cidr`}>Who may reach the load balancer</Label>
-        <div className="flex gap-2">
-          <Input
-            id={`${id}-cidr`}
-            required
-            placeholder="203.0.113.7/32"
-            value={cidr}
-            onChange={(e) => setCidr(e.target.value)}
-            className="font-mono text-xs"
-          />
-          <Button type="button" variant="outline" onClick={detectIp} disabled={detecting}>
-            <Crosshair className="size-4" aria-hidden />
-            {detecting ? 'Detecting…' : 'Use my IP'}
-          </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          IPv4 CIDRs, comma-separated, no wider than /16. The whole internet (0.0.0.0/0) is refused here; use the public
-          option below instead.
-        </p>
-        <label className="mt-2 flex items-start gap-2 rounded-lg border p-3 text-xs">
+        <Button type="button" variant="link" size="sm" className="px-0" onClick={() => setCreating(true)}>
+          New environment
+        </Button>
+      </fieldset>
+
+      <details className="text-sm">
+        <summary className="cursor-pointer text-muted-foreground">Use an image I built myself</summary>
+        <div className="mt-3 space-y-1.5">
+          <Label htmlFor={`${id}-image`}>Image, pinned by digest</Label>
+          <Input
+            id={`${id}-image`}
+            placeholder="123456789012.dkr.ecr.eu-west-1.amazonaws.com/app@sha256:…"
+            pattern=".+@sha256:[0-9a-f]{64}"
+            title="An image reference that ends in @sha256: and 64 hex characters"
+            className="font-mono text-xs"
+            value={image}
+            onChange={(event) => setImage(event.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            It has to be in the registry of this environment&apos;s AWS account. Leave this empty to let CloudPilot
+            build the analyzed commit there.
+          </p>
+        </div>
+      </details>
+
+      {failure ? (
+        <Reasons failure={failure} environmentHref={`/projects/${projectId}/environments/${environmentId}`} />
+      ) : null}
+      {hasReason(failure, 'MISSING_VARIABLES') || allowMissing ? (
+        <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"
-            className="mt-0.5"
-            checked={isPublic}
-            onChange={(e) => setIsPublic(e.target.checked)}
+            className="mt-1"
+            checked={allowMissing}
+            onChange={(event) => setAllowMissing(event.target.checked)}
           />
-          <span>
-            <strong>Public:</strong> anyone on the internet may open the app over HTTP (port 80 on the load balancer
-            only). Use it to share the app with clients. The choice is recorded in the audit log; the CIDRs above still
-            apply and the runner&apos;s health check uses them.
-          </span>
+          Deploy without these variables; the application does not need them.
         </label>
-      </div>
+      ) : null}
 
-      <div className="rounded-xl border bg-muted/30 p-3 text-xs text-muted-foreground">
-        <p className="font-medium text-foreground">Plan summary</p>
-        <p className="mt-1">
-          Environment:{' '}
-          <span className="font-mono font-semibold text-foreground">{environmentLabel(environment)}</span> · Account:{' '}
-          <span className="font-mono">{selectedAccount?.aws_account_id ?? '—'}</span> (
-          {selectedAccount?.default_region ?? '—'}) · Digest:{' '}
-          <span className="font-mono">{imageOk ? shortDigest(image.trim()) : 'pending valid @sha256'}</span>
+      <div className="space-y-2">
+        <Button type="submit" size="lg" disabled={busy || !environmentId}>
+          {busy ? 'Starting…' : 'Build and plan'}
+        </Button>
+        <p className="text-xs text-muted-foreground">
+          CloudPilot builds the image in your account and shows the exact changes and price. Nothing is deployed until
+          you approve them.
         </p>
       </div>
-
-      {failure ? <ErrorState failure={failure} /> : null}
-
-      <Button type="submit" size="lg" disabled={busy || !imageOk || !cidr || !accountId || !prodGateSatisfied}>
-        {busy ? 'Queuing the plan…' : `Create ${environment} OpenTofu plan`}
-      </Button>
     </form>
   )
 }

@@ -6,7 +6,7 @@ from cloudpilot_ai.architecture import (
     ClarificationNeeded,
     clarify_workload,
     edit_architecture_turn,
-    recommend_architecture,
+    propose_architecture,
 )
 from cloudpilot_ai.automation import WEB_APP
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, WorkloadProfile
@@ -97,7 +97,7 @@ def generate_architecture_proposal(
     )
     if settings.architect_automated_archetypes or wp is not None:
         gw = build_gateway()
-        plan = recommend_architecture(
+        plan = propose_architecture(
             report,
             source_analysis_id=analysis.id,
             region=wp.region if wp is not None else request.region,

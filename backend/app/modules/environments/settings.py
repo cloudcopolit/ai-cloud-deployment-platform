@@ -11,7 +11,11 @@ from cloudpilot_ai.architecture.presets import (
     DATABASE_CLASSES,
     FARGATE_SIZES,
     PRESETS,
+    Line,
+    Preset,
+    estimate,
 )
+from cloudpilot_ai.architecture.pricing import PriceTable
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Size = Literal["development", "staging", "production"]
@@ -104,6 +108,31 @@ def defaults(size: Size) -> EnvironmentSettings:
             backup_days=preset.backup_days,
             final_snapshot=preset.final_snapshot,
         ),
+    )
+
+
+def monthly_lines(
+    settings: EnvironmentSettings, engine: str | None, prices: PriceTable
+) -> list[Line]:
+    """Monthly price of these settings with the least number of tasks, before any plan exists."""
+    database = settings.database
+    return estimate(
+        Preset(
+            cpu=settings.cpu,
+            memory=settings.memory,
+            min_tasks=settings.min_tasks,
+            max_tasks=settings.max_tasks,
+            database_class=database.instance_class,
+            storage_gb=database.storage_gb,
+            max_storage_gb=database.max_storage_gb,
+            multi_az=database.multi_az,
+            backup_days=database.backup_days,
+            final_snapshot=database.final_snapshot,
+            log_days=settings.log_days,
+            monthly_budget_usd=settings.monthly_budget_usd,
+        ),
+        engine,
+        prices,
     )
 
 

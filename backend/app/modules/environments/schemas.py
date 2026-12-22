@@ -26,6 +26,32 @@ class EnvironmentUpdateRequest(BaseModel):
     protected: bool | None = None
 
 
+class EstimateRequest(BaseModel):
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
+class EstimateLine(BaseModel):
+    part: str
+    monthly_usd: float
+    basis: str
+
+
+class EstimateRead(BaseModel):
+    """Before any plan: the plan of a deployment prices what OpenTofu will really create."""
+
+    region: str
+    database: str | None
+    monthly_usd: float
+    lines: list[EstimateLine]
+    pricing_as_of: str
+
+
+class SizeRead(BaseModel):
+    size: Size
+    settings: EnvironmentSettings
+    monthly_usd: float
+
+
 class EnvironmentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

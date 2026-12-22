@@ -14,6 +14,7 @@ import { AGENTS } from '@/lib/agents'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { ArchitectureVersionSchema } from '@/lib/api/schemas'
+import { REGIONS } from '@/lib/regions'
 
 /** After analysis: collect WorkloadProfile and hand the report to the Architect agent. */
 export function ArchitectHandoff({
@@ -132,9 +133,11 @@ export function ArchitectHandoff({
             disabled={busy}
             className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
           >
-            <option value="us-east-1">us-east-1</option>
-            <option value="eu-west-1">eu-west-1</option>
-            <option value="ap-southeast-1">ap-southeast-1 (fallback)</option>
+            {REGIONS.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label}
+              </option>
+            ))}
           </select>
         </div>
         <div className="space-y-1">

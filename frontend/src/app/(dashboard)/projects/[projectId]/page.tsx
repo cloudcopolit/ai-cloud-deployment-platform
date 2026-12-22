@@ -9,6 +9,7 @@ import { apiGet } from '@/lib/api/server'
 import { ProjectSchema, RepositorySchema } from '@/lib/api/schemas'
 import { formatRelative } from '@/lib/format'
 import { ConnectRepositoryForm } from './_components/connect-repository-form'
+import { ProjectTabs } from './_components/project-tabs'
 
 export const metadata = { title: 'Project' }
 
@@ -35,15 +36,9 @@ async function ProjectContent({ params }: { params: Promise<{ projectId: string 
         title={p.name}
         crumbs={[{ label: 'Overview', href: '/dashboard' }, { label: p.team_name ?? 'Team' }, { label: p.name }]}
         description={p.description ?? undefined}
-        actions={
-          <Link
-            href={`/projects/${p.id}/deployments`}
-            className="inline-flex h-9 items-center rounded-md border border-input bg-background px-3 text-sm font-medium hover:bg-muted/50"
-          >
-            Deployment history
-          </Link>
-        }
       />
+
+      <ProjectTabs projectId={p.id} />
 
       {p.status === 'ARCHIVED' ? (
         <EmptyState title="This project is archived">It keeps its history but accepts no new work.</EmptyState>

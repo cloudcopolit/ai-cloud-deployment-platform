@@ -24,6 +24,7 @@ from cloudpilot_ai.architecture.editor import (
 from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_price_table, load_prices
 from cloudpilot_ai.architecture.recommender import (
     ComputeComparison,
+    propose_architecture,
     recommend_architecture,
     recommend_compute_options,
 )
@@ -43,6 +44,7 @@ __all__ = [
     "edit_architecture_turn",
     "load_price_table",
     "parse_chat_edits",
+    "propose_architecture",
     "recommend_architecture",
     "recommend_compute_options",
 ]

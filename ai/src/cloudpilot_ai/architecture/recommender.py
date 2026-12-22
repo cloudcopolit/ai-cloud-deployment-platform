@@ -1067,6 +1067,42 @@ def _refine_with_llm(
     return plan.model_copy(update={"assumptions": [*plan.assumptions, *added]})
 
 
+def propose_architecture(
+    report: AnalysisReport,
+    *,
+    source_analysis_id: UUID,
+    region: str = "us-east-1",
+    workload_profile: WorkloadProfile | None = None,
+    llm: LLMGateway | None = None,
+) -> ArchitecturePlan:
+    """What the product proposes: the design CloudPilot deploys itself whenever the report fits it
+    and the region has prices. Anything else gets a recommendation to discuss."""
+    from cloudpilot_ai.architecture import web_app
+    from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_price_table
+
+    chosen = workload_profile.region if workload_profile is not None else region
+    fit = web_app.eligibility(report)
+    if fit.ok and fit.service is not None:
+        try:
+            prices = load_price_table(chosen)
+        except PriceTableMissing:
+            pass
+        else:
+            plan = web_app.design(report, fit, source_analysis_id=source_analysis_id, prices=prices)
+            if workload_profile is not None:
+                language = (fit.service.language or "").strip().lower()
+                *_, per_vcpu = _RUNTIME_BASELINES.get(language, (256, 512, 150.0))
+                plan = web_app.with_workload(plan, workload_profile, per_vcpu)
+            return _refine_with_llm(plan, report, llm)
+    return recommend_architecture(
+        report,
+        source_analysis_id=source_analysis_id,
+        region=region,
+        workload_profile=workload_profile,
+        llm=llm,
+    )
+
+
 def recommend_architecture(
     report: AnalysisReport,
     *,

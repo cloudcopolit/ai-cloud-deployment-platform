@@ -336,3 +336,20 @@ def test_a_plan_cloudpilot_deploys_is_exported_as_the_stack_it_runs(
     assert edit["version"]["architecture_data"]["automated"] is False
     assert any("elasticache" in line for line in edit["diff_summary"])
     assert client.get(f"{versions}/2/template", headers=headers).json()["format"] != "opentofu"
+
+
+def test_describing_the_load_keeps_the_design_deployable(
+    client: TestClient, db_session: Session, fake_github: FakeGitHub
+) -> None:
+    """The web application always sends a workload profile."""
+    *_, token, analysis_id = _setup_analyzed_repo(client, db_session, fake_github)
+    headers = {"Authorization": f"Bearer {token}", "Origin": "http://localhost:3000"}
+    profile = {"expected_users": 10_000, "region": "eu-west-1"}
+    created = client.post(
+        f"/analyses/{analysis_id}/architectures",
+        json={"region": "eu-west-1", "workload_profile": profile},
+        headers=headers,
+    ).json()["architecture_data"]
+    assert (created["archetype"], created["automated"]) == ("web-app", True)
+    assert created["region"] == "eu-west-1"
+    assert "10,000 users" in created["assumptions"][0]["statement"]

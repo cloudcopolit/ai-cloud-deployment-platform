@@ -1,4 +1,4 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import { ErrorEnvelopeSchema } from './schemas'
 
 /** Outcome of an API call. Pages render every failure kind explicitly. */
@@ -6,18 +6,25 @@ export type ApiResult<T> =
   | { ok: true; data: T }
   | {
       ok: false
-      kind: 'offline' | 'unauthenticated' | 'forbidden' | 'not_found' | 'invalid' | 'error'
+      kind: 'offline' | 'unauthenticated' | 'forbidden' | 'not_found' | 'refused' | 'invalid' | 'error'
       status: number
       code: string
       message: string
+      /** machine-readable reasons, when the API gives several at once */
+      details?: { code?: string; setting?: string; message: string }[]
     }
 
 export type ApiFailure = Extract<ApiResult<never>, { ok: false }>
+
+const DetailsSchema = z.array(
+  z.object({ code: z.string().optional(), setting: z.string().optional(), message: z.string() })
+)
 
 function kindFor(status: number): ApiFailure['kind'] {
   if (status === 401) return 'unauthenticated'
   if (status === 403) return 'forbidden'
   if (status === 404) return 'not_found'
+  if (status === 400 || status === 409 || status === 422) return 'refused'
   return 'error'
 }
 
@@ -32,12 +39,14 @@ export function resultFromResponse<T>(
 ): ApiResult<T> {
   if (status < 200 || status >= 300) {
     const envelope = ErrorEnvelopeSchema.safeParse(body)
+    const details = DetailsSchema.safeParse(envelope.data?.error.details)
     return {
       ok: false,
       kind: kindFor(status),
       status,
       code: envelope.success ? envelope.data.error.code : `HTTP_${status}`,
-      message: envelope.success ? envelope.data.error.message : `Request failed (${status}).`
+      message: envelope.success ? envelope.data.error.message : `Request failed (${status}).`,
+      ...(details.success && details.data.length ? { details: details.data } : {})
     }
   }
   const parsed = schema.safeParse(status === 204 ? null : body)
