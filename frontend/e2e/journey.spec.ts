@@ -3,6 +3,12 @@ import { expectAccessible, field, openDemoProject, openRepository, signIn } from
 
 test.describe.configure({ mode: 'serial' })
 
+test('no other site can frame a page that approves changes', async ({ page }) => {
+  const response = await page.goto('/')
+  expect(response?.headers()['x-frame-options']).toBe('DENY')
+  expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'none'")
+})
+
 test('connect a repository, pick a commit, watch the analysis live, read the report', async ({ page }) => {
   await signIn(page, 'owner')
   await expectAccessible(page, 'overview')
