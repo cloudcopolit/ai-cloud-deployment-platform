@@ -254,6 +254,6 @@ def look_at_branches(db: Session, github: GitHubClient) -> int:
         [commit] = upsert_commits(db, repository, branch, head)
         live = live_deployment(db, environment.id)
         if live is None or live.commit_id != commit.id:
-            service.queue(db, environment, repository, commit, name)
+            service.follow(db, environment, repository, commit, name)
         db.commit()
     return looked

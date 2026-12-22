@@ -305,6 +305,8 @@ def resolve_commit(
         if known is not None:
             return known
         info = github.get_commit(repo.owner, repo.name, sha)
+        if not github.on_branch(repo.owner, repo.name, branch.name, sha):
+            raise BadRequest(f"Commit {sha[:7]} is not on the branch '{branch.name}'.")
         return upsert_commits(db, repo, branch, [info])[0]
     head = github.list_commits(repo.owner, repo.name, branch.name, 1)
     if not head:

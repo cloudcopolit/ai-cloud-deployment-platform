@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import quote
 
 import httpx
 import jwt
@@ -360,6 +361,15 @@ class GitHubClient:
             return mirror.get_commit(owner, name, ref)
         data, _, _ = self._get_json(owner, name, f"/repos/{owner}/{name}/commits/{ref}")
         return self._commit_info(data)
+
+    def on_branch(self, owner: str, name: str, branch: str, sha: str) -> bool:
+        """Whether the branch holds this commit. GitHub answers for commits of every fork as if
+        they were the repository's own, so a commit somebody names has to be looked for here."""
+        if mirror := self._route(owner):
+            return mirror.on_branch(owner, name, branch, sha)
+        pair = f"{quote(branch, safe='/')}...{sha}"
+        data, _, _ = self._get_json(owner, name, f"/repos/{owner}/{name}/compare/{pair}")
+        return data["status"] in {"identical", "behind"}
 
     @staticmethod
     def _commit_info(c: dict[str, Any]) -> CommitInfo:

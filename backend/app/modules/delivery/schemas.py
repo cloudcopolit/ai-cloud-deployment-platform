@@ -54,10 +54,20 @@ class DeliveryCheck(BaseModel):
     state: Literal["pending", "passed", "failed"]
 
 
+class DeliveryRequest(BaseModel):
+    """Which code to bring. Empty: the newest commit of the branch the environment follows."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # another commit of the same branch, e.g. the one a pipeline has just tested
+    commit_sha: str | None = Field(None, pattern=r"^[0-9a-f]{40}$")
+
+
 class DeliveryRead(BaseModel):
     """The way of one commit into the environment."""
 
     id: UUID
+    environment_id: UUID
     status: str
     terminal: bool
     reason: str | None = None

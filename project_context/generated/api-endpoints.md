@@ -62,7 +62,8 @@
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
-| POST | `/environments/{environment_id}/deliveries` |  | Deploy the newest commit of the branch the environment follows. |
+| GET | `/deliveries/{delivery_id}` |  | Get Delivery By Id |
+| POST | `/environments/{environment_id}/deliveries` |  | Deploy the newest commit of the branch the environment follows, or the one that is named. Poll GET /deliveries/{id}. |
 | GET | `/environments/{environment_id}/delivery` |  | The environment's rule for new code, and what the latest commits led to. |
 | PUT | `/environments/{environment_id}/delivery` | DeliveryRule | Set Delivery Rule |
 

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.config import settings
-from app.core.errors import BadRequest, Conflict
+from app.core.errors import BadRequest, Conflict, NotFound
 from app.integrations.github_app import GitHubClient
 from app.models import Branch, Commit, Delivery, Deployment, Environment, Project, Repository, User
 from app.models.delivery import OPEN_DELIVERIES
@@ -20,6 +20,7 @@ from app.modules.delivery.schemas import (
     DeliveryCheck,
     DeliveryOverview,
     DeliveryRead,
+    DeliveryRequest,
     DeliveryRule,
     stored,
 )
@@ -44,6 +45,7 @@ def has_webhook(repository: Repository) -> bool:
 def _read(delivery: Delivery, commit: Commit, deployment: Deployment | None) -> DeliveryRead:
     return DeliveryRead(
         id=delivery.id,
+        environment_id=delivery.environment_id,
         status=delivery.status,
         terminal=delivery.status not in OPEN_DELIVERIES,
         reason=delivery.reason,
@@ -96,6 +98,15 @@ def get_delivery(db: Session, environment_id: uuid.UUID, user: User) -> Delivery
 
 
 # ───────────────────────── the rule ─────────────────────────
+def get_one(db: Session, delivery_id: uuid.UUID, user: User) -> DeliveryRead:
+    delivery = db.get(Delivery, delivery_id)
+    if delivery is None:
+        raise NotFound("Delivery not found.")
+    environment_for(db, delivery.environment_id, user)
+    deployment = db.get(Deployment, delivery.deployment_id) if delivery.deployment_id else None
+    return _read(delivery, db.get_one(Commit, delivery.commit_id), deployment)
+
+
 def set_rule(
     db: Session,
     environment_id: uuid.UUID,
@@ -145,6 +156,22 @@ def _supersede(
         older.completed_at = datetime.now(UTC)
 
 
+def follow(
+    db: Session, environment: Environment, repository: Repository, commit: Commit, branch: str
+) -> bool:
+    """Take a commit nobody asked for by hand, unless it came last time already."""
+    latest = db.scalar(
+        select(Delivery.commit_id)
+        .where(Delivery.environment_id == environment.id)
+        .order_by(Delivery.created_at.desc(), Delivery.id.desc())
+        .limit(1)
+    )
+    if latest == commit.id:
+        return False
+    queue(db, environment, repository, commit, branch)
+    return True
+
+
 def queue(
     db: Session,
     environment: Environment,
@@ -153,17 +180,8 @@ def queue(
     branch: str,
     *,
     requested_by: uuid.UUID | None = None,
-) -> Delivery | None:
-    """Start the way of a commit into an environment. The same commit is not taken twice in a
-    row. The caller commits."""
-    latest = db.scalar(
-        select(Delivery)
-        .where(Delivery.environment_id == environment.id)
-        .order_by(Delivery.created_at.desc(), Delivery.id.desc())
-        .limit(1)
-    )
-    if requested_by is None and latest is not None and latest.commit_id == commit.id:
-        return None
+) -> Delivery:
+    """Start the way of a commit into an environment. The caller commits."""
     _supersede(db, environment.id, f"Commit {commit.sha[:7]} is newer.")
     now = datetime.now(UTC)
     delivery = Delivery(
@@ -199,15 +217,19 @@ def follow_push(db: Session, repository: Repository, branch: str, commit: Commit
     for environment in environments:
         source = live_repository(db, environment.id)
         if source is not None and source.id == repository.id:
-            queued += queue(db, environment, repository, commit, branch) is not None
+            queued += follow(db, environment, repository, commit, branch)
     return queued
 
 
 def deliver_now(
-    db: Session, github: GitHubClient, environment_id: uuid.UUID, user: User
-) -> DeliveryOverview:
-    """Bring the newest commit of the branch, without waiting for a push. The same checks and
-    the same approval apply."""
+    db: Session,
+    github: GitHubClient,
+    environment_id: uuid.UUID,
+    user: User,
+    data: DeliveryRequest,
+) -> DeliveryRead:
+    """Bring a commit of the branch, without waiting for a push. The same checks and the same
+    approval apply."""
     environment, project = environment_for(db, environment_id, user, "deploy")
     if project.status != "ACTIVE":
         raise Conflict("The project is archived; it accepts no new work.")
@@ -218,7 +240,7 @@ def deliver_now(
             "that, new code follows the design you approved."
         )
     branch = stored(environment.delivery).branch or repository.default_branch
-    commit = resolve_commit(db, github, repository, branch, None)
-    queue(db, environment, repository, commit, branch, requested_by=user.id)
+    commit = resolve_commit(db, github, repository, branch, data.commit_sha)
+    delivery = queue(db, environment, repository, commit, branch, requested_by=user.id)
     db.commit()
-    return _overview(db, environment)
+    return _read(delivery, commit, None)

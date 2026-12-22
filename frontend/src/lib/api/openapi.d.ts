@@ -363,6 +363,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deliveries/{delivery_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Delivery By Id */
+        get: operations["get_delivery_by_id_deliveries__delivery_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deployments/{deployment_id}": {
         parameters: {
             query?: never;
@@ -506,10 +523,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Deliver Newest Commit
-         * @description Deploy the newest commit of the branch the environment follows.
+         * Deliver Commit
+         * @description Deploy the newest commit of the branch the environment follows, or the one that is named.
+         *     Poll GET /deliveries/{id}.
          */
-        post: operations["deliver_newest_commit_environments__environment_id__deliveries_post"];
+        post: operations["deliver_commit_environments__environment_id__deliveries_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1985,6 +2003,11 @@ export interface components {
             /** Deployment Status */
             deployment_status?: string | null;
             /**
+             * Environment Id
+             * Format: uuid
+             */
+            environment_id: string;
+            /**
              * Id
              * Format: uuid
              */
@@ -2000,6 +2023,14 @@ export interface components {
             status: string;
             /** Terminal */
             terminal: boolean;
+        };
+        /**
+         * DeliveryRequest
+         * @description Which code to bring. Empty: the newest commit of the branch the environment follows.
+         */
+        DeliveryRequest: {
+            /** Commit Sha */
+            commit_sha?: string | null;
         };
         /**
          * DeliveryRule
@@ -3917,6 +3948,37 @@ export interface operations {
             };
         };
     };
+    get_delivery_by_id_deliveries__delivery_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                delivery_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_deployment_deployments__deployment_id__get: {
         parameters: {
             query?: never;
@@ -4206,7 +4268,7 @@ export interface operations {
             };
         };
     };
-    deliver_newest_commit_environments__environment_id__deliveries_post: {
+    deliver_commit_environments__environment_id__deliveries_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4215,7 +4277,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeliveryRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
@@ -4223,7 +4289,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DeliveryOverview"];
+                    "application/json": components["schemas"]["DeliveryRead"];
                 };
             };
             /** @description Validation Error */

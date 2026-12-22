@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import uuid
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
@@ -488,10 +489,26 @@ def test_an_environment_that_is_gone_gets_no_new_code(world: World) -> None:
 # ───────────────────────── by hand, and without a webhook ─────────────────────────
 def test_a_person_can_ask_for_the_newest_code(world: World) -> None:
     sha = remote(world).add_commit("main", "without a webhook", NEW_CODE)
-    answer = world.post(f"/environments/{world.environment.id}/deliveries", status=202)
-    assert (answer["recent"][0]["commit_sha"], answer["recent"][0]["automatic"]) == (sha, False)
+    address = f"/environments/{world.environment.id}/deliveries"
+    answer = world.post(address, status=202)
+    assert (answer["commit_sha"], answer["automatic"]) == (sha, False)
+    assert world.get(f"/deliveries/{answer['id']}") == newest(world)
+    missing = world.client.get(f"/deliveries/{uuid.uuid4()}", headers=world.h)
+    assert missing.status_code == 404
     world.db.execute(update(Delivery).values(created_at=now() - timedelta(minutes=2)))
     assert settle(world)["deployment_status"] == "AWAITING_APPROVAL"
+
+
+def test_a_pipeline_names_the_commit_it_tested(world: World) -> None:
+    address = f"/environments/{world.environment.id}/deliveries"
+    tested = remote(world).add_commit("main", "tested", NEW_CODE)
+    remote(world).add_commit("main", "not tested yet", NEW_CODE | {"new.py": "x = 1"})
+    assert world.post(address, {"commit_sha": tested}, 202)["commit_sha"] == tested
+    # GitHub finds commits of forks and other branches too
+    elsewhere = remote(world).add_commit("feature", "somebody else's", NEW_CODE)
+    refused = world.post(address, {"commit_sha": elsewhere}, 400)
+    assert "is not on the branch 'main'" in refused["error"]["message"]
+    world.post(address, {"commit_sha": "main"}, 422)
 
 
 def test_branches_are_looked_at_when_nobody_tells(world: World) -> None:

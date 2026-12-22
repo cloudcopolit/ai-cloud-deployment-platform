@@ -11,7 +11,7 @@ export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string
   PLANNING: { label: 'Planning', sentence: 'Working out exactly what will change in your account.', tone: 'info' },
   AWAITING_APPROVAL: {
     label: 'Waiting for approval',
-    sentence: 'The plan is ready. Nothing changes until an admin or owner approves it.',
+    sentence: 'The plan is ready. Nothing changes until somebody approves it.',
     tone: 'warn'
   },
   BLOCKED: { label: 'Blocked', sentence: 'The plan breaks a rule, so it cannot be approved.', tone: 'bad' },

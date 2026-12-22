@@ -68,7 +68,7 @@ async function NewDeployment({ params, searchParams }: { params: Params; searchP
           </Link>
         </Notice>
       ) : !canDeploy ? (
-        <Notice tone="warning" title="An admin or owner of the team has to deploy">
+        <Notice tone="warning" title="Your role does not deploy here">
           A deployment changes the team&apos;s AWS account.
         </Notice>
       ) : (

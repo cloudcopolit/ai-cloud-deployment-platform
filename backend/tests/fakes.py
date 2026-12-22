@@ -197,6 +197,11 @@ class FakeGitHub:
                     if c["sha"] == commit_match.group(1):
                         return httpx.Response(200, json=c)
             return httpx.Response(422, json={"message": "No commit found for SHA"})
+        compare = re.match(r"^/compare/(.+)\.\.\.([0-9a-f]{40})$", rest)
+        if compare:
+            shas = [c["sha"] for c in repo.commits.get(compare.group(1), [])]
+            status = "behind" if compare.group(2) in shas else "diverged"
+            return httpx.Response(200, json={"status": status})
         contents_match = re.match(r"^/contents/(.+)$", rest)
         if contents_match:
             content = repo.files.get(query.get("ref", ""), {}).get(contents_match.group(1))

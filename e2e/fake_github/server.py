@@ -133,6 +133,10 @@ class Handler(BaseHTTPRequestHandler):
                     if c["sha"] == commit.group(1):
                         return self._json(200, c)
             return self._json(422, {"message": "No commit found for SHA"})
+        compare = re.match(r"^/compare/(.+)\.\.\.([0-9a-f]{40})$", rest)
+        if compare:
+            shas = [c["sha"] for c in repo["branches"].get(compare.group(1), [])]
+            return self._json(200, {"status": "behind" if compare.group(2) in shas else "diverged"})
         tree = re.match(r"^/git/trees/([0-9a-f]{40})$", rest)
         if tree and tree.group(1) in repo["trees"]:
             files = repo["trees"][tree.group(1)]

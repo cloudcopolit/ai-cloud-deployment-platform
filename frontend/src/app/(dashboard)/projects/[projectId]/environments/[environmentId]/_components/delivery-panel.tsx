@@ -14,6 +14,7 @@ import type { ApiFailure } from '@/lib/api/result'
 import {
   DELIVERY_APPROVALS,
   DeliveryOverviewSchema,
+  DeliverySchema,
   type Delivery,
   type DeliveryOverview,
   type DeliveryRule
@@ -200,15 +201,24 @@ export function DeliveryPanel({
   )
   usePoll(refresh, { enabled: moving || overview.rule.on_push, maxMs: moving ? 6000 : 30_000 })
 
-  async function send(method: 'PUT' | 'POST', address: string, body?: DeliveryRule) {
+  async function save(rule: DeliveryRule) {
     setBusy(true)
     setFailure(null)
     setSaved(false)
-    const result = await apiFetch(`${path}/${address}`, DeliveryOverviewSchema, { method, body })
+    const result = await apiFetch(`${path}/delivery`, DeliveryOverviewSchema, { method: 'PUT', body: rule })
     setBusy(false)
     if (!result.ok) return setFailure(result)
     setOverview(result.data)
-    setSaved(method === 'PUT')
+    setSaved(true)
+  }
+
+  async function deployNewest() {
+    setBusy(true)
+    setFailure(null)
+    const started = await apiFetch(`${path}/deliveries`, DeliverySchema, { method: 'POST' })
+    setBusy(false)
+    if (!started.ok) return setFailure(started)
+    setOverview((old) => ({ ...old, recent: [started.data, ...old.recent] }))
   }
 
   if (!overview.repository)
@@ -225,7 +235,7 @@ export function DeliveryPanel({
         description={`From ${overview.repository}`}
         actions={
           canDeploy ? (
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void send('POST', 'deliveries')}>
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void deployNewest()}>
               Deploy the newest commit
             </Button>
           ) : null
@@ -251,7 +261,7 @@ export function DeliveryPanel({
           overview={overview}
           environmentName={environmentName}
           disabled={!canAdmin || busy}
-          onSave={(rule) => void send('PUT', 'delivery', rule)}
+          onSave={(rule) => void save(rule)}
         />
         <p role="status" className="text-sm text-success">
           {saved ? 'Saved.' : ''}
