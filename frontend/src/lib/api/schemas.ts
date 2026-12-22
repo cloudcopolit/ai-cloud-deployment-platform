@@ -3,10 +3,18 @@ import { z } from 'zod'
 /* Mirrors of backend response schemas. Parsing at the boundary means a backend change shows
  * up as an explicit error state instead of a silently broken screen. */
 
+export const ROLES = ['OWNER', 'ADMIN', 'DEVELOPER', 'APPROVER', 'BILLING', 'VIEWER'] as const
+export const RoleSchema = z.enum(ROLES)
+export type Role = z.infer<typeof RoleSchema>
+
+/** What the signed-in person may do in one place; unknown names of a newer API are kept. */
+export const PermissionsSchema = z.array(z.string())
+
 export const TeamSchema = z.object({
   id: z.string(),
   name: z.string(),
-  role: z.enum(['OWNER', 'ADMIN', 'MEMBER']),
+  role: RoleSchema,
+  permissions: PermissionsSchema,
   created_at: z.string(),
   member_count: z.number(),
   project_count: z.number(),
@@ -23,7 +31,9 @@ export const ProjectSchema = z.object({
   status: z.enum(['ACTIVE', 'ARCHIVED']),
   created_at: z.string(),
   updated_at: z.string(),
-  repository_count: z.number()
+  repository_count: z.number(),
+  /** only in the answer about one project */
+  permissions: PermissionsSchema.nullable()
 })
 export type Project = z.infer<typeof ProjectSchema>
 
@@ -490,6 +500,9 @@ export const EnvironmentSchema = z.object({
   size: EnvironmentSizeSchema,
   settings: EnvironmentSettingsSchema,
   protected: z.boolean(),
+  restricted: z.boolean(),
+  four_eyes: z.boolean(),
+  permissions: PermissionsSchema,
   created_at: z.string(),
   updated_at: z.string(),
   pending_settings: z.array(z.string()),
@@ -609,6 +622,9 @@ export const DeploymentSchema = DeploymentSummarySchema.extend({
   architecture_version_id: z.string(),
   /** the analysis of the deployed commit; its design may come from an older one */
   analysis_id: z.string(),
+  permissions: PermissionsSchema,
+  /** the reader's role does not show logs and addresses here */
+  details_hidden: z.boolean(),
   /** AUTO: it followed new code by itself */
   trigger_type: z.string(),
   cancel_requested: z.boolean(),
@@ -733,3 +749,81 @@ export const DeliveryOverviewSchema = z.object({
   recent: z.array(DeliverySchema)
 })
 export type DeliveryOverview = z.infer<typeof DeliveryOverviewSchema>
+
+// ───────────── people, tokens and the audit log of a team ─────────────
+export const TeamMemberSchema = z.object({
+  user_id: z.string(),
+  name: z.string().nullable(),
+  email: z.string().nullable(),
+  avatar_url: z.string().nullable(),
+  role: RoleSchema,
+  joined_at: z.string()
+})
+export type TeamMember = z.infer<typeof TeamMemberSchema>
+
+export const InvitationSchema = z.object({
+  id: z.string(),
+  email: z.string().nullable(),
+  github_login: z.string().nullable(),
+  role: RoleSchema,
+  expires_at: z.string()
+})
+export type Invitation = z.infer<typeof InvitationSchema>
+export const InvitationCreatedSchema = InvitationSchema.extend({ link: z.string() })
+
+export const InvitationPreviewSchema = z.object({
+  team_name: z.string(),
+  invited_by: z.string().nullable(),
+  role: RoleSchema,
+  person: z.string(),
+  is_you: z.boolean()
+})
+export type InvitationPreview = z.infer<typeof InvitationPreviewSchema>
+export const JoinedTeamSchema = z.object({ team_id: z.string() })
+
+/** Another role for one member in one project or environment. */
+export const RoleExceptionSchema = z.object({
+  id: z.string(),
+  user_id: z.string(),
+  user_name: z.string().nullable(),
+  project_name: z.string(),
+  environment_name: z.string().nullable(),
+  role: RoleSchema
+})
+export type RoleException = z.infer<typeof RoleExceptionSchema>
+
+export const ApiTokenSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  prefix: z.string(),
+  scopes: z.array(z.string()),
+  user_id: z.string(),
+  user_name: z.string().nullable(),
+  expires_at: z.string(),
+  last_used_at: z.string().nullable()
+})
+export type ApiToken = z.infer<typeof ApiTokenSchema>
+export const ApiTokenCreatedSchema = ApiTokenSchema.extend({ token: z.string() })
+
+export const TeamAuditEntrySchema = z.object({
+  id: z.string(),
+  created_at: z.string(),
+  action: z.string(),
+  actor_name: z.string().nullable(),
+  target_type: z.string(),
+  target_id: z.string().nullable(),
+  target_name: z.string().nullable(),
+  ip: z.string().nullable(),
+  details: z.record(z.string(), z.unknown())
+})
+export type TeamAuditEntry = z.infer<typeof TeamAuditEntrySchema>
+export const AuditPageSchema = z.object({ entries: z.array(TeamAuditEntrySchema), next: z.string().nullable() })
+export type AuditPage = z.infer<typeof AuditPageSchema>
+export const AuditActionsSchema = z.object({ actions: z.array(z.string()) })
+export const AuditVerificationSchema = z.object({
+  intact: z.boolean(),
+  entries: z.number(),
+  broken_entry_id: z.string().nullable(),
+  checked_at: z.string()
+})
+export type AuditVerification = z.infer<typeof AuditVerificationSchema>

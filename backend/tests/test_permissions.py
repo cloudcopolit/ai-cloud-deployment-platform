@@ -94,7 +94,9 @@ def test_two_people_where_the_environment_asks_for_it(world: World) -> None:
     decision = {"decision": "APPROVED", "plan_hash": plan}
     address = f"/deployments/{created['id']}/approve"
     assert "needs two people" in world.post(address, decision, 403)["error"]["message"]
-    assert status(world, join(world, "ADMIN"), "POST", address, decision) == 200
+    admin = join(world, "ADMIN")
+    assert status(world, admin, "PATCH", path, {"four_eyes": False}) == 403
+    assert status(world, admin, "POST", address, decision) == 200
 
 
 def test_whoever_asked_may_still_say_no(world: World) -> None:

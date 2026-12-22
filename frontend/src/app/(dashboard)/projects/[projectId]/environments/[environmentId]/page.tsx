@@ -73,8 +73,6 @@ async function EnvironmentContent({ params, searchParams }: { params: Params; se
         domain={domain}
         deployments={deployments.ok ? deployments.data : []}
         accounts={accounts.ok ? accounts.data.filter((a) => a.status === 'ACTIVE') : []}
-        canAdmin={context.data.canAdmin}
-        isOwner={context.data.isOwner}
         initialTab={tabFrom(tab)}
       />
     </>

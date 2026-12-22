@@ -6,7 +6,7 @@ export const API = process.env.E2E_API_URL ?? 'http://localhost:8100'
 export const USERS = {
   owner: 'Alice — OWNER of Acme Startup',
   admin: 'Bob — ADMIN of Acme Startup',
-  member: 'Carol — MEMBER of Acme Startup'
+  member: 'Carol — DEVELOPER of Acme Startup'
 } as const
 
 export async function signIn(page: Page, who: keyof typeof USERS) {

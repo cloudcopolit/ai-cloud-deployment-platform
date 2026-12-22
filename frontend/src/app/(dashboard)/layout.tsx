@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { apiGet } from '@/lib/api/server'
 import { GitHubAccessSchema, ProjectSchema, TeamSchema } from '@/lib/api/schemas'
 import { getCurrentUser } from '@/lib/session'
+import { PendingInvitation } from './_components/pending-invitation'
 import { DashboardSidebar } from './_components/dashboard-sidebar'
 
 // a customer's pages are never for search engines
@@ -31,6 +32,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <ThemeToggle />
         </header>
         <main id="main" className="mx-auto w-full max-w-7xl flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
+          <PendingInvitation />
           {children}
         </main>
       </div>

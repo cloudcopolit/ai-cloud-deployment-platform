@@ -12,6 +12,7 @@ import type {
   Estimate,
   Variables
 } from '@/lib/api/schemas'
+import { may } from '@/lib/permissions'
 import { DeliveryPanel } from './delivery-panel'
 import { DomainPanel } from './domain-panel'
 import { OverviewPanel } from './overview-panel'
@@ -35,8 +36,6 @@ export function EnvironmentTabs({
   domain,
   deployments,
   accounts,
-  canAdmin,
-  isOwner,
   initialTab
 }: {
   environment: Environment
@@ -46,10 +45,9 @@ export function EnvironmentTabs({
   domain: ApiResult<Domain | null>
   deployments: DeploymentSummary[]
   accounts: AwsAccount[]
-  canAdmin: boolean
-  isOwner: boolean
   initialTab: TabName
 }) {
+  const canAdmin = may(environment, 'environments')
   // the address keeps the tab, so a link or a reload opens the same one
   function remember(tab: string) {
     window.history.replaceState(null, '', tab === 'overview' ? window.location.pathname : `?tab=${tab}`)
@@ -69,7 +67,6 @@ export function EnvironmentTabs({
           environment={environment}
           pendingVariables={variables.ok && variables.data.pending}
           deployments={deployments}
-          canAdmin={canAdmin}
         />
       </TabsContent>
       <TabsContent value="delivery">
@@ -80,6 +77,7 @@ export function EnvironmentTabs({
             environmentName={environment.name}
             initial={delivery.data}
             canAdmin={canAdmin}
+            canDeploy={may(environment, 'deploy')}
           />
         ) : (
           <ErrorState failure={delivery} />
@@ -87,7 +85,7 @@ export function EnvironmentTabs({
       </TabsContent>
       <TabsContent value="variables">
         {variables.ok ? (
-          <VariablesPanel environmentId={environment.id} initial={variables.data} canAdmin={canAdmin} />
+          <VariablesPanel environmentId={environment.id} initial={variables.data} canAdmin={may(environment, 'variables')} />
         ) : (
           <ErrorState failure={variables} />
         )}
@@ -99,7 +97,7 @@ export function EnvironmentTabs({
           estimate={estimate}
           accounts={accounts}
           canAdmin={canAdmin}
-          isOwner={isOwner}
+          isOwner={may(environment, 'own')}
         />
       </TabsContent>
       <TabsContent value="domain">

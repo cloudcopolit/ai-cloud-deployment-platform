@@ -3022,6 +3022,8 @@ export interface components {
             plan_hash?: string | null;
             /** Target Id */
             target_id?: string | null;
+            /** Target Name */
+            target_name?: string | null;
             /** Target Type */
             target_type: string;
         };

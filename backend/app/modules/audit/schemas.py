@@ -14,6 +14,7 @@ class TeamAuditEntry(BaseModel):
     actor_name: str | None = None
     target_type: str
     target_id: str | None = None
+    target_name: str | None = None  # of a person: whose role changed, who was removed
     plan_hash: str | None = None
     ip: str | None = None
     details: dict[str, Any] = {}

@@ -308,6 +308,25 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Decision.** GitHub's archive of a commit has no submodules, so CloudPilot adds them to the build: at most ten, at the commits the repository points to. They are requested without any credential.
 **Why.** A repository names its submodules itself. If CloudPilot used its App or token, anybody could name a stranger's private repository on which the App is installed and receive its content in a build. Private submodules stay out, and the build says so.
 
+## ADR-052 · A role is a set of permissions, and it can differ per project and environment — Accepted (2026-12-23, amends ADR-003 and ADR-019)
+**Context.** Three ranked roles (member, admin, owner) could not say "may deploy to dev but only look at production", "approves and changes nothing", or "sees invoices and no logs". Customers also ask that nobody approves their own change.
+**Decision.** Services ask for one of twelve permissions (`core/permissions.py`), never for a role. Six roles are named sets of them: owner, admin, developer, approver, billing, viewer.
+- *Exceptions.* A person can have another role in one project or in one environment. The closest one counts. Owners have no exceptions, so a team cannot lock itself out.
+- *Restricted environments.* An option per environment, off by default, on every paid plan: variables, logs and resource addresses show only to admins and to people who were given a role in that environment.
+- *Two people.* An option per environment, off by default: whoever asked for a deployment cannot approve it. Switching it off needs an owner, because an admin could otherwise approve alone in two steps.
+- *The API says what the caller may do.* Teams, projects, environments and deployments carry `permissions`; the UI shows actions from that list and holds no rules of its own.
+**Alternatives.** Custom roles made by the customer (more to explain and to test; the permission list makes them possible later without a migration of the services); a policy engine such as Cedar or OpenFGA (another service and language for twelve permissions); row-level security in PostgreSQL (does not express "may see but not approve", still a candidate as a second wall); keeping ranks (cannot express an approver).
+**Consequences.** A new route has to name its permission, and a test walks through every route with a read-only token to prove that nothing changes. Former members became developers, who can now set variables; the release notes have to say so.
+
+## ADR-053 · Access without a password: invitations and API tokens — Accepted (2026-12-23)
+**Context.** Sign-in is GitHub only. People have to get into a team, and pipelines and the command line have to call the API without a browser.
+**Decision.** Both are random 256-bit values of which CloudPilot stores only the SHA-256 hash and shows the value once. A fast hash is enough: nobody can guess 256 random bits.
+- *Invitations* are for one person, named by verified email address or GitHub login, once, for seven days. The key stands behind the `#` of the link, which browsers do not send, so it is in no log on the way. Somebody else who opens the link learns the team's name and cannot join. There is no email sending yet: the inviter passes the link on.
+- *API tokens* (`cpt_`) act in the name of the person who made them, in one team, with at most the rights of the scopes (`read`, `deploy`, `variables`, `approve`) and of the person at that moment. They end after at most a year, when they are revoked, and when the person leaves the team. A token cannot manage members, tokens, connections or environments.
+- `approve` is a separate scope with a warning, because it lets a machine change an AWS account.
+**Alternatives.** Service accounts that belong to no person (needed later for large teams; until then every action in the audit log has a human behind it); OIDC from GitHub Actions to CloudPilot instead of a stored token (better for pipelines, planned: it needs no new permission model); OAuth device flow for the command line (planned with the same tokens underneath); JWTs as API tokens (cannot be revoked without a list, and then they are database rows anyway).
+**Consequences.** The prefix lets secret scanners find leaked tokens. Requests with a bearer token skip the check of the `Origin` header, which protects cookies, and their cookie is ignored.
+
 ---
 
 ## Template

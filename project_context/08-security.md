@@ -25,11 +25,13 @@
 | `dev-login` | exists only when `ENVIRONMENT=development` (404 otherwise, test-covered) |
 
 
-## 3. Authorization 📋
+## 3. Authorization ✅
 
-- `require_team_role(min_role)` dependency: reads `team_members.role` **from the DB on every request** (roles can change while a token is valid).
-- Role matrix: `03` §4. Default deny: an endpoint without an explicit role check is a bug.
-- **Tenant isolation:** every query on a team-owned entity must be scoped by the caller's team membership. Use one helper (`get_project_for_user(db, user, project_id, min_role)`) so no router builds its own query. Return **404, not 403**, for objects of other teams (no existence leak).
+- `require(db, user, team_id, permission, …)` reads the role and its exceptions **from the DB on every request** (they can change while a session is valid). ADR-052.
+- Which role has which permission: `03` §4. Default deny: an endpoint without an explicit permission is a bug; a test walks through every route with a read-only token.
+- **Restricted environments** hide variables, logs and resource addresses from everyone without a role in them. **Two people**: whoever asked for a deployment cannot approve it, also not through a standing approval. Both are options per environment; the second one and the protection from being destroyed can only be lifted by an owner.
+- **Invitations and API tokens** (ADR-053) are 256 random bits, stored as a hash, shown once, and end by themselves. The key of an invitation stands behind the `#` of its link and reaches no log.
+- **Tenant isolation:** every query on a team-owned entity must be scoped by the caller's team membership. Use one helper (`get_project_for_user(db, user, project_id, permission)`) so no router builds its own query. Return **404, not 403**, for objects of other teams (no existence leak).
 - 💡 Test: for each endpoint, a user from team B gets 404 on team A's resource (parametrized "IDOR" test).
 - Plan limits (`plans.limits`) are enforced in services, not routers.
 
@@ -137,7 +139,7 @@ Only modules from this repository run in OpenTofu, with a provider baked into th
 | T1 | Stolen JWT / XSS reads token | L | H | HttpOnly cookie, short expiry, CSP on frontend | ✅/💡 |
 | T2 | CSRF state-changing request | M | M | SameSite=Lax + Origin check | ✅ |
 | T3 | IDOR: user reads other team's project | M | H | central scoped getters + tests | ✅ |
-| T4 | Privilege escalation (MEMBER approves deploy) | M | H | `require_team_role`, DB-read role | ✅ |
+| T4 | Privilege escalation (developer approves a deployment) | M | H | permission checked in the service, role read from the DB, two-person option | ✅ |
 | T5 | Confused deputy on AssumeRole | M | **Critical** | unique server-generated External ID | ✅ |
 | T6 | Leaked GitHub App key | L | H | secret manager, rotation, minimal perms | 💡 |
 | T7 | Forged webhook | M | M | HMAC verify, replay guard | ✅ |

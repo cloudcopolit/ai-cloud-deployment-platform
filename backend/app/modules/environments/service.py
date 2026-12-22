@@ -319,8 +319,9 @@ def update_environment(
     data: EnvironmentUpdateRequest,
     request: Request | None = None,
 ) -> EnvironmentRead:
-    # lifting the protection is the one change that needs an OWNER
-    needed: Permission = "own" if data.protected is False else "environments"
+    # an admin who could lift these alone would be the one person they protect against
+    lifted = data.protected is False or data.four_eyes is False
+    needed: Permission = "own" if lifted else "environments"
     environment, project = environment_for(db, environment_id, user, needed)
     changes: list[str] = []
     if data.aws_account_id is not None and data.aws_account_id != environment.aws_account_id:

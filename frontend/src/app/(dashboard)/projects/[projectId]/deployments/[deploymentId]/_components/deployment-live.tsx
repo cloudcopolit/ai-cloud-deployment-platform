@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useState } from 'react'
 import { Check, ExternalLink, RotateCw, X } from 'lucide-react'
 
-import { ErrorState } from '@/components/app/states'
+import { ErrorState, Notice } from '@/components/app/states'
 import { DeploymentBadge, EnvironmentBadge } from '@/components/deployments/badges'
 import { Panel } from '@/components/deployments/panel'
 import { ChangesPanel, CostPanel, RulesPanel } from '@/components/deployments/plan-review'
@@ -25,6 +25,7 @@ import {
 import { hasReason, shortId } from '@/lib/deployments/helpers'
 import { deploymentStatus, visibleSteps } from '@/lib/deployments/status'
 import { formatDuration, shortSha } from '@/lib/format'
+import { may } from '@/lib/permissions'
 import { useNow } from '@/lib/use-now'
 import { usePoll } from '@/lib/use-poll'
 import { cn } from '@/lib/utils'
@@ -191,16 +192,15 @@ function Evidence({ deployment: d, audit }: { deployment: Deployment; audit: Aud
 export function DeploymentLive({
   initial,
   initialAudit,
-  environments,
-  canAdmin
+  environments
 }: {
   initial: Deployment
   initialAudit: AuditEntry[]
   environments: Environment[]
-  canAdmin: boolean
 }) {
   const router = useRouter()
   const [d, setD] = useState(initial)
+  const canDeploy = may(d, 'deploy')
   const [audit, setAudit] = useState(initialAudit)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -308,14 +308,19 @@ export function DeploymentLive({
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         {/* on a phone the decision comes before the details */}
         <div className="min-w-0 space-y-6 max-xl:order-2">
+          {d.details_hidden ? (
+            <Notice title="Logs and addresses are hidden">
+              {d.environment.name} is restricted. An admin can give you a role in it.
+            </Notice>
+          ) : null}
           <Panel
             title="Steps"
             actions={
-              canAdmin && AGAIN.has(d.status) ? (
+              canDeploy && AGAIN.has(d.status) ? (
                 <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void again()}>
                   <RotateCw aria-hidden /> {busy === 'again' ? 'Starting…' : 'Deploy again'}
                 </Button>
-              ) : canAdmin && CANCELLABLE.has(d.status) ? (
+              ) : canDeploy && CANCELLABLE.has(d.status) ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -334,10 +339,10 @@ export function DeploymentLive({
           <ChangesPanel deployment={d} />
         </div>
         <div className="space-y-6">
-          <ApprovalPanel deployment={d} canAdmin={canAdmin} busy={busy} act={act} />
+          <ApprovalPanel deployment={d} busy={busy} act={act} />
           <CostPanel deployment={d} />
           <RulesPanel deployment={d} />
-          {canAdmin ? <PromotePanel deployment={d} environments={environments} /> : null}
+          {canDeploy ? <PromotePanel deployment={d} environments={environments} /> : null}
         </div>
       </div>
 

@@ -8,13 +8,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
 import { ProjectSchema, type Team } from '@/lib/api/schemas'
+import { may } from '@/lib/permissions'
 
 export function CreateProjectForm({ teams }: { teams: Team[] }) {
   const router = useRouter()
   const nameId = useId()
   const teamId = useId()
   const errorId = useId()
-  const allowed = teams.filter((t) => t.role !== 'MEMBER')
+  const allowed = teams.filter((t) => may(t, 'environments'))
   const [team, setTeam] = useState(allowed[0]?.id ?? '')
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -23,7 +24,7 @@ export function CreateProjectForm({ teams }: { teams: Team[] }) {
   if (allowed.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        Creating projects needs the ADMIN or OWNER role in a team.
+        An admin or owner of the team creates projects.
       </p>
     )
   }

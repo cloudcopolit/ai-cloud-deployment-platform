@@ -56,7 +56,10 @@ def seed_dev_data(db: Session, plans: dict[str, Plan]) -> None:
         db, User, {"github_user_id": "1002"}, {"name": "Bob Developer", "email": "bob@example.com"}
     )
     carol = get_or_create(
-        db, User, {"github_user_id": "1003"}, {"name": "Carol Developer", "email": None}
+        db,
+        User,
+        {"github_user_id": "1003"},
+        {"name": "Carol Developer", "email": None, "github_login": "carol-developer"},
     )  # hidden email
 
     team = get_or_create(db, Team, {"name": "Acme Startup"})

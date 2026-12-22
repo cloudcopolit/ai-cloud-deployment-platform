@@ -66,7 +66,7 @@ flowchart LR
 
 | Domain | Tables | Status |
 |---|---|---|
-| Identity | `users`, `teams`, `team_members` | ✅ |
+| Identity | `users`, `teams`, `team_members`, `role_overrides`, `team_invitations`, `api_tokens` | ✅ |
 | Subscription | `plans`, `subscriptions` | ✅ (missing from ERD) |
 | Project | `projects` | ✅ |
 | Source Control | `repositories`, `branches`, `commits` | ✅ |
@@ -218,4 +218,4 @@ Rule: **every FK gets an index** (the code already does this), plus:
 
 ## 11. Seed & reference data ✅
 
-`seed_reference_data`: `FREE` ($0; 1 project, 3 members, 10 deployments/month) and `STANDARD` ($29; 10 / 10 / 200). `seed_dev_data`: 3 users (OWNER/ADMIN/MEMBER), team "Acme Startup" on FREE, project "Demo Shop", repo `acme/demo-shop`, `main` as deployment branch, 3 commits. Both idempotent (`get_or_create`). 📋 Add seeds for analysis/architecture sample data once those tables exist, so the frontend team can build screens before the AI layer is finished.
+`seed_reference_data`: `FREE` ($0; 1 project, 3 members, 10 deployments/month) and `STANDARD` ($29; 10 / 10 / 200). `seed_dev_data`: 3 users (OWNER/ADMIN/DEVELOPER), team "Acme Startup" on FREE, project "Demo Shop", repo `acme/demo-shop`, `main` as deployment branch, 3 commits. Both idempotent (`get_or_create`). 📋 Add seeds for analysis/architecture sample data once those tables exist, so the frontend team can build screens before the AI layer is finished.

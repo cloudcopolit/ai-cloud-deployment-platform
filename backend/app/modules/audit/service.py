@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -51,7 +51,16 @@ def _query(team_id: UUID, filters: Filters) -> Select[AuditLog, User]:
     return query
 
 
-def _read(row: AuditLog, actor: User | None) -> TeamAuditEntry:
+def _names_of_targets(db: Session, rows: Sequence[AuditLog]) -> dict[str, str]:
+    """The log keeps ids of people, not their names: a name can change or have to be forgotten."""
+    ids = {UUID(row.target_id) for row in rows if row.target_type == "user" and row.target_id}
+    if not ids:
+        return {}
+    people = db.scalars(select(User).where(User.id.in_(ids)))
+    return {str(person.id): person.name or person.email or "" for person in people}
+
+
+def _read(row: AuditLog, actor: User | None, targets: dict[str, str]) -> TeamAuditEntry:
     return TeamAuditEntry(
         id=row.id,
         created_at=row.created_at,
@@ -60,6 +69,7 @@ def _read(row: AuditLog, actor: User | None) -> TeamAuditEntry:
         actor_name=(actor.name or actor.email) if actor else None,
         target_type=row.target_type,
         target_id=row.target_id,
+        target_name=targets.get(row.target_id or "") or None,
         plan_hash=row.plan_hash,
         ip=row.ip,
         details=row.details or {},
@@ -83,7 +93,8 @@ def read_page(
     if before:
         query = query.where(tuple_(AuditLog.created_at, AuditLog.id) < _position(before))
     rows = db.execute(query.limit(limit + 1)).all()
-    shown = [_read(row, actor) for row, actor in rows[:limit]]
+    targets = _names_of_targets(db, [row for row, _ in rows[:limit]])
+    shown = [_read(row, actor, targets) for row, actor in rows[:limit]]
     last = shown[-1] if len(rows) > limit else None
     return AuditPage(
         entries=shown,
@@ -138,7 +149,8 @@ def _as_json_lines(entries: Iterator[TeamAuditEntry]) -> Iterator[str]:
 
 def export(db: Session, team_id: UUID, user: User, filters: Filters, *, as_csv: bool) -> list[str]:
     require(db, user, team_id, "audit")
-    rows = db.execute(_query(team_id, filters).limit(MOST_IN_AN_EXPORT))
-    entries = (_read(row, actor) for row, actor in rows)
+    rows = db.execute(_query(team_id, filters).limit(MOST_IN_AN_EXPORT)).all()
+    targets = _names_of_targets(db, [row for row, _ in rows])
+    entries = (_read(row, actor, targets) for row, actor in rows)
     # built before the answer starts: the connection belongs to the request, not to its reader
     return list(_as_csv(entries) if as_csv else _as_json_lines(entries))

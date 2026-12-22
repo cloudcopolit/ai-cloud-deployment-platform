@@ -22,7 +22,7 @@ import { parseCidrs } from '@/lib/deployments/helpers'
 import { LOG_DAYS, serviceChanges } from '@/lib/deployments/sizes'
 import { formatUsd } from '@/lib/format'
 import { CachePanel, DatabasePanel } from './data-panels'
-import { Field, NumberField } from './fields'
+import { Field, NumberField, Option } from './fields'
 import { ServicesPanel } from './services-panel'
 import { useEstimate } from './use-estimate'
 
@@ -255,6 +255,24 @@ export function SettingsForm({
             </>
           ) : null}
         </Panel>
+        {canAdmin ? (
+          <Panel title="People" description="Both count at once, without a deployment.">
+            <Option
+              title="Two people for every deployment"
+              text="Whoever asks for a deployment cannot approve it. Only an owner can switch this off."
+              checked={e.four_eyes}
+              disabled={busy || (e.four_eyes && !isOwner)}
+              onChange={(four_eyes) => void patch({ four_eyes })}
+            />
+            <Option
+              title="Restrict this environment"
+              text="Variables and logs only for admins, and for people with a role in this environment."
+              checked={e.restricted}
+              disabled={busy}
+              onChange={(restricted) => void patch({ restricted })}
+            />
+          </Panel>
+        ) : null}
         {canAdmin ? (
           <Panel
             title="Protection"

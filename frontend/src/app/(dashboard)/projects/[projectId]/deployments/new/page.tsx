@@ -44,7 +44,7 @@ async function NewDeployment({ params, searchParams }: { params: Params; searchP
   if (!version.ok) return <ErrorState failure={version} />
   if (!context.ok) return <ErrorState failure={context} />
   if (!environments.ok) return <ErrorState failure={environments} />
-  const { project, canAdmin } = context.data
+  const { project, canDeploy } = context.data
   const plan = ArchitecturePlanSchema.safeParse(version.data.architecture_data)
   const accounts = await apiGet(`/teams/${project.team_id}/aws-accounts`, AwsAccountSchema.array())
   const architectureHref = `/projects/${projectId}/architectures/${arch}/versions/${v}`
@@ -67,7 +67,7 @@ async function NewDeployment({ params, searchParams }: { params: Params; searchP
             Back to the architecture
           </Link>
         </Notice>
-      ) : !canAdmin ? (
+      ) : !canDeploy ? (
         <Notice tone="warning" title="An admin or owner of the team has to deploy">
           A deployment changes the team&apos;s AWS account.
         </Notice>

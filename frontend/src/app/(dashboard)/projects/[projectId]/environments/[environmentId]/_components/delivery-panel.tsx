@@ -171,13 +171,15 @@ export function DeliveryPanel({
   environmentId,
   environmentName,
   initial,
-  canAdmin
+  canAdmin,
+  canDeploy
 }: {
   projectId: string
   environmentId: string
   environmentName: string
   initial: DeliveryOverview
   canAdmin: boolean
+  canDeploy: boolean
 }) {
   const [overview, setOverview] = useState(initial)
   const [busy, setBusy] = useState(false)
@@ -222,7 +224,7 @@ export function DeliveryPanel({
         title="Latest commits"
         description={`From ${overview.repository}`}
         actions={
-          canAdmin ? (
+          canDeploy ? (
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void send('POST', 'deliveries')}>
               Deploy the newest commit
             </Button>

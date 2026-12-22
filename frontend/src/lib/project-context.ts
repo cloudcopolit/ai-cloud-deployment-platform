@@ -1,19 +1,15 @@
 import type { ApiResult } from '@/lib/api/result'
-import { ProjectSchema, TeamSchema, type Project } from '@/lib/api/schemas'
+import { ProjectSchema, type Project } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
+import { may } from '@/lib/permissions'
 
-export type ProjectContext = { project: Project; canAdmin: boolean; isOwner: boolean }
+/** `canAdmin`: projects and environments; `canDeploy`: ask for a plan. One environment can differ. */
+export type ProjectContext = { project: Project; canAdmin: boolean; canDeploy: boolean }
 
 /** The project and what the signed-in person may do in it. */
 export async function projectContext(projectId: string): Promise<ApiResult<ProjectContext>> {
-  const [project, teams] = await Promise.all([
-    apiGet(`/projects/${projectId}`, ProjectSchema),
-    apiGet('/teams', TeamSchema.array())
-  ])
+  const project = await apiGet(`/projects/${projectId}`, ProjectSchema)
   if (!project.ok) return project
-  const role = teams.ok ? teams.data.find((team) => team.id === project.data.team_id)?.role : undefined
-  return {
-    ok: true,
-    data: { project: project.data, canAdmin: role === 'OWNER' || role === 'ADMIN', isOwner: role === 'OWNER' }
-  }
+  const { data } = project
+  return { ok: true, data: { project: data, canAdmin: may(data, 'environments'), canDeploy: may(data, 'deploy') } }
 }

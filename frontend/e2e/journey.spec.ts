@@ -181,12 +181,12 @@ test('a site, an API and a worker in one repository become one environment', asy
   await expect(page.getByRole('button', { name: 'Own size for worker' })).toBeVisible()
 })
 
-test('a MEMBER can analyze but cannot connect repositories', async ({ page }) => {
+test('a developer can analyze but cannot connect repositories', async ({ page }) => {
   await signIn(page, 'member')
   await openDemoProject(page)
   await page.getByLabel('GitHub repository URL').fill('https://github.com/e2e/static-site')
   await page.getByRole('button', { name: 'Connect' }).click()
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('requires ADMIN role')
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('may not connect accounts or repositories')
 })
 
 test('another tenant’s project is not found, not forbidden', async ({ page }) => {

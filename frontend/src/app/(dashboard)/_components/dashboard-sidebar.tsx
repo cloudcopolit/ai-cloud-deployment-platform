@@ -7,6 +7,7 @@ import { SpriteIcon } from '@/components/brand/icons'
 import { Logo } from '@/components/brand/logo'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import type { Project, Team } from '@/lib/api/schemas'
+import { ROLE_TEXT } from '@/lib/permissions'
 import type { User } from '@/lib/validations/auth'
 import { LogoutButton } from './logout-button'
 
@@ -74,7 +75,7 @@ export function DashboardSidebar({ user, teams, projects }: DashboardSidebarProp
               <div key={team.id} className="space-y-1">
                 <p className="flex items-center justify-between px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   <span className="truncate">{team.name}</span>
-                  <span className="font-mono normal-case">{team.role.toLowerCase()}</span>
+                  <span className="font-mono normal-case">{ROLE_TEXT[team.role].label.toLowerCase()}</span>
                 </p>
                 {teamProjects.length === 0 ? (
                   <p className="px-3 py-1 text-xs text-muted-foreground">No projects</p>
@@ -95,6 +96,14 @@ export function DashboardSidebar({ user, teams, projects }: DashboardSidebarProp
                     )
                   })
                 )}
+                <Link
+                  href={`/team/${team.id}`}
+                  className={link(`/team/${team.id}`, pathname === `/team/${team.id}`)}
+                  aria-current={pathname === `/team/${team.id}` ? 'page' : undefined}
+                >
+                  <SpriteIcon name="ui-settings" className="size-4" />
+                  <span className="truncate">Members and access</span>
+                </Link>
               </div>
             )
           })}

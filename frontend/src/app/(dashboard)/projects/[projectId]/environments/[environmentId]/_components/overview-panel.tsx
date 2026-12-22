@@ -17,6 +17,7 @@ import type { ApiFailure } from '@/lib/api/result'
 import { DeploymentSchema, type DeploymentSummary, type Environment } from '@/lib/api/schemas'
 import { rollbackCandidates, shortId } from '@/lib/deployments/helpers'
 import { formatRelative, shortSha } from '@/lib/format'
+import { may } from '@/lib/permissions'
 
 function Rollback({ environment, deployments }: { environment: Environment; deployments: DeploymentSummary[] }) {
   const router = useRouter()
@@ -151,13 +152,11 @@ function DangerZone({ environment: e }: { environment: Environment }) {
 export function OverviewPanel({
   environment: e,
   pendingVariables,
-  deployments,
-  canAdmin
+  deployments
 }: {
   environment: Environment
   pendingVariables: boolean
   deployments: DeploymentSummary[]
-  canAdmin: boolean
 }) {
   const waiting = [
     pendingVariables ? 'variables' : null,
@@ -200,8 +199,8 @@ export function OverviewPanel({
           <EmptyState title="No deployments yet" />
         )}
       </section>
-      {canAdmin && e.has_infrastructure ? <Rollback environment={e} deployments={deployments} /> : null}
-      {canAdmin ? <DangerZone environment={e} /> : null}
+      {may(e, 'deploy') && e.has_infrastructure ? <Rollback environment={e} deployments={deployments} /> : null}
+      {may(e, 'environments') ? <DangerZone environment={e} /> : null}
     </div>
   )
 }
