@@ -11,6 +11,8 @@ from uuid import UUID
 from pydantic import Field
 
 from cloudpilot_ai.architecture.grounded_cost import ground_cost_line
+from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS
+from cloudpilot_ai.automation import WEB_APP, WEB_APP_PARTS
 from cloudpilot_ai.aws.doc_ingestor import app_runner_policy_cards
 from cloudpilot_ai.aws.policy_rag import retrieve_policies
 from cloudpilot_ai.aws.vector_rag import (
@@ -573,8 +575,10 @@ def recompute_cost(
     region: str = "us-east-1",
     confidence: float = 0.75,
     workload_profile: WorkloadProfile | None = None,
+    archetype: str | None = None,
 ) -> CostEstimate:
     """Recompute CostEstimate from components so monthly_total always equals sum(lines)."""
+    from cloudpilot_ai.architecture import web_app
     from cloudpilot_ai.architecture.pricing import load_price_table
 
     try:
@@ -587,7 +591,17 @@ def recompute_cost(
     fb_source: Literal["fallback", "fallback_baseline"] = (
         "fallback_baseline" if workload_profile is None else "fallback"
     )
-    lines = [price_component(c, prices, fallback_source=fb_source) for c in components]
+    lines: list[CostLine] = []
+    if archetype == WEB_APP and prices is not None:  # as its stack builds it
+        ours = [
+            c
+            for c in components
+            if c.type in WEB_APP_PARTS
+            and (c.type is not ComponentType.RDS or c.config.get("engine") in ENGINE_VERSIONS)
+        ]
+        lines = web_app.cost_lines(ours, prices)
+        components = [c for c in components if c not in ours]
+    lines += [price_component(c, prices, fallback_source=fb_source) for c in components]
     total = round(sum(line.monthly_usd for line in lines), 2)
     return CostEstimate(
         currency="USD",

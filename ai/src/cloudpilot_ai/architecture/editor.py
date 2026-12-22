@@ -617,6 +617,7 @@ def apply_edits_and_merge(
         pricing_as_of=plan.cost.pricing_as_of,
         region=plan.region,
         confidence=plan.cost.confidence,
+        archetype=plan.archetype,
     )
     cost_delta = round(new_cost.monthly_total - plan.cost.monthly_total, 2)
     if cost_delta != 0:

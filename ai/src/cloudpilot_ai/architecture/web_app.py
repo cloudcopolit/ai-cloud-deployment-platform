@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from uuid import UUID
 
@@ -358,6 +359,52 @@ def _container_component(
     )
 
 
+def shape_of(components: Sequence[Component]) -> Shape:
+    """What a design runs, after somebody may have edited it."""
+    services = [c for c in components if c.type is ComponentType.ECS_SERVICE]
+    # plans from before several services had no path
+    background = frozenset(c.id for c in services if c.config.get("path", "/") is None)
+    database = next((c for c in components if c.type is ComponentType.RDS), None)
+    kinds = {c.type for c in components}
+    return Shape(
+        containers=tuple(c.id for c in services),
+        listening=len(background) < len(services),
+        engine=str(database.config["engine"]) if database else None,
+        cache=ComponentType.ELASTICACHE in kinds,
+        site=ComponentType.S3 in kinds,
+        single=background,
+    )
+
+
+# lines of the estimate that belong to a component with another name
+_PRICED_AT = {
+    "network": ComponentType.VPC,
+    "balancer": ComponentType.NLB,
+    "cdn": ComponentType.CLOUDFRONT,
+    "site": ComponentType.S3,
+    "logs": ComponentType.CLOUDWATCH,
+    "registry": ComponentType.ECR,
+    "database": ComponentType.RDS,
+    "cache": ComponentType.ELASTICACHE,
+    "secrets": ComponentType.SECRETS_MANAGER,
+}
+
+
+def cost_lines(components: Sequence[Component], prices: PriceTable) -> list[CostLine]:
+    """Price of the smallest size, line by line, at the component each line belongs to."""
+    ids = {c.type: c.id for c in components}
+    return [
+        CostLine(
+            component_id=ids.get(_PRICED_AT[line.part], line.part)
+            if line.part in _PRICED_AT
+            else line.part,
+            monthly_usd=line.monthly_usd,
+            basis=line.basis,
+        )
+        for line in estimate(PRESETS["development"], shape_of(components), prices)
+    ]
+
+
 def design(
     report: AnalysisReport, fit: Eligibility, *, source_analysis_id: UUID, prices: PriceTable
 ) -> ArchitecturePlan:
@@ -409,8 +456,7 @@ def design(
             )
         )
 
-    lines = estimate(PRESETS["development"], fit.shape, prices)
-    at = {"network": "vpc", "database": "db"}
+    lines = cost_lines(components, prices)
     by_preset = ", ".join(
         f"{name} ${total(estimate(preset, fit.shape, prices)):.0f}"
         for name, preset in PRESETS.items()
@@ -424,15 +470,8 @@ def design(
         assumptions=_assumptions(fit, by_preset, env_names),
         security=_security(fit),
         cost=CostEstimate(
-            monthly_total=total(lines),
-            lines=[
-                CostLine(
-                    component_id=at.get(line.part, line.part),
-                    monthly_usd=line.monthly_usd,
-                    basis=line.basis,
-                )
-                for line in lines
-            ],
+            monthly_total=round(sum(line.monthly_usd for line in lines), 2),
+            lines=lines,
             pricing_as_of=prices.pricing_as_of,
             confidence=0.8,
         ),

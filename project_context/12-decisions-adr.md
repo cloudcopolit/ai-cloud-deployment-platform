@@ -269,6 +269,29 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Decision.** Providers per ecosystem (Python, Node, Java, Go, Ruby, static) produce a build plan from files in the repository; versions come from a catalogue refreshed from the publishers, images are pinned by digest, the result runs as a non-root user and passes a linter. A model does not write Dockerfiles. Every change is measured by a workflow that builds and starts the generated image for a fixed set of public repositories; a registry's pull limit counts as no result, and too few results fail the gate.
 **Alternatives.** Buildpacks/Nixpacks (large images, versions tied to their releases, nothing the customer can read and keep); letting a model write the file (plausible, not reproducible).
 
+## ADR-046 · One stack whose parts are optional — Accepted (2026-12-22, amends ADR-036)
+**Context.** Batch 1 deployed exactly one service. Of our 35 public test repositories it could deploy 21 without a question and 25 after one; most of the others also have a site, a second service, a background worker or Redis. With this decision: 26 and 31.
+**Decision.** The stack `web-app` takes a map of services plus an optional site, database and cache. A part that is not asked for creates nothing: a site on its own has no network, load balancer or registry. One environment stays one state, one plan and one approval, however many parts it has.
+- *Addresses:* the site, or the service at `/`, answers everything; other services answer a path (`/api`). Whether a service sees the path with or without its prefix is read from its routes, and is an assumption the customer can change.
+- *Services find each other* through `<NAME>_URL`, on the internal load balancer, one port per service.
+- *Release:* all parts of a commit are built at the same time and rolled out together. If one service does not become healthy, the others go back to the release they ran before.
+**Alternatives.** One stack per kind of application (every combination becomes a stack to test); one stack per service (several approvals for one commit, and releases that can disagree); Kubernetes (from $73 a month for an empty cluster, and a platform the customer has to learn); a subdomain per service (cookies and CORS break for the common site + `/api` layout; possible later as an option).
+**Consequences.** All services share the variables of the environment. Services released together cannot be deployed one by one; a commit that changes only one of them still rebuilds only what has no result yet.
+
+## ADR-047 · Static sites are files behind CloudFront — Accepted (2026-12-22)
+**Decision.** Code whose build produces files runs no server. The same CodeBuild job builds the generated Dockerfile, copies the files out of the image and publishes them to a private bucket of the customer's account under a folder named after their content. Only the account's own distributions can read the bucket. A release is the name of that folder, so a rollback changes one value and needs no build. File names that contain a hash are kept by browsers for a year, everything else is checked at every visit. A CloudFront Function maps an address to its file: single-page applications to `index.html`, other sites to the page's own folder.
+**Alternatives.** Nginx in a task (about $25 to $30 a month for files; still what happens when the server configuration does more than serve files); S3's website hosting (HTTP only between CloudFront and S3, public bucket); Amplify Hosting (its own builds and its own way back); copying over the previous files (visitors get old pages with new scripts, and no way back).
+**Consequences.** A site costs cents a month. Old folders are removed with the last environment; a rule that removes unused ones is still open.
+
+## ADR-048 · Workers are services without an address — Accepted (2026-12-22)
+**Decision.** A process from the `Procfile` or `docker-compose.yml` that serves no port becomes its own ECS service. It runs the image of the service it belongs to with another command, so it is never a build behind. It runs one copy and does not scale unless the customer sets a size for it: a second scheduler does everything twice. Nothing about a worker is guessed from its name alone; when the command does not say whether a process listens, CloudPilot asks.
+**Alternatives.** Several processes in one container (a crash of one is invisible to ECS, and they cannot have different sizes); AWS Lambda (time limit and other packaging; candidate for schedules).
+
+## ADR-049 · The cache is Valkey on ElastiCache — Accepted (2026-12-22)
+**Decision.** When the code uses Redis and its address is not another service of the customer's, the environment gets an ElastiCache node with Valkey 8, reachable by the environment's tasks only, and `REDIS_URL`. A standby copy is a setting, on by default for `production` only. Encryption between the task and the cache is off, because most applications are written for `redis://`; stored data is encrypted. If a cache or database the code mentions may already exist elsewhere, the analysis offers that as an answer.
+**Alternatives.** ElastiCache for Redis OSS (the same clients; AWS prices Valkey nodes 20% lower); ElastiCache Serverless (from about $6 a month for Valkey, priced by use, hard to put in a budget; candidate for later); Redis in a task (data lost with every release).
+**Consequences.** What is only in the cache can disappear when AWS replaces the node; the design says so as a risk. TLS to the cache becomes an option together with checking that the client supports it.
+
 ---
 
 ## Template
