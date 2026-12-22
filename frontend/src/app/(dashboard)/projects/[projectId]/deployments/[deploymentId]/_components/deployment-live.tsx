@@ -70,7 +70,7 @@ function Header({ deployment: d, now }: { deployment: Deployment; now: number })
           <p className="text-sm text-muted-foreground">
             <Origin deployment={d} />
             Commit <span className="font-mono">{shortSha(d.commit_sha)}</span>
-            {' '}· {d.region} ·{' '}
+            {' '}· {d.server_name ?? d.region} ·{' '}
             {d.access === 'public' ? 'open to everyone' : 'only for listed addresses'}
           </p>
         </div>
@@ -107,7 +107,7 @@ function DestroyProof({ deployment: d }: { deployment: Deployment }) {
     <Panel
       title="Proof that nothing is left"
       className={proof.clean ? 'border-success/50' : 'border-destructive/50'}
-      description={`Asked AWS for everything tagged with this environment${proof.checked_at ? `, ${new Date(proof.checked_at).toLocaleString()}` : ''}.`}
+      description={`Asked ${d.server_name ?? 'AWS'} for everything marked with this environment${proof.checked_at ? `, ${new Date(proof.checked_at).toLocaleString()}` : ''}.`}
     >
       <p className="flex gap-2 text-sm">
         {proof.clean ? (
@@ -115,7 +115,7 @@ function DestroyProof({ deployment: d }: { deployment: Deployment }) {
         ) : (
           <X className="mt-0.5 size-4 text-destructive" aria-hidden />
         )}
-        {proof.clean ? 'Nothing is left that costs money.' : `${proof.remaining.length} resource(s) are still there.`}
+        {proof.clean ? 'Nothing is left.' : `${proof.remaining.length} resource(s) are still there.`}
       </p>
       {proof.remaining.length ? (
         <ul className="font-mono text-xs break-all text-destructive">
@@ -163,7 +163,7 @@ function Evidence({ deployment: d, audit }: { deployment: Deployment; audit: Aud
           </p>
         </div>
         <div className="space-y-2 text-sm">
-          <h3 className="font-medium">In your AWS account</h3>
+          <h3 className="font-medium">{d.server_name ? `On ${d.server_name}` : 'In your AWS account'}</h3>
           {d.sessions.length ? (
             <>
               <p className="text-xs text-muted-foreground">CloudTrail shows CloudPilot&apos;s work under these names:</p>

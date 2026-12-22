@@ -67,6 +67,14 @@ export function DashboardSidebar({ user, teams, projects }: DashboardSidebarProp
             <SpriteIcon name="ui-cloud" className="size-4" />
             AWS accounts
           </Link>
+          <Link
+            href="/servers"
+            className={link('/servers', pathname === '/servers')}
+            aria-current={pathname === '/servers' ? 'page' : undefined}
+          >
+            <SpriteIcon name="ui-server" className="size-4" />
+            Servers
+          </Link>
           </div>
 
           {teams.map((team) => {

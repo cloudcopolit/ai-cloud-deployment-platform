@@ -43,6 +43,7 @@ services:
       GITHUB_TOKEN: ""
       GITHUB_APP_ID: ""
       GITHUB_WEBHOOK_SECRET: e2e-webhook-secret
+      API_URL: http://localhost:8100
     depends_on:
       fake-github:
         condition: service_healthy
@@ -53,6 +54,22 @@ services:
       <<: *e2e-backend
       RUN_MIGRATIONS: "false"
       WORKER_POLL_INTERVAL_S: "0.5"
+
+  # Only deploys to servers here, so it needs neither OpenTofu nor the way out to AWS.
+  deploy-runner:
+    container_name: !reset null
+    build:
+      target: runtime
+    command: ["python", "-m", "app.deploy.runner"]
+    networks: !override [default]
+    environment:
+      <<: *e2e-backend
+      RUN_MIGRATIONS: "false"
+      HTTPS_PROXY: ""
+      HTTP_PROXY: ""
+    depends_on: !override
+      backend:
+        condition: service_healthy
 
   frontend:
     container_name: !reset null

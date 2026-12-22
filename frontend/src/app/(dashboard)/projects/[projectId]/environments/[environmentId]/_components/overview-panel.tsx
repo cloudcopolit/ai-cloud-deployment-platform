@@ -105,7 +105,7 @@ function DangerZone({ environment: e }: { environment: Environment }) {
     return (
       <Panel
         title="Remove this environment"
-        description="Nothing of it runs in AWS. Its deployments stay in the history; its secrets are deleted from your account."
+        description="Nothing of it runs any more. Its deployments stay in the history; its secrets are deleted."
       >
         <Button type="button" variant="destructive" size="lg" disabled={busy} onClick={() => void remove()}>
           {busy ? 'Removing…' : 'Remove environment'}
@@ -115,13 +115,13 @@ function DangerZone({ environment: e }: { environment: Environment }) {
     )
   }
   const backup = e.settings.database.final_snapshot
-    ? 'A last snapshot of the database is kept in your account.'
-    : 'The database is deleted without a snapshot; turn on "final snapshot" in the settings to keep one.'
+    ? 'A last copy of the database is kept.'
+    : 'The database is deleted without a last copy; the settings can keep one.'
   return (
     <Panel
       title="Destroy"
       className="border-destructive/40"
-      description={`Deletes everything this environment has in AWS, including its database and secrets, and then proves that nothing is left. ${backup}`}
+      description={`Deletes everything this environment has, including its database and secrets, and then proves that nothing is left. ${backup}`}
     >
       {e.protected ? (
         <p className="text-sm">This environment is protected. An owner can lift the protection under “Size and access”.</p>

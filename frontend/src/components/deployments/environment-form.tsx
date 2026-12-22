@@ -1,25 +1,24 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useId, useState } from 'react'
 
 import { ErrorState, Notice } from '@/components/app/states'
+import { ConnectLinks, PlaceSelect } from '@/components/deployments/place-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import {
   EnvironmentSchema,
   SizeSchema,
-  type AwsAccount,
   type Environment,
   type EnvironmentSize,
   type Size
 } from '@/lib/api/schemas'
 import { formatUsd } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { firstPlace, isServer, placeFields, type Places } from '@/lib/places'
 
 const SIZE_COPY: Record<EnvironmentSize, { title: string; text: string; name: string }> = {
   development: { title: 'Development', text: 'Smallest size, no backups.', name: 'dev' },
@@ -31,26 +30,28 @@ const SIZE_COPY: Record<EnvironmentSize, { title: string; text: string; name: st
   }
 }
 
-/** Create an environment: a size to start from, a name and an AWS account. */
+/** Create an environment: a size to start from, a name and where it runs. */
 export function EnvironmentForm({
   projectId,
-  accounts,
+  places,
   taken,
   onCreated
 }: {
   projectId: string
-  accounts: AwsAccount[]
+  places: Places
   taken: string[]
   onCreated: (environment: Environment) => void
 }) {
   const id = useId()
   const [size, setSize] = useState<EnvironmentSize>('development')
   const [name, setName] = useState('')
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? '')
+  const [place, setPlace] = useState(firstPlace(places))
   const [sizes, setSizes] = useState<Size[]>([])
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
-  const region = accounts.find((a) => a.id === accountId)?.default_region ?? 'us-east-1'
+  const account = places.accounts.find((a) => place === `aws:${a.id}`)
+  const region = account?.default_region ?? 'us-east-1'
+  const nowhere = !places.accounts.length && !places.servers.length
   const suggested = SIZE_COPY[size].name
   const finalName = name || (taken.includes(suggested) ? '' : suggested)
 
@@ -70,7 +71,7 @@ export function EnvironmentForm({
     setFailure(null)
     const result = await apiFetch(`/projects/${projectId}/environments`, EnvironmentSchema, {
       method: 'POST',
-      body: { name: finalName, size, aws_account_id: accountId || null }
+      body: { name: finalName, size, ...placeFields(place) }
     })
     setBusy(false)
     if (!result.ok) return setFailure(result)
@@ -104,7 +105,7 @@ export function EnvironmentForm({
                 </span>
                 <span className="mt-1 block text-xs text-muted-foreground">{SIZE_COPY[option].text}</span>
                 <span className="mt-2 block font-mono text-xs">
-                  {price === undefined ? ' ' : `about ${formatUsd(price)} a month to AWS`}
+                  {isServer(place) || price === undefined ? ' ' : `about ${formatUsd(price)} a month to AWS`}
                 </span>
               </label>
             )
@@ -126,32 +127,21 @@ export function EnvironmentForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={`${id}-account`}>AWS account</Label>
-          <Select id={`${id}-account`} value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.aws_account_id} · {a.default_region}
-              </option>
-            ))}
-            <option value="">Choose later</option>
-          </Select>
+          <Label htmlFor={`${id}-place`}>Runs on</Label>
+          <PlaceSelect id={`${id}-place`} value={place} places={places} empty="Choose later" onChange={setPlace} />
         </div>
       </div>
-      {accounts.length ? null : (
-        <Notice title="No AWS account is connected yet">
-          You can prepare the environment now.{' '}
-          <Link href="/aws" className="underline underline-offset-4">
-            Connect your AWS account
-          </Link>{' '}
-          before the first deployment.
+      {nowhere ? (
+        <Notice title="No place to run it yet">
+          You can prepare the environment now. <ConnectLinks /> before the first deployment.
         </Notice>
-      )}
+      ) : null}
       {failure ? <ErrorState failure={failure} /> : null}
       <Button type="submit" size="lg" disabled={busy || !finalName}>
         {busy ? 'Creating…' : 'Create environment'}
       </Button>
       <p className="text-xs text-muted-foreground">
-        Nothing is created in AWS and nothing costs money until you deploy. Every value can be changed later.
+        Nothing is created and nothing costs money until you deploy. Every value can be changed later.
       </p>
     </form>
   )

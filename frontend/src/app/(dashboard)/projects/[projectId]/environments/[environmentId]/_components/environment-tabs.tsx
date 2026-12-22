@@ -4,7 +4,6 @@ import { ErrorState } from '@/components/app/states'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ApiResult } from '@/lib/api/result'
 import type {
-  AwsAccount,
   DeliveryOverview,
   DeploymentSummary,
   Domain,
@@ -13,6 +12,7 @@ import type {
   Variables
 } from '@/lib/api/schemas'
 import { may } from '@/lib/permissions'
+import type { Places } from '@/lib/places'
 import { DeliveryPanel } from './delivery-panel'
 import { DomainPanel } from './domain-panel'
 import { OverviewPanel } from './overview-panel'
@@ -35,7 +35,7 @@ export function EnvironmentTabs({
   variables,
   domain,
   deployments,
-  accounts,
+  places,
   initialTab
 }: {
   environment: Environment
@@ -44,7 +44,7 @@ export function EnvironmentTabs({
   variables: ApiResult<Variables>
   domain: ApiResult<Domain | null>
   deployments: DeploymentSummary[]
-  accounts: AwsAccount[]
+  places: Places
   initialTab: TabName
 }) {
   const canAdmin = may(environment, 'environments')
@@ -95,14 +95,19 @@ export function EnvironmentTabs({
           key={environment.updated_at}
           environment={environment}
           estimate={estimate}
-          accounts={accounts}
+          places={places}
           canAdmin={canAdmin}
           isOwner={may(environment, 'own')}
         />
       </TabsContent>
       <TabsContent value="domain">
         {domain.ok ? (
-          <DomainPanel environmentId={environment.id} initial={domain.data} canAdmin={canAdmin} />
+          <DomainPanel
+            environmentId={environment.id}
+            initial={domain.data}
+            onServer={environment.server_id !== null}
+            canAdmin={canAdmin}
+          />
         ) : (
           <ErrorState failure={domain} />
         )}

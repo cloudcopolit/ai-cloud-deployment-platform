@@ -7,8 +7,8 @@ export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string
   SOURCE_QUEUED: { label: 'Starting', sentence: 'Waiting to fetch the source from GitHub.', tone: 'info' },
   FETCHING_SOURCE: { label: 'Fetching source', sentence: 'Fetching this commit from GitHub.', tone: 'info' },
   QUEUED: { label: 'Queued', sentence: 'Waiting for the deploy runner.', tone: 'info' },
-  BUILDING: { label: 'Building', sentence: 'Building this commit in your AWS account.', tone: 'info' },
-  PLANNING: { label: 'Planning', sentence: 'Working out exactly what will change in your account.', tone: 'info' },
+  BUILDING: { label: 'Building', sentence: 'Building this commit where it will run.', tone: 'info' },
+  PLANNING: { label: 'Planning', sentence: 'Working out exactly what will change.', tone: 'info' },
   AWAITING_APPROVAL: {
     label: 'Waiting for approval',
     sentence: 'The plan is ready. Nothing changes until somebody approves it.',
@@ -16,6 +16,7 @@ export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string
   },
   BLOCKED: { label: 'Blocked', sentence: 'The plan breaks a rule, so it cannot be approved.', tone: 'bad' },
   APPLY_QUEUED: { label: 'Approved', sentence: 'Approved. Waiting for the deploy runner.', tone: 'info' },
+  SERVER_QUEUED: { label: 'Waiting for the server', sentence: 'Approved and signed. The server fetches it in a moment.', tone: 'info' },
   APPLYING: {
     label: 'Deploying',
     sentence: 'Applying the approved plan. The first deployment of an environment takes the longest.',
@@ -30,10 +31,10 @@ export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string
     sentence: 'The process stopped responding. Deploy again to continue, or destroy the environment.',
     tone: 'bad'
   },
-  CANCELLED: { label: 'Cancelled', sentence: 'Stopped before anything changed in AWS.', tone: 'muted' },
+  CANCELLED: { label: 'Cancelled', sentence: 'Stopped before anything changed.', tone: 'muted' },
   DESTROY_QUEUED: { label: 'Destroying', sentence: 'Waiting for the deploy runner to destroy the environment.', tone: 'info' },
-  DESTROYING: { label: 'Destroying', sentence: 'Deleting everything this environment has in AWS.', tone: 'info' },
-  DESTROYED: { label: 'Destroyed', sentence: 'Everything was deleted, and AWS confirmed that nothing is left.', tone: 'muted' },
+  DESTROYING: { label: 'Destroying', sentence: 'Deleting everything this environment has.', tone: 'info' },
+  DESTROYED: { label: 'Destroyed', sentence: 'Everything was deleted, and a check found that nothing is left.', tone: 'muted' },
   DESTROY_FAILED: { label: 'Destroy incomplete', sentence: 'Some resources are still there. Destroy again to retry.', tone: 'bad' }
 }
 
@@ -90,5 +91,6 @@ export function stepSummary(step: Pick<DeployStep, 'step_type' | 'status' | 'out
     return `${out.add} new, ${String(out.change)} changed, ${String(out.destroy)} removed`
   if (step.step_type === 'RELEASE' && typeof out.command === 'string') return out.command
   if (step.step_type === 'ROLLOUT' && typeof out.running === 'number') return `${out.running} running`
+  if (typeof out.note === 'string') return out.note
   return step.status === 'SKIPPED' ? 'not needed' : null
 }

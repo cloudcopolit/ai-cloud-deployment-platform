@@ -95,6 +95,10 @@ docker push $REPO:v1
 
 | Symptom | What to do |
 |---|---|
+| Servers page says servers are disabled | Make a key pair (`python -m app.servers.signing`), set `AGENT_SIGNING_PUBLIC_KEY` for every process and `AGENT_SIGNING_KEY` for the deploy runner only. |
+| A server is "Not heard of" | On the server: `systemctl status cloudpilot-agent`, `journalctl -u cloudpilot-agent`. Applications go on running without it. |
+| `FAILED` · `SERVER_DID_NOT_ANSWER` | The server did not fetch its order within an hour. Start the agent and deploy again. |
+| A database on a server has to go back | On the server: `cloudpilot-agent status` for the name, then `cloudpilot-agent restore <name> /var/backups/cloudpilot/<name>/<file>`. What is there now is saved first. |
 | Deployment stuck in PLANNING/APPLYING | `docker compose logs deploy-runner`. A runner silent for `DEPLOY_RUNNER_STALE_AFTER_S` (300 s) is swept to `TIMED_OUT`; destroy is then offered. |
 | `FAILED` · `APPLY_FAILED` | The page lists resources that exist; fix the cause, then **Destroy** (never re-apply blindly). |
 | `FAILED` · `HEALTH_CHECK_FAILED` | Infrastructure is still running. Check the log group `/cloudpilot/<deployment-id>`; destroy or fix the image. |

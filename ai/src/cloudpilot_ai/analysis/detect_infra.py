@@ -616,7 +616,7 @@ def detect_files_outside_the_commit(facts: Facts) -> None:
         facts.finding(
             "GIT_SUBMODULES" if submodules else "GIT_LARGE_FILES",
             Severity.WARNING,
-            f"Some submodules are not on GitHub, so the build gets the commit without them: {names}."
+            f"Some submodules are not on GitHub; the build gets the commit without them: {names}."
             if submodules
             else f"The build gets pointers in place of the files Git LFS stores: {names}.",
             evidence=[facts.evidence(path, "git")],

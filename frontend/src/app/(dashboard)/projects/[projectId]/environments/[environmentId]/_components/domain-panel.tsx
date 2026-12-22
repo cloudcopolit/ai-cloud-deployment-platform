@@ -75,9 +75,11 @@ function Records({ domain }: { domain: Domain }) {
 export function DomainPanel({
   environmentId,
   initial,
+  onServer,
   canAdmin
 }: {
   environmentId: string
+  onServer: boolean
   initial: Domain | null
   canAdmin: boolean
 }) {
@@ -122,7 +124,11 @@ export function DomainPanel({
     return (
       <Panel
         title="Your own domain"
-        description="Every environment has HTTPS on an address of its own from the first deployment. Add your domain when you want visitors to see it; the certificate is free and renews by itself."
+        description={
+          onServer
+            ? 'Without a domain, the environment answers on a port of your server without HTTPS. With one, the server gets a free certificate and renews it by itself.'
+            : 'Every environment has HTTPS on an address of its own from the first deployment. Add your domain when you want visitors to see it; the certificate is free and renews by itself.'
+        }
       >
         {canAdmin ? (
           <form onSubmit={(event) => void add(event)} className="flex flex-wrap items-end gap-2">
@@ -138,7 +144,7 @@ export function DomainPanel({
               />
             </div>
             <Button type="submit" size="lg" disabled={busy}>
-              {busy ? 'Asking AWS…' : 'Add domain'}
+              {busy ? 'Adding…' : 'Add domain'}
             </Button>
           </form>
         ) : (
@@ -167,10 +173,12 @@ export function DomainPanel({
           Add this record at your DNS provider. This page notices when it works.
         </p>
       ) : domain.status === 'ISSUED' ? (
-        <Notice tone="success" title="The certificate is ready">
-          {live
-            ? 'Point your domain at the application with the second record.'
-            : 'The next deployment puts the domain on the application and shows the record that sends visitors there.'}
+        <Notice tone="success" title={onServer ? 'The domain leads to your server' : 'The certificate is ready'}>
+          {onServer
+            ? 'The next deployment puts it on the application; the certificate follows within a minute. Ports 80 and 443 have to be open.'
+            : live
+              ? 'Point your domain at the application with the second record.'
+              : 'The next deployment puts the domain on the application and shows the record that sends visitors there.'}
         </Notice>
       ) : (
         <Notice tone="warning" title="AWS did not issue the certificate">
@@ -180,7 +188,7 @@ export function DomainPanel({
       {domain.records.length ? (
         <Records domain={domain} />
       ) : (
-        <p className="text-sm text-muted-foreground">AWS is preparing the record…</p>
+        <p className="text-sm text-muted-foreground">The record is on its way…</p>
       )}
       {failure ? <ErrorState failure={failure} /> : null}
     </Panel>

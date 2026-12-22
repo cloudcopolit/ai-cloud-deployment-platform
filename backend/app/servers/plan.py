@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -44,7 +45,12 @@ def image_names(environment: Environment, recipes: Sequence[Mapping[str, Any]]) 
     """Images are built on the server and stay there. The tag names the recipe, so one that
     exists already is used again."""
     app = app_name(environment)
-    return {r["service"]: f"cloudpilot/{app}/{r['service'].lower()}:{r['tag']}" for r in recipes}
+    return {r["service"]: f"cloudpilot/{app}/{_plain(r['service'])}:{r['tag']}" for r in recipes}
+
+
+def _plain(name: str) -> str:
+    """Letters an image name may have; the tag keeps two names apart that become the same."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "app"
 
 
 def server_variables(
@@ -64,9 +70,8 @@ def server_variables(
     wanted = containers(plan)
     if site := part(plan, ComponentType.S3):
         # its image has a web server: on a server that is one more container
-        name = str(site.serves_service)
-        owners[name] = name
-        wanted[name] = {
+        owners[site.id] = str(site.serves_service)
+        wanted[site.id] = {
             "port": SITE_PORT,
             "path": "/",
             "strip_path": False,
@@ -108,6 +113,15 @@ def server_variables(
     }
 
 
+def address_of(variables: Mapping[str, Any]) -> str:
+    """Where people open the environment. The application learns it as APP_URL."""
+    if domain := variables["domain"]:
+        return f"https://{domain['name']}"
+    host = variables["server"]["address"] or "localhost"
+    host = f"[{host}]" if ":" in host else host
+    return f"http://{host}:{variables['server']['port']}"
+
+
 def build_plan(
     *,
     app: str,
@@ -132,6 +146,7 @@ def build_plan(
         "commit": commit,
         "proxy_image": catalog.shared("server-proxy"),
         "site": {
+            "url": address_of(variables),
             "domain": domain["name"] if domain else "",
             "port": 0 if domain else variables["server"]["port"],
             "allowed": list(variables["allowed_cidrs"]),

@@ -1,11 +1,11 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
 import { ErrorState } from '@/components/app/states'
 import { Panel } from '@/components/deployments/panel'
+import { ConnectLinks, PlaceSelect } from '@/components/deployments/place-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -13,15 +13,15 @@ import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import {
   EnvironmentSchema,
-  type AwsAccount,
   type Environment,
   type EnvironmentSettings,
   type Estimate
 } from '@/lib/api/schemas'
 import { parseCidrs } from '@/lib/deployments/helpers'
 import { LOG_DAYS, serviceChanges } from '@/lib/deployments/sizes'
-import { formatUsd } from '@/lib/format'
-import { CachePanel, DatabasePanel } from './data-panels'
+import { formatMemory, formatUsd } from '@/lib/format'
+import { placeFields, placeOf, type Places } from '@/lib/places'
+import { CachePanel, DatabasePanel, ServerDatabasePanel } from './data-panels'
 import { Field, NumberField, Option } from './fields'
 import { ServicesPanel } from './services-panel'
 import { useEstimate } from './use-estimate'
@@ -39,17 +39,39 @@ const PART: Record<string, string> = {
   secrets: 'Secrets'
 }
 
+function AwsPrice({ estimate, children }: { estimate: Estimate | null; children: React.ReactNode }) {
+  return (
+    <>
+      <p aria-live="polite" className="font-display text-3xl font-semibold">
+        {estimate ? formatUsd(estimate.monthly_usd) : '—'}
+        <span className="text-sm font-normal text-muted-foreground"> a month to AWS</span>
+      </p>
+      {estimate ? (
+        <ul className="space-y-1 text-sm">
+          {estimate.lines.map((line) => (
+            <li key={line.part} className="flex justify-between gap-3" title={line.basis}>
+              <span className="text-muted-foreground">{PART[line.part] ?? line.part}</span>
+              <span className="font-mono text-xs">{formatUsd(line.monthly_usd)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {children}
+    </>
+  )
+}
+
 export function SettingsForm({
   environment: e,
   estimate: saved,
-  accounts,
+  places,
   canAdmin,
   isOwner
 }: {
   environment: Environment
   /** what the project's code needs here; null when the API did not answer */
   estimate: Estimate | null
-  accounts: AwsAccount[]
+  places: Places
   canAdmin: boolean
   isOwner: boolean
 }) {
@@ -65,6 +87,7 @@ export function SettingsForm({
     allowed_cidrs: parseCidrs(cidrs),
     egress_ports: ports.split(/[\s,]+/).filter(Boolean).map(Number)
   }
+  const onServer = e.server_id !== null
   const estimate = useEstimate(e.id, saved, settings)
   const disabled = !canAdmin || busy
   const runsCode = !estimate?.site || estimate.services.length > 0
@@ -94,30 +117,21 @@ export function SettingsForm({
       <div className="space-y-6">
         {e.has_infrastructure ? null : (
           <Panel title="Where it runs">
-            <Field label="AWS account">
+            <Field label="Place">
               {(id) => (
-                <Select
+                <PlaceSelect
                   id={id}
-                  value={e.aws_account_id ?? ''}
+                  value={placeOf(e)}
+                  places={places}
+                  empty={placeOf(e) ? undefined : 'Not chosen yet'}
                   disabled={disabled}
-                  onChange={(event) => void patch({ aws_account_id: event.target.value })}
-                >
-                  {e.aws_account_id === null ? <option value="">Not chosen yet</option> : null}
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.aws_account_id} · {a.default_region}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={(value) => void patch(placeFields(value))}
+                />
               )}
             </Field>
-            {accounts.length ? null : (
+            {places.accounts.length || places.servers.length ? null : (
               <p className="text-sm text-muted-foreground">
-                No verified account yet.{' '}
-                <Link href="/aws" className="underline underline-offset-4">
-                  Connect your AWS account
-                </Link>
-                .
+                Nothing to choose from yet. <ConnectLinks />.
               </p>
             )}
           </Panel>
@@ -164,13 +178,14 @@ export function SettingsForm({
             size={s}
             services={estimate?.services ?? []}
             own={s.services}
+            fixed={onServer}
             disabled={disabled}
             onSize={set}
             onOwn={(services) => set({ services })}
           />
         ) : null}
 
-        {runsCode ? (
+        {runsCode && !onServer ? (
           <Panel title="Logs and outgoing connections">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Keep logs for">
@@ -205,37 +220,40 @@ export function SettingsForm({
           </Panel>
         ) : null}
 
-        {estimate?.database === null ? null : (
+        {estimate?.database === null ? null : onServer ? (
+          <ServerDatabasePanel value={s.database} disabled={disabled} onChange={setDatabase} />
+        ) : (
           <DatabasePanel value={s.database} disabled={disabled} onChange={setDatabase} />
         )}
-        {estimate?.cache ? <CachePanel value={s.cache} disabled={disabled} onChange={setCache} /> : null}
+        {estimate?.cache && !onServer ? <CachePanel value={s.cache} disabled={disabled} onChange={setCache} /> : null}
       </div>
 
       <div className="space-y-6 xl:sticky xl:top-6 xl:self-start">
-        <Panel title="Price of these settings">
-          <p aria-live="polite" className="font-display text-3xl font-semibold">
-            {estimate ? formatUsd(estimate.monthly_usd) : '—'}
-            <span className="text-sm font-normal text-muted-foreground"> a month to AWS</span>
-          </p>
-          {estimate ? (
-            <ul className="space-y-1 text-sm">
-              {estimate.lines.map((line) => (
-                <li key={line.part} className="flex justify-between gap-3" title={line.basis}>
-                  <span className="text-muted-foreground">{PART[line.part] ?? line.part}</span>
-                  <span className="font-mono text-xs">{formatUsd(line.monthly_usd)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <NumberField
-            label="Budget (USD a month)"
-            hint="A plan that costs more is blocked before anybody can approve it."
-            value={s.monthly_budget_usd}
-            min={1}
-            max={10000}
-            disabled={disabled}
-            onChange={(monthly_budget_usd) => set({ monthly_budget_usd })}
-          />
+        <Panel title={onServer ? 'Room these settings take' : 'Price of these settings'}>
+          {onServer ? (
+            <>
+              <p aria-live="polite" className="font-display text-3xl font-semibold">
+                {estimate?.memory_mb ? formatMemory(estimate.memory_mb) : '—'}
+                <span className="text-sm font-normal text-muted-foreground"> of memory at most</span>
+              </p>
+              <p className="text-sm text-muted-foreground">
+                You pay nothing to AWS for it. A plan that needs more than the server has is blocked before anybody can
+                approve it.
+              </p>
+            </>
+          ) : (
+            <AwsPrice estimate={estimate}>
+              <NumberField
+                label="Budget (USD a month)"
+                hint="A plan that costs more is blocked before anybody can approve it."
+                value={s.monthly_budget_usd}
+                min={1}
+                max={10000}
+                disabled={disabled}
+                onChange={(monthly_budget_usd) => set({ monthly_budget_usd })}
+              />
+            </AwsPrice>
+          )}
           {failure ? <ErrorState failure={failure} /> : null}
           {failure?.details ? (
             <ul className="list-disc space-y-1 pl-5 text-sm text-destructive">
@@ -250,7 +268,7 @@ export function SettingsForm({
                 {busy ? 'Saving…' : 'Save settings'}
               </Button>
               <p className="text-xs text-muted-foreground">
-                Saving changes nothing in AWS. The next deployment shows the exact plan and price for approval.
+                Saving changes nothing that runs. The next deployment shows the exact plan for approval.
               </p>
             </>
           ) : null}

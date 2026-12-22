@@ -443,6 +443,40 @@ export const AwsAccountSchema = z.object({
 })
 export type AwsAccount = z.infer<typeof AwsAccountSchema>
 
+export const ServerFactsSchema = z.object({
+  os_name: z.string(),
+  arch: z.string(),
+  cpus: z.number(),
+  memory_mb: z.number(),
+  disk_total_gb: z.number(),
+  disk_free_gb: z.number(),
+  docker: z.string()
+})
+export const ServerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: z.enum(['PENDING', 'ACTIVE', 'REVOKED']),
+  online: z.boolean(),
+  last_seen_at: z.string().nullable(),
+  agent_version: z.string().nullable(),
+  address: z.string().nullable(),
+  /** the internet can reach its address, as far as the number tells */
+  public: z.boolean(),
+  facts: ServerFactsSchema.nullable(),
+  problems: z.array(z.string()),
+  environments: z.array(
+    z.object({ id: z.string(), name: z.string(), project_id: z.string(), project_name: z.string() })
+  )
+})
+export type Server = z.infer<typeof ServerSchema>
+export const InstallCommandSchema = z.object({
+  server: ServerSchema,
+  command: z.string(),
+  by_hand: z.string(),
+  expires_at: z.string()
+})
+export type InstallCommand = z.infer<typeof InstallCommandSchema>
+
 export const OnboardingSchema = z.object({
   stack_name: z.string(),
   region: z.string(),
@@ -496,6 +530,9 @@ export const EnvironmentSchema = z.object({
   id: z.string(),
   project_id: z.string(),
   aws_account_id: z.string().nullable(),
+  /** one of the two: an AWS account or a server */
+  server_id: z.string().nullable(),
+  server_port: z.number().nullable(),
   name: z.string(),
   size: EnvironmentSizeSchema,
   settings: EnvironmentSettingsSchema,
@@ -526,14 +563,16 @@ export type ServiceEstimate = z.infer<typeof ServiceEstimateSchema>
 
 /** What an environment runs for the project's code, and the price of that. */
 export const EstimateSchema = z.object({
-  region: z.string(),
+  region: z.string().nullable(),
+  /** what it takes on a server, where nothing is paid to AWS */
+  memory_mb: z.number().nullable(),
   database: z.string().nullable(),
   cache: z.boolean(),
   site: z.boolean(),
   services: z.array(ServiceEstimateSchema),
   monthly_usd: z.number(),
   lines: z.array(z.object({ part: z.string(), monthly_usd: z.number(), basis: z.string() })),
-  pricing_as_of: z.string()
+  pricing_as_of: z.string().nullable()
 })
 export type Estimate = z.infer<typeof EstimateSchema>
 
@@ -628,7 +667,9 @@ export const DeploymentSchema = DeploymentSummarySchema.extend({
   /** AUTO: it followed new code by itself */
   trigger_type: z.string(),
   cancel_requested: z.boolean(),
-  aws_account_id: z.string(),
+  aws_account_id: z.string().nullable(),
+  server_id: z.string().nullable(),
+  server_name: z.string().nullable(),
   promoted_from_id: z.string().nullable(),
   rolled_back_from_id: z.string().nullable(),
   rollback_target_id: z.string().nullable(),

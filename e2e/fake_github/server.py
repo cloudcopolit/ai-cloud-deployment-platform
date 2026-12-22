@@ -7,9 +7,11 @@ so they are stable across runs. Only the endpoints CloudPilot's GitHubClient use
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
 import sys
+import tarfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -68,6 +70,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt: str, *args: object) -> None:  # quiet
         sys.stderr.write("fake-github " + (fmt % args) + "\n")
+
+    def _archive(self, repo: dict, sha: str) -> None:
+        """The commit as GitHub packs it: everything below one folder."""
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w:gz") as archive:
+            for path, content in sorted(repo["trees"][sha].items()):
+                raw = content.encode()
+                member = tarfile.TarInfo(f"{repo['owner']}-{repo['name']}-{sha[:7]}/{path}")
+                member.size, member.mode = len(raw), 0o644
+                archive.addfile(member, io.BytesIO(raw))
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-gzip")
+        self.send_header("Content-Length", str(out.tell()))
+        self.end_headers()
+        self.wfile.write(out.getvalue())
 
     def _json(self, status: int, body: object) -> None:
         raw = json.dumps(body).encode()
@@ -137,6 +154,9 @@ class Handler(BaseHTTPRequestHandler):
         if compare:
             shas = [c["sha"] for c in repo["branches"].get(compare.group(1), [])]
             return self._json(200, {"status": "behind" if compare.group(2) in shas else "diverged"})
+        tarball = re.match(r"^/tarball/([0-9a-f]{40})$", rest)
+        if tarball and tarball.group(1) in repo["trees"]:
+            return self._archive(repo, tarball.group(1))
         tree = re.match(r"^/git/trees/([0-9a-f]{40})$", rest)
         if tree and tree.group(1) in repo["trees"]:
             files = repo["trees"][tree.group(1)]

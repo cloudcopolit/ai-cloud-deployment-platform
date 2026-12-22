@@ -5,7 +5,8 @@ import type * as schemas from './schemas'
 
 /* Compile-time proof that every field the pages read exists in the API. openapi.d.ts is generated
  * from the backend (scripts/dev/api-types.sh), so a renamed or removed field fails `pnpm typecheck`
- * instead of failing in front of a customer. Extra fields in the API are fine. */
+ * instead of failing in front of a customer; so does a field that can now be null. Extra fields in
+ * the API are fine. */
 
 type Api = components['schemas']
 type Schema = keyof typeof schemas
@@ -13,8 +14,15 @@ type FieldsOf<S extends Schema> = (typeof schemas)[S] extends z.ZodObject
   ? keyof z.input<(typeof schemas)[S]>
   : never
 
-/** Fields a page reads that the API does not have: must be nobody. */
-type Unknown<S extends Schema, A extends keyof Api> = Exclude<FieldsOf<S>, keyof Api[A]>
+type Read<S extends Schema> = (typeof schemas)[S] extends z.ZodObject ? z.input<(typeof schemas)[S]> : never
+
+/** Fields a page reads that the API does not have, or that it can leave empty and the page's
+ * schema would refuse: must be nobody. */
+type Unknown<S extends Schema, A extends keyof Api> =
+  | Exclude<FieldsOf<S>, keyof Api[A]>
+  | {
+      [F in keyof Read<S> & keyof Api[A]]: null extends Api[A][F] ? (null extends Read<S>[F] ? never : F) : never
+    }[keyof Read<S> & keyof Api[A]]
 type Nobody<T extends never> = T
 
 export type Contract = [
@@ -22,6 +30,9 @@ export type Contract = [
   Nobody<Unknown<'ProjectSchema', 'ProjectRead'>>,
   Nobody<Unknown<'RepositorySchema', 'RepositoryRead'>>,
   Nobody<Unknown<'AwsAccountSchema', 'AWSAccountRead'>>,
+  Nobody<Unknown<'ServerSchema', 'ServerRead'>>,
+  Nobody<Unknown<'ServerFactsSchema', 'Facts'>>,
+  Nobody<Unknown<'InstallCommandSchema', 'InstallCommand'>>,
   Nobody<Unknown<'OnboardingSchema', 'OnboardingRead'>>,
   Nobody<Unknown<'EnvironmentSchema', 'EnvironmentRead'>>,
   Nobody<Unknown<'EnvironmentSettingsSchema', 'EnvironmentSettings'>>,

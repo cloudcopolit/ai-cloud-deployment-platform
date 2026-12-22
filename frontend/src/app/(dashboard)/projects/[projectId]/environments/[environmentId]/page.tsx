@@ -5,7 +5,6 @@ import { ErrorState } from '@/components/app/states'
 import { EnvironmentBadge } from '@/components/deployments/badges'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
-  AwsAccountSchema,
   DeliveryOverviewSchema,
   DeploymentSummarySchema,
   DomainSchema,
@@ -15,6 +14,7 @@ import {
 } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { projectContext } from '@/lib/project-context'
+import { teamPlaces } from '@/lib/team-places'
 import { EnvironmentTabs } from './_components/environment-tabs'
 import { tabFrom } from './_components/tabs'
 
@@ -46,7 +46,7 @@ async function EnvironmentContent({ params, searchParams }: { params: Params; se
   if (!context.ok) return <ErrorState failure={context} />
   if (!environment.ok) return <ErrorState failure={environment} />
   const e = environment.data
-  const accounts = await apiGet(`/teams/${context.data.project.team_id}/aws-accounts`, AwsAccountSchema.array())
+  const places = await teamPlaces(context.data.project.team_id)
 
   return (
     <>
@@ -72,7 +72,7 @@ async function EnvironmentContent({ params, searchParams }: { params: Params; se
         variables={variables}
         domain={domain}
         deployments={deployments.ok ? deployments.data : []}
-        accounts={accounts.ok ? accounts.data.filter((a) => a.status === 'ACTIVE') : []}
+        places={places}
         initialTab={tabFrom(tab)}
       />
     </>

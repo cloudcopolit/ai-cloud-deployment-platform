@@ -11,15 +11,16 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
-import { DeploymentSchema, type AwsAccount, type Environment } from '@/lib/api/schemas'
+import { DeploymentSchema, type Environment } from '@/lib/api/schemas'
 import { hasReason } from '@/lib/deployments/helpers'
 import { cn } from '@/lib/utils'
+import type { Places } from '@/lib/places'
 
 /** Where each problem the API can report is solved. */
 const FIX: Record<string, { tab: string; label: string }> = {
   MISSING_VARIABLES: { tab: 'variables', label: 'Add the variables' },
   NO_ALLOWED_ADDRESSES: { tab: 'settings', label: 'Choose who can open it' },
-  NO_AWS_ACCOUNT: { tab: 'settings', label: 'Choose an AWS account' }
+  NO_PLACE: { tab: 'settings', label: 'Choose where it runs' }
 }
 
 function Reasons({ failure, environmentHref }: { failure: ApiFailure; environmentHref: string }) {
@@ -49,12 +50,12 @@ export function DeployForm({
   projectId,
   versionId,
   environments: known,
-  accounts
+  places
 }: {
   projectId: string
   versionId: string
   environments: Environment[]
-  accounts: AwsAccount[]
+  places: Places
 }) {
   const router = useRouter()
   const id = useId()
@@ -65,6 +66,8 @@ export function DeployForm({
   const [allowMissing, setAllowMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
+
+  const onServer = Boolean(environments.find((e) => e.id === environmentId)?.server_id)
 
   function choose(environment: string) {
     setEnvironmentId(environment)
@@ -81,7 +84,7 @@ export function DeployForm({
       body: {
         environment_id: environmentId,
         architecture_version_id: versionId,
-        source: image.trim() ? { type: 'image', image_uri: image.trim() } : { type: 'repository' },
+        source: image.trim() && !onServer ? { type: 'image', image_uri: image.trim() } : { type: 'repository' },
         allow_missing_variables: allowMissing
       }
     })
@@ -105,7 +108,7 @@ export function DeployForm({
         </div>
         <EnvironmentForm
           projectId={projectId}
-          accounts={accounts}
+          places={places}
           taken={environments.map((e) => e.name)}
           onCreated={(created) => {
             setEnvironments((all) => [...all, created])
@@ -140,7 +143,7 @@ export function DeployForm({
                 {e.name}
               </span>
               <span className="mt-1 block text-xs text-muted-foreground">
-                {e.size} · {e.settings.access === 'public' ? 'open to everyone' : 'only listed addresses'} ·{' '}
+                {e.server_id ? 'your server' : e.aws_account_id ? 'AWS' : 'no place yet'} · {e.size} · {e.settings.access === 'public' ? 'open to everyone' : 'only listed addresses'} ·{' '}
                 {e.url ? 'running' : 'not running'}
               </span>
             </label>
@@ -151,7 +154,7 @@ export function DeployForm({
         </Button>
       </fieldset>
 
-      <details className="text-sm">
+      <details className="text-sm" hidden={onServer}>
         <summary className="cursor-pointer text-muted-foreground">Use an image I built myself</summary>
         <div className="mt-3 space-y-1.5">
           <Label htmlFor={`${id}-image`}>Image, pinned by digest</Label>
@@ -191,8 +194,9 @@ export function DeployForm({
           {busy ? 'Starting…' : 'Build and plan'}
         </Button>
         <p className="text-xs text-muted-foreground">
-          CloudPilot builds the image in your account and shows the exact changes and price. Nothing is deployed until
-          you approve them.
+          {onServer
+            ? 'CloudPilot checks the server and shows the exact changes. After your approval the server builds the image and starts it.'
+            : 'CloudPilot builds the image in your account and shows the exact changes and price. Nothing is deployed until you approve them.'}
         </p>
       </div>
     </form>

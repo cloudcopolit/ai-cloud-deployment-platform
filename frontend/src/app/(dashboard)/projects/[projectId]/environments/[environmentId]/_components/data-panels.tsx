@@ -84,6 +84,33 @@ export function DatabasePanel({ value, disabled, onChange }: Props<'database'>) 
   )
 }
 
+/** On a server the database is a container next to the application: only its backups are a choice. */
+export function ServerDatabasePanel({ value, disabled, onChange }: Props<'database'>) {
+  return (
+    <Panel
+      title="Database"
+      description="It runs next to the application and nothing outside the environment reaches it. Its files and its backups stay on your server: copy the backups somewhere else as well."
+    >
+      <NumberField
+        label="Daily backups kept for (days)"
+        hint="0 turns them off. A backup before every release is always made."
+        value={value.backup_days}
+        min={0}
+        max={35}
+        disabled={disabled}
+        onChange={(backup_days) => onChange({ backup_days })}
+      />
+      <Option
+        title="Last backup"
+        text="Saves the data once more when the environment is destroyed."
+        checked={value.final_snapshot}
+        disabled={disabled}
+        onChange={(final_snapshot) => onChange({ final_snapshot })}
+      />
+    </Panel>
+  )
+}
+
 export function CachePanel({ value, disabled, onChange }: Props<'cache'>) {
   return (
     <Panel title="Cache" description="Valkey, which answers like Redis. The application finds it in REDIS_URL.">

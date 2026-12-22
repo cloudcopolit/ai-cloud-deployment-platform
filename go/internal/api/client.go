@@ -8,12 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
+
+	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/web"
 )
 
 const (
@@ -41,43 +41,19 @@ type Client struct {
 	Pause func(context.Context, time.Duration) error
 }
 
-// New refuses addresses that would send the token over the network in the clear.
+// New makes a client for one address and one token.
 func New(address, token, version string) (*Client, error) {
-	u, err := url.Parse(strings.TrimRight(address, "/"))
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, fmt.Errorf("%q is not the address of an API", address)
-	}
-	if u.Scheme == "http" && !isLocal(u.Hostname()) {
-		return nil, fmt.Errorf("%s has to start with https://, or the token could be read on the way", address)
+	base, err := web.Address(address)
+	if err != nil {
+		return nil, err
 	}
 	return &Client{
-		base:  u.String(),
+		base:  base,
 		token: token,
 		agent: "cloudpilot-cli/" + version,
-		http: &http.Client{
-			Timeout: 60 * time.Second,
-			// the API never redirects; whoever does should not get the token
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-		Pause: Sleep,
+		http:  web.Client(60 * time.Second),
+		Pause: web.Sleep,
 	}, nil
-}
-
-func isLocal(host string) bool {
-	ip := net.ParseIP(host)
-	return host == "localhost" || (ip != nil && ip.IsLoopback())
-}
-
-// Sleep waits, or returns the context's error if that ends first.
-func Sleep(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
 }
 
 // Do sends one request and reads the answer into out, which may be nil.

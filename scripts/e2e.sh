@@ -27,12 +27,19 @@ cleanup() {
 trap cleanup EXIT
 
 echo "==> starting the e2e stack (fake GitHub, isolated database)"
-$E2E up -d --build --wait db fake-github backend worker frontend
+$E2E build backend
+# throwaway keys: the runner signs orders for the server journey with them
+eval "$($E2E run --rm --no-deps --entrypoint python backend -m app.servers.signing | sed 's/^/export /')"
+$E2E up -d --build --wait db fake-github backend worker deploy-runner frontend
 
 if command -v go >/dev/null; then
     echo "==> the cloudpilot command against the same API"
-    (cd go && go build -o "${TMPDIR:-/tmp}/cloudpilot" ./cmd/cloudpilot)
+    (cd go && go build -o "${TMPDIR:-/tmp}/" ./cmd/cloudpilot ./cmd/cloudpilot-agent)
     sh e2e/cli.sh "${TMPDIR:-/tmp}/cloudpilot" http://localhost:8100
+    # the journey on a server changes this machine (/opt/cloudpilot): only where that is meant
+    if [ "${CI:-}" = true ] && sudo -n true 2>/dev/null; then
+        export E2E_AGENT="${TMPDIR:-/tmp}/cloudpilot-agent"
+    fi
 fi
 
 echo "==> running Playwright"

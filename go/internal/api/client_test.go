@@ -26,24 +26,6 @@ func newClient(t *testing.T, handler http.HandlerFunc) (*Client, *[]time.Duratio
 	return client, &waits
 }
 
-func TestTheTokenIsNotSentInTheClear(t *testing.T) {
-	for address, ok := range map[string]bool{
-		"https://api.example.com":  true,
-		"http://localhost:8000":    true,
-		"http://127.0.0.1:8000":    true,
-		"http://[::1]:8000":        true,
-		"http://api.example.com":   false,
-		"http://localhost.evil.io": false,
-		"ftp://api.example.com":    false,
-		"api.example.com":          false,
-		"":                         false,
-	} {
-		if _, err := New(address, "cpt_x", "dev"); (err == nil) != ok {
-			t.Errorf("New(%q): %v", address, err)
-		}
-	}
-}
-
 func TestReadsAreRepeatedAndWritesAreNot(t *testing.T) {
 	calls := 0
 	client, waits := newClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -120,9 +102,6 @@ func TestNobodyThere(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	if _, err := client.Me(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-	if err := Sleep(ctx, time.Hour); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

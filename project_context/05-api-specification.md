@@ -55,6 +55,7 @@ The complete list with bodies is generated from the code: [generated/api-endpoin
 | Variables | `PUT` sends changes; `null` removes one. A secret's value goes to the customer's Secrets Manager and is never returned. Saving changes nothing that runs until the next deployment |
 | Members | `POST /teams/{id}/invitations` answers with a link that is shown once and works for one person. `POST /teams/{id}/exceptions` gives one person another role in a project or an environment. A team keeps at least one owner |
 | API tokens | `Authorization: Bearer cpt_…`. Scopes: `read`, `deploy`, `variables`, `approve`. A token cannot manage members, tokens, connections or environments |
+| Servers | `POST /teams/{id}/servers` answers with the install command, shown once. `/agent/v1/*` is for the agent: signed requests, no user. An environment has `aws_account_id` or `server_id`, never both |
 | Audit log | `GET /teams/{id}/audit` is read in pages with `before`; `/export` answers with CSV or JSON lines; `/verification` recomputes the chain of hashes |
 | Domains | `POST` returns the DNS records to create; repeat `GET` until the certificate is issued; the next deployment starts using it |
 | Create a deployment | `{environment_id, architecture_version_id, source}` where `source` is `{kind: "repository", …}` or an image pinned by digest. Everything that would stop it is reported at once in `details.findings`. One deployment in progress per environment (409) |

@@ -10,7 +10,8 @@ import { DeploymentBadge, EnvironmentBadge } from '@/components/deployments/badg
 import { EnvironmentForm } from '@/components/deployments/environment-form'
 import { Panel } from '@/components/deployments/panel'
 import { Button } from '@/components/ui/button'
-import type { AwsAccount, Environment } from '@/lib/api/schemas'
+import type { Environment } from '@/lib/api/schemas'
+import type { Places } from '@/lib/places'
 
 function EnvironmentCard({ environment: e }: { environment: Environment }) {
   return (
@@ -45,12 +46,12 @@ function EnvironmentCard({ environment: e }: { environment: Environment }) {
 export function EnvironmentsView({
   projectId,
   environments,
-  accounts,
+  places,
   canAdmin
 }: {
   projectId: string
   environments: Environment[]
-  accounts: AwsAccount[]
+  places: Places
   canAdmin: boolean
 }) {
   const router = useRouter()
@@ -73,7 +74,7 @@ export function EnvironmentsView({
         >
           <EnvironmentForm
             projectId={projectId}
-            accounts={accounts}
+            places={places}
             taken={environments.map((e) => e.name)}
             onCreated={(created) => router.push(`/projects/${projectId}/environments/${created.id}`)}
           />

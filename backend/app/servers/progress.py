@@ -119,20 +119,17 @@ def report(db: Session, server: Server, work_id: uuid.UUID, steps: list[StepRepo
     db.commit()
 
 
-def addresses(deployment: Deployment, server: Server) -> dict[str, str]:
-    """Where the application answers. CloudPilot works it out; the agent has no say in it."""
+def addresses(deployment: Deployment) -> dict[str, str]:
+    """Where the application answers. It is in the plan; the agent has no say in it."""
     site = deployment.config["server_plan"]["site"]
     if not site["routes"]:
         return {}
-    host = server.public_address or "localhost"
-    host = f"[{host}]" if ":" in host else host
-    base = f"https://{site['domain']}" if site["domain"] else f"http://{host}:{site['port']}"
     main = site["routes"][-1]
     service = next(
         s for s in deployment.config["server_plan"]["services"] if s["name"] == main["service"]
     )
     path = main["path"].rstrip("/") if main["strip"] else ""
-    return {"url": base, "health_url": f"{base}{path}{service['health_path']}"}
+    return {"url": site["url"], "health_url": f"{site['url']}{path}{service['health_path']}"}
 
 
 def finish(db: Session, server: Server, work_id: uuid.UUID, outcome: Outcome) -> None:
@@ -151,7 +148,7 @@ def finish(db: Session, server: Server, work_id: uuid.UUID, outcome: Outcome) ->
 
 def _deployed(job: DeploymentJob, server: Server, outcome: Outcome) -> None:
     db, d = job.db, job.deployment
-    d.outputs = addresses(d, server)
+    d.outputs = addresses(d)
     for thing in outcome.resources:
         db.add(
             InfrastructureResource(

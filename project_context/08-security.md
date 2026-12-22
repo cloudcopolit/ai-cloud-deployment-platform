@@ -35,6 +35,18 @@
 - 💡 Test: for each endpoint, a user from team B gets 404 on team A's resource (parametrized "IDOR" test).
 - Plan limits (`plans.limits`) are enforced in services, not routers.
 
+## 3a. Customers' own servers ✅
+
+| Question | Answer |
+|---|---|
+| Who can write an order for a server? | Only the deploy runner: it has the only copy of `AGENT_SIGNING_KEY`, and signs after it checked the approval. The API passes orders on |
+| What can an order ask for? | Containers of images built on that server or pinned by digest, with limits. There is no field for a command of the server, a mount, a port of a service or a privilege, and the agent validates every name again |
+| Can an order be repeated or sent elsewhere? | It names one server, ends after an hour, and the agent notes its id before it starts |
+| How does a server prove itself? | Ed25519 signature over method, address, time and body, five minutes of clock difference; the private key never leaves the server |
+| What if a server is taken over? | It can lie about itself and its own deployment. It cannot read other servers' work, secrets or source. Removing it in CloudPilot ends its access at once |
+| Where are secrets? | Sealed with the server's key (ADR-056); in clear text only in memory of the API while they arrive and in files of root on the server |
+| Can a customer's address lead CloudPilot into its own network? | Health checks of servers resolve the name once, refuse everything that is not a public address, and connect to that address |
+
 ## 4. GitHub access model
 
 | Stage | Mechanism | Scope |

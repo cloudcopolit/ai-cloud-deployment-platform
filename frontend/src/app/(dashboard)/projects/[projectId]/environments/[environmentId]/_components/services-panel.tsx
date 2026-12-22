@@ -7,10 +7,13 @@ import { Field, NumberField } from './fields'
 
 function SizeFields({
   size,
+  fixed,
   disabled,
   onChange
 }: {
   size: ServiceSize
+  /** no copies start by themselves */
+  fixed: boolean
   disabled: boolean
   onChange: (change: Partial<ServiceSize>) => void
 }) {
@@ -60,14 +63,16 @@ function SizeFields({
         disabled={disabled}
         onChange={(min_tasks) => onChange({ min_tasks, max_tasks: Math.max(min_tasks || 1, size.max_tasks) })}
       />
-      <NumberField
-        label="Most copies under load"
-        value={size.max_tasks}
-        min={size.min_tasks || 1}
-        max={50}
-        disabled={disabled}
-        onChange={(max_tasks) => onChange({ max_tasks })}
-      />
+      {fixed ? null : (
+        <NumberField
+          label="Most copies under load"
+          value={size.max_tasks}
+          min={size.min_tasks || 1}
+          max={50}
+          disabled={disabled}
+          onChange={(max_tasks) => onChange({ max_tasks })}
+        />
+      )}
     </div>
   )
 }
@@ -81,6 +86,7 @@ export function ServicesPanel({
   size,
   services,
   own,
+  fixed,
   disabled,
   onSize,
   onOwn
@@ -88,6 +94,7 @@ export function ServicesPanel({
   size: ServiceSize
   services: ServiceEstimate[]
   own: Record<string, ServiceSize>
+  fixed: boolean
   disabled: boolean
   onSize: (change: Partial<ServiceSize>) => void
   onOwn: (own: Record<string, ServiceSize>) => void
@@ -96,9 +103,13 @@ export function ServicesPanel({
   return (
     <Panel
       title="Application"
-      description="Each copy has its own processor and memory. More copies start by themselves under load and stop when it is over."
+      description={
+        fixed
+          ? 'Each copy gets at most this much of your server.'
+          : 'Each copy has its own processor and memory. More copies start by themselves under load and stop when it is over.'
+      }
     >
-      <SizeFields size={size} disabled={disabled} onChange={onSize} />
+      <SizeFields size={size} fixed={fixed} disabled={disabled} onChange={onSize} />
       {several ? (
         <div className="space-y-2 pt-2">
           <h3 className="text-sm font-medium">Services of this project</h3>
@@ -137,6 +148,7 @@ export function ServicesPanel({
                       <legend className="sr-only">Size of {service.name}</legend>
                       <SizeFields
                         size={chosen}
+                        fixed={fixed}
                         disabled={disabled}
                         onChange={(change) => onOwn({ ...own, [service.name]: { ...chosen, ...change } })}
                       />

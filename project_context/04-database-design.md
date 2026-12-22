@@ -80,6 +80,7 @@ flowchart LR
 | Approvals | `approvals` | ✅ (deployments) |
 | Incident / Healing | `incidents`, `healing_actions` | 📋 |
 | Cost | `cost_estimates`, `cost_records` | 📋 |
+| Customers' servers | `servers`, `server_work` | ✅ |
 | Audit and limits | `audit_logs`, `rate_limit_buckets` | ✅ |
 
 ## 3. The traceability spine

@@ -5,6 +5,7 @@ Written in Go with the standard library only: one file to download, nothing to i
 | Program | Runs | Does |
 |---|---|---|
 | `cloudpilot` | on a laptop, in a pipeline | deploys, promotes, goes back, approves and sets variables through CloudPilot's API |
+| `cloudpilot-agent` | on a customer's own Linux server, as a service | asks CloudPilot for approved work and turns a signed plan into containers ([ADR-055](../project_context/12-decisions-adr.md)) |
 
 ## The `cloudpilot` command
 
@@ -42,10 +43,24 @@ deploy:
 - If the environment waits for the checks of a commit, name them in its rule for new code (for example `test`). Otherwise CloudPilot would wait for the job that waits for CloudPilot.
 - Exit codes: `0` live, `1` refused or failed, `2` wrong command, `3` still running when the time was up. The address of the application is the only thing on standard output; `--json` prints the whole deployment instead.
 
+## The agent
+
+CloudPilot shows the command that installs it, under **Servers**. On the server, `cloudpilot-agent help` lists what a person can do there: `status`, `backup`, `restore` and `uninstall`.
+
+| Where | What |
+|---|---|
+| `/etc/cloudpilot/agent.json` | who this server is: its two private keys, readable by root only |
+| `/opt/cloudpilot/apps/<environment>` | the Compose files of the last releases and the password of the database, readable by root only |
+| `/opt/cloudpilot/proxy` | the configuration of the one web proxy |
+| `/var/backups/cloudpilot/<environment>` | daily backups of the database, the ones before each release, and the last one before destroying |
+
+It opens no port. It calls CloudPilot over HTTPS every few seconds, signs each call, and does only what is signed by CloudPilot for this server, still valid, not done before, and has the fingerprint somebody approved. A plan describes containers; it has no field for a command of the server, a folder to mount or a port of a service.
+
 ## Working on it
 
 ```sh
 cd go && go vet ./... && go test ./...
+sudo env "PATH=$PATH" go test -tags docker ./internal/agent   # the whole way, with a real Docker
 sh ../e2e/cli.sh <program> http://localhost:8000    # against a running API in development mode
 ```
 

@@ -19,7 +19,7 @@ Not used: `next-auth`, tokens in `localStorage`, refresh tokens.
 ## Prerequisites
 
 - Node.js 24 LTS (the version CI uses, from `.nvmrc`; Next.js 16 requires at least 20.9)
-- pnpm (`npm i -g pnpm`); it switches to the version pinned in `package.json` (`packageManager`, currently 12.4.1)
+- pnpm (`npm i -g pnpm`); it switches to the version pinned in `package.json` (`packageManager`, currently 12.29.0)
 - Backend running at `http://localhost:8000` (only for `pnpm dev`; lint, tests, and `pnpm build` do not need it)
 
 ---

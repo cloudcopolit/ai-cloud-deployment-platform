@@ -94,7 +94,7 @@ flowchart LR
 |---|---|---|
 | Python | 3.12 ([`backend/.python-version`](backend/.python-version)) | Backend, AI projects |
 | Node.js | 24 LTS in CI ([`frontend/.nvmrc`](frontend/.nvmrc)); Next.js 16 needs ≥ 20.9 | Frontend |
-| pnpm | 12.4.1 (pinned by `packageManager` in `frontend/package.json`) | Frontend |
+| pnpm | 12.29.0 (pinned by `packageManager` in `frontend/package.json`) | Frontend |
 | Docker with Compose | Compose v2.24+ | Compose environments; local PostgreSQL (`backend/db.yml`) |
 | A GitHub OAuth App | — | Sign-in (see the backend README) |
 

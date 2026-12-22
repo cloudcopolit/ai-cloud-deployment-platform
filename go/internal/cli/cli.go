@@ -17,8 +17,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/api"
 	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/config"
+	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/web"
 )
 
 // Exit codes a script can rely on.
@@ -55,7 +55,7 @@ func New(version, defaultAPI string) *App {
 	info, err := os.Stdin.Stat()
 	return &App{
 		In: os.Stdin, Out: os.Stdout, Err: os.Stderr,
-		Env: os.Getenv, File: config.Path, Pause: api.Sleep,
+		Env: os.Getenv, File: config.Path, Pause: web.Sleep,
 		Terminal:   err == nil && info.Mode()&os.ModeCharDevice != 0,
 		version:    version,
 		defaultAPI: defaultAPI,

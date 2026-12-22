@@ -45,6 +45,11 @@ x-backend-environment: &backend-environment
   CLOUDPILOT_AWS_ENDPOINT_URL: ${CLOUDPILOT_AWS_ENDPOINT_URL:-}
   # Published onboarding template (S3 https URL): turns the setup page into one link (ADR-040)
   ONBOARDING_TEMPLATE_URL: ${ONBOARDING_TEMPLATE_URL:-}
+  # Customers' own servers (ADR-055). The matching AGENT_SIGNING_KEY goes to deploy-runner only.
+  AGENT_SIGNING_PUBLIC_KEY: ${AGENT_SIGNING_PUBLIC_KEY:-}
+  API_URL: ${API_URL:-http://localhost:8000}
+  AGENT_DOWNLOAD_URL: ${AGENT_DOWNLOAD_URL:-}
+  AGENT_CHECKSUMS: ${AGENT_CHECKSUMS:-}
   # Addresses health checks of private environments come from; empty = detected
   PLATFORM_EGRESS_CIDRS: ${PLATFORM_EGRESS_CIDRS:-}
   AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://localstack:4566}
@@ -164,6 +169,8 @@ services:
     environment:
       <<: *backend-environment
       RUN_MIGRATIONS: "false"
+      # signs orders for customers' servers; no other process may have it
+      AGENT_SIGNING_KEY: ${AGENT_SIGNING_KEY:-}
       AWS_ENDPOINT_URL: ""
       HTTPS_PROXY: http://egress-proxy:3128
       HTTP_PROXY: http://egress-proxy:3128
