@@ -153,7 +153,7 @@
 2. Per request, credentials are resolved most-privileged first: GitHub App installation token (minted with an RS256 App JWT, cached until shortly before expiry; "not installed" cached 5 min) → `GITHUB_TOKEN` → anonymous. The mode used is stored on `repositories.access_mode` with `is_private` and `last_synced_at` (migration `001ba641ce53`).
 3. Public file contents are read from the raw content host (no API quota); App-mode reads use the contents API. Only full 40-character SHAs are accepted for trees/files; symlinks and submodules are skipped; per-file byte limits apply; redirects (renamed repositories) are followed only on the same host.
 4. Q-3: the same GitHub repository may be connected to several projects (`UNIQUE(project_id, github_repository_id)`); webhooks fan out to every project that has the pushed branch as its deployment branch.
-5. Webhooks are HMAC-verified (`X-Hub-Signature-256`), idempotent on `(repository_id, sha)`, disabled (404) until `GITHUB_WEBHOOK_SECRET` is set, and never deploy (Q-11 default).
+5. Webhooks are HMAC-verified (`X-Hub-Signature-256`), idempotent on `(repository_id, sha)`, disabled (404) until `GITHUB_WEBHOOK_SECRET` is set, and never deploy (Q-11 default; since ADR-050 an environment can opt in).
 **Consequences.** Real data only; anonymous mode is limited to 60 API requests/hour, so the UI reads cached commits first. Private repositories need the owner to grant the App `Contents: read` + `Metadata: read` and install it.
 
 ## ADR-022 · Multi-provider LLM gateway — Accepted (2026-10-26, closes Q-2)
@@ -291,6 +291,22 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Decision.** When the code uses Redis and its address is not another service of the customer's, the environment gets an ElastiCache node with Valkey 8, reachable by the environment's tasks only, and `REDIS_URL`. A standby copy is a setting, on by default for `production` only. Encryption between the task and the cache is off, because most applications are written for `redis://`; stored data is encrypted. If a cache or database the code mentions may already exist elsewhere, the analysis offers that as an answer.
 **Alternatives.** ElastiCache for Redis OSS (the same clients; AWS prices Valkey nodes 20% lower); ElastiCache Serverless (from about $6 a month for Valkey, priced by use, hard to put in a budget; candidate for later); Redis in a task (data lost with every release).
 **Consequences.** What is only in the cache can disappear when AWS replaces the node; the design says so as a risk. TLS to the cache becomes an option together with checking that the client supports it.
+
+## ADR-050 · New code goes to an environment under a rule a person set — Accepted (2026-12-23, amends ADR-029 and Q-11)
+**Context.** Until now every deployment started by hand. Teams expect that a push reaches their development environment by itself, and that production never surprises them.
+**Decision.** Each environment has a rule, off by default, set by an admin and recorded in the audit log: which branch it follows, which checks of the repository have to pass, and who approves. A commit then goes through four steps that the page shows: the repository's own checks, the analysis, the plan, the deployment.
+- *CI stays the customer's.* CloudPilot reads the results of GitHub Actions and other tools; it does not run the customer's tests.
+- *The design stays the approved one.* The new commit is analyzed with the answers the customer gave before. If the code needs nothing new, it is deployed in the design that runs now. If it does, CloudPilot carries the change into the design, keeps what a person edited, and a person has to approve it.
+- *Approval in advance* has two steps beyond "I approve every plan": `new_versions` (the plan replaces the code and nothing else; checked on the plan itself and on the stack's input) and `within_rules` (also other changes that pass every rule and the budget and remove nothing). The approval is stored like any other, for one plan hash, in the name of the admin who gave it, and it ends when that person is no longer an admin.
+- *The newest commit wins:* an older one that has not started, or whose plan waits, is closed.
+- *Going back* after a failed health check is an option. It brings the previous release back under the same approval, and only if the plan changes nothing but versions.
+- *On GitHub* the deployment appears as a GitHub deployment when the App may write one. Without the App, CloudPilot looks at the branch every five minutes.
+**Alternatives.** Deploying on push by default (Vercel, Railway, Render do; wrong for infrastructure that costs money and holds data); a pipeline file in the customer's repository (another language to learn, and the customer's CI would need AWS rights); GitHub's own environments and approvals (required reviewers on a private repository need GitHub Enterprise, see [GitHub's documentation](https://docs.github.com/actions/reference/deployments-and-environments)); running the customer's tests in CloudPilot (we would execute repository code and pay for it).
+**Consequences.** The worker (GitHub, no AWS) and the deploy runner (AWS, no internet) share one table and take turns. A standing approval is a real permission: it is shown on the page with the name of whoever gave it.
+
+## ADR-051 · Submodules are fetched as strangers — Accepted (2026-12-23)
+**Decision.** GitHub's archive of a commit has no submodules, so CloudPilot adds them to the build: at most ten, at the commits the repository points to. They are requested without any credential.
+**Why.** A repository names its submodules itself. If CloudPilot used its App or token, anybody could name a stranger's private repository on which the App is installed and receive its content in a build. Private submodules stay out, and the build says so.
 
 ---
 

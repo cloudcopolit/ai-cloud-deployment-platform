@@ -6,6 +6,7 @@ import { EnvironmentBadge } from '@/components/deployments/badges'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   AwsAccountSchema,
+  DeliveryOverviewSchema,
   DeploymentSummarySchema,
   DomainSchema,
   EnvironmentSchema,
@@ -33,10 +34,11 @@ export default function EnvironmentPage({ params, searchParams }: { params: Para
 async function EnvironmentContent({ params, searchParams }: { params: Params; searchParams: Search }) {
   const [{ projectId, environmentId }, { tab }] = await Promise.all([params, searchParams])
   const path = `/environments/${environmentId}`
-  const [context, environment, estimate, variables, domain, deployments] = await Promise.all([
+  const [context, environment, estimate, delivery, variables, domain, deployments] = await Promise.all([
     projectContext(projectId),
     apiGet(path, EnvironmentSchema),
     apiGet(`${path}/estimate`, EstimateSchema),
+    apiGet(`${path}/delivery`, DeliveryOverviewSchema),
     apiGet(`${path}/variables`, VariablesSchema),
     apiGet(`${path}/domain`, DomainSchema.nullable()),
     apiGet(`/projects/${projectId}/deployments?environment_id=${environmentId}`, DeploymentSummarySchema.array())
@@ -66,6 +68,7 @@ async function EnvironmentContent({ params, searchParams }: { params: Params; se
       <EnvironmentTabs
         environment={e}
         estimate={estimate.ok ? estimate.data : null}
+        delivery={delivery}
         variables={variables}
         domain={domain}
         deployments={deployments.ok ? deployments.data : []}

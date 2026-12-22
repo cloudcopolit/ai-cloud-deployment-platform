@@ -496,6 +496,47 @@ export interface paths {
         patch: operations["update_environment_environments__environment_id__patch"];
         trace?: never;
     };
+    "/environments/{environment_id}/deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deliver Newest Commit
+         * @description Deploy the newest commit of the branch the environment follows.
+         */
+        post: operations["deliver_newest_commit_environments__environment_id__deliveries_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Delivery
+         * @description The environment's rule for new code, and what the latest commits led to.
+         */
+        get: operations["get_delivery_environments__environment_id__delivery_get"];
+        /** Set Delivery Rule */
+        put: operations["set_delivery_rule_environments__environment_id__delivery_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/environments/{environment_id}/destroy": {
         parameters: {
             query?: never;
@@ -1616,6 +1657,114 @@ export interface components {
             /** Storage Gb */
             storage_gb: number;
         };
+        /** DeliveryCheck */
+        DeliveryCheck: {
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "passed" | "failed";
+        };
+        /** DeliveryOverview */
+        DeliveryOverview: {
+            /** Approved By */
+            approved_by?: string | null;
+            /**
+             * Branches
+             * @default []
+             */
+            branches: string[];
+            /** Has Webhook */
+            has_webhook: boolean;
+            /** Recent */
+            recent: components["schemas"]["DeliveryRead"][];
+            /** Repository */
+            repository?: string | null;
+            rule: components["schemas"]["DeliveryRule"];
+        };
+        /**
+         * DeliveryRead
+         * @description The way of one commit into the environment.
+         */
+        DeliveryRead: {
+            /** Analysis Id */
+            analysis_id?: string | null;
+            /** Automatic */
+            automatic: boolean;
+            /** Branch */
+            branch: string;
+            /** Checks */
+            checks: components["schemas"]["DeliveryCheck"][];
+            /** Commit Message */
+            commit_message: string;
+            /** Commit Sha */
+            commit_sha: string;
+            /** Completed At */
+            completed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Deployment Status */
+            deployment_status?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Repository Id
+             * Format: uuid
+             */
+            repository_id: string;
+            /** Status */
+            status: string;
+            /** Terminal */
+            terminal: boolean;
+        };
+        /**
+         * DeliveryRule
+         * @description Everything here is off until an admin turns it on for one environment.
+         */
+        DeliveryRule: {
+            /**
+             * Approval
+             * @default always
+             * @enum {string}
+             */
+            approval: "always" | "new_versions" | "within_rules";
+            /** Branch */
+            branch?: string | null;
+            /**
+             * On Push
+             * @default false
+             */
+            on_push: boolean;
+            /** Required Checks */
+            required_checks?: string[];
+            /**
+             * Show On Github
+             * @default true
+             */
+            show_on_github: boolean;
+            /**
+             * Undo Failed
+             * @default false
+             */
+            undo_failed: boolean;
+            /**
+             * Wait For Checks
+             * @default true
+             */
+            wait_for_checks: boolean;
+        };
         /**
          * DeployedService
          * @description A container of this release. Without a path it is a worker, or only for other services.
@@ -1652,6 +1801,8 @@ export interface components {
              * @default false
              */
             allow_missing_variables: boolean;
+            /** Analysis Id */
+            analysis_id?: string | null;
             /**
              * Architecture Version Id
              * Format: uuid
@@ -1692,6 +1843,11 @@ export interface components {
              * @default []
              */
             allowed_cidrs: string[];
+            /**
+             * Analysis Id
+             * Format: uuid
+             */
+            analysis_id: string;
             approval?: components["schemas"]["ApprovalRead"] | null;
             /**
              * Architecture Version Id
@@ -1703,6 +1859,11 @@ export interface components {
              * Format: uuid
              */
             aws_account_id: string;
+            /**
+             * Cancel Requested
+             * @default false
+             */
+            cancel_requested: boolean;
             /**
              * Commit Id
              * Format: uuid
@@ -3457,6 +3618,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvironmentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deliver_newest_commit_environments__environment_id__deliveries_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_delivery_environments__environment_id__delivery_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_delivery_rule_environments__environment_id__delivery_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryRule"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryOverview"];
                 };
             };
             /** @description Validation Error */

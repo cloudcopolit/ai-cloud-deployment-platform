@@ -81,7 +81,11 @@ export function stepSummary(step: Pick<DeployStep, 'step_type' | 'status' | 'out
       return phases.length > 1 ? phases.map(([name, phase]) => `${name}: ${words(phase)}`).join(', ') : words(out.phase)
     }
   }
-  if (step.step_type === 'SOURCE' && typeof out.files === 'number') return `${out.files} files`
+  if (step.step_type === 'SOURCE' && typeof out.files === 'number') {
+    const missing = Object.entries((out.missing_submodules ?? {}) as Record<string, string>)
+    return [`${out.files} files`, ...missing.map(([path, why]) => `without the submodule ${path}: ${why}`)].join(', ')
+  }
+  if (step.step_type === 'APPROVAL' && typeof out.in_advance === 'string') return out.in_advance
   if (step.step_type === 'PLAN' && typeof out.add === 'number')
     return `${out.add} new, ${String(out.change)} changed, ${String(out.destroy)} removed`
   if (step.step_type === 'RELEASE' && typeof out.command === 'string') return out.command

@@ -2,7 +2,7 @@
 
 # Database schema
 
-25 tables.
+26 tables.
 
 ## agent_runs
 
@@ -174,6 +174,31 @@ A commit CloudPilot has seen: listed for a branch picker, pushed to the deployme
 | detected_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
 
+## deliveries
+
+The way of one commit into one environment: the repository's own checks, the analysis of the new code, and the deployment it became.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| environment_id | UUID | no | environments.id |
+| repository_id | UUID | no | repositories.id |
+| commit_id | UUID | no | commits.id |
+| branch_name | VARCHAR(255) | no |  |
+| requested_by | UUID | yes | users.id |
+| status | VARCHAR(16) | no |  |
+| reason | TEXT | yes |  |
+| checks | JSONB | no |  |
+| analysis_id | UUID | yes | repository_analyses.id |
+| deployment_id | UUID | yes | deployments.id |
+| github_deployment_id | VARCHAR(32) | yes |  |
+| github_state | VARCHAR(16) | yes |  |
+| next_at | TIMESTAMP WITH TIME ZONE | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| completed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_deliveries_ck_deliveries_status`: status IN ('CHECKING','ANALYZING','READY','DEPLOYING','UNDOING','SUCCESS','FAILED','BLOCKED','SUPERSEDED')
+
 ## deployment_steps
 
 | Column | Type | Null | References |
@@ -202,6 +227,7 @@ A commit CloudPilot has seen: listed for a branch picker, pushed to the deployme
 | repository_id | UUID | no | repositories.id |
 | commit_id | UUID | no | commits.id |
 | architecture_version_id | UUID | no | architecture_versions.id |
+| analysis_id | UUID | no | repository_analyses.id |
 | aws_account_id | UUID | no | aws_accounts.id |
 | status | VARCHAR(24) | no |  |
 | trigger_type | VARCHAR(16) | no |  |
@@ -223,6 +249,7 @@ A commit CloudPilot has seen: listed for a branch picker, pushed to the deployme
 | locked_by | VARCHAR(64) | yes |  |
 | heartbeat_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | deadline_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| cancel_requested | BOOLEAN | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | started_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | completed_at | TIMESTAMP WITH TIME ZONE | yes |  |
@@ -281,6 +308,8 @@ One running copy of a project: its AWS account, size, access, variables and doma
 | name | VARCHAR(20) | no |  |
 | size | VARCHAR(16) | no |  |
 | settings | JSONB | no |  |
+| delivery | JSONB | no |  |
+| branch_checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | protected | BOOLEAN | no |  |
 | secret_arn | TEXT | yes |  |
 | secret_version_id | VARCHAR(64) | yes |  |

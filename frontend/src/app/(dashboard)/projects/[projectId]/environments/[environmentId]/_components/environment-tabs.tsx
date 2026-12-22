@@ -3,7 +3,16 @@
 import { ErrorState } from '@/components/app/states'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ApiResult } from '@/lib/api/result'
-import type { AwsAccount, DeploymentSummary, Domain, Environment, Estimate, Variables } from '@/lib/api/schemas'
+import type {
+  AwsAccount,
+  DeliveryOverview,
+  DeploymentSummary,
+  Domain,
+  Environment,
+  Estimate,
+  Variables
+} from '@/lib/api/schemas'
+import { DeliveryPanel } from './delivery-panel'
 import { DomainPanel } from './domain-panel'
 import { OverviewPanel } from './overview-panel'
 import { SettingsForm } from './settings-form'
@@ -12,6 +21,7 @@ import { VariablesPanel } from './variables-panel'
 
 const LABEL: Record<TabName, string> = {
   overview: 'Overview',
+  delivery: 'New code',
   variables: 'Variables and secrets',
   settings: 'Size and access',
   domain: 'Domain'
@@ -20,6 +30,7 @@ const LABEL: Record<TabName, string> = {
 export function EnvironmentTabs({
   environment,
   estimate,
+  delivery,
   variables,
   domain,
   deployments,
@@ -30,6 +41,7 @@ export function EnvironmentTabs({
 }: {
   environment: Environment
   estimate: Estimate | null
+  delivery: ApiResult<DeliveryOverview>
   variables: ApiResult<Variables>
   domain: ApiResult<Domain | null>
   deployments: DeploymentSummary[]
@@ -59,6 +71,19 @@ export function EnvironmentTabs({
           deployments={deployments}
           canAdmin={canAdmin}
         />
+      </TabsContent>
+      <TabsContent value="delivery">
+        {delivery.ok ? (
+          <DeliveryPanel
+            projectId={environment.project_id}
+            environmentId={environment.id}
+            environmentName={environment.name}
+            initial={delivery.data}
+            canAdmin={canAdmin}
+          />
+        ) : (
+          <ErrorState failure={delivery} />
+        )}
       </TabsContent>
       <TabsContent value="variables">
         {variables.ok ? (

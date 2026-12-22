@@ -25,6 +25,7 @@ export function ApprovalPanel({
   const approval = deployment.approval
   const approved = approval?.status === 'APPROVED' && approval.plan_hash === deployment.plan_hash
   const path = `/deployments/${deployment.id}`
+  const waits = deployment.steps.find((step) => step.step_type === 'APPROVAL')?.output_data?.needs_a_person
 
   return (
     <Panel
@@ -32,6 +33,7 @@ export function ApprovalPanel({
       description="You approve exactly the plan on this page. If anything in it changes, the approval no longer counts."
       className="border-warning/60"
     >
+      {typeof waits === 'string' ? <p className="text-sm">{waits}</p> : null}
       {!canAdmin ? (
         <p className="text-sm text-muted-foreground">An admin or owner of the team has to approve this plan.</p>
       ) : approved ? (

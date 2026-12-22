@@ -163,6 +163,9 @@ test('a site, an API and a worker in one repository become one environment', asy
   await openDemoProject(page)
   await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Environments' }).click()
   await page.getByRole('main').getByRole('link', { name: /dev/ }).first().click()
+  // new code has nothing to follow before a person approved a first design here
+  await page.getByRole('tab', { name: 'New code' }).click()
+  await expect(page.getByText('Deploy this environment once first')).toBeVisible()
   await page.getByRole('tab', { name: 'Size and access' }).click()
   await page.getByRole('button', { name: 'Own size for worker' }).click()
   const size = page.getByRole('group', { name: 'Size of worker' })

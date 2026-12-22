@@ -607,6 +607,11 @@ export type DeployedService = z.infer<typeof DeployedServiceSchema>
 export const DeploymentSchema = DeploymentSummarySchema.extend({
   repository_id: z.string(),
   architecture_version_id: z.string(),
+  /** the analysis of the deployed commit; its design may come from an older one */
+  analysis_id: z.string(),
+  /** AUTO: it followed new code by itself */
+  trigger_type: z.string(),
+  cancel_requested: z.boolean(),
   aws_account_id: z.string(),
   promoted_from_id: z.string().nullable(),
   rolled_back_from_id: z.string().nullable(),
@@ -684,3 +689,47 @@ export const AuditEntrySchema = z.object({
   entry_hash: z.string()
 })
 export type AuditEntry = z.infer<typeof AuditEntrySchema>
+
+// ───────────── delivery: new code that goes to an environment ─────────────
+export const DELIVERY_APPROVALS = ['always', 'new_versions', 'within_rules'] as const
+
+export const DeliveryRuleSchema = z.object({
+  on_push: z.boolean(),
+  branch: z.string().nullable(),
+  wait_for_checks: z.boolean(),
+  /** empty: every check of the repository */
+  required_checks: z.array(z.string()),
+  approval: z.enum(DELIVERY_APPROVALS),
+  undo_failed: z.boolean(),
+  show_on_github: z.boolean()
+})
+export type DeliveryRule = z.infer<typeof DeliveryRuleSchema>
+
+/** The way of one commit into an environment. */
+export const DeliverySchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  terminal: z.boolean(),
+  reason: z.string().nullable(),
+  commit_sha: z.string(),
+  commit_message: z.string(),
+  branch: z.string(),
+  automatic: z.boolean(),
+  repository_id: z.string(),
+  analysis_id: z.string().nullable(),
+  deployment_id: z.string().nullable(),
+  deployment_status: z.string().nullable(),
+  created_at: z.string()
+})
+export type Delivery = z.infer<typeof DeliverySchema>
+
+export const DeliveryOverviewSchema = z.object({
+  rule: DeliveryRuleSchema,
+  approved_by: z.string().nullable(),
+  /** where the live release came from; null before the first one */
+  repository: z.string().nullable(),
+  branches: z.array(z.string()),
+  has_webhook: z.boolean(),
+  recent: z.array(DeliverySchema)
+})
+export type DeliveryOverview = z.infer<typeof DeliveryOverviewSchema>

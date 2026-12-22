@@ -31,7 +31,14 @@ import { cn } from '@/lib/utils'
 import { ApprovalPanel } from './approval-panel'
 import { PromotePanel } from './promote-panel'
 
-const CANCELLABLE = new Set(['SOURCE_QUEUED', 'QUEUED', 'APPLY_QUEUED'])
+const CANCELLABLE = new Set([
+  'SOURCE_QUEUED',
+  'FETCHING_SOURCE',
+  'QUEUED',
+  'BUILDING',
+  'PLANNING',
+  'APPLY_QUEUED'
+])
 const AGAIN = new Set(['FAILED', 'TIMED_OUT', 'CANCELLED', 'BLOCKED'])
 
 function Origin({ deployment: d }: { deployment: Deployment }) {
@@ -40,8 +47,9 @@ function Origin({ deployment: d }: { deployment: Deployment }) {
       {shortId(id)}
     </Link>
   )
-  if (d.rollback_target_id) return <>Brings back release {link(d.rollback_target_id)}. </>
+  if (d.rollback_target_id) return <>{d.trigger_type === 'AUTO' ? 'By itself: brings' : 'Brings'} back release {link(d.rollback_target_id)}. </>
   if (d.promoted_from_id) return <>Promoted from {link(d.promoted_from_id)}. </>
+  if (d.trigger_type === 'AUTO') return <>Followed new code. </>
   return null
 }
 
@@ -241,6 +249,7 @@ export function DeploymentLive({
       body: {
         environment_id: d.environment.id,
         architecture_version_id: d.architecture_version_id,
+        analysis_id: d.analysis_id,
         allow_missing_variables: allowMissing,
         ...(d.from_repository ? {} : { source: { type: 'image', image_uri: d.services[0]?.image_uri } })
       }
@@ -311,10 +320,10 @@ export function DeploymentLive({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={busy !== null}
+                  disabled={busy !== null || d.cancel_requested}
                   onClick={() => void act('cancel', `/deployments/${d.id}/cancel`)}
                 >
-                  {busy === 'cancel' ? 'Cancelling…' : 'Cancel'}
+                  {busy === 'cancel' || d.cancel_requested ? 'Cancelling…' : 'Cancel'}
                 </Button>
               ) : null
             }

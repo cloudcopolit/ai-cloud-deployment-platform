@@ -49,6 +49,14 @@
 | POST | `/teams/{team_id}/aws-accounts` | AWSAccountConnectRequest | Connect Aws Account To Team |
 | GET | `/teams/{team_id}/aws-accounts` |  | Get Team Aws Accounts |
 
+## delivery
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/environments/{environment_id}/deliveries` |  | Deploy the newest commit of the branch the environment follows. |
+| GET | `/environments/{environment_id}/delivery` |  | The environment's rule for new code, and what the latest commits led to. |
+| PUT | `/environments/{environment_id}/delivery` | DeliveryRule | Set Delivery Rule |
+
 ## deployments
 
 | Method | Path | Body | What it does |
