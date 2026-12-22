@@ -138,7 +138,12 @@ class RubyProvider:
         ]
         if rails:
             runtime_steps.append(
-                Run(commands=["mkdir -p tmp log storage", "chown -R 10001:10001 tmp log storage"])
+                Run(
+                    commands=[
+                        "mkdir -p tmp/pids tmp/cache log storage",
+                        "chown -R 10001:10001 tmp log storage",
+                    ]
+                )
             )
         env = {
             **bundle_env,

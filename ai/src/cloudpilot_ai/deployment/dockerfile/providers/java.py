@@ -92,7 +92,15 @@ class JavaProvider:
             output, cache = "build", ["/root/.gradle"]
         ctx.assume("Tests are skipped in the image build; they belong to the repository's CI.")
 
-        commands = [f"chmod +x {wrapper}"] if has_wrapper else []
+        commands = []
+        if has_wrapper:
+            # The wrapper downloads its own build tool first. Only that download is retried: a
+            # build that fails because of the code must fail once, and at once.
+            commands = [
+                f"chmod +x {wrapper}",
+                f"({tool} --version || (sleep 5 && {tool} --version) "
+                f"|| (sleep 15 && {tool} --version))",
+            ]
         commands += [goals, *self._collect(output, quarkus)]
         steps: list[Step] = [
             Copy(sources=["."], destination="."),
