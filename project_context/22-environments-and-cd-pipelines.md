@@ -30,7 +30,7 @@ Owner request (Dec 22, 15:49): environments chosen by the customer (dev, testing
 - **Source rule:** branch (`develop` → dev, `main` → staging), tag pattern (`v*` → prod), PR/MR (→ preview), or manual only.
 - **Auto-deploy:** per environment; **off for prod by default** (Q-11 holds: prod auto-deploy only by explicit opt-in).
 - **Approval policy:** none (inside an approved envelope, typical for dev), any team member, specific role (Owner/Admin), or N approvers; branch restrictions; freeze windows.
-- **Sizing preset:** dev (smallest, single AZ, scale to zero where possible), staging (like prod, smaller), prod (multi-AZ, backups, alarms, deletion protection).
+- **Sizing preset:** dev (smallest, single AZ; scheduled stop or scale-to-zero only if the client turns it on), staging (like prod, smaller), prod (multi-AZ, backups, alarms, deletion protection).
 - **Variables and secrets:** per environment; secrets never copied between environments; values stored in the target (Secrets Manager / sealed on host). Full design: `18-secrets-management.md`.
 - **Domain:** per environment (`dev.app.com`, `app.com`), HTTPS by default.
 - **Data:** each environment has its own database; never copy prod data down; optional seed/anonymised snapshot job later.
