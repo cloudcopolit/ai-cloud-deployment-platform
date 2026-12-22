@@ -278,6 +278,10 @@ phases:
       - mkdir -p /tmp/src && tar -xzf /tmp/source.tar.gz -C /tmp/src
       - REGISTRY="${IMAGE%%/*}"
       - aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+      - |
+        aws ecr-public get-login-password --region us-east-1 \\
+          | docker login --username AWS --password-stdin public.ecr.aws \\
+          || echo "Pulling base images without an account; AWS limits that by address."
   build:
     commands:
       - |
@@ -330,7 +334,15 @@ def _build_resources(tags: list[dict[str, str]]) -> dict[str, Any]:
                                     _sub(logs + ":*"),
                                 ),
                                 _allow("Source", "s3:GetObject", _sub(_BUCKET + "/builds/*")),
-                                _allow("Login", "ecr:GetAuthorizationToken"),
+                                # signed in, base images from ECR Public have no pull limit
+                                _allow(
+                                    "Login",
+                                    [
+                                        "ecr:GetAuthorizationToken",
+                                        "ecr-public:GetAuthorizationToken",
+                                        "sts:GetServiceBearerToken",
+                                    ],
+                                ),
                                 _allow(
                                     "Push",
                                     [

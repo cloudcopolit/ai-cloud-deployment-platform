@@ -182,32 +182,48 @@ def run(name: str, checkout: Path) -> dict[str, Any]:
     return result
 
 
+MOST_UNMEASURED = 0.25
+
+
+def _registry_limit(service: dict[str, Any]) -> bool:
+    """The base image could not be pulled because of a quota of the runner's address: that says
+    nothing about the Dockerfile. Builds in a customer's account sign in and have no such limit."""
+    return not service["ok"] and "toomanyrequests" in service.get("detail", "").lower()
+
+
 def summarize(folder: Path) -> tuple[str, float]:
     results = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(folder.rglob("*.json"))]
     rows, details = [], []
     failures: Counter[str] = Counter()
-    passed = 0
+    passed = unmeasured = 0
     for result in results:
-        good = all(s["ok"] for s in result["services"])
-        passed += good
+        limited = any(_registry_limit(s) for s in result["services"])
+        unmeasured += limited
+        passed += not limited and all(s["ok"] for s in result["services"])
         for s in result["services"]:
             outcome = (
                 f"HTTP {s['status']}" if s.get("status") else ("as expected" if s["ok"] else "")
             )
-            if not s["ok"]:
+            if _registry_limit(s):
+                outcome = "no result: the registry's pull limit for this runner"
+            elif not s["ok"]:
                 failures[s["stage"]] += 1
                 outcome = f"failed: {s['stage']}"
                 details.append(f"### {result['name']} / {s['service']}: {s['stage']}\n\n"
                                f"```text\n{s['detail'][-2500:]}\n```\n")  # fmt: skip
             rows.append(
-                f"| {'✅' if s['ok'] else '❌'} | {result['name']} | {s['service']} "
+                f"| {'✅' if s['ok'] else '⏸' if _registry_limit(s) else '❌'} "
+                f"| {result['name']} | {s['service']} "
                 f"| {s.get('provider', '')} | {outcome} | {s.get('build_seconds', '')} "
                 f"| {s.get('image_mb', '')} | {s.get('start_seconds', '')} |"
             )
-    rate = passed / len(results) if results else 0.0
+    measured = len(results) - unmeasured
+    # with too few results the number means nothing, so the gate must not pass
+    rate = passed / measured if measured and unmeasured <= len(results) * MOST_UNMEASURED else 0.0
     text = [
-        f"## Generated Dockerfiles: {passed} of {len(results)} repositories work ({rate:.0%})",
+        f"## Generated Dockerfiles: {passed} of {measured} repositories work ({rate:.0%})",
         "",
+        *([f"{unmeasured} had no result.", ""] if unmeasured else []),
         "| | Repository | Service | Provider | Result | Build s | Image MB | Start s |",
         "|---|---|---|---|---|---|---|---|",
         *rows,
