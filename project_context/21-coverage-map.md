@@ -17,6 +17,7 @@ Design references: skill files `05`, `06`, `10`–`15` and repo `project_context
 | 6b | Deploy to own server | | | Host agent H0–H5, typed steps + shell envelope, sealed secrets, Compose + Caddy blocks (`05`) | Windows Server |
 | 7 | Operate (day-2) | | `vector_rag` (guardrails only) | High level only: chatbot, investigate-and-fix as plans, alerts, cost tips; tenant knowledge + operational memory (`15`) | **Detailed design**: log/metric pipeline per target, alert channels (email/Slack/WhatsApp), chatbot architecture and tools, incident flow, cost-saving engine |
 | 8 | Billing | Seed plans (FREE, STANDARD $29) | | Pricing hypothesis (project doc), AI metering + allowance (`14`) | Paymob integration design (subscriptions, webhooks, invoices, EGP tax), usage → invoice |
+| 9 | Admin | Team roles OWNER/ADMIN/MEMBER (rank check), hash-chained audit log, plans and subscriptions tables | Only `max_projects` limit enforced; no settings or audit UI | Customer Admin + Ops Console, permission sets, support view (`27`) | — |
 
 ## Platform layers
 

@@ -31,9 +31,13 @@ WS1 Docker generator G1 + determinism kit · WS2 dockerfile-bench (8 repos) · W
 
 Environments + releases + CD E1–E2 (manual and auto deploy, wait-for-CI, verify + rollback, GitHub Deployments statuses) · host agent H0–H2 (register, facts, single app, DB, backups, sealed secrets) · `cloudpilot` CLI (deploy/promote/rollback/connect) · pgvector knowledge store + ingestion · requirements/constraints with provenance + alternatives with scores · architecture canvas (lazy) · platform T1 on AWS (Fargate API, worker pools, ephemeral tofu tasks, RDS Multi-AZ, RDS Proxy) + observability (OTel, dashboards, SLO alerts) · threat model, ToS, privacy policy.
 
+Admin (`27`): A1 permission sets, members, environment settings, audit view · A2 Ops Console core.
+
 ## Batch 3: day-2 and billing
 
 Logs/metrics pipeline per target (CloudWatch, agent) · alerts (email, Slack) · project-aware chatbot (tools: logs/metrics/knowledge, read-only) · investigate-and-fix producing approval plans (envelopes) · Paymob subscriptions + webhooks + invoices + AI metering/allowance · preview environments E3 · GitHub Action with OIDC · right-sizing advisor v1 · Day-2 and billing detailed designs written first · launch prep: docs, pricing page, onboarding emails, status page.
+
+Admin (`27`): A3 billing pages and price versions · A4 support view, API tokens, budgets. A5 (agency clients, catalog publishing) follows in batch 4.
 
 ## Batch 4: scale and reach
 
