@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -90,6 +91,10 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     architecture_version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("architecture_versions.id", ondelete="RESTRICT"), index=True
     )
+    # the code this deployment was built from; its design may come from an older commit
+    analysis_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("repository_analyses.id", ondelete="RESTRICT"), index=True
+    )
     aws_account_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("aws_accounts.id", ondelete="RESTRICT"), index=True
     )
@@ -127,6 +132,10 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     locked_by: Mapped[str | None] = mapped_column(String(64))
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # the process that works on it stops as soon as it can, before anything changes in AWS
+    cancel_requested: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

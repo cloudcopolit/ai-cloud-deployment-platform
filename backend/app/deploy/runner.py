@@ -29,7 +29,18 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.session import SessionLocal
-from app.deploy import aws, build, jobs, policy, release, secrets_store, verify
+from app.deploy import (
+    aws,
+    build,
+    delivery,
+    jobs,
+    policy,
+    quotas,
+    release,
+    secrets_store,
+    standing,
+    verify,
+)
 from app.deploy.onboarding import OnboardingNames, build_project
 from app.deploy.tofu import TofuError, Workspace, file_sha256
 from app.models import (
@@ -41,6 +52,7 @@ from app.models import (
     InfrastructureResource,
     Project,
 )
+from app.modules.environments.service import live_deployment
 
 logger = logging.getLogger("cloudpilot.deploy")
 SESSION_SECONDS = 7200  # a first apply creates a database and a CloudFront distribution
@@ -168,6 +180,8 @@ def _build(job: Job, session: Any) -> bool:
     seconds = 0
 
     def show(progress: dict[str, build.BuildProgress]) -> None:
+        if job.is_unwanted():
+            raise build.Unwanted
         newest = next((p for p in progress.values() if p.phase != "COMPLETED"), None)
         job.step(
             "BUILD",
@@ -196,6 +210,9 @@ def _build(job: Job, session: Any) -> bool:
     except build.BuildFailed as exc:
         job.fail("BUILD", "BUILD_FAILED", str(exc), {"log_tail": exc.log})
         return False
+    except build.Unwanted:
+        job.stopped()
+        return False
     finally:
         build.delete_source(session, job.bucket, str(d.id))
     if missing := [r["service"] for r in recipes if r["service"] not in known]:
@@ -218,6 +235,8 @@ def run_plan(job: Job) -> None:
     creds = job.credentials()
     session = aws.session_for(creds, job.region)
     if not job.is_built and not _build(job, session):
+        return
+    if job.stopped():
         return
     job.step("PLAN", "RUNNING")
     secret = job.variables.get("app_secret")
@@ -247,6 +266,8 @@ def run_plan(job: Job) -> None:
     finally:
         ws.cleanup()
 
+    if job.stopped():
+        return
     summary = policy.summarize(plan_json)
     cost = policy.plan_cost(plan_json, load_prices(job.region))
     budget = min(float(job.config["monthly_budget_usd"]), settings.deploy_monthly_cost_cap_usd)
@@ -258,6 +279,8 @@ def run_plan(job: Job) -> None:
         cost=cost,
         monthly_budget=budget,
     )
+    if room := quotas.network_room(session, plan_json, job.region):
+        checks.append(room)
     d.plan_hash = plan_hash
     d.plan_summary = {
         "add": summary.add,
@@ -297,9 +320,16 @@ def run_plan(job: Job) -> None:
             error=("POLICY_VIOLATION", "The plan breaks a rule; it cannot be approved."),
         )
         job.audit("PLAN_BLOCKED", failed=[c.id for c in failed], monthly_cost=cost["monthly_total"])
-    else:
-        job.finish("AWAITING_APPROVAL")
-        job.audit("PLAN_CREATED", add=summary.add, monthly_cost=cost["monthly_total"])
+        return
+    job.audit("PLAN_CREATED", add=summary.add, monthly_cost=cost["monthly_total"])
+    live = live_deployment(job.db, job.environment.id)
+    allowed = standing.verdict(job.db, d, job.environment, job.project, live, summary)
+    if allowed.approved_by is not None:
+        standing.grant(job, allowed)
+        return
+    if allowed.reason:
+        job.step("APPROVAL", "QUEUED", output={"needs_a_person": allowed.reason})
+    job.finish("AWAITING_APPROVAL")
 
 
 # ───────────────────────── apply ─────────────────────────
@@ -601,6 +631,14 @@ def keep_alive(deployment_id: uuid.UUID, owner: str) -> Callable[[], None]:
     return finish
 
 
+def _start_delivery(db: Session) -> bool:
+    try:
+        return delivery.start_next(db)
+    except Exception:  # a mistake in one must not stop the others; it comes back later
+        logger.exception("a delivery could not be started")
+        return True
+
+
 def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None) -> int:
     runner_id = f"{socket.gethostname()}-{os.getpid()}"
     stop = stop or threading.Event()
@@ -608,6 +646,9 @@ def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None)
         with SessionLocal() as db:
             jobs.sweep(db)
             claimed = jobs.claim(db, runner_id, jobs.RUNNER_JOBS)
+            # new code becomes a deployment; its build is the next job
+            if claimed is None and _start_delivery(db):
+                continue
         if claimed is None:
             stop.wait(poll_s)
             continue

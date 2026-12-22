@@ -14,7 +14,8 @@ from app.core import audit
 from app.core.config import settings
 from app.core.errors import BadRequest, Conflict, Forbidden
 from app.core.ratelimit import limit_team
-from app.models import Approval, Deployment, DeploymentStep, User
+from app.deploy.jobs import close, revoke_approvals
+from app.models import Approval, DeploymentStep, User
 from app.modules.aws_accounts.access import require_deploy
 from app.modules.deployments.queries import deployment_for, latest_approval, read
 from app.modules.deployments.schemas import (
@@ -27,6 +28,8 @@ from app.modules.environments.service import applied_deployment, environment_for
 
 # nobody works on these yet, and AWS did not change
 CANCELLABLE = frozenset({"SOURCE_QUEUED", "QUEUED", "AWAITING_APPROVAL", "APPLY_QUEUED"})
+# somebody does; they are asked to stop, and do within seconds
+STOPPABLE = frozenset({"FETCHING_SOURCE", "BUILDING", "PLANNING"})
 
 
 def _now() -> datetime:
@@ -36,27 +39,6 @@ def _now() -> datetime:
 def _steps(db: Session, deployment_id: uuid.UUID) -> dict[str, DeploymentStep]:
     rows = db.scalars(select(DeploymentStep).where(DeploymentStep.deployment_id == deployment_id))
     return {row.step_type: row for row in rows}
-
-
-def _revoke_approvals(db: Session, deployment_id: uuid.UUID) -> None:
-    for old in db.scalars(
-        select(Approval).where(
-            Approval.deployment_id == deployment_id, Approval.status == "APPROVED"
-        )
-    ):
-        old.status = "SUPERSEDED"
-
-
-def close(db: Session, deployment: Deployment, *, code: str, message: str) -> None:
-    """End a deployment that did not reach AWS. The caller commits."""
-    _revoke_approvals(db, deployment.id)
-    deployment.status = "CANCELLED"
-    deployment.error_code, deployment.error_message = code, message
-    deployment.completed_at = _now()
-    for step in _steps(db, deployment.id).values():
-        if step.status == "QUEUED":
-            step.status = "SKIPPED"
-        step.input_data = None  # may hold an upload address
 
 
 def decide_approval(
@@ -87,7 +69,7 @@ def decide_approval(
             "The plan changed since you reviewed it; review the current plan and approve that one."
         )
     now, approved = _now(), data.decision == "APPROVED"
-    _revoke_approvals(db, deployment.id)
+    revoke_approvals(db, deployment.id)
     approval = Approval(
         deployment_id=deployment.id,
         requested_by=deployment.created_by or user.id,
@@ -166,10 +148,13 @@ def cancel_deployment(
     db: Session, deployment_id: uuid.UUID, user: User, request: Request | None = None
 ) -> DeploymentRead:
     deployment, project = deployment_for(db, deployment_id, user, "ADMIN", lock=True)
-    if deployment.status not in CANCELLABLE:
-        raise Conflict(f"Too late to cancel: the deployment is {deployment.status}.")
     was = deployment.status
-    close(db, deployment, code="CANCELLED", message="Cancelled before anything changed in AWS.")
+    if was in STOPPABLE:
+        deployment.cancel_requested = True
+    elif was in CANCELLABLE:
+        close(db, deployment, code="CANCELLED", message="Cancelled before anything changed in AWS.")
+    else:
+        raise Conflict(f"Too late to cancel: the deployment is {was}.")
     audit.record(
         db,
         team_id=project.team_id,

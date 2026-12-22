@@ -20,6 +20,10 @@ LOG_LINES = 80
 KEEP_IMAGES = 60  # of every service of the project together
 
 
+class Unwanted(RuntimeError):
+    """Somebody cancelled the deployment while it was being built."""
+
+
 class BuildFailed(RuntimeError):
     def __init__(self, message: str, log: list[str]) -> None:
         super().__init__(message)
@@ -171,8 +175,8 @@ def run_builds(
     timeout_s: int = 2400,
     poll_s: float = 5,
 ) -> int:
-    """Start every build at once and follow them. The first failure stops the others. Returns how
-    many seconds the slowest took."""
+    """Start every build at once and follow them. The first failure stops the others, and so does
+    an exception from ``report``. Returns how many seconds the slowest took."""
     source = {
         "SOURCE_BUCKET": bucket,
         "SOURCE_KEY": source_key(deployment_id),
@@ -193,32 +197,35 @@ def run_builds(
         waiting[str(started_build["id"])] = item.service
     started = time.monotonic()
     progress: dict[str, BuildProgress] = {}
-    while True:
-        for state in builder.batch_get_builds(ids=list(waiting))["builds"]:
-            build_id, status = str(state["id"]), state["buildStatus"]
-            service = waiting[build_id]
-            progress[service] = BuildProgress(
-                build_id, str(state.get("currentPhase", "QUEUED")), _log_tail(session, state)
-            )
-            if status == "SUCCEEDED":
-                del waiting[build_id]
-            elif status != "IN_PROGRESS":
-                report(progress)
-                _stop(builder, [other for other in waiting if other != build_id])
-                raise BuildFailed(
-                    f"{service}: {_reason(state, status)}"
-                    if len(builds) > 1
-                    else _reason(state, status),
-                    progress[service].log,
+    try:
+        while True:
+            for state in builder.batch_get_builds(ids=list(waiting))["builds"]:
+                build_id, status = str(state["id"]), state["buildStatus"]
+                service = waiting[build_id]
+                progress[service] = BuildProgress(
+                    build_id, str(state.get("currentPhase", "QUEUED")), _log_tail(session, state)
                 )
-        report(progress)
-        if not waiting:
-            return round(time.monotonic() - started)
-        if time.monotonic() - started > timeout_s:
-            _stop(builder, list(waiting))
-            slowest = progress[next(iter(waiting.values()))]
-            raise BuildFailed(f"The build took longer than {timeout_s // 60} minutes.", slowest.log)
-        time.sleep(poll_s)
+                if status == "IN_PROGRESS":
+                    continue
+                del waiting[build_id]
+                if status != "SUCCEEDED":
+                    report(progress)
+                    reason = _reason(state, status)
+                    raise BuildFailed(
+                        f"{service}: {reason}" if len(builds) > 1 else reason, progress[service].log
+                    )
+            report(progress)
+            if not waiting:
+                return round(time.monotonic() - started)
+            if time.monotonic() - started > timeout_s:
+                slowest = progress[next(iter(waiting.values()))]
+                raise BuildFailed(
+                    f"The build took longer than {timeout_s // 60} minutes.", slowest.log
+                )
+            time.sleep(poll_s)
+    except BaseException:  # one failed, or somebody cancelled: no machine keeps running
+        _stop(builder, list(waiting))
+        raise
 
 
 def _stop(builder: Any, build_ids: list[str]) -> None:

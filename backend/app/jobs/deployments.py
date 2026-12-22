@@ -18,6 +18,7 @@ from app.core.errors import CloudPilotError
 from app.deploy import source, verify
 from app.deploy.jobs import DeploymentJob
 from app.integrations.github_app import GitHubClient
+from app.jobs import submodules
 from app.models import Deployment, DeploymentStep, Environment, Project, Repository
 
 logger = logging.getLogger("cloudpilot.worker")
@@ -59,15 +60,11 @@ def fetch_source(job: DeploymentJob, github: GitHubClient) -> None:
         return
     with tempfile.TemporaryDirectory(prefix="source-") as folder:
         archive, packed_path = Path(folder, "github.tar.gz"), Path(folder, "source.tar.gz")
+        address, most = (repository.owner, repository.name), settings.source_archive_max_mb * 10**6
         try:
-            github.download_archive(
-                repository.owner,
-                repository.name,
-                commit_sha,
-                archive,
-                settings.source_archive_max_mb * 1_000_000,
-            )
-            packed = source.pack(archive, packed_path, files)
+            size = github.download_archive(*address, commit_sha, archive, most)
+            extra = submodules.fetch(github, *address, commit_sha, Path(folder), most - size)
+            packed = source.pack(archive, packed_path, files, extra.archives)
             _put(url, packed_path)
         except CloudPilotError as exc:
             job.fail("SOURCE", "SOURCE_FETCH_FAILED", exc.message)
@@ -79,9 +76,12 @@ def fetch_source(job: DeploymentJob, github: GitHubClient) -> None:
             # the message of an HTTP error holds the signed address: never keep it
             job.fail("SOURCE", "SOURCE_UPLOAD_FAILED", f"The upload failed ({type(exc).__name__}).")
             return
+    if job.stopped():
+        return
     details = {"sha256": packed.sha256, "size": packed.size, "files": packed.files}
     job.update_config(source=details)
-    job.step("SOURCE", "SUCCESS", output={**details, "commit_sha": commit_sha})
+    found = {"submodules": sorted(extra.archives), "missing_submodules": extra.missing}
+    job.step("SOURCE", "SUCCESS", output={**details, "commit_sha": commit_sha, **found})
     job.hand_over("QUEUED")
 
 

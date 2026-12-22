@@ -61,6 +61,10 @@ class FakeWorkspace:
     fail: ClassVar[str | None] = None  # create | plan | apply | destroy
     plan_name: ClassVar[str] = "private_postgres"
     break_rule: ClassVar[bool] = False
+    # after the first apply a plan shows only what is new, like the real one
+    remembers: ClassVar[bool] = False
+    also_changes: ClassVar[dict[str, list[str]]] = {}  # address part -> actions
+    applied: ClassVar[dict[str, Any] | None] = None
     made: ClassVar[list[FakeWorkspace]] = []
 
     def __init__(self, **values: Any) -> None:
@@ -75,7 +79,7 @@ class FakeWorkspace:
     @classmethod
     def reset(cls) -> None:
         cls.fail, cls.plan_name, cls.break_rule = None, "private_postgres", False
-        cls.made = []
+        cls.remembers, cls.also_changes, cls.applied, cls.made = False, {}, None, []
 
     def plan_key(self, plan_hash: str) -> str:
         return f"environments/{self.values['environment_id']}/plans/{plan_hash}.tfplan"
@@ -107,11 +111,27 @@ class FakeWorkspace:
             )
         if self.break_rule:
             change(document, "aws_lb.this")["after"]["internal"] = False
+        if self.remembers and self.applied is not None:
+            self._only_news(document, self.applied)
         return document
+
+    def _only_news(self, document: dict[str, Any], applied: dict[str, Any]) -> None:
+        for item in document["resource_changes"]:
+            news = item["type"] == "aws_ecs_task_definition" and (
+                applied["services"] != self.variables["services"]
+            )
+            item["change"]["actions"] = ["delete", "create"] if news else ["no-op"]
+            if item["type"] == "aws_cloudfront_distribution" and (
+                applied["site"] != self.variables["site"]
+            ):
+                item["change"]["actions"] = ["update"]
+        for part, actions in self.also_changes.items():
+            change(document, part)["actions"] = actions
 
     def apply(self, plan: Path) -> RunResult:
         if self.fail == "apply":
             raise TofuError("apply", 1, ["Error: creating RDS DB Instance: quota exceeded"])
+        type(self).applied = self.variables
         return RunResult(0, ["Apply complete! Resources: 44 added, 0 changed, 0 destroyed."])
 
     def destroy(self) -> RunResult:

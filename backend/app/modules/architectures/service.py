@@ -62,6 +62,38 @@ def _to_version_read(v: ArchitectureVersion) -> ArchitectureVersionRead:
     )
 
 
+def add_version(
+    db: Session,
+    architecture_id: UUID,
+    plan: ArchitecturePlan,
+    *,
+    analysis_id: UUID | None,
+    created_by: UUID | None,
+) -> ArchitectureVersion:
+    """The next version of an architecture; the ones before it are superseded. ``created_by`` is
+    empty when the design followed new code by itself. The caller commits."""
+    db.get(Architecture, architecture_id, with_for_update=True)  # numbers are given out in turn
+    versions = select(ArchitectureVersion).where(
+        ArchitectureVersion.architecture_id == architecture_id
+    )
+    for earlier in db.scalars(
+        versions.where(ArchitectureVersion.status.in_(["VALIDATED", "APPROVED"]))
+    ):
+        earlier.status = "SUPERSEDED"
+    newest = db.scalar(select(func.max(versions.subquery().c.version_number)))
+    version = ArchitectureVersion(
+        architecture_id=architecture_id,
+        version_number=(newest or 0) + 1,
+        source_analysis_id=analysis_id,
+        status="VALIDATED",
+        architecture_data=plan.model_dump(mode="json"),
+        created_by=created_by,
+    )
+    db.add(version)
+    db.flush()
+    return version
+
+
 def generate_architecture_proposal(
     db: Session,
     analysis_id: UUID,
@@ -127,37 +159,7 @@ def generate_architecture_proposal(
         db.add(arch)
         db.flush()
 
-    # Determine next version number
-    max_ver = (
-        db.scalar(
-            select(func.max(ArchitectureVersion.version_number)).where(
-                ArchitectureVersion.architecture_id == arch.id
-            )
-        )
-        or 0
-    )
-    next_ver = max_ver + 1
-
-    # Mark prior active versions as SUPERSEDED
-    if max_ver > 0:
-        prior_versions = db.scalars(
-            select(ArchitectureVersion).where(
-                ArchitectureVersion.architecture_id == arch.id,
-                ArchitectureVersion.status.in_(["VALIDATED", "APPROVED"]),
-            )
-        ).all()
-        for pv in prior_versions:
-            pv.status = "SUPERSEDED"
-
-    version = ArchitectureVersion(
-        architecture_id=arch.id,
-        version_number=next_ver,
-        source_analysis_id=analysis.id,
-        status="VALIDATED",
-        architecture_data=plan.model_dump(mode="json"),
-        created_by=user.id,
-    )
-    db.add(version)
+    version = add_version(db, arch.id, plan, analysis_id=analysis.id, created_by=user.id)
     db.commit()
     db.refresh(version)
 
@@ -301,32 +303,9 @@ def edit_architecture_version(
         turn.plan, "sam" if request.use_sam else request.format, request.network_mode
     )
 
-    max_ver = (
-        db.scalar(
-            select(func.max(ArchitectureVersion.version_number)).where(
-                ArchitectureVersion.architecture_id == arch.id
-            )
-        )
-        or version_number
+    new_version = add_version(
+        db, arch.id, turn.plan, analysis_id=current.source_analysis_id, created_by=user.id
     )
-    prior_versions = db.scalars(
-        select(ArchitectureVersion).where(
-            ArchitectureVersion.architecture_id == arch.id,
-            ArchitectureVersion.status.in_(["VALIDATED", "APPROVED"]),
-        )
-    ).all()
-    for pv in prior_versions:
-        pv.status = "SUPERSEDED"
-
-    new_version = ArchitectureVersion(
-        architecture_id=arch.id,
-        version_number=max_ver + 1,
-        source_analysis_id=current.source_analysis_id,
-        status="VALIDATED",
-        architecture_data=turn.plan.model_dump(mode="json"),
-        created_by=user.id,
-    )
-    db.add(new_version)
     db.commit()
     db.refresh(new_version)
 

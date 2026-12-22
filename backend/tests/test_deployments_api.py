@@ -25,10 +25,17 @@ from app.models import (
     DeploymentStep,
     EnvironmentVariable,
     InfrastructureResource,
+    Repository,
     TeamMember,
 )
 from tests.deploy_world import PLATFORM, FakeWorkspace, World, build_world
-from tests.factories import headers_for, make_account, make_environment, make_user
+from tests.factories import (
+    headers_for,
+    make_account,
+    make_environment,
+    make_user,
+    run_queued_job_inline,
+)
 from tests.fake_aws import ACCOUNT
 from tests.fakes import FakeGitHub
 
@@ -866,3 +873,102 @@ def test_another_account_builds_the_same_recipe_again(world: World) -> None:
         f"/deployments/{source['id']}/promote", {"environment_id": str(environment.id)}, status=201
     )
     assert promoted["status"] == "SOURCE_QUEUED"
+
+
+# ───────────────────────── cancelling what runs ─────────────────────────
+def test_a_running_build_stops_when_somebody_cancels(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created = world.deploy()
+    world.run("source")
+    path = f"/deployments/{created['id']}"
+    from app.deploy import build
+
+    def cancel_meanwhile(_: float) -> None:
+        answer = world.post(f"{path}/cancel")
+        assert (answer["status"], answer["cancel_requested"]) == ("BUILDING", True)
+
+    world.aws.build_status = "IN_PROGRESS"
+    monkeypatch.setattr(build.time, "sleep", cancel_meanwhile)
+    assert world.run("plan") == "CANCELLED"
+    assert len(world.aws.called("codebuild:StopBuild")) == 1
+    assert world.get(path)["error_code"] == "CANCELLED"
+    assert FakeWorkspace.made == []
+
+
+def test_a_deployment_that_changes_aws_is_not_cancelled(world: World) -> None:
+    created = world.deploy()
+    world.run("source")
+    world.run("plan")
+    world.approve(created["id"])
+    deployment = world.db.get(Deployment, uuid.UUID(created["id"]))
+    assert deployment is not None
+    deployment.status = "APPLYING"
+    world.db.commit()
+    assert (
+        "Too late"
+        in world.post(f"/deployments/{created['id']}/cancel", status=409)["error"]["message"]
+    )
+
+
+# ───────────────────────── limits of the account ─────────────────────────
+def test_an_account_without_room_for_a_network_is_told_before_anything_starts(
+    world: World,
+) -> None:
+    world.aws.networks = 5
+    created = world.deploy()
+    world.run("source")
+    assert world.run("plan") == "BLOCKED"
+    results = world.get(f"/deployments/{created['id']}")["policy_results"]
+    [failed] = [r for r in results if not r["passed"]]
+    assert "already has 5 networks in eu-west-1" in failed["message"]
+    world.aws.fail["servicequotas:GetServiceQuota"] = "AccessDenied"
+    world.aws.networks = 4  # and AWS does not say how many are allowed
+    world.deploy()
+    assert world.run("plan") == "AWAITING_APPROVAL"
+
+
+# ───────────────────────── submodules ─────────────────────────
+def test_the_build_gets_public_submodules(world: World) -> None:
+    [repo] = world.github.repos.values()
+    theirs = world.github.add_repo("other", "ui")
+    commit = theirs.add_commit("main", "init", {"button.js": "ok"})
+    hidden = world.github.add_repo("other", "secret", private=True)
+    private = hidden.add_commit("main", "init", {"key.txt": "x"})
+    sha = repo.commits["main"][0]["sha"]
+    repo.files[sha][".gitmodules"] = (
+        '[submodule "ui"]\n\tpath = web/ui\n\turl = https://github.com/other/ui.git\n'
+        '[submodule "s"]\n\tpath = secret\n\turl = ../../other/secret\n'
+        '[submodule "x"]\n\tpath = x\n\turl = https://git.acme.dev/x.git\n'
+        '[submodule "gone"]\n\tpath = gone\n\turl = ../gone\n'
+    )
+    repo.submodules = {"web/ui": commit, "secret": private, "x": "0" * 40}
+    created = world.deploy()
+    assert world.run("source") == "QUEUED"
+    [archive] = world.uploads.values()
+    with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
+        names = packed.getnames()
+    assert "web/ui/button.js" in names
+    assert not any("key.txt" in name for name in names)
+    output = steps(world.get(f"/deployments/{created['id']}"))["SOURCE"]["output_data"]
+    assert output["submodules"] == ["web/ui"]
+    assert set(output["missing_submodules"]) == {"secret", "x"}
+    assert "not a public repository" in output["missing_submodules"]["secret"]
+
+
+# ───────────────────────── a design with another commit ─────────────────────────
+def test_a_design_is_deployed_only_with_a_commit_that_fits(world: World) -> None:
+    [repo] = world.github.repos.values()
+    repo.files[repo.add_commit("main", "all new")] = {
+        "go.mod": "module shop\ngo 1.23\n",
+        "cmd/main.go": 'package main\nimport "net/http"\n'
+        'func main() { http.ListenAndServe(":8080", nil) }\n',
+        "docker-compose.yml": "services:\n  billing: {build: ., ports: ['8080:8080']}\n",
+        "Dockerfile": "FROM golang:1.23\nEXPOSE 8080\n",
+    }
+    found = world.db.scalar(select(Repository))
+    assert found is not None
+    started = world.post(f"/repositories/{found.id}/analyses", {"branch": "main"}, status=202)
+    run_queued_job_inline(world.db, world.github, uuid.UUID(started["id"]))
+    refused = world.deploy(400, analysis_id=started["id"])
+    assert "which the design runs" in refused["error"]["message"]

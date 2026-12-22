@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
 from cloudpilot_ai.automation import WEB_APP, unsupported_parts
-from cloudpilot_ai.contracts import ArchitecturePlan
+from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan
 
 from app.models import AWSAccount
 from app.modules.environments.settings import EnvironmentSettings
@@ -61,6 +61,21 @@ def check_architecture(plan: ArchitecturePlan) -> list[Finding]:
             )
         ]
     return []
+
+
+def check_fit(plan: ArchitecturePlan, report: AnalysisReport) -> list[Finding]:
+    """The commit has every part of the repository the design runs."""
+    known = {service.name for service in report.services}
+    lost = sorted({c.serves_service for c in plan.components if c.serves_service} - known)
+    if not lost:
+        return []
+    return [
+        Finding(
+            "DESIGN_DOES_NOT_FIT",
+            f"This commit has no {', '.join(lost)}, which the design runs. Design the "
+            "architecture again from this commit.",
+        )
+    ]
 
 
 def check_environment(settings: EnvironmentSettings, missing: Sequence[str]) -> list[Finding]:

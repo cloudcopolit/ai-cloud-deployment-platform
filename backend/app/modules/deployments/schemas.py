@@ -30,6 +30,8 @@ class DeploymentCreateRequest(BaseModel):
 
     environment_id: UUID
     architecture_version_id: UUID
+    # a newer commit in the same design; without it, the commit the design was made from
+    analysis_id: UUID | None = None
     source: Annotated[RepositorySource | ImageSource, Field(discriminator="type")] = Field(
         default_factory=RepositorySource
     )
@@ -164,11 +166,15 @@ class DeploymentRead(DeploymentSummary):
     repository_id: UUID
     commit_id: UUID
     architecture_version_id: UUID
+    # the analysis of the deployed commit; its design may come from an older one
+    analysis_id: UUID
     aws_account_id: UUID
     promoted_from_id: UUID | None = None
     rolled_back_from_id: UUID | None = None
     rollback_target_id: UUID | None = None
     trigger_type: str
+    # somebody cancelled; what runs stops within seconds
+    cancel_requested: bool = False
     started_at: datetime | None = None
     # built by CloudPilot; otherwise the customer named an image of their own
     from_repository: bool

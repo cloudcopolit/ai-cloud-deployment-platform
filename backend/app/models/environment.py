@@ -45,6 +45,12 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     settings: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
+    # DeliveryRule (deploy on push, checks, standing approval): validated on every write
+    delivery: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
+    # last look at the branch, for repositories that send no webhook
+    branch_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # a protected environment cannot be destroyed until an OWNER lifts the protection
     protected: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # where the secret values live (AWS Secrets Manager in the customer's account), never here

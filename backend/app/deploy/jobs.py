@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.config import settings
-from app.models import Deployment, DeploymentStep, Environment, Project
+from app.models import Approval, Deployment, DeploymentStep, Environment, Project
 
 # status that waits -> (action, status while it runs)
 RUNNER_JOBS = {
@@ -110,6 +110,30 @@ def sweep(db: Session) -> int:
     return len(rows)
 
 
+# ───────────────────────── before AWS changes ─────────────────────────
+def revoke_approvals(db: Session, deployment_id: uuid.UUID) -> None:
+    db.execute(
+        update(Approval)
+        .where(Approval.deployment_id == deployment_id, Approval.status == "APPROVED")
+        .values(status="SUPERSEDED")
+    )
+
+
+def close(db: Session, deployment: Deployment, *, code: str, message: str) -> None:
+    """End a deployment that did not reach AWS. The caller commits."""
+    revoke_approvals(db, deployment.id)
+    deployment.status = "CANCELLED"
+    deployment.error_code, deployment.error_message = code, message
+    deployment.completed_at = now()
+    deployment.locked_by = None
+    for step in db.scalars(
+        select(DeploymentStep).where(DeploymentStep.deployment_id == deployment.id)
+    ):
+        if step.status in {"QUEUED", "RUNNING"}:
+            step.status = "SKIPPED"
+        step.input_data = None  # may hold an upload address
+
+
 # ───────────────────────── record ─────────────────────────
 @dataclass
 class DeploymentJob:
@@ -180,6 +204,24 @@ class DeploymentJob:
         """Move on inside the same job."""
         self.deployment.status = value
         self.db.commit()
+
+    def is_unwanted(self) -> bool:
+        """Somebody cancelled while this was running."""
+        self.db.refresh(self.deployment, ["cancel_requested"])
+        return self.deployment.cancel_requested
+
+    def stopped(self) -> bool:
+        """End here if somebody cancelled. Only for the time before AWS changes."""
+        if not self.is_unwanted():
+            return False
+        close(
+            self.db,
+            self.deployment,
+            code="CANCELLED",
+            message="Cancelled before anything changed in AWS.",
+        )
+        self.db.commit()
+        return True
 
     def hand_over(self, status: str) -> None:
         """Release the job to the other process."""

@@ -18,7 +18,7 @@ from app.db.session import SessionLocal
 from app.deploy import jobs as deploy_jobs
 from app.deploy.runner import keep_alive
 from app.integrations.github_app import GitHubClient, get_github_client
-from app.jobs import deployments
+from app.jobs import delivery, deployments
 from app.jobs.queue import claim_next, sweep
 from app.jobs.runner import execute
 
@@ -47,6 +47,16 @@ def _run_deployment_step(me: str, github: GitHubClient) -> bool:
     return True
 
 
+def _advance_deliveries(github: GitHubClient) -> bool:
+    """A short look at one delivery. A mistake in one must not stop the others."""
+    try:
+        with SessionLocal() as db:
+            return delivery.advance(db, github)
+    except Exception:
+        logger.exception("delivery_crashed")
+        return True  # it comes back when its lease ends
+
+
 def run(stop: threading.Event, *, once: bool = False) -> int:
     """Main loop. With once=True, processes at most one job (used by tests). Returns jobs run."""
     me = worker_id()
@@ -60,8 +70,15 @@ def run(stop: threading.Event, *, once: bool = False) -> int:
                 swept = sweep(db)
             if swept.requeued or swept.timed_out or swept.cancelled:
                 logger.info("sweep", extra={"context": swept.__dict__})
+            with SessionLocal() as db:
+                delivery.look_at_branches(db, github)
             last_sweep = time.monotonic()
         if _run_deployment_step(me, github):
+            processed += 1
+            if once:
+                break
+            continue
+        if _advance_deliveries(github):
             processed += 1
             if once:
                 break

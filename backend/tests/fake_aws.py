@@ -18,7 +18,11 @@ from app.deploy.onboarding import render_template
 
 ACCOUNT = "333888905249"
 REGION = "eu-west-1"
-_PREFIX = {"elbv2": "elasticloadbalancing", "resourcegroupstaggingapi": "tag"}
+_PREFIX = {
+    "elbv2": "elasticloadbalancing",
+    "resourcegroupstaggingapi": "tag",
+    "service-quotas": "servicequotas",
+}
 _ACTIONS = {
     ("s3", "head_bucket"): "s3:ListBucket",
     ("s3", "upload_file"): "s3:PutObject",
@@ -75,6 +79,7 @@ class FakeAWS:
         self.fail: dict[str, str] = {}  # action -> error code
         self.unhealthy: set[str] = set()  # services whose new version never works
         self.services: dict[str, dict[str, Any]] = {}  # ECS
+        self.networks, self.network_quota = 1, 5
 
     def service_named(self, name: str) -> dict[str, Any]:
         first = {"id": "ecs-0", "status": "PRIMARY", "rolloutState": "COMPLETED"}
@@ -171,6 +176,16 @@ class FakeClient:
             raise aws_error(f"{name}NotFound")
         plural = name.removesuffix("Ids").removesuffix("Arns") + "s"
         return {{"GroupIds": "SecurityGroups"}.get(name, plural): [{"id": value}]}
+
+    # ───────────── limits of the account
+    def _ec2__describe_vpcs(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        if "VpcIds" in kw:
+            return self._exists(aws, **kw)
+        return {"Vpcs": [{"VpcId": f"vpc-{n}"} for n in range(aws.networks)]}
+
+    def _service_quotas__get_service_quota(self, aws: FakeAWS, **kw: str) -> dict[str, Any]:
+        assert kw == {"ServiceCode": "vpc", "QuotaCode": "L-F678F1CE"}
+        return {"Quota": {"Value": float(aws.network_quota)}}
 
     # ───────────── sts
     def _sts__assume_role(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:

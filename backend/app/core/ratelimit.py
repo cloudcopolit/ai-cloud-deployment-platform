@@ -30,6 +30,7 @@ TEAM_LIMITS: dict[str, tuple[int, int]] = {
     "architecture": (30, 3600),
     "aws_verify": (10, 600),
     "deploy_plan": (10, 3600),
+    "deploy_auto": (60, 3600),  # deployments that follow a push
     "deploy_approve": (20, 3600),
     "deploy_apply": (10, 3600),
     "deploy_destroy": (10, 3600),

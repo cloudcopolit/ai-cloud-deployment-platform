@@ -146,6 +146,7 @@ def _deploy_permissions() -> list[dict[str, Any]]:
                 "ec2:*RouteTable*",
                 "ec2:*Route",
                 "ec2:Describe*",
+                "servicequotas:GetServiceQuota",
                 "ec2:Get*PrefixList*",
                 "ec2:CreateTags",
                 "ec2:DeleteTags",

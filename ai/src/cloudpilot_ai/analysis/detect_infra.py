@@ -587,12 +587,17 @@ def detect_static(facts: Facts) -> None:
 
 # ───────────────────────── files git keeps outside the commit ─────────────────────────
 SUBMODULE_PATH = re.compile(r"^[ \t]*path[ \t]*=[ \t]*(\S.*)$", re.MULTILINE)
+# on GitHub, or beside this repository (../name)
+PUBLIC_SUBMODULE = re.compile(
+    r"^[ \t]*url[ \t]*=[ \t]*(?:https://github\.com/|git@github\.com:|\.\./)", re.MULTILINE
+)
 LARGE_FILES = re.compile(r"^[ \t]*([^\s#]\S*)[ \t][^\n]*\bfilter=lfs\b", re.MULTILINE)
 
 
 def detect_files_outside_the_commit(facts: Facts) -> None:
     """A build starts from the commit's archive, which has no submodules and only pointers to
-    large files. The build can still work, so this warns before the first failed one."""
+    large files. CloudPilot adds the submodules it can read; for the rest the build may still
+    work, so this warns before the first failed one."""
     snap = facts.snapshot
     for path in snap.of_kind(Kind.GIT):
         submodules = path == ".gitmodules"
@@ -600,10 +605,18 @@ def detect_files_outside_the_commit(facts: Facts) -> None:
         if not found:
             continue
         names = ", ".join(name.strip()[:60] for name in found[:3])
+        if submodules and len(PUBLIC_SUBMODULE.findall(snap.files[path])) == len(found):
+            facts.finding(
+                "GIT_SUBMODULES",
+                Severity.INFO,
+                f"The build also gets the submodules, if they are public: {names}.",
+                evidence=[facts.evidence(path, "git")],
+            )
+            continue
         facts.finding(
             "GIT_SUBMODULES" if submodules else "GIT_LARGE_FILES",
             Severity.WARNING,
-            f"The build gets the commit without its submodules: {names}."
+            f"Some submodules are not on GitHub, so the build gets the commit without them: {names}."
             if submodules
             else f"The build gets pointers in place of the files Git LFS stores: {names}.",
             evidence=[facts.evidence(path, "git")],

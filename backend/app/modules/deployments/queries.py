@@ -135,6 +135,8 @@ def read(db: Session, deployment: Deployment) -> DeploymentRead:
         repository_id=deployment.repository_id,
         commit_id=deployment.commit_id,
         architecture_version_id=deployment.architecture_version_id,
+        analysis_id=deployment.analysis_id,
+        cancel_requested=deployment.cancel_requested,
         aws_account_id=deployment.aws_account_id,
         promoted_from_id=deployment.promoted_from_id,
         rolled_back_from_id=deployment.rolled_back_from_id,
