@@ -11,8 +11,8 @@ one overlay per environment:
 | [`docker-compose.test.yml`](../docker-compose.test.yml) | Testing: isolated project with an in-memory database that runs the test suites. |
 | [`docker-compose.prod.yml`](../docker-compose.prod.yml) | Production: no mounts or dev tools, read-only containers, secrets supplied externally. |
 
-The AI layer and Terraform have no runnable services yet, so they are not part
-of these files. Add them here when their runtime requirements exist.
+The AI layer is a library inside the backend image. The deploy runner and its
+egress proxy start only with the profile that enables deployments.
 
 Requirements: Docker with Compose v2.24 or newer.
 

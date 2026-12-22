@@ -53,6 +53,8 @@ def _apply_security_headers(response):
         "geolocation=(), microphone=(), camera=()",
     )
     response.headers.setdefault("Cache-Control", "no-store")
+    # browsers ignore it over plain HTTP, so local development is unaffected
+    response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return response
 
 

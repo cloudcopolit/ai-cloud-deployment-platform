@@ -1,37 +1,30 @@
-# Coverage map: full architecture and process, UI to the end (Dec 22, 2026)
+# Coverage map: what exists, from the first page to the last
 
-Status words: **Built** = code on `dev`, tested (deployed live once, environment destroyed Dec 10) · **Partial** = code exists but limited · **Designed** = design doc only, no code · **Missing** = not designed yet.
-Design references: skill files `05`, `06`, `10`–`15` and repo `project_context/14`–`20`.
+> End of batch 1. **Built** = code with tests on `feat/fix-gaps`. **Partial** = works with a stated limit. **Designed** = a document, no code. **Missing** = no design.
 
 ## User journey
 
-| # | Stage | Built | Partial | Designed (no code) | Missing |
+| # | Stage | Built | Partial | Designed | Missing |
 |---|---|---|---|---|---|
-| 0 | Public site, signup | GitHub sign-in, landing page | SEO basics | SSR marketing site, Metadata/sitemap/OG/JSON-LD, ar/en (`12`) | Content (docs, pricing page copy, comparison pages), onboarding emails, terms/privacy |
-| 1 | Connect | Teams, projects, connect GitHub repo, push webhook (records only) | | Greenfield path: requirements only (`14`) | Bitbucket, monorepo service picker UI (GitLab designed in `17`) |
-| 2 | Understand | Deterministic-first analysis, evidence, BLOCKED questions, GroundingGate | Detection gaps (Neon/Drizzle, duplicate RDS) | Workbench tabs, status chips, question cards (`12`), requirements/constraints with provenance (`14`), scan-then-pick services | |
-| 3 | Design | Architecture versions + edit, recommender (compute options), cost from plan | Single archetype `container-postgres`; 1 of 8 repos deployable | Composable blocks + catalog + manifests (`06`, `15`), alternatives with scores, unified rule registry, cross-provider reviewer (`14`), architecture canvas | |
-| 4 | Build | | `generate_hardened_dockerfile` stub (not wired) | Docker generator: providers, BuildPlan, resolver (endoflife.date, digests, DHI), validation L1–L6, repair loop, MCP (`13`); CodeBuild path (`11` WS3); eject bundle (`14`) | |
-| 5 | Approve | Plan hash approval, 7 policy checks, plan cost | | Envelope approvals for agent autonomy (`05`), approval UI with "why disabled" | |
-| 6a | Deploy to AWS | Onboarding role (CFN, External ID, boundary), OpenTofu runner behind egress proxy, health check, promote, rollback, destroy | HTTP only, no secrets, no build | HTTPS via CloudFront/ACM, Secrets Manager, modular stacks (`11` WS4–WS6), deploy timeline + live logs (SSE); environments, releases (build once, promote), CD pipeline with CI gate, redeploy modes, preview envs, GitHub Deployments feedback, OIDC from CI (`17`) | — (multi-env, releases, CD pipeline, previews, auto-deploy, GitLab now designed in `17`) |
-| 6b | Deploy to own server | | | Host agent H0–H5, typed steps + shell envelope, sealed secrets, Compose + Caddy blocks (`05`) | Windows Server |
-| 7 | Operate (day-2) | | `vector_rag` (guardrails only) | High level only: chatbot, investigate-and-fix as plans, alerts, cost tips; tenant knowledge + operational memory (`15`) | **Detailed design**: log/metric pipeline per target, alert channels (email/Slack/WhatsApp), chatbot architecture and tools, incident flow, cost-saving engine |
-| 8 | Billing | Seed plans (FREE, STANDARD $29) | | Pricing hypothesis (project doc), AI metering + allowance (`14`) | Paymob integration design (subscriptions, webhooks, invoices, EGP tax), usage → invoice |
-| 9 | Admin | Team roles OWNER/ADMIN/MEMBER (rank check), hash-chained audit log, plans and subscriptions tables | Only `max_projects` limit enforced; no settings or audit UI | Customer Admin + Ops Console, permission sets, support view (`27`) | — |
+| 0 | Public site | Landing page that names only what works, link previews, sitemap | | Arabic, documentation, comparison pages ([18](18-uiux-frontend-guide.md)) | Terms, privacy |
+| 1 | Connect | Teams, projects, a repository by URL, webhook, AWS account by CloudFormation with automatic checking | One-click connection needs the template published | GitLab ([22](22-environments-and-cd-pipelines.md)), CLI login ([24](24-one-click-integrations.md)) | Bitbucket |
+| 2 | Understand | Analysis with evidence, questions with choices, warnings for submodules, LFS and committed secrets | Several services are found, one can be deployed | Requirements without a repository | |
+| 3 | Design | One service, optional PostgreSQL or MySQL, priced, editable | Everything else is drawn and priced, not deployed | Workers, caches, buckets, static sites ([20](20-scale-rag-iac-tools.md)) | |
+| 4 | Build | Dockerfile generator with a bench, CodeBuild in the customer's account, images from elsewhere | No build cache between accounts; a running build cannot be cancelled | Repair by a model, Bun, PHP, .NET, Rust ([19](19-docker-generator-design.md)) | |
+| 5 | Approve | Plan hash, policy checks, monthly cost, resource list, export | | Envelopes for agents ([14](14-onprem-host-agent.md)) | |
+| 6a | Deploy to AWS | Environments, variables and secrets, HTTPS, custom domains, private access, migrations, rolling release that undoes itself, promote, rollback, destroy with proof | Not yet run on a real account since the rewrite | Pipelines, deployment on push, previews, OIDC from CI ([22](22-environments-and-cd-pipelines.md)) | |
+| 6b | Deploy to own server | | | Host agent ([14](14-onprem-host-agent.md), [26](26-host-scaling-and-ha.md)) | Windows Server |
+| 7 | Operate | | Logs of a failed release | Scaling rules ([25](25-scaling-platform-and-apps.md)) | Log and metric views, alerts, chat, incidents |
+| 8 | Billing | | Plans and subscriptions tables, project limit | Price model ([30](30-pricing-model.md)) | Paymob, invoices |
+| 9 | Administration | Team roles, audit log | Audit of a deployment through the API only | Admin and operations consoles ([31](31-admin-consoles.md)) | |
 
-## Platform layers
+## Platform
 
 | Layer | Built | Designed | Missing |
 |---|---|---|---|
-| Frontend | Next.js 16, 16 routes, shadcn, 53 tests, Playwright + axe | TanStack Query/Table, openapi types, cmdk, themes, CWV budgets (`12`) | — |
-| API/backend | FastAPI modular monolith, Postgres queue, 217 tests (90.8%) | Tool registry + envelope (`15`), SSE | API rate limiting, public API keys |
-| AI | `cloudpilot_ai` LangGraph, LLM gateway (Claude first), per-job token cap, 263 tests | Reviewer, metering, prompt caching, Jocks (`10`) | Verify Anthropic params (temperature/tool_choice) — WS0 |
-| Knowledge/RAG | Chroma + BM25 hybrid, ~26 in-code policy docs | pgvector store, ingestion pipeline, scopes, evals (`15`) | — |
-| IaC | One hand-written OpenTofu stack; legacy tf/cfn generators | Block catalog T1–T3, one IR → OpenTofu / Compose (`15`) | — |
-| Agent tools | `tofu.py` fixed-argv runner | Typed tools, risk tiers, `shell.run` scopes, CLI, MCP (`15`) | — |
-| Security | Untrusted-repo rules, egress proxy, plan hash, External ID | Sealed secrets, signed host plans, deny list, transcripts (`05`) | Formal threat model doc, pen test, data retention policy, Egyptian data-protection compliance, DPA for customers |
-| CloudPilot's own ops | 9 CI workflows (Security + Deploy failing) | | Production hosting of CloudPilot (destroyed Dec 10), OIDC role, observability (OTel, SLOs, dashboards), backups/DR of the platform, on-call/support process |
-
-## Totals (by stage, 0–8)
-
-Built end to end for one shape: stages 1, 2, 5, 6a (container-postgres only). Designed but not built: 3 (blocks), 4, 6b, parts of 2/5/6a. Still needs a detailed design: 7 (day-2) and 8 (billing), plus CloudPilot's own production operations and the security/compliance program.
+| Frontend | Next.js 16, types from the API, unit, accessibility and end-to-end tests, security headers | Tables with filters, command menu | Script policy with nonces |
+| API | Modular monolith, queue in PostgreSQL, rate limits, generated reference | Live events, tokens for a public API | |
+| AI | Rules first, Claude first among providers, budgets, six read-only tools | Reviewer, metering, prompt caching ([20](20-scale-rag-iac-tools.md)) | |
+| Infrastructure code | One stack of four modules, tested with `tofu test` | Catalogue of blocks, output for Compose | |
+| Security | Untrusted repositories, split identities, boundary, approval by hash, secrets kept out of our database | Signed plans for hosts | Outside review, penetration test, data-protection documents |
+| Own operations | Compose behind Caddy, OIDC deployment | Monitoring, backups, more hosts | On-call, status page |

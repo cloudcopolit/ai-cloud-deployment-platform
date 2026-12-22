@@ -1,5 +1,7 @@
 # 04 · Database Design
 
+> The tables as they are, column by column: [generated/database-schema.md](generated/database-schema.md). This page explains the rules behind them. `database/erd.md`, `data-dictionary.md` and `schema-full.sql` are the original target design, kept for the domains that are not built.
+
 > PostgreSQL 16 · SQLAlchemy 2 · Alembic. Target schema = **27 tables** in 13 domains (24 from the ERD + `plans` and `subscriptions` from the code + `audit_logs` 💡).
 > Full detail: [`database/data-dictionary.md`](database/data-dictionary.md) · diagrams: [`database/erd.md`](database/erd.md) · DDL draft: [`database/schema-full.sql`](database/schema-full.sql) · original: [`diagrams/CloudPilot_ERD.drawio`](diagrams/CloudPilot_ERD.drawio).
 
@@ -68,15 +70,17 @@ flowchart LR
 | Subscription | `plans`, `subscriptions` | ✅ (missing from ERD) |
 | Project | `projects` | ✅ |
 | Source Control | `repositories`, `branches`, `commits` | ✅ |
-| Analysis | `repository_analyses`, `services` | 📋 |
-| Architecture | `architectures`, `architecture_versions` | 📋 |
-| AWS | `aws_accounts` | 📋 |
-| Deployment | `deployments`, `deployment_steps`, `infrastructure_resources` | 📋 |
-| AI Agents | `agent_runs`, `agent_tasks` | 📋 |
+| Analysis | `repository_analyses`, `services` | ✅ |
+| Architecture | `architectures`, `architecture_versions` | ✅ |
+| AWS | `aws_accounts` | ✅ |
+| Deployment | `deployments`, `deployment_steps`, `infrastructure_resources` | ✅ |
+| Environments | `environments`, `environment_variables`, `environment_domains` | ✅ |
+| AI Agents | `agent_runs`, `agent_tasks` | ✅ |
 | Monitoring | `monitoring_configs`, `alerts` | 📋 |
-| Incident / Healing | `incidents`, `healing_actions`, `approvals` | 📋 |
+| Approvals | `approvals` | ✅ (deployments) |
+| Incident / Healing | `incidents`, `healing_actions` | 📋 |
 | Cost | `cost_estimates`, `cost_records` | 📋 |
-| Audit | `audit_logs` | 💡 |
+| Audit and limits | `audit_logs`, `rate_limit_buckets` | ✅ |
 
 ## 3. The traceability spine
 
@@ -92,7 +96,8 @@ ArchitectureVersion ← source_analysis_id ← RepositoryAnalysis (@ Commit)
 |---|---|
 | *Which code is running?* | `deployments.commit_id → commits.sha` |
 | *Which design was applied, and why?* | `deployments.architecture_version_id → architecture_versions.source_analysis_id → repository_analyses.analysis_data` |
-| *Into which account, started by whom?* | `deployments.aws_account_id`, `deployments.created_by` |
+| *Into which environment and account, started by whom?* | `deployments.environment_id`, `deployments.aws_account_id`, `deployments.created_by` |
+| *With which variables and secrets?* | the deployment keeps the plain values and the secret's version it was released with |
 | *Where did it fail?* | `deployment_steps` ordered by `step_order`, with `error_code/message` |
 | *What exists in AWS now?* | `infrastructure_resources` |
 | *What did the AI do and with what input?* | `agent_runs` / `agent_tasks` (`input_data`, `output_data`, `model`) |
@@ -125,7 +130,8 @@ The brief describes: *job id → status → intermediate results → final propo
 | Approval targets exactly one subject 💡 | `CHECK (num_nonnulls(healing_action_id, deployment_id)=1)` | |
 | Architecture version numbers don't collide 💡 | `UNIQUE(architecture_id, version_number)` | allocate `max+1` in a transaction |
 | Steps/tasks have one position 💡 | `UNIQUE(deployment_id, step_order)`, `UNIQUE(agent_run_id, step_order)` | |
-| No concurrent deployments per project 💡 | partial unique index on `deployments(project_id) WHERE status IN ('QUEUED','RUNNING')` | deployments service |
+| One deployment in progress per environment | partial unique index `uq_deployments_in_progress` | deployments service |
+| One environment of a name per project | partial unique index on environments that are not archived | environments service |
 | Plan limits (projects/members/deployments per month) | – (counted) | billing service reading `plans.limits` |
 | Team scoping of every query | – | `permissions.py` |
 | Never delete projects | `ON DELETE RESTRICT` | archive endpoint |

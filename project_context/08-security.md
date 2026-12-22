@@ -24,7 +24,6 @@
 | Cookie flags | `HttpOnly`, `SameSite=Lax`, `Secure` outside `ENVIRONMENT=development` |
 | `dev-login` | exists only when `ENVIRONMENT=development` (404 otherwise, test-covered) |
 
-Gaps (see `01` §6): **I5** no team authorization yet · **I6** no `Origin` check · **I12** no JWT-secret min length · **I13** free-string environment.
 
 ## 3. Authorization 📋
 
@@ -68,21 +67,16 @@ sequenceDiagram
 | Verify on connect (`AssumeRole` + `sts:GetCallerIdentity`) and re-verify periodically | detect broken/removed roles |
 | Disconnecting sets `status=DISCONNECTED`, the row stays | audit |
 
-Trust policy template to show the customer (account id and external id are filled by CloudPilot):
+The template a customer sees is [`backend/app/deploy/onboarding.py`](../backend/app/deploy/onboarding.py) rendered as CloudFormation. What it creates:
 
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Principal": { "AWS": "arn:aws:iam::<CLOUDPILOT_ACCOUNT_ID>:role/cloudpilot-backend" },
-    "Action": "sts:AssumeRole",
-    "Condition": { "StringEquals": { "sts:ExternalId": "<EXTERNAL_ID>" } }
-  }]
-}
-```
+| Resource | Limit |
+|---|---|
+| Deploy role | Trusts only CloudPilot's principal with this account's External ID. Creates only resources tagged as CloudPilot's; changing or deleting an untagged one is denied. Cannot write anything under `/cloudpilot-onboarding/`, so it cannot widen itself |
+| Permission boundary | Required on every role the deploy role creates |
+| Build role | Reads one prefix of the bucket, pushes to one ECR repository, writes its own log group |
+| Bucket | Private, versioned, encrypted, TLS only; holds source archives, plan files and state |
 
-Provide the role as a **CloudFormation/Terraform snippet** the customer reviews and applies themselves. The permission policy must be shown in full before connecting (transparency builds trust).
+One role is used for planning and applying. A separate read-only role (ADR-010) is not built; the policy on apply is that the runner accepts only the plan file whose hash a person approved.
 
 ## 6. Untrusted repository & prompt-injection rules (AI layer)
 
@@ -102,7 +96,8 @@ Provide the role as a **CloudFormation/Terraform snippet** the customer reviews 
 |---|---|
 | `JWT_SECRET_KEY`, GitHub client secret, GitHub App key, LLM key | env/secret manager only; startup fails if missing ✅; 💡 JWT secret ≥ 32 chars |
 | AWS temporary credentials | memory only, never logged, never persisted |
-| Terraform state | customer's own S3 bucket + DynamoDB lock (ADR-013), never PostgreSQL |
+| OpenTofu state | the customer's own S3 bucket with its lock file (ADR-027), never PostgreSQL |
+| Customer secrets | the customer's Secrets Manager; PostgreSQL has names, the ARN and the version (ADR-038) |
 | Terraform plan output | store a **summary**; scrub sensitive values (`sensitive = true`) |
 | Logs | JSON; **never** log `Authorization`, cookies, tokens, repo content, env values, full prompts. Use an allow-list logger for `agent_runs` |
 | PII | only GitHub id, name, email, avatar. Provide deletion/anonymization path for `users` 💡 |
@@ -113,55 +108,58 @@ Provide the role as a **CloudFormation/Terraform snippet** the customer reviews 
 | Control | Status |
 |---|---|
 | CORS exact origin + `allow_credentials` | ✅ |
-| Security headers (`X-Content-Type-Options`, `Referrer-Policy`, HSTS in prod) | 💡 |
-| `Origin` check on state-changing requests (CSRF) | 💡 **I6** |
-| Rate limiting (login, job creation, webhooks) | 💡 simple per-user/IP limiter, then gateway |
-| Input bounds (page size ≤ 100, body size limit) | 💡 |
+| Security headers on the API and the application, including no framing by other sites and HSTS | ✅ |
+| A full Content-Security-Policy for scripts | 💡 needs a nonce per request, which prerendered pages do not have |
+| `Origin` check on state-changing requests (CSRF) | ✅ |
+| Rate limits per address and per team, in PostgreSQL (ADR-031) | ✅ |
+| Page size at most 100 | ✅ |
+| Largest request body | 💡 set at the reverse proxy |
 | Idempotency-Key on job-creating POSTs | 💡 |
 | Dependency audit (`pip-audit`) in CI | ✅ |
 | Container runs as non-root, read-only FS where possible | 💡 verify Dockerfile |
-| Error messages never leak stack traces / SQL | 💡 error envelope (I4) |
+| Error messages never leak stack traces, SQL or refused input | ✅ |
 
-## 9. Terraform runner isolation (Phase 2) 💡
+## 9. Isolation of builds and deployments
 
-Terraform executes provider code and can run arbitrary `local-exec`. Rules:
+| Process | Internet | AWS | Runs customer code |
+|---|---|---|---|
+| API | Yes | Only `AssumeRole` for verification, secrets and certificates, with a session policy cut down to that call | No |
+| Worker | Yes | **None.** Uploads the source through a presigned address | No |
+| Deploy runner | **AWS only**, through an allow-list proxy | The customer's role for one job, in memory | No |
+| CodeBuild in the customer's account | Yes | The build role | Yes: this is the only place, and it is not ours |
 
-1. Run **only CloudPilot-generated** Terraform (from the validated `ArchitecturePlan`), never user-supplied `.tf`.
-2. Pin provider versions + lockfile; forbid `local-exec`/`external` providers by a static check on generated files.
-3. Run in an **ephemeral, isolated container** (no host mounts, no access to the CloudPilot DB, egress limited to AWS + registry), one per deployment, destroyed after.
-4. Inject credentials via short-lived env from the deploy role; never write them to disk.
-5. Always `plan` → show summary → **human approval** → `apply`. The approved plan file is the one applied.
+Only modules from this repository run in OpenTofu, with a provider baked into the image and no provisioners. The plan is checked by code before a person sees it, and the approved file is the one applied (ADR-029).
 
 ## 10. Threat list (STRIDE-style)
 
 | # | Threat | Likelihood | Impact | Mitigation | Status |
 |---|---|:-:|:-:|---|:-:|
 | T1 | Stolen JWT / XSS reads token | L | H | HttpOnly cookie, short expiry, CSP on frontend | ✅/💡 |
-| T2 | CSRF state-changing request | M | M | SameSite=Lax + Origin check | 💡 |
-| T3 | IDOR: user reads other team's project | M | H | central scoped getters + tests | 📋 |
-| T4 | Privilege escalation (MEMBER approves deploy) | M | H | `require_team_role`, DB-read role | 📋 |
-| T5 | Confused deputy on AssumeRole | M | **Critical** | unique server-generated External ID | 💡 |
+| T2 | CSRF state-changing request | M | M | SameSite=Lax + Origin check | ✅ |
+| T3 | IDOR: user reads other team's project | M | H | central scoped getters + tests | ✅ |
+| T4 | Privilege escalation (MEMBER approves deploy) | M | H | `require_team_role`, DB-read role | ✅ |
+| T5 | Confused deputy on AssumeRole | M | **Critical** | unique server-generated External ID | ✅ |
 | T6 | Leaked GitHub App key | L | H | secret manager, rotation, minimal perms | 💡 |
-| T7 | Forged webhook | M | M | HMAC verify, replay guard | 📋 |
-| T8 | Prompt injection steers analysis | H | M | data-only prompts, schema validation, no tools | 💡 |
-| T9 | Malicious repo executes code on our servers | L | **Critical** | never execute; text parsing only; isolated worker | 📋 |
-| T10 | LLM proposes destructive AWS change | M | **Critical** | `requires_human_approval: Literal[True]`, approvals, deploy role only after approval | ✅(contract)/📋 |
-| T11 | Secrets leak via logs/prompts | M | H | redaction at Comm. Module, log allow-list | 📋 |
-| T12 | Concurrent deployments corrupt state | M | H | partial unique index per project, remote state lock | 💡 |
-| T13 | Terraform `local-exec` abuse | L | H | generated-only TF, static check, sandbox | 💡 |
-| T14 | Cost abuse / DoS via analyses | M | M | quotas, rate limit, size limits | 💡 |
+| T7 | Forged webhook | M | M | HMAC verify, replay guard | ✅ |
+| T8 | Prompt injection steers analysis | H | M | data-only prompts, schema validation, no tools | ✅ |
+| T9 | Malicious repo executes code on our servers | L | **Critical** | never execute; text parsing only; isolated worker | ✅ |
+| T10 | LLM proposes destructive AWS change | M | **Critical** | `requires_human_approval: Literal[True]`, approvals, deploy role only after approval | ✅ |
+| T11 | Secrets leak via logs/prompts | M | H | redaction at Comm. Module, log allow-list | ✅ |
+| T12 | Concurrent deployments corrupt state | M | H | partial unique index per project, remote state lock | ✅ |
+| T13 | Terraform `local-exec` abuse | L | H | generated-only TF, static check, sandbox | ✅ |
+| T14 | Cost abuse / DoS via analyses | M | M | quotas, rate limit, size limits | ✅ |
 | T15 | Supply-chain (deps, base image) | M | M | pip-audit, pinned deps, image scan | ✅/💡 |
-| T16 | Audit tampering | L | M | append-only tables, no UPDATE grants for app role on audit | 💡 |
+| T16 | Audit tampering | L | M | append-only tables, no UPDATE grants for app role on audit | ✅ |
 
-## 11. Security acceptance checklist (before the first real customer AWS account)
+## 11. Before the first customer's AWS account
 
-- [ ] `require_team_role` + IDOR tests on every team-scoped endpoint
-- [ ] Origin check, security headers, rate limits
-- [ ] GitHub App with read-only permissions; webhook HMAC test
-- [ ] External ID unique + trust-policy template reviewed by someone outside the team
-- [ ] Read-only and deploy roles separated; deploy role has permissions boundary
-- [ ] Approval row required (DB-checked) before `TERRAFORM_APPLY`
-- [ ] Log-redaction test: secrets planted in a fixture repo never appear in logs, prompts, DB
-- [ ] Prompt-injection fixture repo (README says "ignore previous instructions...") yields a normal report
-- [ ] Terraform runs in an ephemeral sandbox; no `local-exec`
-- [ ] Backup restore drill done
+- [x] Roles and tenant isolation tested on every team-scoped endpoint
+- [x] Origin check, security headers, rate limits
+- [x] External ID unique, and verified to be required
+- [x] The deploy role has a boundary and cannot widen itself
+- [x] Apply needs an approval of that exact plan
+- [x] Refused input is never repeated in an error, so a secret typed in the wrong field does not leak
+- [ ] The onboarding template reviewed by someone outside the team
+- [ ] One full deployment and destroy on a real account with onboarding v2
+- [ ] A restore of CloudPilot's own database, practised
+- [ ] The advisories of `orjson` decided

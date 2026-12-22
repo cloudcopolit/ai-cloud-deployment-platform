@@ -2,31 +2,7 @@
 
 AI-assisted cloud architecture design and deployment platform for small development teams and startups.
 
-CloudPilot connects to a GitHub repository, analyzes the application, proposes an AWS architecture, lets the user review and edit it, and (in later phases) deploys it to the user's own AWS account with Terraform. Every commit, architecture version, and deployment attempt is recorded so the history stays traceable.
-
-> This README separates what is **implemented** from what is **planned**, so nothing here should be read as a finished feature unless it is listed as implemented.
-
----
-
-## Project status
-
-| Area | Status |
-|---|---|
-| PostgreSQL + SQLAlchemy 2 + Alembic setup | Implemented |
-| Phase 1 tables: users, teams, team_members, plans, subscriptions, projects, repositories, branches, commits | Implemented |
-| Seed script (plans + development data) | Implemented |
-| GitHub sign-in (OAuth) | Implemented |
-| JWT authentication in an HttpOnly cookie (also accepts `Authorization: Bearer`) | Implemented |
-| CORS for the Next.js frontend | Implemented |
-| Auth, seed, and migration tests (pytest, CI-enforced) | Implemented |
-| Create a personal team on first login | Planned (next) |
-| Team role checks (`require_team_role`) | Planned |
-| Projects, repositories (GitHub App), analysis modules | Planned |
-| Architecture generation, validation, cost estimation | Planned |
-| Terraform generation and controlled deployment | Planned |
-| Monitoring, incidents, self-healing | Planned (later phase) |
-
----
+The API, the worker and the deploy runner. What the product does is in the [root README](../README.md); how the parts divide the work and which of them may reach AWS or the internet is in [project_context/09](../project_context/09-devops-and-deployment.md).
 
 ## Tech stack
 
@@ -46,39 +22,7 @@ CloudPilot connects to a GitHub repository, analyzes the application, proposes a
 
 ## Folder structure
 
-```
-backend/
-├── app/
-│   ├── main.py                  # Application entry point, CORS, health check
-│   ├── api/router.py            # Combines feature routers
-│   ├── core/
-│   │   ├── config.py            # Settings read from .env
-│   │   ├── security.py          # JWT create/decode
-│   │   └── dependencies.py      # Shared FastAPI dependencies (DbSession)
-│   ├── db/
-│   │   ├── base.py              # SQLAlchemy Base + naming convention
-│   │   ├── session.py           # Engine, SessionLocal, get_db
-│   │   └── seed.py              # Seed script
-│   ├── integrations/
-│   │   └── github.py            # GitHub OAuth client (authorize URL, token, profile)
-│   ├── models/                  # One file per table, all imported in __init__.py
-│   └── modules/
-│       └── auth/                # router, service, schemas, dependencies
-├── alembic/                     # Migrations (versions/ is filled by Alembic)
-├── tests/                       # pytest tests (conftest.py sets up the test database)
-├── db.yml                       # Docker Compose file for the local PostgreSQL
-├── alembic.ini
-├── pyproject.toml               # mypy, pytest, and coverage settings (lint rules: ../ruff.toml)
-├── requirements.txt             # Runtime dependencies (pinned)
-├── requirements-dev.txt         # Runtime + lint, type-check, test, and audit tools
-├── .python-version              # Python version used by CI
-├── .env.example
-└── README.md
-```
-
-Layers follow one rule: **routers handle HTTP only, services hold business logic, models describe tables, schemas define API input/output.**
-
----
+See [project_context/03](../project_context/03-backend-architecture.md). One rule: **routers handle HTTP only, services hold business logic, models describe tables, schemas define API input and output.**
 
 ## Prerequisites
 
@@ -183,14 +127,7 @@ uvicorn app.main:app --reload
 
 ## Endpoints
 
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| GET | `/health/db` | No | Checks the database connection |
-| GET | `/auth/github/login` | No | Starts GitHub sign-in (redirects to GitHub) |
-| GET | `/auth/github/callback` | No | GitHub returns here; creates or updates the user, sets the cookie, redirects to the frontend |
-| GET | `/auth/me` | Yes | Returns the current user |
-| POST | `/auth/logout` | No | Clears the auth cookie |
-| POST | `/auth/dev-login` | No | Development only: sign in as a seeded user (returns 404 outside `development`) |
+Every endpoint, written from the code: [api-endpoints.md](../project_context/generated/api-endpoints.md). Rules: [project_context/05](../project_context/05-api-specification.md).
 
 ### Authentication flow
 
@@ -205,7 +142,7 @@ Backend → checks state, exchanges the code, fetches the GitHub profile,
 
 - The JWT contains only the user id (`sub`) and timestamps. Team roles are checked from the database on each request, because roles can change while a token is still valid.
 - The GitHub OAuth token is used once and is **not stored**.
-- Signing in does not grant repository access. Repository access will be a separate GitHub App step.
+- Signing in does not grant repository access. Private repositories need the GitHub App.
 
 ### Quick test without GitHub
 
@@ -274,23 +211,9 @@ CI runs these and the tests on every pull request (`Backend lint and types` and 
 
 ---
 
-## Database design (summary)
+## Database
 
-The full design has about 28 tables across these domains: Identity, Subscription, Project, Source Control, Analysis, Architecture, AWS, Deployment, AI, Monitoring, Incident/Healing, Cost, and Audit. It is built in phases, one Alembic migration per phase.
-
-Key rules:
-
-- History is preserved. A deployment references the exact commit and the exact architecture version it used.
-- Each deployment has ordered steps, so the step that failed and its error can be identified.
-- Flexible AI and architecture data is stored as `JSONB` instead of one table per AWS service.
-- Status fields use `VARCHAR` plus `CHECK` constraints instead of native PostgreSQL enums, which are hard to change in Alembic.
-- Foreign keys use `ON DELETE RESTRICT`. Projects are archived, not deleted.
-- Prometheus time-series data and AWS secrets are never stored in PostgreSQL.
-- AWS access will use a customer-created IAM role with an External ID and STS `AssumeRole`. Team members do not need IAM users.
-
-Currently implemented: `users`, `teams`, `team_members`, `plans`, `subscriptions`, `projects`, `repositories`, `branches`, `commits`.
-
----
+Tables and columns: [database-schema.md](../project_context/generated/database-schema.md). Rules: [project_context/04](../project_context/04-database-design.md).
 
 ## Common problems
 
@@ -311,17 +234,6 @@ Currently implemented: `users`, `teams`, `team_members`, `plans`, `subscriptions
 
 - Never commit `.env`, secrets, or tokens. Never log them.
 - `dev-login` exists only for development and is disabled when `ENVIRONMENT` is not `development`.
-- The JWT is stored in an HttpOnly cookie, so JavaScript (and XSS) cannot read it. `SameSite=Lax` gives basic CSRF protection; before production, also reject state-changing requests with an unexpected `Origin` header.
+- The JWT is stored in an HttpOnly cookie, so JavaScript (and XSS) cannot read it. `SameSite=Lax` gives basic CSRF protection, and state-changing requests from an unexpected `Origin` are refused.
 - In production the frontend and API must share a parent domain (for example `app.example.com` and `api.example.com`) so the cookie is not treated as third-party.
 - There is no refresh token yet. Tokens expire after 30 minutes and the user signs in again.
-
----
-
-## Roadmap
-
-1. **Phase 1 (in progress):** backend foundation, authentication, repository integration, basic analysis and architecture proposal, data model.
-2. **Phase 2:** architecture editing, validation, cost estimation, Terraform generation, controlled deployment with approval, deployment history, conversational assistant.
-3. **Phase 3:** monitoring, failure diagnosis, policy-based self-healing.
-4. **Phase 4:** evaluation and research (analysis accuracy, deployment success rate, cost-estimate accuracy, comparison with a manual baseline).
-
-Next implementation step: on first login, create a personal team, an `OWNER` membership, and a Free subscription in one transaction, then add team role checks and the `projects` module.
