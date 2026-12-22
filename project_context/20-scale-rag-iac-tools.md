@@ -94,7 +94,7 @@ Deployments pin block versions; upgrading a block = a new plan the user approves
 
 ### 3.1 Principles
 
-1. Agents never get a raw shell. Every capability is a **typed tool**: name `domain.verb`, JSON Schema input and output, version.
+1. Typed tools are the default path, and shell is a tool too: `shell.run` exists with scope `sandbox` (free), `investigate` (read-only allowlist on customer infra) or `envelope` (mutations inside a customer-approved envelope; full autonomy only on opt-in). See `05` "Agent autonomy and shell access". Every capability is a **typed tool**: name `domain.verb`, JSON Schema input and output, version.
 2. Each tool declares a **risk tier**: `read` (no side effects) · `compute` (sandboxed work, e.g. build, validate) · `propose` (creates a plan) · `execute` (mutates infrastructure: callable only by the executor with an approved plan hash, never by an LLM).
 3. CLIs (`tofu`, `docker buildx`, `trivy`, `hadolint`, `syft`, `git`) are wrapped by executors with fixed argv templates, allowlisted flags, no shell, scrubbed env, sandboxed workdir, timeouts, and JSON output parsing (`tofu show -json`, `trivy --format json`). `tofu.py` is the model to copy. AWS reads use boto3 with a read-only allowlist, not the AWS CLI.
 4. Every call is audited (who, job, args hash, result, duration, cost) and secrets are redacted from inputs, outputs and logs.
@@ -120,6 +120,7 @@ Deployments pin block versions; upgrading a block = a new plan the user approves
 | iac | `iac.compose`, `iac.validate`, `iac.plan`, `iac.cost` (compute), `iac.policy_check` (read) |
 | plan | `plan.submit` (propose → needs_approval), `plan.status` (read) |
 | ops | `logs.query`, `metrics.query`, `aws.describe` (read), `host.status` (read) |
+| shell | `shell.run(scope=sandbox)` (compute), `shell.run(scope=investigate)` (read), `shell.run(scope=envelope)` (execute inside an approved envelope), `envelope.request` (propose) |
 | execute | `deploy.apply`, `deploy.rollback`, `deploy.destroy`, `host.run_step` (execute: executor only, approved hash required) |
 
 ### 3.4 One protocol, four surfaces

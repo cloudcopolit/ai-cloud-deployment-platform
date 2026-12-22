@@ -77,3 +77,21 @@ Agent side (mTLS, `/agent/v1`): `POST /register` · `POST /facts` · `GET /comma
 | H3 | Multi-service, workers, Redis, static sites | example-voting-app live |
 | H4 | Day-2: logs, metrics, alerts, chatbot, fix plans | alert on restart loop, proposed fix plan |
 | H5 | Air-gapped / enterprise: self-hosted control plane, offline image registry, RHEL hardening | first bank/government pilot |
+
+## Agent autonomy and shell access (owner decision, Dec 22, 2026, 15:43)
+
+The owner wants the agent to have a real shell so it can fix its own mistakes. Agreed model: **a real shell, in the right place, with bounds.** It extends "approved plan, then run": approval can be given to an **envelope** (bounds), not only to each step.
+
+| Level | Where | Shell | Approval |
+|---|---|---|---|
+| Sandbox | Ephemeral build container / microVM, no customer credentials, egress allowlist | Full shell, free iteration (build, test, run, edit Dockerfile/config) | None |
+| L1 Investigate | Customer server / AWS account | Read-only shell (logs, processes, config, `docker ps`, `systemctl status`, read-only AWS describe) | None (always on, recorded) |
+| L2 Approved envelope (default for execution) | Customer server / AWS account | Shell for mutations **inside the envelope** the customer approved once: allowed services/containers/paths, time box, max attempts, no data deletion. The agent retries and fixes inside it without re-asking; anything outside → asks | Envelope approved by hash |
+| L3 Full autonomy | Opt-in per environment, recommended for dev/staging only | Full shell | Customer setting |
+
+Always-on guards at every level:
+- Snapshot/backup before changes (DB dump, compose/image versions, EBS/VM snapshot where available) and automatic rollback when health checks fail.
+- Full transcript of every command and output (secrets redacted), streamed live to the UI and kept in the audit log.
+- Hard deny list nobody can lift: deleting databases/volumes, disabling firewall/SSH access, reading secrets and sending them out, touching other tenants' resources, disabling the agent's audit.
+- Short-lived credentials, egress control, per-envelope command/time caps, kill switch in the UI and on the host.
+- Repository content and logs are untrusted input (prompt injection): a command proposed because of text found in the repo or logs is outside the envelope unless the customer approves it.
