@@ -1,6 +1,6 @@
 # Batch 1 report: any web service, built and running in the customer's own account
 
-Base `e92ad2e` → head: the commit that adds this file · Branch `feat/fix-gaps` · Written 2026-12-22
+Base `e92ad2e` → head: the commit that adds this file · Branch `feat/fix-gaps` · [Pull request 101](https://github.com/cloudcopolit/ai-cloud-deployment-platform/pull/101) · Written 2026-12-22
 
 ## 1. Summary
 
@@ -97,7 +97,7 @@ The full text of each is its ADR in [12](../12-decisions-adr.md). Here: strength
 - **Reversible:** easy, one setting in the catalogue.
 
 ### D1.10 Claude first among model providers (ADR-035)
-- **+** Best results on the questions rules cannot answer; others remain as a fallback. **−** Costs more per question than Groq. Measured use is small, because rules decide first.
+- **+** One default we test against, and it accepts the longer prompts Groq refused; others remain as a fallback. **−** Costs more per question than Groq. Measured use is small, because rules decide first.
 
 ### D1.11 Generated types and reference pages (ADR-043)
 - **+** The interface cannot drift from the API without failing to compile. **−** One command to run after a change of the API.
@@ -161,7 +161,9 @@ The full text of each is its ADR in [12](../12-decisions-adr.md). Here: strength
 | Monitoring and alerts | **No** | Yes [1] | Yes | Yes |
 | Export and leave | Download the OpenTofu | It is your AWS account | Rebuild elsewhere | Rebuild elsewhere |
 
-**Reading it [J]:** the core is on a level with the closest competitor in safety and clearer about cost, and behind in breadth. Deploy on push, workers and monitoring are what a team notices missing on its first day, so they lead batch 2.
+**Reading it [J]:** the core is on a level with the closest competitor in safety and clearer about cost, and behind in breadth. Deploy on push, workers and monitoring are what a team notices missing on its first day; they are the core of batch 2.
+
+Cells without a number come from general knowledge of these products and were not checked for this report.
 
 Sources, read 2026-12-22: [1] flightcontrol.dev and its AWS Marketplace page · [2] makerstack.co review of Flightcontrol (third party) · [3] render.com/docs · [4] docs.railway.com/builds/railpack · [5] blog.railway.com/p/introducing-railpack and the Railpack repository · [6] docs.aws.amazon.com, App Runner release notes · [7] render.com/docs/deploys and its article on zero-downtime deployments · [8] docs.aws.amazon.com, ECR Public quotas, and the ECR pricing page.
 
