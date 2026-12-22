@@ -171,7 +171,11 @@ def run(name: str, checkout: Path) -> dict[str, Any]:
         reasons = [m.question for m in report.missing_info]
         reasons += [w.suggested_action or w.message for w in report.warnings]
         detail = "\n".join(reasons) or report.summary
-        result["services"] = [{"service": name, "ok": False, "stage": "generate", "detail": detail}]
+        expected = str(entry.get("refuse") or "")
+        refused = bool(expected) and expected in detail
+        result["services"] = [
+            {"service": name, "ok": refused, "stage": "generate", "detail": detail}
+        ]
         return result
     start_databases(entry.get("needs") or [])
     result["services"] = [measure(item, checkout, entry) for item in items]
@@ -187,7 +191,9 @@ def summarize(folder: Path) -> tuple[str, float]:
         good = all(s["ok"] for s in result["services"])
         passed += good
         for s in result["services"]:
-            outcome = f"HTTP {s['status']}" if s.get("status") else ("running" if s["ok"] else "")
+            outcome = (
+                f"HTTP {s['status']}" if s.get("status") else ("as expected" if s["ok"] else "")
+            )
             if not s["ok"]:
                 failures[s["stage"]] += 1
                 outcome = f"failed: {s['stage']}"

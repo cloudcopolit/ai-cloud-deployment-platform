@@ -169,6 +169,28 @@ def test_old_pinned_packages_choose_the_python_they_support() -> None:
     assert "psycopg2-binary 2.9.5 supports Python up to 3.11" in (fact.note or "")
 
 
+def test_packages_that_cannot_be_compiled_are_refused_by_name() -> None:
+    files = {
+        "requirements.txt": "flask==3.0.3\npandas==1.0.5\n",
+        "app.py": "from flask import Flask\n\napp = Flask(__name__)\n",
+    }
+    report = analyze(files)
+    assert report.dockerfiles == []
+    assert any(
+        "pandas 1.0.5 works only up to" in (w.suggested_action or "") for w in report.warnings
+    )
+
+
+def test_conditional_static_root_is_not_collected_in_the_build() -> None:
+    files = {
+        **REPOSITORIES["django-whitenoise"],
+        "shop/settings.py": "if not DEBUG:\n    STATIC_ROOT = 'x'\n",
+    }
+    item = only(analyze(files))
+    assert "collectstatic" not in item.dockerfile
+    assert any("STATIC_ROOT" in text for text in item.assumptions)
+
+
 def test_the_port_of_the_server_configuration_wins() -> None:
     report = analyze(REPOSITORIES["flask-old-pins-gunicorn-config"])
     assert only(report).port == 9090

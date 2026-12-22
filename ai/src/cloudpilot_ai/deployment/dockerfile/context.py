@@ -21,7 +21,7 @@ from cloudpilot_ai.deployment.dockerfile.model import (
     Unsupported,
 )
 from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
-from cloudpilot_ai.deployment.dockerfile.versions import UnreadableRange, parse
+from cloudpilot_ai.deployment.dockerfile.versions import UnreadableRange
 from cloudpilot_ai.deployment.dockerfile.wheels import PythonLimit
 
 # Names that must never be stored in an image, whatever their value.
@@ -115,17 +115,12 @@ class Context:
                 f"release. Answer one of: {', '.join(self.catalog.cycles(runtime))} "
                 f"(suggested: {suggested}).",
             )
-        if limit and parse(choice.cycle) > parse(limit.newest):
-            self.assume(
-                f"{limit.package} supports {label} up to {limit.newest}, but the image uses "
-                f"{choice.cycle}. If the build fails, update that package."
-            )
         if limit and choice.reason == "limited":
             return self.fact(
                 f"{label} version",
                 choice.cycle,
                 "inferred",
-                note=f"{limit.package} supports {label} up to {limit.newest}.",
+                note=f"{limit} supports {label} up to {limit.newest}.",
             )
         if choice.reason == "default":
             return self.fact(

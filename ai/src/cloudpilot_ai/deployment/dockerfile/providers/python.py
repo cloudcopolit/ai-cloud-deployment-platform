@@ -20,10 +20,16 @@ from cloudpilot_ai.deployment.dockerfile.model import (
     NeedsAnswer,
     Run,
     Step,
+    Unsupported,
 )
 from cloudpilot_ai.deployment.dockerfile.providers.node import shell_command
 from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
-from cloudpilot_ai.deployment.dockerfile.wheels import python_limit
+from cloudpilot_ai.deployment.dockerfile.wheels import (
+    NOT_COMPILABLE,
+    PythonLimit,
+    compiled_from_source,
+    python_limits,
+)
 
 VENV = "/opt/venv"
 ANY_ADDRESS = "0.0.0.0"  # noqa: S104 - a container is reached through its published port
@@ -192,7 +198,9 @@ class PythonProvider:
 
     def plan(self, ctx: Context) -> BuildPlan:
         constraint, source = python_constraint(ctx.repo)
-        cycle = ctx.cycle("python", constraint, source, limit=python_limit(ctx.repo))
+        limits = python_limits(ctx.repo)
+        cycle = ctx.cycle("python", constraint, source, limit=next(iter(limits), None))
+        compiled = self._compiled(ctx, limits, cycle)
         install = installer(ctx)
         packages = declared_packages(ctx.repo)
         port = None if ctx.is_worker else ctx.port(8000, gunicorn_port(ctx.repo))
@@ -216,6 +224,8 @@ class PythonProvider:
             )
             steps.append(Run(commands=[tool], cache=install.cache))
 
+        if "psycopg2-binary" in compiled:  # only its ready-made builds bring their own libpq
+            packages.add("psycopg2")
         libraries = sorted({lib for p in packages for lib in SYSTEM_LIBRARIES.get(p, ())})
         runtime_steps: list[Step] = []
         if libraries:
@@ -261,6 +271,23 @@ class PythonProvider:
             ignore=IGNORE,
             release_command=self._release(ctx),
         )
+
+    @staticmethod
+    def _compiled(ctx: Context, limits: list[PythonLimit], cycle: str) -> set[str]:
+        """Packages pip has to compile; refuses the ones that cannot succeed."""
+        compiled = compiled_from_source(limits, cycle)
+        for limit in compiled:
+            if limit.package in NOT_COMPILABLE:
+                raise Unsupported(
+                    f"{limit} works only up to Python {limit.newest}, and this image needs "
+                    f"{cycle}: older Python releases no longer get security fixes. Update "
+                    f"{limit.package} first."
+                )
+            ctx.assume(
+                f"{limit} supports Python up to {limit.newest}, but the image uses {cycle}. "
+                "If the build or the start fails, update that package."
+            )
+        return {limit.package for limit in compiled}
 
     # ───────────── start command ─────────────
     def _start(
@@ -355,6 +382,12 @@ class PythonProvider:
             (p, t) for p, t in ctx.repo.sources(".py") if "settings" in p and "STATIC_ROOT" in t
         ]
         if not settings:
+            return None
+        if not re.search(r"^STATIC_ROOT", settings[0][1], re.M):
+            ctx.assume(
+                "STATIC_ROOT is set only in some environments, so collectstatic does not run in "
+                "the build. Set it always if CSS or images are missing."
+            )
             return None
         ctx.fact(
             "Static files",

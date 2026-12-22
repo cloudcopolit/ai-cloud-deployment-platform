@@ -6,7 +6,7 @@ import pytest
 from cloudpilot_ai.deployment.dockerfile.catalog import load_catalog
 from cloudpilot_ai.deployment.dockerfile.repo import RepoView
 from cloudpilot_ai.deployment.dockerfile.versions import UnreadableRange, satisfies
-from cloudpilot_ai.deployment.dockerfile.wheels import python_limit
+from cloudpilot_ai.deployment.dockerfile.wheels import python_limits
 
 
 @pytest.mark.parametrize(
@@ -54,8 +54,8 @@ def test_names_are_not_ranges(text: str) -> None:
     ],
 )
 def test_python_limit(files: dict[str, str], expected: str | None) -> None:
-    limit = python_limit(RepoView(files=files, paths=frozenset(files), hashes={}))
-    assert (limit.newest if limit else None) == expected
+    limits = python_limits(RepoView(files=files, paths=frozenset(files), hashes={}))
+    assert (limits[0].newest if limits else None) == expected
 
 
 def test_catalog_choice() -> None:

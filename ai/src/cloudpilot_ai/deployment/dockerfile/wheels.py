@@ -16,10 +16,25 @@ _PINNED = re.compile(r"^\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*==\s*([\w.]+
 _LOCKED = re.compile(r'^name = "([^"]+)"\nversion = "([^"]+)"', re.M)
 
 
+# Large native projects: compiling them needs toolchains and time an image build does not have.
+NOT_COMPILABLE = frozenset(
+    {
+        *("grpcio", "grpcio-tools", "h5py", "llvmlite", "matplotlib", "numba", "numpy"),
+        *("onnxruntime", "opencv-python", "opencv-python-headless", "orjson", "pandas", "pyarrow"),
+        *("pydantic", "pydantic-core", "scikit-learn", "scipy", "spacy", "statsmodels"),
+        *("tensorflow", "thinc", "torch", "torchvision"),
+    }
+)
+
+
 @dataclass(frozen=True)
 class PythonLimit:
     newest: str  # newest Python release cycle, for example "3.12"
-    package: str  # why, for example "psycopg2 2.9.9"
+    package: str  # the package that sets the limit
+    version: str
+
+    def __str__(self) -> str:
+        return f"{self.package} {self.version}"
 
 
 @lru_cache(maxsize=1)
@@ -45,8 +60,8 @@ def pinned_packages(repo: RepoView) -> dict[str, str]:
     return {re.sub(r"[-_.]+", "-", name).lower(): version for name, version in found}
 
 
-def python_limit(repo: RepoView) -> PythonLimit | None:
-    """The package that supports the fewest new Python releases, or ``None`` for no limit."""
+def python_limits(repo: RepoView) -> list[PythonLimit]:
+    """Limits of the pinned packages, strictest first."""
     limits = []
     for name, version in sorted(pinned_packages(repo).items()):
         newest = None
@@ -54,5 +69,10 @@ def python_limit(repo: RepoView) -> PythonLimit | None:
             if _key(str(start)) <= _key(version):
                 newest = value
         if newest:
-            limits.append(PythonLimit(newest, f"{name} {version}"))
-    return min(limits, key=lambda limit: _key(limit.newest), default=None)
+            limits.append(PythonLimit(newest, name, version))
+    return sorted(limits, key=lambda limit: _key(limit.newest))
+
+
+def compiled_from_source(limits: list[PythonLimit], python: str) -> list[PythonLimit]:
+    """Packages without a ready-made build for this Python release."""
+    return [limit for limit in limits if _key(limit.newest) < _key(python)]

@@ -5,6 +5,7 @@
 #   answers  replies to the analyzer's questions, as a user would give them
 #   path     what to request (default "/"); any status below 500 proves the app is serving
 #   services only these services are built (default: every service that gets a Dockerfile)
+#   refuse   the right answer is a refusal whose reason contains this text
 #   own      true: remove the repository's Dockerfiles first, to compare with a known-good app
 repositories:
   # ── Node.js
@@ -44,7 +45,7 @@ repositories:
   - {name: render-flask, repo: render-examples/flask-hello-world, sha: facfc73c44b35d00bb1f72e8986f0ea47cab0755}
   - {name: render-fastapi, repo: render-examples/fastapi, sha: f829276c68503f7afae195c3e3f778f085242cb0}
   - {name: do-python-procfile, repo: digitalocean/sample-python, sha: 6a59f205a6c1527e10c01b7731d6e367f655ec7b}
-  - {name: streamlit-demo, repo: streamlit/demo-self-driving, sha: 10583da39d514d8f0a8b410793c415258abc83ce}
+  - {name: streamlit-demo, repo: streamlit/demo-self-driving, sha: 10583da39d514d8f0a8b410793c415258abc83ce, refuse: works only up to Python}
   # ── Go
   - {name: heroku-go, repo: heroku/go-getting-started, sha: 3a914bfe0d79451d4f7506ef041d3fe0a94fd97c}
   - {name: do-go, repo: digitalocean/sample-golang, sha: 206acc7417c36d15e2950d47cde8ea1325c6d033}

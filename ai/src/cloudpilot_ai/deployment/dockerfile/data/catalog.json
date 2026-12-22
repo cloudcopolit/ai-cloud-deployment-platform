@@ -193,6 +193,48 @@
           "images": {
             "build": "docker.io/library/ruby:4.0-trixie",
             "runtime": "docker.io/library/ruby:4.0-slim-trixie"
+          },
+          "patches": {
+            "4.0.0": {
+              "build": "docker.io/library/ruby:4.0.0-trixie",
+              "runtime": "docker.io/library/ruby:4.0.0-slim-trixie"
+            },
+            "4.0.1": {
+              "build": "docker.io/library/ruby:4.0.1-trixie",
+              "runtime": "docker.io/library/ruby:4.0.1-slim-trixie"
+            },
+            "4.0.2": {
+              "build": "docker.io/library/ruby:4.0.2-trixie",
+              "runtime": "docker.io/library/ruby:4.0.2-slim-trixie"
+            },
+            "4.0.3": {
+              "build": "docker.io/library/ruby:4.0.3-trixie",
+              "runtime": "docker.io/library/ruby:4.0.3-slim-trixie"
+            },
+            "4.0.4": {
+              "build": "docker.io/library/ruby:4.0.4-trixie",
+              "runtime": "docker.io/library/ruby:4.0.4-slim-trixie"
+            },
+            "4.0.5": {
+              "build": "docker.io/library/ruby:4.0.5-trixie",
+              "runtime": "docker.io/library/ruby:4.0.5-slim-trixie"
+            },
+            "4.0.6": {
+              "build": "docker.io/library/ruby:4.0.6-trixie",
+              "runtime": "docker.io/library/ruby:4.0.6-slim-trixie"
+            },
+            "4.0.7": {
+              "build": "docker.io/library/ruby:4.0.7-trixie",
+              "runtime": "docker.io/library/ruby:4.0.7-slim-trixie"
+            },
+            "4.0.8": {
+              "build": "docker.io/library/ruby:4.0.8-trixie",
+              "runtime": "docker.io/library/ruby:4.0.8-slim-trixie"
+            },
+            "4.0.9": {
+              "build": "docker.io/library/ruby:4.0.9-trixie",
+              "runtime": "docker.io/library/ruby:4.0.9-slim-trixie"
+            }
           }
         },
         "3.4": {
@@ -203,6 +245,40 @@
           "images": {
             "build": "docker.io/library/ruby:3.4-trixie",
             "runtime": "docker.io/library/ruby:3.4-slim-trixie"
+          },
+          "patches": {
+            "3.4.10": {
+              "build": "docker.io/library/ruby:3.4.10-trixie",
+              "runtime": "docker.io/library/ruby:3.4.10-slim-trixie"
+            },
+            "3.4.11": {
+              "build": "docker.io/library/ruby:3.4.11-trixie",
+              "runtime": "docker.io/library/ruby:3.4.11-slim-trixie"
+            },
+            "3.4.12": {
+              "build": "docker.io/library/ruby:3.4.12-trixie",
+              "runtime": "docker.io/library/ruby:3.4.12-slim-trixie"
+            },
+            "3.4.5": {
+              "build": "docker.io/library/ruby:3.4.5-trixie",
+              "runtime": "docker.io/library/ruby:3.4.5-slim-trixie"
+            },
+            "3.4.6": {
+              "build": "docker.io/library/ruby:3.4.6-trixie",
+              "runtime": "docker.io/library/ruby:3.4.6-slim-trixie"
+            },
+            "3.4.7": {
+              "build": "docker.io/library/ruby:3.4.7-trixie",
+              "runtime": "docker.io/library/ruby:3.4.7-slim-trixie"
+            },
+            "3.4.8": {
+              "build": "docker.io/library/ruby:3.4.8-trixie",
+              "runtime": "docker.io/library/ruby:3.4.8-slim-trixie"
+            },
+            "3.4.9": {
+              "build": "docker.io/library/ruby:3.4.9-trixie",
+              "runtime": "docker.io/library/ruby:3.4.9-slim-trixie"
+            }
           }
         },
         "3.3": {
@@ -213,6 +289,28 @@
           "images": {
             "build": "docker.io/library/ruby:3.3-trixie",
             "runtime": "docker.io/library/ruby:3.3-slim-trixie"
+          },
+          "patches": {
+            "3.3.10": {
+              "build": "docker.io/library/ruby:3.3.10-trixie",
+              "runtime": "docker.io/library/ruby:3.3.10-slim-trixie"
+            },
+            "3.3.11": {
+              "build": "docker.io/library/ruby:3.3.11-trixie",
+              "runtime": "docker.io/library/ruby:3.3.11-slim-trixie"
+            },
+            "3.3.12": {
+              "build": "docker.io/library/ruby:3.3.12-trixie",
+              "runtime": "docker.io/library/ruby:3.3.12-slim-trixie"
+            },
+            "3.3.13": {
+              "build": "docker.io/library/ruby:3.3.13-trixie",
+              "runtime": "docker.io/library/ruby:3.3.13-slim-trixie"
+            },
+            "3.3.9": {
+              "build": "docker.io/library/ruby:3.3.9-trixie",
+              "runtime": "docker.io/library/ruby:3.3.9-slim-trixie"
+            }
           }
         }
       }
@@ -639,6 +737,126 @@
         "linux/s390x"
       ]
     },
+    "docker.io/library/ruby:3.3.10-slim-trixie": {
+      "digest": "sha256:de11c1891cf52d78106f7bf5ee8c5a5e6f35c51210ea2e56b4748fed671b4b23",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.3.10-trixie": {
+      "digest": "sha256:68bd1dda47a9be048606f81b8cbe7f335ea4e211ce88e0c02d1d534839aa03a7",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.3.11-slim-trixie": {
+      "digest": "sha256:6043d86f12575b1f4a5cf28b93fd664413a1a24b43c361a14d20a071617e7806",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.3.11-trixie": {
+      "digest": "sha256:62a3af3e221b9d13546cd79a08f5c2ea85eeef247d02502b16dda4a34bdc42f8",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.3.12-slim-trixie": {
+      "digest": "sha256:4fe029f46a87c5e4a72d3b2ae18345852d6141344013308887eef1ebc1e18d32",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.3.12-trixie": {
+      "digest": "sha256:7c5e3a1984c02eb413f5cd1948ac86847047e14b0c3cef2714c0a38231ff3b9b",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.3.13-slim-trixie": {
+      "digest": "sha256:db3ad6dd68a886d51a187fb9bf486052f2976cdbe3b750169c25092aba1297fa",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.3.13-trixie": {
+      "digest": "sha256:fb47256a33515bb6a0d067529ff50042cb5a99c6675e1417c1d09e70dd13b439",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.3.9-slim-trixie": {
+      "digest": "sha256:d95708805496c06b312506dea398ea3e27f2467b36bfc62bdbac8788396455d3",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.3.9-trixie": {
+      "digest": "sha256:e2fa0657778154ecab37463fdc4776e187855c5b0274d09bce395f3d4b81605d",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
     "docker.io/library/ruby:3.4-slim-trixie": {
       "digest": "sha256:b52345aadece7434239b7d331ac4e812e79ebbb1d27b9180b2c2685e880fdd8d",
       "platforms": [
@@ -663,6 +881,198 @@
         "linux/s390x"
       ]
     },
+    "docker.io/library/ruby:3.4.10-slim-trixie": {
+      "digest": "sha256:b573616eed67613e1d380ebb777d87aa094fad7505bdbc2d1b45dca9dd9116b9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.10-trixie": {
+      "digest": "sha256:ce3b7a999d9e430e59e1a12456c631fbea3dd18948c89cf8a913c3566c77b2ae",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.11-slim-trixie": {
+      "digest": "sha256:71363b823df5bdec8330f98578a2d16b6a43f6ca2aafe4321e478ba2362521c8",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.11-trixie": {
+      "digest": "sha256:f368a521417846ed4d0b0582e8a3f0fa8e579c58e364f9dacfda70b7168f1dd7",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.12-slim-trixie": {
+      "digest": "sha256:65680693964528b522a38d85ec5065538c7ab9e75268802aab9770f39ee56de0",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.12-trixie": {
+      "digest": "sha256:09e55ffd89bacb59398d260e49450ed30627276672358a27ccea7641f96595be",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.5-slim-trixie": {
+      "digest": "sha256:f1cca61013f823406e5ec23d3b8804ee0ba916febbfee089e647db93e8e749c7",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.5-trixie": {
+      "digest": "sha256:73e085e58f9496502b0463a787b497b961d946bc1db43c6782c0c3c95281e432",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.6-slim-trixie": {
+      "digest": "sha256:01214554febcb5f31192cbbab9b564d81691b92b7b19c2741609746a19ced582",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.6-trixie": {
+      "digest": "sha256:1b282c003e9f5fd583aa3695692a4a8a4c4a51aec0ef95b009e9ca949f6f1662",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.7-slim-trixie": {
+      "digest": "sha256:93dd13e28987e373857fbda4a7f4ae99e9f7acb6fcc266035e551229974d1c89",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.7-trixie": {
+      "digest": "sha256:779ca68b84fe3804e27f5b7ea5ab001005c708b7236a798c15b860d71cba9d21",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.8-slim-trixie": {
+      "digest": "sha256:ff7780d9fc05a54690c722ee0621bae2aa818331be88ebbeb0f5e7bd7cdb7f37",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.8-trixie": {
+      "digest": "sha256:5c58050b16e00de92e7614bee88cd27865c0bdba262feb44aa838ae5da4431c9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.9-slim-trixie": {
+      "digest": "sha256:c2637069aa39420c6f4f2638fc6c7dbcf35fc5a85263a0ef00d823f34e2a589e",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:3.4.9-trixie": {
+      "digest": "sha256:645f168370dbb455b2c702a72d57a6477736fb955bc8b973e7607fbd3dc589a9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
     "docker.io/library/ruby:4.0-slim-trixie": {
       "digest": "sha256:eaecebca63205af55a09292294e4d2421c20b07ae5ee7192ae6a9c3f7aff07f5",
       "platforms": [
@@ -677,6 +1087,244 @@
     },
     "docker.io/library/ruby:4.0-trixie": {
       "digest": "sha256:cac7ef0b451e3e19621bc7991f8dd0dd045f4ee57fe208ffbd2e23a9cfc38d49",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.0-slim-trixie": {
+      "digest": "sha256:fe89c3e461b5258352ed5cbe0355fe239a0c7d0ca6c4d9fa22537b98d4432a6c",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.0-trixie": {
+      "digest": "sha256:5c41c8e4cde76a43773222821a3ea723de4a4bda82b92d8dabc88faca96c7163",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.1-slim-trixie": {
+      "digest": "sha256:939bb2710ba0a49ffdba9470b4e562c9dfc5ee6718ba5a5214f1d421d0414d29",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.1-trixie": {
+      "digest": "sha256:63630ac659ef391f38632b3eff2527575056c732531bc53f450a2a9d1b1a8b19",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.2-slim-trixie": {
+      "digest": "sha256:12f002ff598856284c9fd35526712d5431c47d60dd91eb3a00f9e01777c762d5",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.2-trixie": {
+      "digest": "sha256:807b8f3d32280ca472bbc0a270fb34672c65e82c4096b84252894596b36e530f",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.3-slim-trixie": {
+      "digest": "sha256:327406df0303d3de9d3f6b196c645511edaee360a46681a310d1c738bb9a2ad2",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.3-trixie": {
+      "digest": "sha256:ae7837a8c6b75077eae4bf7142022993b499305c455f4d53ba7053c875889e26",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.4-slim-trixie": {
+      "digest": "sha256:2f6614b6d259073d02a4c5ae3b42244fe791efec6536678777c8167cfc26bb79",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.4-trixie": {
+      "digest": "sha256:8b9d39df3e5a2e6b8a488fd07e58d9589ab8fbce79afdabf8b141eb359eafeea",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.5-slim-trixie": {
+      "digest": "sha256:42ad5227a4b2758f32563b34b5967e1055e75c80243eef04e6d2572887d1dec4",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.5-trixie": {
+      "digest": "sha256:c39cc53241276d3f8ce66adc4984e054a3a53851fba9e144b5bfe14f72f2036a",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.6-slim-trixie": {
+      "digest": "sha256:58479f164d5947f852da27a4436c89bb986a811f959c40552bc7f6ccaabcc9c9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.6-trixie": {
+      "digest": "sha256:8dc3950712ad2078bdd275b890419ba2fd3aab5a0653b291a7325f0d8a24ca05",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.7-slim-trixie": {
+      "digest": "sha256:6c6b7b8c7d750604178aa60c2fa436890cd17c5695bdbd3213db2e4efbf98eb9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.7-trixie": {
+      "digest": "sha256:cb7e8ade83823d88a8ed9d56da1df9fffe76bc1f5d2edaada3c79f84db92fcbc",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.8-slim-trixie": {
+      "digest": "sha256:55d1710ff7d36fc88ce792c45b5e04145590c29ba220fb5f1e412b90766b19bf",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.8-trixie": {
+      "digest": "sha256:155974d81dd535a263a2b9392a7198ebafe0c869a90561cc6dee12b9a34e1b38",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.9-slim-trixie": {
+      "digest": "sha256:d8cb2c0714bdaba0f318af897a01d2dbde3cfa8e62d47e99cea55feb13c0e90d",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "docker.io/library/ruby:4.0.9-trixie": {
+      "digest": "sha256:ac9b27edd4382328460376335b40bcc294c756be117ba93179cf0317f5e86bec",
       "platforms": [
         "linux/386",
         "linux/amd64",
