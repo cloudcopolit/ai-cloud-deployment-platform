@@ -14,6 +14,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 RUNS = {
     "smallest_public_app_without_a_database": "public_no_database",
@@ -23,7 +24,7 @@ RUNS = {
 HERE = Path(__file__).with_name("plans")
 
 
-def _without_mocked_values(value: object) -> object:
+def _without_mocked_values(value: Any) -> Any:
     """Mocked providers fill unknown strings with 15 random characters, which read like secrets."""
     if isinstance(value, dict):
         return {key: _without_mocked_values(item) for key, item in value.items()}
