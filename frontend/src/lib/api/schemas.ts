@@ -452,11 +452,18 @@ export const EgressIpSchema = z.object({ ip: z.string(), cidr: z.string(), sourc
 export const EnvironmentSizeSchema = z.enum(['development', 'staging', 'production'])
 export type EnvironmentSize = z.infer<typeof EnvironmentSizeSchema>
 
-export const EnvironmentSettingsSchema = z.object({
+/** How big one copy of a service is, and how many copies run. */
+export const ServiceSizeSchema = z.object({
   cpu: z.number(),
   memory: z.number(),
   min_tasks: z.number(),
-  max_tasks: z.number(),
+  max_tasks: z.number()
+})
+export type ServiceSize = z.infer<typeof ServiceSizeSchema>
+
+export const EnvironmentSettingsSchema = ServiceSizeSchema.extend({
+  /** services that differ from the size above, by name */
+  services: z.record(z.string(), ServiceSizeSchema),
   log_days: z.number(),
   monthly_budget_usd: z.number(),
   access: z.enum(['private', 'public']),
@@ -470,7 +477,8 @@ export const EnvironmentSettingsSchema = z.object({
     backup_days: z.number(),
     final_snapshot: z.boolean(),
     require_tls: z.boolean()
-  })
+  }),
+  cache: z.object({ node_type: z.string(), standby: z.boolean() })
 })
 export type EnvironmentSettings = z.infer<typeof EnvironmentSettingsSchema>
 
@@ -500,9 +508,16 @@ export const SizeSchema = z.object({
 })
 export type Size = z.infer<typeof SizeSchema>
 
+export const ServiceEstimateSchema = z.object({ name: z.string(), worker: z.boolean(), size: ServiceSizeSchema })
+export type ServiceEstimate = z.infer<typeof ServiceEstimateSchema>
+
+/** What an environment runs for the project's code, and the price of that. */
 export const EstimateSchema = z.object({
   region: z.string(),
   database: z.string().nullable(),
+  cache: z.boolean(),
+  site: z.boolean(),
+  services: z.array(ServiceEstimateSchema),
   monthly_usd: z.number(),
   lines: z.array(z.object({ part: z.string(), monthly_usd: z.number(), basis: z.string() })),
   pricing_as_of: z.string()
@@ -578,6 +593,17 @@ export const DeploymentSummarySchema = z.object({
 })
 export type DeploymentSummary = z.infer<typeof DeploymentSummarySchema>
 
+export const DeployedServiceSchema = ServiceSizeSchema.extend({
+  name: z.string(),
+  /** null until it is built */
+  image_uri: z.string().nullable(),
+  /** null: a worker, or a service only the others reach */
+  path: z.string().nullable(),
+  command: z.string().nullable(),
+  release_command: z.string().nullable()
+})
+export type DeployedService = z.infer<typeof DeployedServiceSchema>
+
 export const DeploymentSchema = DeploymentSummarySchema.extend({
   repository_id: z.string(),
   architecture_version_id: z.string(),
@@ -586,9 +612,11 @@ export const DeploymentSchema = DeploymentSummarySchema.extend({
   rolled_back_from_id: z.string().nullable(),
   rollback_target_id: z.string().nullable(),
   started_at: z.string().nullable(),
-  service: z.string().nullable(),
-  image_uri: z.string().nullable(),
-  release_command: z.string().nullable(),
+  /** built by CloudPilot; otherwise the customer named an image of their own */
+  from_repository: z.boolean(),
+  services: z.array(DeployedServiceSchema),
+  /** folder of the static files this release shows */
+  site: z.string().nullable(),
   region: z.string().nullable(),
   access: z.enum(['private', 'public']),
   allowed_cidrs: z.array(z.string()),

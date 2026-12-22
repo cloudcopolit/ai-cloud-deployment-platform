@@ -170,6 +170,8 @@ class DeploymentRead(DeploymentSummary):
     rollback_target_id: UUID | None = None
     trigger_type: str
     started_at: datetime | None = None
+    # built by CloudPilot; otherwise the customer named an image of their own
+    from_repository: bool
     services: list[DeployedService] = []
     # folder of the static files this release shows
     site: str | None = None

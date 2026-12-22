@@ -1,3 +1,5 @@
+import type { ServiceSize } from '@/lib/api/schemas'
+
 /* What AWS offers. The API checks the same combinations again before anything is saved. */
 
 const range = (from: number, to: number) =>
@@ -19,10 +21,33 @@ export const DATABASE_CLASSES: { id: string; label: string }[] = [
   { id: 'db.m7g.large', label: '2 vCPU, 8 GB, steady load (m7g.large)' }
 ]
 
+export const CACHE_NODES: { id: string; label: string }[] = [
+  { id: 'cache.t4g.micro', label: '0.5 GB (micro)' },
+  { id: 'cache.t4g.small', label: '1.4 GB (small)' },
+  { id: 'cache.t4g.medium', label: '3.1 GB (medium)' },
+  { id: 'cache.m7g.large', label: '6.4 GB, steady load (m7g.large)' }
+]
+
 export const LOG_DAYS = [1, 3, 5, 7, 14, 30, 60, 90, 180, 365]
 
 /** The closest memory that goes with a CPU size. */
 export function memoryFor(cpu: number, wanted: number): number {
   const options = FARGATE[cpu] ?? [wanted]
   return options.includes(wanted) ? wanted : (options.find((m) => m >= wanted) ?? options[options.length - 1])
+}
+
+/** "0.25 vCPU, 0.5 GB, 1 to 3 copies" */
+export function sizeText(size: ServiceSize): string {
+  const { min_tasks: least, max_tasks: most } = size
+  const copies = least === most ? `${least} ${least === 1 ? 'copy' : 'copies'}` : `${least} to ${most} copies`
+  return `${size.cpu / 1024} vCPU, ${size.memory / 1024} GB, ${copies}`
+}
+
+/** The change to send: an own size that was given up has to be named, or the API keeps it. */
+export function serviceChanges(
+  saved: Record<string, ServiceSize>,
+  wanted: Record<string, ServiceSize>
+): Record<string, ServiceSize | null> {
+  const givenUp = Object.keys(saved).filter((name) => !(name in wanted))
+  return { ...wanted, ...Object.fromEntries(givenUp.map((name) => [name, null])) }
 }

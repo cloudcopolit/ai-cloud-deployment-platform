@@ -542,7 +542,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Estimate Environment
+         * @description What this environment runs for the project's code, and what that costs.
+         */
+        get: operations["estimate_environment_environments__environment_id__estimate_get"];
         put?: never;
         /**
          * Estimate Settings
@@ -1730,6 +1734,8 @@ export interface components {
             error_code?: string | null;
             /** Error Message */
             error_message?: string | null;
+            /** From Repository */
+            from_repository: boolean;
             /** Health */
             health?: {
                 [key: string]: unknown;
@@ -3582,6 +3588,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_environment_environments__environment_id__estimate_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstimateRead"];
+                };
             };
             /** @description Validation Error */
             422: {

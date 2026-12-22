@@ -41,13 +41,20 @@ export type NodeInfo = {
   iconSrc: string | null
 }
 
+/** What a component is for, where its type alone does not say it. */
+const LABEL_OF_ROLE: Record<string, (c: PlanComponent) => string | null> = {
+  ecs_service: (c) => (c.config.path === null ? 'Background worker' : null),
+  s3: (c) => (c.serves_service ? 'Static site' : null)
+}
+
 export function describe(component: PlanComponent): NodeInfo {
   const entry = CATALOG[component.type]
   if (!entry) {
     return { label: component.id, service: component.type.replaceAll('_', ' '), zone: 'data', iconSrc: null }
   }
   const icon = entry.icon ? AWS_ICONS[entry.icon] : undefined
-  return { label: entry.label, service: icon?.title ?? entry.label, zone: entry.zone, iconSrc: icon?.src ?? null }
+  const label = LABEL_OF_ROLE[component.type]?.(component) ?? entry.label
+  return { label, service: icon?.title ?? entry.label, zone: entry.zone, iconSrc: icon?.src ?? null }
 }
 
 export const ENTRY_TYPES = new Set(['route53', 'cloudfront', 'api_gateway', 'alb', 'nlb'])

@@ -141,6 +141,7 @@ def read(db: Session, deployment: Deployment) -> DeploymentRead:
         rollback_target_id=deployment.rollback_target_id,
         trigger_type=deployment.trigger_type,
         started_at=deployment.started_at,
+        from_repository=bool(config.get("recipes")),
         services=_services(config),
         site=(variables.get("site") or {}).get("release"),
         region=variables.get("region"),

@@ -1,3 +1,5 @@
+import type { DeployStep } from '@/lib/api/schemas'
+
 export type Tone = 'info' | 'ok' | 'warn' | 'bad' | 'muted'
 
 /** What a deployment status means, in one sentence a customer understands. */
@@ -5,7 +7,7 @@ export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string
   SOURCE_QUEUED: { label: 'Starting', sentence: 'Waiting to fetch the source from GitHub.', tone: 'info' },
   FETCHING_SOURCE: { label: 'Fetching source', sentence: 'Fetching this commit from GitHub.', tone: 'info' },
   QUEUED: { label: 'Queued', sentence: 'Waiting for the deploy runner.', tone: 'info' },
-  BUILDING: { label: 'Building', sentence: 'Building the image in your AWS account.', tone: 'info' },
+  BUILDING: { label: 'Building', sentence: 'Building this commit in your AWS account.', tone: 'info' },
   PLANNING: { label: 'Planning', sentence: 'Working out exactly what will change in your account.', tone: 'info' },
   AWAITING_APPROVAL: {
     label: 'Waiting for approval',
@@ -43,7 +45,7 @@ type StepCopy = { title: string; icon: `ui-${string}` }
 
 export const STEP_COPY: Record<string, StepCopy> = {
   SOURCE: { title: 'Fetch the source', icon: 'ui-git-branch' },
-  BUILD: { title: 'Build the image', icon: 'ui-box' },
+  BUILD: { title: 'Build the application', icon: 'ui-box' },
   PLAN: { title: 'Plan the changes', icon: 'ui-file-code' },
   POLICY_CHECK: { title: 'Check the rules and the price', icon: 'ui-shield-check' },
   APPROVAL: { title: 'Approval of this exact plan', icon: 'ui-user-check' },
@@ -61,4 +63,28 @@ const DESTROY_STEPS = new Set(['DESTROY', 'VERIFY_CLEAN'])
 export function visibleSteps<T extends { step_type: string; status: string }>(steps: T[]): T[] {
   const destroying = steps.some((s) => DESTROY_STEPS.has(s.step_type) && s.status !== 'QUEUED' && s.status !== 'SKIPPED')
   return destroying ? steps : steps.filter((s) => !DESTROY_STEPS.has(s.step_type))
+}
+
+const listOf = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
+
+const words = (phase: string): string => phase.toLowerCase().replaceAll('_', ' ')
+
+/** One short line about what a step produced, next to its title. */
+export function stepSummary(step: Pick<DeployStep, 'step_type' | 'status' | 'output_data'>): string | null {
+  const out = step.output_data ?? {}
+  if (step.step_type === 'BUILD') {
+    const [built, reused] = [listOf(out.built), listOf(out.reused)]
+    if (reused.length && !built.length) return 'this version was built before'
+    if (built.length + reused.length > 1) return [...built, ...reused.map((name) => `${name} (built before)`)].join(', ')
+    if (step.status === 'RUNNING' && typeof out.phase === 'string') {
+      const phases = Object.entries((out.services ?? {}) as Record<string, string>)
+      return phases.length > 1 ? phases.map(([name, phase]) => `${name}: ${words(phase)}`).join(', ') : words(out.phase)
+    }
+  }
+  if (step.step_type === 'SOURCE' && typeof out.files === 'number') return `${out.files} files`
+  if (step.step_type === 'PLAN' && typeof out.add === 'number')
+    return `${out.add} new, ${String(out.change)} changed, ${String(out.destroy)} removed`
+  if (step.step_type === 'RELEASE' && typeof out.command === 'string') return out.command
+  if (step.step_type === 'ROLLOUT' && typeof out.running === 'number') return `${out.running} running`
+  return step.status === 'SKIPPED' ? 'not needed' : null
 }

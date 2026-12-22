@@ -52,6 +52,12 @@ def list_sizes(
     return service.list_sizes(db, project_id, user, region)
 
 
+@router.get("/environments/{environment_id}/estimate", response_model=EstimateRead)
+def estimate_environment(environment_id: UUID, db: DbSession, user: CurrentUser) -> EstimateRead:
+    """What this environment runs for the project's code, and what that costs."""
+    return service.estimate_settings(db, environment_id, user, {})
+
+
 @router.post("/environments/{environment_id}/estimate", response_model=EstimateRead)
 def estimate_settings(
     environment_id: UUID, data: EstimateRequest, db: DbSession, user: CurrentUser

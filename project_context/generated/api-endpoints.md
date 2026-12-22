@@ -74,6 +74,7 @@
 | GET | `/environments/{environment_id}/domain` |  | Read Domain |
 | POST | `/environments/{environment_id}/domain` | DomainRequest | Set Domain |
 | DELETE | `/environments/{environment_id}/domain` |  | Remove Domain |
+| GET | `/environments/{environment_id}/estimate` |  | What this environment runs for the project's code, and what that costs. |
 | POST | `/environments/{environment_id}/estimate` | EstimateRequest | Price of a change of the settings; nothing is saved. |
 | GET | `/environments/{environment_id}/variables` |  | Read Variables |
 | PUT | `/environments/{environment_id}/variables` | VariablesUpdateRequest | Secret values go straight to the customer's AWS Secrets Manager; only names are stored. |

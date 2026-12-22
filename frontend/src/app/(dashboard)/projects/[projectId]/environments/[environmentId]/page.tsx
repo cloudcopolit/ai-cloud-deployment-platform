@@ -9,6 +9,7 @@ import {
   DeploymentSummarySchema,
   DomainSchema,
   EnvironmentSchema,
+  EstimateSchema,
   VariablesSchema
 } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
@@ -32,9 +33,10 @@ export default function EnvironmentPage({ params, searchParams }: { params: Para
 async function EnvironmentContent({ params, searchParams }: { params: Params; searchParams: Search }) {
   const [{ projectId, environmentId }, { tab }] = await Promise.all([params, searchParams])
   const path = `/environments/${environmentId}`
-  const [context, environment, variables, domain, deployments] = await Promise.all([
+  const [context, environment, estimate, variables, domain, deployments] = await Promise.all([
     projectContext(projectId),
     apiGet(path, EnvironmentSchema),
+    apiGet(`${path}/estimate`, EstimateSchema),
     apiGet(`${path}/variables`, VariablesSchema),
     apiGet(`${path}/domain`, DomainSchema.nullable()),
     apiGet(`/projects/${projectId}/deployments?environment_id=${environmentId}`, DeploymentSummarySchema.array())
@@ -63,6 +65,7 @@ async function EnvironmentContent({ params, searchParams }: { params: Params; se
       />
       <EnvironmentTabs
         environment={e}
+        estimate={estimate.ok ? estimate.data : null}
         variables={variables}
         domain={domain}
         deployments={deployments.ok ? deployments.data : []}

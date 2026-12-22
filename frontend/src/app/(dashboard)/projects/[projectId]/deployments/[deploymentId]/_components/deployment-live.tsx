@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/app/states'
 import { DeploymentBadge, EnvironmentBadge } from '@/components/deployments/badges'
 import { Panel } from '@/components/deployments/panel'
 import { ChangesPanel, CostPanel, RulesPanel } from '@/components/deployments/plan-review'
+import { ReleasePanel } from '@/components/deployments/release-panel'
 import { DeploymentSteps } from '@/components/deployments/steps'
 import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
@@ -60,7 +61,7 @@ function Header({ deployment: d, now }: { deployment: Deployment; now: number })
           <p className="text-sm text-muted-foreground">
             <Origin deployment={d} />
             Commit <span className="font-mono">{shortSha(d.commit_sha)}</span>
-            {d.service ? ` of ${d.service}` : ''} · {d.region} ·{' '}
+            {' '}· {d.region} ·{' '}
             {d.access === 'public' ? 'open to everyone' : 'only for listed addresses'}
           </p>
         </div>
@@ -154,7 +155,6 @@ function Evidence({ deployment: d, audit }: { deployment: Deployment; audit: Aud
         </div>
         <div className="space-y-2 text-sm">
           <h3 className="font-medium">In your AWS account</h3>
-          {d.image_uri ? <p className="font-mono text-xs break-all">{d.image_uri}</p> : null}
           {d.sessions.length ? (
             <>
               <p className="text-xs text-muted-foreground">CloudTrail shows CloudPilot&apos;s work under these names:</p>
@@ -242,7 +242,7 @@ export function DeploymentLive({
         environment_id: d.environment.id,
         architecture_version_id: d.architecture_version_id,
         allow_missing_variables: allowMissing,
-        ...(d.service || !d.image_uri ? {} : { source: { type: 'image', image_uri: d.image_uri } })
+        ...(d.from_repository ? {} : { source: { type: 'image', image_uri: d.services[0]?.image_uri } })
       }
     })
     if (!result.ok) {
@@ -321,6 +321,7 @@ export function DeploymentLive({
           >
             <DeploymentSteps steps={d.steps} now={now} />
           </Panel>
+          <ReleasePanel deployment={d} />
           <ChangesPanel deployment={d} />
         </div>
         <div className="space-y-6">

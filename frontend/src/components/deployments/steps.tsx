@@ -5,7 +5,7 @@ import { Check, ChevronRight, Loader2, Minus, X } from 'lucide-react'
 
 import { SpriteIcon } from '@/components/brand/icons'
 import type { DeployStep } from '@/lib/api/schemas'
-import { STEP_COPY, visibleSteps } from '@/lib/deployments/status'
+import { STEP_COPY, stepSummary, visibleSteps } from '@/lib/deployments/status'
 import { formatDuration } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -25,21 +25,6 @@ function Mark({ status }: { status: string }) {
   )
 }
 
-/** One short line about what a step produced, next to its title. */
-function summary(step: DeployStep): string | null {
-  const out = step.output_data ?? {}
-  if (step.step_type === 'BUILD') {
-    if (out.reused === true) return 'this version was built before'
-    if (step.status === 'RUNNING' && typeof out.phase === 'string') return out.phase.toLowerCase().replaceAll('_', ' ')
-  }
-  if (step.step_type === 'SOURCE' && typeof out.files === 'number') return `${out.files} files`
-  if (step.step_type === 'PLAN' && typeof out.add === 'number')
-    return `${out.add} new, ${String(out.change)} changed, ${String(out.destroy)} removed`
-  if (step.step_type === 'RELEASE' && typeof out.command === 'string') return out.command
-  if (step.step_type === 'ROLLOUT' && typeof out.running === 'number') return `${out.running} running`
-  return step.status === 'SKIPPED' ? 'not needed' : null
-}
-
 function Step({ step, now, last }: { step: DeployStep; now: number; last: boolean }) {
   const running = step.status === 'RUNNING'
   // an open log follows a running or failed step until the person decides otherwise
@@ -50,7 +35,7 @@ function Step({ step, now, last }: { step: DeployStep; now: number; last: boolea
   const copy = STEP_COPY[step.step_type] ?? { title: step.step_type, icon: 'ui-workflow' as const }
   const started = step.started_at ? Date.parse(step.started_at) : null
   const ended = step.completed_at ? Date.parse(step.completed_at) : running ? now : null
-  const line = summary(step)
+  const line = stepSummary(step)
 
   return (
     <li className="relative pl-9">

@@ -67,5 +67,26 @@
         }
       ]
     }
+  },
+  "e2e/shop-monorepo": {
+    "id": 910004,
+    "default_branch": "main",
+    "branches": {
+      "main": [
+        {
+          "message": "Site, API and worker in one repository",
+          "date": "2026-10-05T10:00:00Z",
+          "files": {
+            "frontend/package.json": "{\"name\": \"web\", \"scripts\": {\"build\": \"vite build\"}, \"dependencies\": {\"react\": \"18.3.1\"}, \"devDependencies\": {\"vite\": \"5.4.0\"}}",
+            "frontend/package-lock.json": "{}",
+            "frontend/index.html": "<html lang=\"en\"><title>Shop</title></html>",
+            "backend/requirements.txt": "fastapi==0.115.0\nuvicorn==0.32.0\ncelery==5.4.0\nredis==5.0.8\n",
+            "backend/main.py": "from fastapi import FastAPI\napp = FastAPI()\n\n@app.get(\"/api/items\")\ndef items():\n    return []\n",
+            "backend/tasks.py": "import os\nfrom celery import Celery\ncelery = Celery(broker=os.environ[\"REDIS_URL\"])\n",
+            "backend/Procfile": "web: uvicorn main:app --port $PORT\nworker: celery -A tasks worker\nrelease: python migrate.py\n"
+          }
+        }
+      ]
+    }
   }
 }

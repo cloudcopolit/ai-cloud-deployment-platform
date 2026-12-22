@@ -3,7 +3,7 @@
 import { ErrorState } from '@/components/app/states'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ApiResult } from '@/lib/api/result'
-import type { AwsAccount, DeploymentSummary, Domain, Environment, Variables } from '@/lib/api/schemas'
+import type { AwsAccount, DeploymentSummary, Domain, Environment, Estimate, Variables } from '@/lib/api/schemas'
 import { DomainPanel } from './domain-panel'
 import { OverviewPanel } from './overview-panel'
 import { SettingsForm } from './settings-form'
@@ -19,6 +19,7 @@ const LABEL: Record<TabName, string> = {
 
 export function EnvironmentTabs({
   environment,
+  estimate,
   variables,
   domain,
   deployments,
@@ -28,6 +29,7 @@ export function EnvironmentTabs({
   initialTab
 }: {
   environment: Environment
+  estimate: Estimate | null
   variables: ApiResult<Variables>
   domain: ApiResult<Domain | null>
   deployments: DeploymentSummary[]
@@ -69,6 +71,7 @@ export function EnvironmentTabs({
         <SettingsForm
           key={environment.updated_at}
           environment={environment}
+          estimate={estimate}
           accounts={accounts}
           canAdmin={canAdmin}
           isOwner={isOwner}

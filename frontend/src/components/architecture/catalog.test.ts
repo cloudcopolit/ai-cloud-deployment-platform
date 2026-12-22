@@ -31,6 +31,12 @@ describe('diagram catalog', () => {
     expect(unknown.label).toBe('kafka-connect')
   })
 
+  it('says what a part is for when its type does not', () => {
+    expect(describeNode({ ...c('mail', 'ecs_service'), config: { path: null } }).label).toBe('Background worker')
+    expect(describeNode({ ...c('api', 'ecs_service'), config: { path: '/' } }).label).toBe('ECS on Fargate')
+    expect(describeNode({ ...c('site', 's3'), serves_service: 'web' }).label).toBe('Static site')
+  })
+
   it('draws only links the plan states, with users entering at the front door', () => {
     // the prototype plan shape: everything depends on the VPC frame
     const plan = [
