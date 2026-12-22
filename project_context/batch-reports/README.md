@@ -45,7 +45,7 @@ What this batch delivered in one paragraph; gates passed/failed.
 - Alternatives considered: option → why not (each)
 - Strengths (+)
 - Weaknesses / risks (−) and how we mitigate
-- Market: what competitors do (Railway, Vercel, Flightcontrol, Render, Fly, Atlas-style tools…) with sources
+- Market: what competitors do (Railway, Vercel, Flightcontrol, Render, Fly…) with sources
 - Reversibility: easy / costly / one-way
 - Verdict [J]: differentiator · neutral · possible weakness
 - ADR candidate: yes/no → "ADR-0xx: <title>"

@@ -56,7 +56,7 @@ Backend renderers:  OpenTofu (AWS)   |   Compose + Caddy (host agent)
 validate (tofu validate, tflint, checkov / compose config) → plan → policy rules → cost → approval
 ```
 
-- **No HCL by string concatenation.** Each block is a pinned OpenTofu module written and tested by us; the generator only emits a small root module (or `main.tf.json`) that wires blocks, plus `terraform.tfvars.json`. Deterministic, golden-tested (Atlas-style: shuffles, purity scan, hygiene).
+- **No HCL by string concatenation.** Each block is a pinned OpenTofu module written and tested by us; the generator only emits a small root module (or `main.tf.json`) that wires blocks, plus `terraform.tfvars.json`. Deterministic, golden-tested (shuffles, purity scan, hygiene).
 - Retire `tf_generator.py` and `cfn_generator.py` from the product path once the block pipeline covers their shapes (keep for evaluation only).
 
 ### 2.2 Block manifest (the unit of scale)
