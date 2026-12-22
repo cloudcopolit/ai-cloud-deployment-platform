@@ -1,5 +1,9 @@
-"""Developer commands. ``python -m cloudpilot_ai.cli dockerfile <folder>`` prints what CloudPilot
-would build for a checked-out repository; nothing in the folder is executed."""
+"""Developer commands; nothing in a repository is ever executed.
+
+python -m cloudpilot_ai.cli dockerfile <folder>          what CloudPilot would build
+python -m cloudpilot_ai.cli tools                        commands an agent can use
+python -m cloudpilot_ai.cli tool repo.search --folder . --args '{"text": "TODO"}'
+"""
 
 from __future__ import annotations
 
@@ -20,6 +24,7 @@ from cloudpilot_ai.contracts import (
 )
 from cloudpilot_ai.errors import Budget
 from cloudpilot_ai.ports import AgentKind, FileEntry, FileListing
+from cloudpilot_ai.tools import Context, ToolRequest, default_registry
 from cloudpilot_ai.trace import Tracer
 
 
@@ -117,7 +122,21 @@ def main(arguments: list[str] | None = None) -> int:
     dockerfile.add_argument("folder", type=Path)
     dockerfile.add_argument("--answer", type=_answer, action="append", default=[])
     dockerfile.add_argument("--json", action="store_true", help="print the generated files as JSON")
+    commands.add_parser("tools", help="list the commands an agent can use, as JSON")
+    tool = commands.add_parser("tool", help="run one of them")
+    tool.add_argument("name")
+    tool.add_argument("--args", type=json.loads, default={}, help="its arguments as JSON")
+    tool.add_argument("--folder", type=Path, help="the repository to work on")
     options = parser.parse_args(arguments)
+    if options.command == "tools":
+        sys.stdout.write(json.dumps(default_registry().catalog("user:cli"), indent=2) + "\n")
+        return 0
+    if options.command == "tool":
+        repository = LocalFolder(options.folder) if options.folder else None
+        request = ToolRequest(tool=options.name, args=options.args, actor="user:cli")
+        answer = default_registry().call(request, Context(repository=repository))
+        sys.stdout.write(answer.model_dump_json(indent=2) + "\n")
+        return 0 if answer.status != "error" else 1
 
     report = analyze_folder(options.folder, dict(options.answer))
     if options.json:
