@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import CheckConstraint, Table
+from sqlalchemy.dialects import postgresql
 
 from app.db.base import Base
 from app.main import app
@@ -53,7 +54,8 @@ def _table(table: Table) -> list[str]:
         target = ", ".join(sorted(key.target_fullname for key in column.foreign_keys))
         name = f"**{column.name}**" if column.primary_key else column.name
         null = "yes" if column.nullable else "no"
-        lines.append(f"| {name} | {_cell(column.type)} | {null} | {target} |")
+        kind = column.type.compile(dialect=postgresql.dialect())
+        lines.append(f"| {name} | {kind} | {null} | {target} |")
     rules = [
         f"- `{c.name}`: {_cell(c.sqltext)}"
         for c in sorted(table.constraints, key=lambda c: str(c.name))

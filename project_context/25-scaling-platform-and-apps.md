@@ -34,7 +34,18 @@ Rules: no new infrastructure without an ADR (Redis, Kafka, etc. only when a meas
 ### A.3 SLOs and load testing (do first)
 
 - SLOs: API p95 < 300 ms; job start latency p95 < 30 s; deploy success rate ≥ 99% (excluding customer errors); availability 99.9% for API.
-- k6 baseline with seeded DB and fixture LLM: users/teams/projects scale, concurrent analyses, concurrent plans. Fix the `/projects` N+1 first. Publish results in this file with dates.
+- Load test: `e2e/load` (a data generator and a k6 scenario of what people open most). Still to add: concurrent analyses and plans.
+
+**Baseline, 2026-12-22.** One API process and PostgreSQL 16 sharing two cores with k6; 500 teams, 2,000 projects, 30,000 deployments, 240,000 steps. One visit is five requests.
+
+| Visits per second | Before: requests/s, p95, failed | After: requests/s, p95, failed |
+|---|---|---|
+| 10 | 43, 11 ms, 0% | |
+| 25 | 102, 11 ms, 0% | 96, 10 ms, 0% |
+| 40 | **23**, 615 ms (longest 30.5 s), **2.1%** | 116, 887 ms, 0% |
+| 60 | not finished: the process stood still | 118, 1.6 s, 0% |
+
+The standstill: a request holds its database connection while it waits for a thread, so all 40 threads could wait for a connection that only a waiting request could return. A process now admits only as many requests to the database as it has connections (`backend/app/db/session.py`); the others wait their turn, and after 10 seconds get a 503. Past that point the limit is the processor: about 100 requests per second for each API process, so production starts two and adds more by `WEB_CONCURRENCY`. Connections: 20 for each API process, of the 100 PostgreSQL allows by default.
 
 ## B. Scaling the customers' apps (product feature)
 

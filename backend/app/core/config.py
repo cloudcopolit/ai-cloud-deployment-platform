@@ -7,6 +7,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
     database_url: str
+    # requests of one process that use the database at the same time; the others wait their turn
+    database_pool_size: int = Field(15, ge=1, le=100)
+    database_wait_s: float = Field(10.0, gt=0)
     environment: Literal["development", "test", "staging", "production"] = "development"
 
     groq_api_key: str | None = None
