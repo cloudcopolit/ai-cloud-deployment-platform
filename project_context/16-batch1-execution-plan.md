@@ -60,6 +60,13 @@ Constraints found in the code (plan around them):
 - `SECRET_COMMITTED` gets answers: `test-value-continue`, `ignore-file`, `stop`; Rails sample becomes answerable.
 - `/projects` N+1 check; spring double-RDS bug covered by WS4.
 
+### WS8 · UI/UX foundation (see 18-uiux-frontend-guide.md)
+- TanStack Query + API types generated from FastAPI OpenAPI (`openapi-typescript`, CI check for staleness).
+- Missing shadcn primitives (tabs, select, tooltip, table, command, sheet, alert-dialog).
+- Status/severity chips (shape + symbol + text), question cards for BLOCKED answers, data states with request id.
+- Files tab with lazy Monaco showing the generated Dockerfile/.dockerignore; env vars & secrets table; deploy timeline with build logs.
+- Self-hosted fonts; SEO basics on the public pages (metadata, sitemap.ts, robots.ts, OG image, JSON-LD) and `noindex` on the app; bundle budget check in `pnpm build`.
+
 ## Acceptance for the batch PR
 
 | Check | Target |
@@ -81,4 +88,5 @@ Constraints found in the code (plan around them):
 7. WS3 source upload + build stack + runner step + migration + onboarding v2 + form
 8. WS6 env/secrets
 9. WS5 HTTPS (CloudFront default, ACM for domains)
-10. WS7 blockers as choices; re-run all benchmarks; update skill 04 and project docs; open PR
+10. WS8 UI foundation alongside WS1/WS3/WS6 (Files tab, question cards, env table, timeline)
+11. WS7 blockers as choices; re-run all benchmarks; update skill 04 and project docs; open PR
