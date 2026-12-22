@@ -71,7 +71,6 @@ jobs:
           git init -q "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
           git fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
           git checkout -q FETCH_HEAD
-          git submodule update -q --init --recursive --depth 1
       - name: Generate, build, run and request
         env:
           NAME: ${{ matrix.entry.name }}

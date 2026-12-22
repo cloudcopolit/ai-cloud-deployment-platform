@@ -2,7 +2,8 @@
 
 ``list`` prints the corpus for the CI matrix, ``run`` measures one repository and ``report`` turns
 the results into a table. ``run`` executes third-party code inside containers, so it belongs on a
-disposable CI runner and never on a CloudPilot host."""
+disposable CI runner and never on a CloudPilot host. ``plan`` only reads the files: which of the
+repositories below a folder CloudPilot would deploy by itself, and what stops the others."""
 
 from __future__ import annotations
 
@@ -18,8 +19,9 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from cloudpilot_ai.architecture.web_app import eligibility
 from cloudpilot_ai.cli import analyze_folder
-from cloudpilot_ai.contracts import GeneratedDockerfile
+from cloudpilot_ai.contracts import AnalysisReport, GeneratedDockerfile
 
 CORPUS = Path(__file__).with_name("real_repos.yaml")
 NETWORK = "bench"
@@ -158,6 +160,13 @@ def measure(item: GeneratedDockerfile, checkout: Path, entry: dict[str, Any]) ->
     return result
 
 
+def obstacles(report: AnalysisReport) -> list[str]:
+    """What stops CloudPilot from deploying this repository by itself; empty when nothing does."""
+    if any(m.required for m in report.missing_info):
+        return ["a question is unanswered"]
+    return eligibility(report).reasons
+
+
 def run(name: str, checkout: Path) -> dict[str, Any]:
     entry = corpus()[name]
     if entry.get("own"):
@@ -167,6 +176,7 @@ def run(name: str, checkout: Path) -> dict[str, Any]:
     wanted = entry.get("services")
     items = [d for d in report.dockerfiles if not wanted or d.service in wanted]
     result: dict[str, Any] = {"name": name, "repo": entry["repo"], "services": []}
+    result["obstacles"] = obstacles(report)
     if not items:
         reasons = [m.question for m in report.missing_info]
         reasons += [w.suggested_action or w.message for w in report.warnings]
@@ -180,6 +190,26 @@ def run(name: str, checkout: Path) -> dict[str, Any]:
     start_databases(entry.get("needs") or [])
     result["services"] = [measure(item, checkout, entry) for item in items]
     return result
+
+
+def plan(folder: Path) -> str:
+    """One line per repository checked out below ``folder``, named as in the corpus. Questions that
+    offer choices are answered with the first one, the way a person clicks the suggestion."""
+    lines = []
+    alone = answered = 0
+    names = [name for name in corpus() if (folder / name).is_dir()]
+    for name in names:
+        report = analyze_folder(folder / name)
+        reasons, verdict = obstacles(report), "yes"
+        alone += not reasons
+        if reasons:
+            clicks = {m.key: m.options[0].value for m in report.missing_info if m.options}
+            reasons = obstacles(analyze_folder(folder / name, clicks)) if clicks else reasons
+            verdict = "no" if reasons else "asks"
+        answered += not reasons
+        lines.append(f"{verdict:<5}{name:<24}{'; '.join(reasons)}".rstrip())
+    lines.append(f"{alone} of {len(names)} without a question, {answered} after its answer")
+    return "\n".join(lines) + "\n"
 
 
 MOST_UNMEASURED = 0.25
@@ -229,6 +259,9 @@ def summarize(folder: Path) -> tuple[str, float]:
         *rows,
         "",
         *([f"Failures by stage: {dict(failures)}", ""] if failures else []),
+        f"CloudPilot deploys {sum(not r.get('obstacles', ['?']) for r in results)} of "
+        f"{len(results)} by itself, without a question.",
+        "",
         *details,
     ]
     return "\n".join(text) + "\n", rate
@@ -242,6 +275,8 @@ def main() -> int:
     one.add_argument("name")
     one.add_argument("checkout", type=Path)
     one.add_argument("--out", type=Path, required=True)
+    preview = commands.add_parser("plan")
+    preview.add_argument("folder", type=Path)
     table = commands.add_parser("report")
     table.add_argument("folder", type=Path)
     table.add_argument("--minimum", type=float, default=0.0)
@@ -254,6 +289,9 @@ def main() -> int:
         result = run(options.name, options.checkout)
         options.out.write_text(json.dumps(result, indent=2), encoding="utf-8")
         sys.stdout.write(json.dumps(result, indent=2) + "\n")
+        return 0
+    if options.command == "plan":
+        sys.stdout.write(plan(options.folder))
         return 0
     text, rate = summarize(options.folder)
     sys.stdout.write(text)
