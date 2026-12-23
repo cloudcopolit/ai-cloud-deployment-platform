@@ -32,6 +32,7 @@ def _read(db: Session, team: Team, access: Access) -> TeamRead:
         project_count=projects or 0,
         plan_code=plan.code if plan else "FREE",
         assistant=team.assistant,
+        apps=team.apps,
         paused_reason=access.paused,
         unpaid=team.unpaid_since is not None and team.paused_at is None,
     )
@@ -72,12 +73,15 @@ def update_team(
     team = db.get_one(Team, team_id)
     if data.name is not None:
         team.name = data.name
-    if data.assistant is not None and data.assistant != team.assistant:
-        team.assistant = data.assistant
+    for switch, name in (("assistant", "ASSISTANT"), ("apps", "APPS")):
+        on = getattr(data, switch)
+        if on is None or on == getattr(team, switch):
+            continue
+        setattr(team, switch, on)
         audit.record(
             db,
             team_id=team.id,
-            action="ASSISTANT_TURNED_ON" if data.assistant else "ASSISTANT_TURNED_OFF",
+            action=f"{name}_TURNED_{'ON' if on else 'OFF'}",
             target_type="team",
             target_id=team.id,
             actor_user_id=user.id,

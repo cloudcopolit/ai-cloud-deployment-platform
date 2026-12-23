@@ -13,11 +13,13 @@ import type {
   Invitation,
   Project,
   RoleException,
+  ConnectedApps,
   Support,
   Team,
   TeamMember
 } from '@/lib/api/schemas'
 import { may } from '@/lib/permissions'
+import { AppsPanel } from './apps-panel'
 import { AssistantPanel } from './assistant-panel'
 import { AuditPanel } from './audit-panel'
 import { BillingPanel } from './billing-panel'
@@ -39,6 +41,7 @@ export function TeamTabs({
   channels,
   billing,
   support,
+  connected,
   audit,
   actions,
   initialTab
@@ -53,6 +56,7 @@ export function TeamTabs({
   channels: Channels | null
   billing: Billing | null
   support: Support | null
+  connected: ConnectedApps | null
   audit: AuditPage | null
   actions: string[]
   initialTab: string
@@ -96,8 +100,9 @@ export function TeamTabs({
       <TabsContent value="tokens">
         <TokensPanel teamId={team.id} myId={myId} tokens={tokens} />
       </TabsContent>
-      <TabsContent value="assistant">
+      <TabsContent value="assistant" className="space-y-6">
         <AssistantPanel team={team} />
+        {connected ? <AppsPanel team={team} connected={connected} /> : null}
       </TabsContent>
       {billing ? (
         <TabsContent value="billing">

@@ -46,6 +46,8 @@ def get_current_user(
         holder = api_tokens.sign_in(db, token) if credentials else None
         if holder is None or holder.token is None:
             raise unauthorized
+        if holder.token.app and request.url.path != "/mcp":
+            raise unauthorized  # the person let it in there and nowhere else
         request.state.api_token = holder.token.name  # for the audit log
         return holder
 

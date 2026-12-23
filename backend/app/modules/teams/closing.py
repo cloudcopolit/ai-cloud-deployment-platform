@@ -17,7 +17,6 @@ from app.core.config import settings
 from app.core.errors import BadRequest, Conflict
 from app.core.permissions import require
 from app.models import (
-    ApiToken,
     AssistantQuestion,
     AWSAccount,
     Deployment,
@@ -37,6 +36,7 @@ from app.modules.billing import clock, invoices, usage
 from app.modules.billing.catalog import IN_FORCE, subscription_of
 from app.modules.environments.lookup import applied_deployment
 from app.modules.teams.schemas import ClosingRead, StillThere
+from app.modules.tokens import service as tokens
 
 NOBODY_LEFT = "Everybody has left this team."
 CLOSED = "This team was closed."
@@ -138,11 +138,7 @@ def close(
         request=audit.request_info(request),
         details={"team": team.name},
     )
-    db.execute(
-        update(ApiToken)
-        .where(ApiToken.team_id == team.id, ApiToken.revoked_at.is_(None))
-        .values(revoked_at=now)
-    )
+    tokens.end_all(db, team_id=team.id)
     db.execute(delete(AssistantQuestion).where(AssistantQuestion.team_id == team.id))
     projects = select(Project.id).where(Project.team_id == team.id)
     db.execute(delete(RoleOverride).where(RoleOverride.project_id.in_(projects)))

@@ -91,6 +91,10 @@ class ApiToken(UUIDPrimaryKeyMixin, Base):
     environment_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("environments.id", ondelete="RESTRICT"), index=True
     )
+    # a key an app got from the person who connected it; it opens /mcp and nothing else
+    app_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("connected_apps.id", ondelete="RESTRICT"), index=True
+    )
     name: Mapped[str] = mapped_column(String(60))
     prefix: Mapped[str] = mapped_column(String(12))  # to recognize it in a list
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
@@ -100,6 +104,40 @@ class ApiToken(UUIDPrimaryKeyMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ConnectedApp(UUIDPrimaryKeyMixin, Base):
+    """A program of somebody else, an assistant for example, that a person let in for one team
+    (ADR-078). It acts for that person, with fewer rights than they have."""
+
+    __tablename__ = "connected_apps"
+
+    team_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("teams.id", ondelete="RESTRICT"), index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    # the address of a page about itself, or what it told us when it registered
+    client_id: Mapped[str] = mapped_column(String(2000))
+    name: Mapped[str] = mapped_column(String(60))  # as it calls itself
+    host: Mapped[str | None] = mapped_column(String(255))  # who vouches for the name; None: nobody
+    goes_to: Mapped[str] = mapped_column(String(255))  # where the person was sent back to
+    scopes: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    # between the person's yes and the app's first request; used once
+    code_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    code_challenge: Mapped[str | None] = mapped_column(String(43))
+    code_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    redirect_uri: Mapped[str] = mapped_column(String(2000))
+    # exchanged for a new one with every use; the one before shows when somebody copied it
+    refresh_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    refresh_before: Mapped[str | None] = mapped_column(String(64), index=True)
+    refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

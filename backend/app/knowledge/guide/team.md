@@ -30,7 +30,7 @@ Then our support can see what a viewer sees, for half an hour at a time. They ca
 
 ## Audit log
 
-The audit log says who changed what, when and from where. Entries are chained, so a removed or changed one is found. Admins and owners can read and download it. What CloudPilot's staff did for your team is there too, with the reason.
+Who changed this environment, who approved that deployment, and when? The audit log says who changed what, when and from where. Entries are chained, so a removed or changed one is found. Admins and owners can read and download it. What CloudPilot's staff did for your team is there too, with the reason.
 
 ## Where you are signed in
 

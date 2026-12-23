@@ -21,6 +21,7 @@ export const TeamSchema = z.object({
   plan_code: z.string(),
   // its members may ask the assistant
   assistant: z.boolean(),
+  apps: z.boolean().default(false),
   paused_reason: z.string().nullable().optional(),
   // new work waits because of an invoice
   unpaid: z.boolean()
@@ -1510,3 +1511,32 @@ export const AdviceListSchema = z.object({
 })
 export type AdviceList = z.infer<typeof AdviceListSchema>
 export const AdviceUsedSchema = z.object({ deployment_id: z.string() })
+
+// ───────────────────────── apps of others ─────────────────────────
+export const AppScopeSchema = z.enum(['read', 'propose'])
+export type AppScope = z.infer<typeof AppScopeSchema>
+export const AppTeamSchema = z.object({ id: z.string(), name: z.string(), apps: z.boolean(), may_allow: z.boolean() })
+export const WishSchema = z.object({
+  name: z.string(),
+  host: z.string().nullable(),
+  goes_to: z.string(),
+  scopes: z.array(AppScopeSchema),
+  teams: z.array(AppTeamSchema),
+  refused: z.string()
+})
+export type Wish = z.infer<typeof WishSchema>
+export const AllowedSchema = z.object({ address: z.string() })
+export const ConnectedAppSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  host: z.string().nullable(),
+  goes_to: z.string(),
+  scopes: z.array(AppScopeSchema),
+  user_id: z.string(),
+  user_name: z.string().nullable().optional(),
+  created_at: z.string(),
+  refreshed_at: z.string().nullable()
+})
+export type ConnectedApp = z.infer<typeof ConnectedAppSchema>
+export const ConnectedAppsSchema = z.object({ address: z.string(), apps: z.array(ConnectedAppSchema) })
+export type ConnectedApps = z.infer<typeof ConnectedAppsSchema>

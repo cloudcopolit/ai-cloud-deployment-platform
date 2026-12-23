@@ -47,6 +47,17 @@
 | POST | `/repositories/{repo_id}/analyses` |  | Queue an analysis (202). The worker runs it; poll GET /analyses/{id}. |
 | GET | `/repositories/{repo_id}/analyses` |  | List Repository Analyses |
 
+## apps
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/oauth/allow` | Allow | Let the app in, for one team. Only a person who is signed in can. |
+| POST | `/oauth/register` | About | The older way for an app to say who it is (RFC 7591). |
+| POST | `/oauth/token` |  | A code, or the key for the next hour, becomes a key for /mcp. |
+| POST | `/oauth/wish` | Wish | Which app asks, for what, and where the key would go. |
+| GET | `/teams/{team_id}/apps` |  | Your connected apps; those of everybody for people who manage the team. |
+| DELETE | `/teams/{team_id}/apps/{app_id}` |  | End a connection. The app is out at once. |
+
 ## architectures
 
 | Method | Path | Body | What it does |

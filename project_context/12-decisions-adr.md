@@ -84,6 +84,7 @@
 | 075 | CloudPilot's support looks only with an owner's consent | Accepted |
 | 076 | The status page says what processes and switches say | Accepted |
 | 077 | Advice about sizes comes from rules and a week of numbers | Accepted |
+| 078 | Assistants that people already use connect over MCP, and never approve | Accepted |
 
 ---
 
@@ -647,6 +648,21 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - *Read when somebody opens the page*, and kept nowhere, like all numbers (ADR-063).
 **Alternatives.** AWS Compute Optimizer (the customer turns it on for the account, our role would need another right, and it knows nothing of our settings or of servers); a model that reads the numbers (dearer, and another answer every time); a mail every week (possible, once customers miss it).
 **Consequences.** A week without the end of the month misses its peak, so a person still decides. A database's memory cannot be read from what AWS measures; we say so where it matters. Tested with made-up numbers: nobody has seen the advice for a real application yet.
+
+---
+
+## ADR-078 · Assistants that people already use connect over MCP, and never approve — Accepted (2026-12-23)
+**Context.** Developers ask Claude Code, Cursor and others about their applications all day, and these can use tools over the Model Context Protocol. The products we compare ourselves with have such a server. A tool that a model holds is also a new way in: whoever talks the model into something, by a line in a log for example, uses the rights of the person behind it. The revision of 2026-07-28 took the session and the handshake out of the protocol, and most clients still speak an older one.
+**Decision.**
+- *Off for every team* until an admin or owner allows it, as everything that lets data out. Switching it off stops every connection at once.
+- *`POST /mcp` with eleven tools* over the services that the pages use, with the rights of the person of that moment: ten look, one (`make_plan`) saves settings and makes a plan. **No tool approves, destroys, reads a value or ends an approval**, whatever right the key has. Log lines need the same permission of the environment as our own assistant (ADR-067).
+- *Two rights, asked for separately*: `read`, and `propose` only when the app needs it. An app that calls `make_plan` without it gets 403 `insufficient_scope`, and the person decides on a page of ours.
+- *Signing in is OAuth 2.1 with PKCE*, so nobody pastes a key. A key lasts an hour, its successor is used once, and a used one that comes back ends the connection. It opens `/mcp` and no other address. Unused for 30 days, or a year old: over.
+- *We store nothing for an app that only registered.* The identifier that registration gives back describes the app itself (name and return addresses). An app with a page about itself (Client ID Metadata Document) uses that address, which we read through the guard for foreign addresses. The page of consent says which of the two it is, and where the key goes.
+- *Both revisions on one address without state*: every request stands alone, so any copy of the API answers it.
+- *The transport is our own, 200 lines* (`app/modules/mcp/wire.py`), because we answer requests and never send any. The official clients test it: TypeScript in the browser suite, with the newest and an older revision.
+**Alternatives.** The official SDK as the server (brings a second web framework into the process, sessions and streams we do not use, and its own idea of sign-in); a token that people paste (against [24](24-one-click-integrations.md); still possible for programs without a person); a program on the developer's computer that speaks for them (another thing to install and update); letting an app approve with a second question (the model writes the question).
+**Consequences.** What an app reads goes to a company the customer chose, not we; the page of consent and the privacy policy say so. Changes of the protocol are ours to follow: the suite pins the version of the client. Listing in the directories of assistants needs a public address first.
 
 ---
 

@@ -1469,6 +1469,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/oauth/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow App
+         * @description Let the app in, for one team. Only a person who is signed in can.
+         */
+        post: operations["allow_app_oauth_allow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register
+         * @description The older way for an app to say who it is (RFC 7591).
+         */
+        post: operations["register_oauth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give Keys
+         * @description A code, or the key for the next hour, becomes a key for /mcp.
+         */
+        post: operations["give_keys_oauth_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/wish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Wish
+         * @description Which app asks, for what, and where the key would go.
+         */
+        post: operations["read_wish_oauth_wish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/overview": {
         parameters: {
             query?: never;
@@ -2003,6 +2083,46 @@ export interface paths {
         head?: never;
         /** Update Team By Id */
         patch: operations["update_team_by_id_teams__team_id__patch"];
+        trace?: never;
+    };
+    "/teams/{team_id}/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Apps
+         * @description Your connected apps; those of everybody for people who manage the team.
+         */
+        get: operations["list_apps_teams__team_id__apps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/apps/{app_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove App
+         * @description End a connection. The app is out at once.
+         */
+        delete: operations["remove_app_teams__team_id__apps__app_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/teams/{team_id}/audit": {
@@ -2577,6 +2697,21 @@ export interface components {
             verified_identity_arn?: string | null;
         };
         /**
+         * About
+         * @description What a program says about itself. Whatever else it says is of no use to us.
+         */
+        About: {
+            /** Client Id */
+            client_id?: string | null;
+            /**
+             * Client Name
+             * @default An app without a name
+             */
+            client_name: string;
+            /** Redirect Uris */
+            redirect_uris: string[];
+        };
+        /**
          * ActivityRead
          * @description Everything the live agent view needs in one poll.
          */
@@ -2828,6 +2963,22 @@ export interface components {
             /** Waits For Deployment */
             waits_for_deployment: boolean;
         };
+        /** Allow */
+        Allow: {
+            /** Scopes */
+            scopes: ("read" | "propose")[];
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            wish: components["schemas"]["Wish"];
+        };
+        /** Allowed */
+        Allowed: {
+            /** Address */
+            address: string;
+        };
         /**
          * AnalysisCreate
          * @description Which code to analyze. Defaults: the deployment branch and its head commit.
@@ -2992,6 +3143,50 @@ export interface components {
                 [key: string]: components["schemas"]["Doing"];
             };
         };
+        /** AppRead */
+        AppRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Goes To */
+            goes_to: string;
+            /** Host */
+            host: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Refreshed At */
+            refreshed_at: string | null;
+            /** Scopes */
+            scopes: ("read" | "propose")[];
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Name */
+            user_name?: string | null;
+        };
+        /** AppTeam */
+        AppTeam: {
+            /** Apps */
+            apps: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** May Allow */
+            may_allow: boolean;
+            /** Name */
+            name: string;
+        };
         /**
          * ApprovalDecisionRequest
          * @description A rejection needs a reason in the person's own words: it is read later, and by others.
@@ -3041,6 +3236,13 @@ export interface components {
             requested_by: string;
             /** Status */
             status: string;
+        };
+        /** AppsRead */
+        AppsRead: {
+            /** Address */
+            address: string;
+            /** Apps */
+            apps: components["schemas"]["AppRead"][];
         };
         /** ArchitectureClarifyRequest */
         ArchitectureClarifyRequest: {
@@ -4853,6 +5055,23 @@ export interface components {
              */
             team_id: string;
         };
+        /** Keys */
+        Keys: {
+            /** Access Token */
+            access_token: string;
+            /** Expires In */
+            expires_in: number;
+            /** Refresh Token */
+            refresh_token: string;
+            /** Scope */
+            scope: string;
+            /**
+             * Token Type
+             * @default Bearer
+             * @constant
+             */
+            token_type: "Bearer";
+        };
         /** LeftOut */
         LeftOut: {
             /** Name */
@@ -5624,6 +5843,36 @@ export interface components {
             /** Terminal */
             terminal: boolean;
         };
+        /** Registered */
+        Registered: {
+            /** Client Id */
+            client_id: string;
+            /** Client Name */
+            client_name: string;
+            /**
+             * Grant Types
+             * @default [
+             *       "authorization_code",
+             *       "refresh_token"
+             *     ]
+             */
+            grant_types: string[];
+            /** Redirect Uris */
+            redirect_uris: string[];
+            /**
+             * Response Types
+             * @default [
+             *       "code"
+             *     ]
+             */
+            response_types: string[];
+            /**
+             * Token Endpoint Auth Method
+             * @default none
+             * @constant
+             */
+            token_endpoint_auth_method: "none";
+        };
         /** Report */
         Report: {
             /** Steps */
@@ -6226,6 +6475,11 @@ export interface components {
         /** TeamRead */
         TeamRead: {
             /**
+             * Apps
+             * @default false
+             */
+            apps: boolean;
+            /**
              * Assistant
              * @default false
              */
@@ -6274,6 +6528,8 @@ export interface components {
         };
         /** TeamUpdate */
         TeamUpdate: {
+            /** Apps */
+            apps?: boolean | null;
             /** Assistant */
             assistant?: boolean | null;
             /** Name */
@@ -6562,6 +6818,64 @@ export interface components {
              * @enum {string}
              */
             your_decision: "allowed" | "second_person" | "not_allowed";
+        };
+        /**
+         * Wish
+         * @description What an app put into the address it sent the person to (OAuth 2.1).
+         */
+        Wish: {
+            /** Client Id */
+            client_id: string;
+            /**
+             * Code Challenge
+             * @default
+             */
+            code_challenge: string;
+            /**
+             * Code Challenge Method
+             * @default
+             */
+            code_challenge_method: string;
+            /** Redirect Uri */
+            redirect_uri: string;
+            /**
+             * Resource
+             * @default
+             */
+            resource: string;
+            /**
+             * Response Type
+             * @default
+             */
+            response_type: string;
+            /**
+             * Scope
+             * @default
+             */
+            scope: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
+        };
+        /**
+         * WishRead
+         * @description What the page of consent shows.
+         */
+        WishRead: {
+            /** Goes To */
+            goes_to: string;
+            /** Host */
+            host: string | null;
+            /** Name */
+            name: string;
+            /** Refused */
+            refused: string;
+            /** Scopes */
+            scopes: ("read" | "propose")[];
+            /** Teams */
+            teams: components["schemas"]["AppTeam"][];
         };
         /**
          * WorkingHours
@@ -9533,6 +9847,129 @@ export interface operations {
             };
         };
     };
+    allow_app_oauth_allow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Allow"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Allowed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_oauth_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["About"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registered"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    give_keys_oauth_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Keys"];
+                };
+            };
+        };
+    };
+    read_wish_oauth_wish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Wish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_overview_overview_get: {
         parameters: {
             query?: {
@@ -10709,6 +11146,67 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TeamRead"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_apps_teams__team_id__apps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_app_teams__team_id__apps__app_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                app_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

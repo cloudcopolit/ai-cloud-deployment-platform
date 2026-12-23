@@ -40,11 +40,12 @@
 | Copies for pull requests, pipelines without a stored key, working hours | Works against stand-ins | API tests, `tofu test` |
 | Billing: versions of prices, use noted every day, invoices, Paymob, refunds, limits; detaching, the end of a team | Works; **off by default** (`BILLING_ENABLED`) | API tests with a clock that is moved, a paid invoice in a browser through a stand-in. **Never tried with Paymob or Cost Explorer** |
 | Seals of the activity logs, support with an owner's consent, status page, public prices, advice about sizes | Works | API and browser tests. The bucket of the seals was never made |
+| MCP server: assistants of other makers look and suggest plans, with sign-in by OAuth | Works; **off by default** for each team | API tests, the official clients in TypeScript (browser suite) and Python. Not yet tried from Claude or Cursor on a public address |
 | Closing an account, retention, threat model, drafts of terms and privacy policy | Works; the texts wait for a lawyer | API tests, browser tests |
 
 ## 3. Not built
 
-An MCP server · GitLab and Bitbucket · several servers for one environment · schedules, queues and buckets for customers' applications · an Arabic interface · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
+GitLab and Bitbucket · several servers for one environment · schedules, queues and buckets for customers' applications · an Arabic interface · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
 
 ## 4. Known problems
 

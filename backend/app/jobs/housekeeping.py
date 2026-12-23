@@ -16,6 +16,7 @@ from app.models import (
     ApiToken,
     AssistantNote,
     AssistantQuestion,
+    ConnectedApp,
     Notification,
     RateLimitBucket,
     StaffSession,
@@ -43,6 +44,12 @@ def _old() -> dict[str, tuple[Any, Any, timedelta]]:
             ApiToken,
             func.coalesce(ApiToken.revoked_at, ApiToken.expires_at),
             timedelta(days=90),
+        ),
+        # later than the last key of each
+        "connected_apps": (
+            ConnectedApp,
+            func.coalesce(ConnectedApp.revoked_at, ConnectedApp.expires_at),
+            timedelta(days=100),
         ),
         "user_sessions": (UserSession, UserSession.expires_at, timedelta(days=30)),
         "staff_sessions": (StaffSession, StaffSession.expires_at, timedelta(days=90)),

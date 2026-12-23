@@ -18,6 +18,7 @@ class TokenAccess:
     permissions: frozenset[str]
     name: str
     environment_id: uuid.UUID | None = None  # the only one it may do anything in
+    app: bool = False  # of a connected app: it opens /mcp and nothing else
     # set: no token but CloudPilot's support, who may look until then and change nothing
     visit_until: datetime | None = None
 

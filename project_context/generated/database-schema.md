@@ -2,7 +2,7 @@
 
 # Database schema
 
-62 tables.
+63 tables.
 
 ## agent_runs
 
@@ -119,6 +119,7 @@ A key for the command line or a pipeline: one person, one team, fewer rights tha
 | team_id | UUID | no | teams.id |
 | user_id | UUID | no | users.id |
 | environment_id | UUID | yes | environments.id |
+| app_id | UUID | yes | connected_apps.id |
 | name | VARCHAR(60) | no |  |
 | prefix | VARCHAR(12) | no |  |
 | token_hash | VARCHAR(64) | no |  |
@@ -336,6 +337,31 @@ A commit CloudPilot has seen: listed for a branch picker, pushed to the deployme
 | author_name | VARCHAR(255) | yes |  |
 | committed_at | TIMESTAMP WITH TIME ZONE | no |  |
 | detected_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+## connected_apps
+
+A program of somebody else, an assistant for example, that a person let in for one team (ADR-078). It acts for that person, with fewer rights than they have.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| user_id | UUID | no | users.id |
+| client_id | VARCHAR(2000) | no |  |
+| name | VARCHAR(60) | no |  |
+| host | VARCHAR(255) | yes |  |
+| goes_to | VARCHAR(255) | no |  |
+| scopes | JSONB | no |  |
+| code_hash | VARCHAR(64) | yes |  |
+| code_challenge | VARCHAR(43) | yes |  |
+| code_until | TIMESTAMP WITH TIME ZONE | yes |  |
+| redirect_uri | VARCHAR(2000) | no |  |
+| refresh_hash | VARCHAR(64) | yes |  |
+| refresh_before | VARCHAR(64) | yes |  |
+| refreshed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 
 ## credits
@@ -1170,6 +1196,7 @@ Junction table between users and teams (N:M).
 |---|---|:-:|---|
 | name | VARCHAR(255) | no |  |
 | assistant | BOOLEAN | no |  |
+| apps | BOOLEAN | no |  |
 | paused_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | paused_reason | VARCHAR(300) | yes |  |
 | unpaid_since | TIMESTAMP WITH TIME ZONE | yes |  |

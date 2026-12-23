@@ -109,7 +109,11 @@ class IpRateLimitMiddleware(BaseHTTPMiddleware):
         ):
             db = self._session_factory()
             try:
-                hit(db, f"ip:{client_ip(request)}", settings.rate_limit_ip_per_minute, 60)
+                # assistants of many people come from the few addresses of whoever runs them, and
+                # each key has a limit of its own there
+                shared = request.url.path == "/mcp"
+                most = settings.rate_limit_ip_per_minute * (10 if shared else 1)
+                hit(db, f"ip{'-mcp' if shared else ''}:{client_ip(request)}", most, 60)
                 db.commit()
             except RateLimited as exc:
                 db.rollback()

@@ -8,6 +8,7 @@
   "DELETE /environments/{environment_id}/domain",
   "DELETE /environments/{environment_id}/pipelines/{trust_id}",
   "DELETE /servers/{server_id}",
+  "DELETE /teams/{team_id}/apps/{app_id}",
   "DELETE /teams/{team_id}/exceptions/{exception_id}",
   "DELETE /teams/{team_id}/invitations/{invitation_id}",
   "DELETE /teams/{team_id}/members/{user_id}",
@@ -71,6 +72,7 @@
   "GET /status",
   "GET /teams",
   "GET /teams/{team_id}",
+  "GET /teams/{team_id}/apps",
   "GET /teams/{team_id}/audit",
   "GET /teams/{team_id}/audit/actions",
   "GET /teams/{team_id}/audit/export",
@@ -134,6 +136,10 @@
   "POST /invitations/accept",
   "POST /invitations/preview",
   "POST /invoices/{invoice_id}/pay",
+  "POST /oauth/allow",
+  "POST /oauth/register",
+  "POST /oauth/token",
+  "POST /oauth/wish",
   "POST /pipelines/sign-in",
   "POST /projects/{project_id}/archive",
   "POST /projects/{project_id}/deployments",
@@ -189,6 +195,11 @@
    "team_id": false,
    "verification_message": true,
    "verified_identity_arn": true
+  },
+  "About": {
+   "client_id": true,
+   "client_name": false,
+   "redirect_uris": false
   },
   "ActivityRead": {
    "analysis_id": false,
@@ -282,6 +293,14 @@
    "site": true,
    "waits_for_deployment": false
   },
+  "Allow": {
+   "scopes": false,
+   "team_id": false,
+   "wish": false
+  },
+  "Allowed": {
+   "address": false
+  },
   "AnalysisCreate": {
    "branch": true,
    "commit_sha": true
@@ -345,6 +364,23 @@
    "requests": false,
    "services": false
   },
+  "AppRead": {
+   "created_at": false,
+   "goes_to": false,
+   "host": true,
+   "id": false,
+   "name": false,
+   "refreshed_at": true,
+   "scopes": false,
+   "user_id": false,
+   "user_name": true
+  },
+  "AppTeam": {
+   "apps": false,
+   "id": false,
+   "may_allow": false,
+   "name": false
+  },
   "ApprovalDecisionRequest": {
    "decision": false,
    "plan_hash": false,
@@ -363,6 +399,10 @@
    "requested_at": false,
    "requested_by": false,
    "status": false
+  },
+  "AppsRead": {
+   "address": false,
+   "apps": false
   },
   "ArchitectureClarifyRequest": {
    "conversation_history": false
@@ -1069,6 +1109,13 @@
   "JoinedTeam": {
    "team_id": false
   },
+  "Keys": {
+   "access_token": false,
+   "expires_in": false,
+   "refresh_token": false,
+   "scope": false,
+   "token_type": false
+  },
   "LeftOut": {
    "name": false,
    "reason": false
@@ -1388,6 +1435,14 @@
    "status": false,
    "terminal": false
   },
+  "Registered": {
+   "client_id": false,
+   "client_name": false,
+   "grant_types": false,
+   "redirect_uris": false,
+   "response_types": false,
+   "token_endpoint_auth_method": false
+  },
   "Report": {
    "steps": false
   },
@@ -1618,6 +1673,7 @@
    "user_id": false
   },
   "TeamRead": {
+   "apps": false,
    "assistant": false,
    "created_at": false,
    "id": false,
@@ -1631,6 +1687,7 @@
    "unpaid": false
   },
   "TeamUpdate": {
+   "apps": true,
    "assistant": true,
    "name": true
   },
@@ -1739,6 +1796,24 @@
    "status": false,
    "terminal": false,
    "your_decision": false
+  },
+  "Wish": {
+   "client_id": false,
+   "code_challenge": false,
+   "code_challenge_method": false,
+   "redirect_uri": false,
+   "resource": false,
+   "response_type": false,
+   "scope": false,
+   "state": false
+  },
+  "WishRead": {
+   "goes_to": false,
+   "host": true,
+   "name": false,
+   "refused": false,
+   "scopes": false,
+   "teams": false
   },
   "WorkingHours": {
    "database": false,

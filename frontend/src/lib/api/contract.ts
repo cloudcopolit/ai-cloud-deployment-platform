@@ -130,5 +130,10 @@ export type Contract = [
   Nobody<Unknown<'EnteredSchema', 'Entered'>>,
   Nobody<Unknown<'AdviceSchema', 'AdviceRead'>>,
   Nobody<Unknown<'AdviceListSchema', 'AdviceList'>>,
-  Nobody<Unknown<'AdviceUsedSchema', 'AdviceUsed'>>
+  Nobody<Unknown<'AdviceUsedSchema', 'AdviceUsed'>>,
+  Nobody<Unknown<'AppTeamSchema', 'AppTeam'>>,
+  Nobody<Unknown<'WishSchema', 'WishRead'>>,
+  Nobody<Unknown<'AllowedSchema', 'Allowed'>>,
+  Nobody<Unknown<'ConnectedAppSchema', 'AppRead'>>,
+  Nobody<Unknown<'ConnectedAppsSchema', 'AppsRead'>>
 ]

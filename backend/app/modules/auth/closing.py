@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi import Request
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.alerts import tell
@@ -15,7 +15,6 @@ from app.core import audit
 from app.core.errors import Conflict
 from app.deploy.live import live_deployments
 from app.models import (
-    ApiToken,
     Deployment,
     Project,
     RoleOverride,
@@ -27,6 +26,7 @@ from app.models.deployment import IN_PROGRESS
 from app.modules.assistant import service as assistant
 from app.modules.auth import sessions
 from app.modules.teams import closing
+from app.modules.tokens import service as tokens
 
 
 def close_account(db: Session, user: User, request: Request | None = None) -> None:
@@ -60,11 +60,7 @@ def close_account(db: Session, user: User, request: Request | None = None) -> No
         db.delete(member)
         if team.id in alone:
             closing.close_down(db, team, now)
-    db.execute(
-        update(ApiToken)
-        .where(ApiToken.user_id == user.id, ApiToken.revoked_at.is_(None))
-        .values(revoked_at=now)
-    )
+    tokens.end_all(db, user_id=user.id)
     sessions.end_all(db, user)
     tell.stop_telling(db, user_id=user.id)
     assistant.forget(db, user)

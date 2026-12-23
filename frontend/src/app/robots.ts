@@ -8,7 +8,19 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: '*',
       allow: '/',
-      disallow: ['/dashboard', '/projects', '/agents', '/aws', '/login', '/servers', '/invite', '/account', '/team', '/support']
+      disallow: [
+        '/dashboard',
+        '/projects',
+        '/agents',
+        '/aws',
+        '/login',
+        '/servers',
+        '/invite',
+        '/account',
+        '/team',
+        '/support',
+        '/connect-app'
+      ]
     },
     sitemap: `${SITE_URL}/sitemap.xml`
   }

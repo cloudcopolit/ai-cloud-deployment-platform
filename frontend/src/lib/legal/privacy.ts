@@ -70,6 +70,8 @@ If an admin of your team turned the assistant on and you ask it something, your 
 
 The model is Claude, by Anthropic. Under its business terms Anthropic does not train models with this data and deletes it within 30 days, unless its rules were broken or a law demands otherwise. CloudPilot does not train models with your data either.
 
+If an admin of your team allowed it, its members can connect assistants of other makers, like Claude or Cursor. Such an app sees what the person who connected it sees, never the values of secrets, and lines of logs only where an admin allowed that. What it reads goes to the company that makes it. You choose that company, and its own policy applies.
+
 A model never decides anything: it cannot change your infrastructure, and a person of your team approves every plan.`
     },
     {
@@ -85,6 +87,7 @@ A model never decides anything: it cannot change your infrastructure, and a pers
 - **Google** tells us who you are, if you sign in with it.
 - **Anthropic** receives the excerpts and questions described above, in the United States.
 - **[e-mail provider]** delivers our messages and sees your e-mail address and their text.
+- **The makers of assistants** that members of your team connected receive what these read.
 - **Slack**, or the service behind a webhook, receives the messages your team wants to have there.
 - **[payment provider]** receives what is needed for a payment. We never see the number of your card.
 
@@ -103,6 +106,7 @@ We sell nothing to anybody. We hand data to authorities only when a law obliges 
 - Sign-ins: 30 days after they ended.
 - Messages about your applications: 30 days. Alerts: 180 days after they were over.
 - Tokens of the command line, of which we only have a fingerprint: 90 days after they ended.
+- Connected apps: 100 days after the connection ended.
 - Counters that protect against floods of requests, by address: one day.
 - Technical log of requests: 30 days.
 - Lines of an application's log on its way from your server to the page you opened: five minutes at most. Logs and metrics otherwise stay where the application runs.

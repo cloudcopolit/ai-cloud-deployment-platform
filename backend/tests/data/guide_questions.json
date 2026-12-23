@@ -53,6 +53,9 @@
   {"ask": "warn me when AWS gets too expensive", "answer": ["billing#set-a-budget-for-aws"]},
   {"ask": "keep my application running without CloudPilot", "answer": ["billing#detach-an-environment"]},
   {"ask": "delete my team", "answer": ["billing#close-the-team"]},
+  {"ask": "use CloudPilot from Claude Code", "answer": ["apps#connect-claude-code"]},
+  {"ask": "connect Cursor over MCP", "answer": ["apps#connect-claude-cursor-or-another-app", "apps#what-an-assistant-can-do-here"]},
+  {"ask": "disconnect an app that somebody connected", "answer": ["apps#end-a-connection"]},
   {"ask": "what is the weather in Cairo tomorrow", "answer": []},
   {"ask": "recommend a good restaurant", "answer": []}
 ]

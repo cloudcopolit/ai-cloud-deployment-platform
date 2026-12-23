@@ -36,6 +36,7 @@ class TeamRead(BaseModel):
     plan_code: str = "FREE"
     # members may ask the assistant
     assistant: bool = False
+    apps: bool = False  # members may connect apps of others
     # why CloudPilot stopped new work of this team; None: it did not
     paused_reason: str | None = None
     unpaid: bool = False  # and the reason is an invoice
@@ -49,8 +50,9 @@ class TeamUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(None, min_length=1, max_length=255)
-    # whether members may ask the assistant
+    # whether members may ask the assistant, and connect apps of others
     assistant: bool | None = None
+    apps: bool | None = None
 
 
 class MemberUpdate(BaseModel):

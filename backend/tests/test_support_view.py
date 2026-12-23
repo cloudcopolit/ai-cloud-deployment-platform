@@ -123,6 +123,8 @@ WITHOUT_A_PERSON = {
     "/auth/email-login",
     "/auth/logout",
     "/invitations/preview",
+    "/oauth/register",
+    "/oauth/token",
     "/pipelines/sign-in",
     "/support/enter",
     "/support/leave",

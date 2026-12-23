@@ -49,6 +49,7 @@ flowchart LR
     web & wk & rn & ops -- B5 --> db
     rn -- B6 --> role --> cb --> app
     srv -- B7 --> web
+    apps([Assistants of other makers]) -- B13 --> web
     dev([Developers, dependencies]) -- B8 --> Platform
 ```
 
@@ -172,6 +173,18 @@ flowchart LR
 | Prices change behind a customer's back | A team keeps its version; publishing takes two people; choosing a plan names the version that was shown | — |
 | Somebody learns what a team pays | Owners, admins and the billing role; mails go only to those who may pay | — |
 | Reading costs shows more than ours | Off until an admin turns it on for one account; the question asks for our tag only | The role could ask AWS for all costs of the account |
+
+### B13 · Assistants of other makers
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| A line in a log, or a name, talks somebody's assistant into a harmful call | No tool approves, destroys or reads a value. The worst it can do is save settings and make a plan, where the app may; both wait for a person, and the log names the app | A plan that a person approves without reading |
+| An app gives itself another name | The page of consent says that nobody checked the name, or shows the address of the app's own page, and where the key goes. Allowing needs a click on our page, which nobody can frame | Somebody who allows what they did not start |
+| A code or a key is caught on its way | PKCE; the way back is compared with what the app registered, and to a program only on the same computer; a code lives a minute and works once; a used key that comes back ends the connection | A key taken from the person's computer, for an hour |
+| A key is used elsewhere | It opens `/mcp` only, one team, two rights | — |
+| We are sent to an address in our own network, by an app that has a page about itself | The guard of B9: public addresses only, checked at the connection, no detours, small and quick answers | — |
+| Data goes to a company we do not know | Off until an admin allows it; log lines only where an admin allowed a model to read them; what looks like a secret is removed | The customer chooses that company |
+| Somebody leaves the team | Every connection of theirs ends with the membership, the account or the team | — |
 
 ## 5. Three bad days
 

@@ -6,7 +6,7 @@ import re
 
 START = "/dashboard"
 # the pages behind the sign-in, and the one that closes the small window of a second sign-in
-_PAGES = "dashboard|projects|agents|aws|servers|account|team|invite|signed-in"
+_PAGES = "dashboard|projects|agents|aws|servers|account|team|invite|connect-app|signed-in"
 _OURS = re.compile(rf"/(?:{_PAGES})(?:/[\w\-./%]*)?(?:\?[\w\-.=&%]*)?")
 
 

@@ -21,6 +21,7 @@ ORDER = (
     "watching",
     "alerts",
     "assistant",
+    "apps",
     "billing",
     "domains",
     "team",

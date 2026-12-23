@@ -12,6 +12,7 @@ export const GUIDE_PAGES = [
   'watching',
   'alerts',
   'assistant',
+  'apps',
   'billing',
   'domains',
   'team',

@@ -3,20 +3,21 @@
 from uuid import UUID
 
 from fastapi import Request
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.alerts import tell
 from app.core import audit
 from app.core.errors import BadRequest, Conflict, Forbidden, NotFound
 from app.core.permissions import require
-from app.models import ApiToken, Environment, Project, RoleOverride, TeamMember, User
+from app.models import Environment, Project, RoleOverride, TeamMember, User
 from app.modules.teams.schemas import (
     ExceptionCreate,
     ExceptionRead,
     MemberUpdate,
     TeamMemberRead,
 )
+from app.modules.tokens import service as tokens
 
 
 def _member(db: Session, team_id: UUID, user_id: UUID) -> TeamMember:
@@ -101,15 +102,7 @@ def remove_member(
     if member.role == "OWNER" and not leaving and "own" not in access.permissions:
         raise Forbidden("Only an owner can remove an owner.")
     _keep_an_owner(db, team_id, member)
-    db.execute(
-        update(ApiToken)
-        .where(
-            ApiToken.team_id == team_id,
-            ApiToken.user_id == user_id,
-            ApiToken.revoked_at.is_(None),
-        )
-        .values(revoked_at=func.now())
-    )
+    tokens.end_all(db, team_id=team_id, user_id=user_id)
     db.execute(
         delete(RoleOverride).where(RoleOverride.team_id == team_id, RoleOverride.user_id == user_id)
     )
