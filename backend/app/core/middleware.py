@@ -5,13 +5,15 @@ from urllib.parse import urlsplit
 import jwt
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.types import ASGIApp
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import settings
 from app.core.one_time_secrets import API_TOKEN
 from app.core.security import decode_access_token
 
+MAX_BODY_BYTES = 2_000_000  # the largest honest request is a report of an agent, with logs
 CSRF_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # Server-to-server endpoints authenticated by a signature instead of a cookie.
 ORIGIN_EXEMPT_PATHS = {"/webhooks/github"}
@@ -115,3 +117,31 @@ class OriginSecurityMiddleware(BaseHTTPMiddleware):
 
         response = await call_next(request)
         return _apply_security_headers(response)
+
+
+class BodyLimitMiddleware:
+    """No request may fill the memory of a process, whatever it says about its own size."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        declared = dict(scope["headers"]).get(b"content-length", b"0")
+        if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+            error = {"code": "TOO_LARGE", "message": "The request is too large.", "details": {}}
+            await JSONResponse({"error": error}, status_code=413)(scope, receive, send)
+            return
+        seen = 0
+
+        async def counted() -> Message:
+            nonlocal seen
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > MAX_BODY_BYTES:
+                raise HTTPException(status_code=413, detail="The request is too large.")
+            return message
+
+        await self.app(scope, counted, send)

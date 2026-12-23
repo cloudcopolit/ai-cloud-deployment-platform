@@ -1,13 +1,14 @@
 import { cn } from '@/lib/utils'
 
 type SpritePrefix = 'ui' | 'cloud' | 'aws' | 'k8s' | 'docker'
+export type IconName = `${SpritePrefix}-${string}`
 
 /**
  * An icon from the CloudPilot sprite (public/icons/sprite.svg). It inherits the text color and
  * is decorative: put the meaning in nearby text. The stroke style sits on the sprite's root
  * <svg>, which a <use> of another file does not inherit, so it is repeated here.
  */
-export function SpriteIcon({ name, className }: { name: `${SpritePrefix}-${string}`; className?: string }) {
+export function SpriteIcon({ name, className }: { name: IconName; className?: string }) {
   return (
     <svg
       aria-hidden

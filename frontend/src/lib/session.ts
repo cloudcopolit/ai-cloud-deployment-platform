@@ -9,13 +9,8 @@ import { UserSchema, type User } from '@/lib/validations/auth'
 const API_URL =
   process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
-/**
- * Server-side only. Forward the access_token cookie to FastAPI /auth/me.
- * Returns null if not authenticated.
- */
-
-
-export async function getCurrentUser(): Promise<User | null> {
+/** Server-side only: who is signed in, or null. One request answers the layout and the page. */
+export const getCurrentUser = cache(async (): Promise<User | null> => {
   const jar = await cookies()
   const token = jar.get('access_token')?.value
   if (!token) return null
@@ -30,7 +25,7 @@ export async function getCurrentUser(): Promise<User | null> {
   const json = await res.json()
   const parsed = UserSchema.safeParse(json)
   return parsed.success ? parsed.data : null
-}
+})
 
 /** The teams of whoever is signed in. The layout and the pages ask; one request answers all. */
 export const getTeams = cache(() => apiGet('/teams', TeamSchema.array()))

@@ -205,7 +205,6 @@ A commit CloudPilot has seen: listed for a branch picker, pushed to the deployme
 | sha | VARCHAR(40) | no |  |
 | message | TEXT | no |  |
 | author_name | VARCHAR(255) | yes |  |
-| author_email | VARCHAR(320) | yes |  |
 | committed_at | TIMESTAMP WITH TIME ZONE | no |  |
 | detected_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
@@ -761,6 +760,7 @@ Junction table between users and teams (N:M).
 | email | VARCHAR(320) | yes |  |
 | avatar_url | VARCHAR(500) | yes |  |
 | github_login | VARCHAR(39) | yes |  |
+| closed_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |

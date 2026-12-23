@@ -28,7 +28,6 @@ class Commit(UUIDPrimaryKeyMixin, Base):
     sha: Mapped[str] = mapped_column(String(40))
     message: Mapped[str] = mapped_column(Text)
     author_name: Mapped[str | None] = mapped_column(String(255))
-    author_email: Mapped[str | None] = mapped_column(String(320))
     committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     detected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

@@ -96,7 +96,7 @@ locals {
     }
     ops-api = {
       image     = var.images.api
-      command   = ["uvicorn", "app.ops.main:app", "--host", "0.0.0.0", "--port", "8000"]
+      command   = ["uvicorn", "app.ops.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
       read_only = true
       environment = merge(local.backend, local.no_sign_in, var.settings, local.pool["ops-api"], {
         OPS_URL        = local.ops_url

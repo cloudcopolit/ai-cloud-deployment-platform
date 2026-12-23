@@ -79,7 +79,6 @@ class CommitInfo:
     sha: str
     message: str
     author_name: str | None
-    author_email: str | None
     committed_at: datetime
 
 
@@ -381,7 +380,6 @@ class GitHubClient:
             sha=c["sha"],
             message=(commit.get("message") or "")[:4000],
             author_name=(author.get("name") or None),
-            author_email=(author.get("email") or None),
             committed_at=_parse_time(when) if when else datetime.now(UTC),
         )
 

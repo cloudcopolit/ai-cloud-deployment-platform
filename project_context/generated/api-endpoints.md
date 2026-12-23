@@ -59,6 +59,7 @@
 | GET | `/auth/google/login` |  | Google Login |
 | POST | `/auth/logout` |  | Logout |
 | GET | `/auth/me` |  | Read Me |
+| DELETE | `/auth/me` |  | Remove everything that says who this person is. Refused while a team depends on them. |
 
 ## aws accounts
 

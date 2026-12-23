@@ -15,7 +15,7 @@ from app.core.errors import (
     handle_validation_error,
 )
 from app.core.logging import RequestIDMiddleware, configure_logging
-from app.core.middleware import OriginSecurityMiddleware
+from app.core.middleware import BodyLimitMiddleware, OriginSecurityMiddleware
 from app.core.ratelimit import IpRateLimitMiddleware
 from app.db.session import SessionLocal
 
@@ -23,6 +23,7 @@ configure_logging()
 
 app = FastAPI(title="CloudPilot")
 
+app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(OriginSecurityMiddleware)
 app.add_middleware(IpRateLimitMiddleware, session_factory=SessionLocal)

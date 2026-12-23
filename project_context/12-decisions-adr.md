@@ -411,6 +411,16 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** OpenTelemetry with a collector (traces across processes are worth it once a request crosses several; here a request ends in the API and a job in one process, and both carry a correlation id); Prometheus and Grafana (two systems to run); Datadog or Sentry (per host and per event, and customers' data would leave); Container Insights (costs per task what our own two lines tell).
 **Consequences.** No library, no credentials and no agent; the same lines are ordinary logs elsewhere (`METRICS_ENABLED` is off by default). Error tracking with grouped stack traces is still missing. When a request crosses services, revisit OpenTelemetry.
 
+## ADR-062 · People can disappear, what was done stays — Accepted (2026-12-23)
+**Context.** The law of our first market (Egypt, no. 151/2020, fully enforced since 1 November 2026) and that of the European Union give people the right to be deleted. The log that proves who approved a change must survive that. Until now nothing was ever deleted: also not the addresses of visitors in the counters of the rate limits, nor the e-mail address of every commit's author, which nobody could see.
+**Decision.**
+- *Closing an account* is a button. It empties everything in the person's row that leads to them, ends sessions and tokens, and leaves the row, so that log entries and deployments still point at "a closed account". The only owner of a team hands it over first; a team without anybody else is closed with them, which cuts CloudPilot off from its AWS account and servers, and that is refused while an application runs.
+- *One table of times* (`backend/app/jobs/housekeeping.py`), carried out once a day, is what the privacy policy promises.
+- *Keep less.* The address of a commit's author is gone; an invited person's address appears in the log only as `s***@example.com`; request logs hold the names of query parameters, never their values.
+- *Terms and privacy policy are code*, next to the software they describe, published with the word "draft" until a lawyer has read them and `IN_FORCE_SINCE` has a date.
+**Alternatives.** Delete the rows (breaks the chain of the log and the history of a team); answer requests by hand only (slow, and forgotten); a generated policy from a template service (describes some other product).
+**Consequences.** A closed team keeps its projects and reports without a person attached; deleting those comes with billing in batch 3. The address and browser of an approval stay in the log for as long as the team exists; a lawyer has to confirm that.
+
 ---
 
 ## Template

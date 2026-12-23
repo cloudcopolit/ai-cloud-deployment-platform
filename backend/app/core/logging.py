@@ -114,7 +114,8 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
                     "path": request.url.path,
                     "status_code": response.status_code,
                     "duration_ms": duration_ms,
-                    "query": redact(dict(request.query_params)),
+                    # names only: values hold keys of sign-ins and what people search for
+                    "query": sorted(request.query_params),
                     "headers": redact(dict(request.headers)),
                     "client": request.client.host if request.client else None,
                 },

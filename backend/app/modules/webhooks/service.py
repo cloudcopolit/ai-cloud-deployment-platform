@@ -42,7 +42,6 @@ def _commit_from_payload(raw: object) -> CommitInfo | None:
         sha=sha.lower(),
         message=_str(raw.get("message"), 4000) or "",
         author_name=_str(author.get("name"), 255),
-        author_email=_str(author.get("email"), 320),
         committed_at=committed_at,
     )
 

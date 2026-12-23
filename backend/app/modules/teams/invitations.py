@@ -90,13 +90,21 @@ def invite(
         target_id=row.id,
         actor_user_id=user.id,
         request=audit.request_info(request),
-        details={"person": data.email or data.github_login, "role": data.role},
+        details={"person": _person(row), "role": data.role},
     )
     db.commit()
     db.refresh(row)
     # behind '#': browsers do not send it, so it stays out of every log on the way
     link = f"{settings.frontend_url}/invite#{key}"
     return InvitationCreated(**InvitationRead.model_validate(row).model_dump(), link=link)
+
+
+def _person(row: TeamInvitation) -> str | None:
+    """Enough to recognize them in the log, which keeps its entries for good."""
+    if row.email:
+        name, _, host = row.email.partition("@")
+        return f"{name[:1]}***@{host}"
+    return row.github_login
 
 
 def withdraw(
@@ -115,7 +123,7 @@ def withdraw(
         target_id=row.id,
         actor_user_id=user.id,
         request=audit.request_info(request),
-        details={"person": row.email or row.github_login},
+        details={"person": _person(row)},
     )
     db.commit()
 

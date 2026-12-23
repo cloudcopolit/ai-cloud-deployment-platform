@@ -101,4 +101,5 @@ FROM base AS runtime
 USER 10001
 VOLUME ["/tmp"]
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# requests are logged by the application, without the values in their addresses
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

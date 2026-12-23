@@ -101,7 +101,6 @@ def upsert_commits(
                 sha=info.sha,
                 message=info.message,
                 author_name=info.author_name,
-                author_email=info.author_email,
                 committed_at=info.committed_at,
             )
             db.add(row)

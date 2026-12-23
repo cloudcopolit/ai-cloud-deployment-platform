@@ -147,7 +147,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
       target: runtime
-    command: ["uvicorn", "app.ops.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "app.ops.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     environment:
       # in production a database role of its own: `python -m app.ops.grants <role>`
       DATABASE_URL: ${OPS_DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-cloudpilot}:${POSTGRES_PASSWORD:-cloudpilot}@db:5432/${POSTGRES_DB:-cloudpilot}}

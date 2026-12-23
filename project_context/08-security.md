@@ -20,6 +20,7 @@
 | CSRF on OAuth | random `state` → HttpOnly cookie `oauth_state` (10 min) → `compare_digest` |
 | OAuth token | used once to fetch the profile, **not stored** |
 | Session | JWT in HttpOnly cookie `access_token` (or `Authorization: Bearer`); 30 min; claims `sub`/`iat`/`exp` only |
+| Sessions of a closed account | refused at once |
 | JWT hardening | algorithm pinned (no `alg:none`), `exp` and `sub` required, signature verified, tests for tampering/expiry |
 | Cookie flags | `HttpOnly`, `SameSite=Lax`, `Secure` outside `ENVIRONMENT=development` |
 | `dev-login` | exists only when `ENVIRONMENT=development` (404 otherwise, test-covered) |
@@ -124,7 +125,7 @@ One role is used for planning and applying. A separate read-only role (ADR-010) 
 | Customer secrets | the customer's Secrets Manager; PostgreSQL has names, the ARN and the version (ADR-038) |
 | Terraform plan output | store a **summary**; scrub sensitive values (`sensitive = true`) |
 | Logs | JSON; **never** log `Authorization`, cookies, tokens, repo content, env values, full prompts. Use an allow-list logger for `agent_runs` |
-| PII | only GitHub id, name, email, avatar. Provide deletion/anonymization path for `users` 💡 |
+| Personal data | GitHub or Google id, name, email, avatar, login. `DELETE /auth/me` removes them at once and keeps what was done under an id that leads to nobody. What is deleted after which time: `backend/app/jobs/housekeeping.py`; the public promise: `/privacy` |
 | Backups | encrypted at rest; restore tested (09) |
 
 ## 8. Web/API hardening
@@ -137,10 +138,10 @@ One role is used for planning and applying. A separate read-only role (ADR-010) 
 | `Origin` check on state-changing requests (CSRF) | ✅ |
 | Rate limits per address and per team, in PostgreSQL (ADR-031) | ✅ |
 | Page size at most 100 | ✅ |
-| Largest request body | 💡 set at the reverse proxy |
+| Largest request body: 2 MB, also when the sender does not say how much is coming | ✅ |
 | Idempotency-Key on job-creating POSTs | 💡 |
 | Dependency audit (`pip-audit`) in CI | ✅ |
-| Container runs as non-root, read-only FS where possible | 💡 verify Dockerfile |
+| Containers run as non-root; the processes of the backend with a read-only file system in AWS (ADR-060) | ✅ |
 | Error messages never leak stack traces, SQL or refused input | ✅ |
 
 ## 9. Isolation of builds and deployments
@@ -154,26 +155,9 @@ One role is used for planning and applying. A separate read-only role (ADR-010) 
 
 Only modules from this repository run in OpenTofu, with a provider baked into the image and no provisioners. The plan is checked by code before a person sees it, and the approved file is the one applied (ADR-029).
 
-## 10. Threat list (STRIDE-style)
+## 10. Threats
 
-| # | Threat | Likelihood | Impact | Mitigation | Status |
-|---|---|:-:|:-:|---|:-:|
-| T1 | Stolen JWT / XSS reads token | L | H | HttpOnly cookie, short expiry, CSP on frontend | ✅/💡 |
-| T2 | CSRF state-changing request | M | M | SameSite=Lax + Origin check | ✅ |
-| T3 | IDOR: user reads other team's project | M | H | central scoped getters + tests | ✅ |
-| T4 | Privilege escalation (developer approves a deployment) | M | H | permission checked in the service, role read from the DB, two-person option | ✅ |
-| T5 | Confused deputy on AssumeRole | M | **Critical** | unique server-generated External ID | ✅ |
-| T6 | Leaked GitHub App key | L | H | secret manager, rotation, minimal perms | 💡 |
-| T7 | Forged webhook | M | M | HMAC verify, replay guard | ✅ |
-| T8 | Prompt injection steers analysis | H | M | data-only prompts, schema validation, no tools | ✅ |
-| T9 | Malicious repo executes code on our servers | L | **Critical** | never execute; text parsing only; isolated worker | ✅ |
-| T10 | LLM proposes destructive AWS change | M | **Critical** | `requires_human_approval: Literal[True]`, approvals, deploy role only after approval | ✅ |
-| T11 | Secrets leak via logs/prompts | M | H | redaction at Comm. Module, log allow-list | ✅ |
-| T12 | Concurrent deployments corrupt state | M | H | partial unique index per project, remote state lock | ✅ |
-| T13 | Terraform `local-exec` abuse | L | H | generated-only TF, static check, sandbox | ✅ |
-| T14 | Cost abuse / DoS via analyses | M | M | quotas, rate limit, size limits | ✅ |
-| T15 | Supply-chain (deps, base image) | M | M | pip-audit, pinned deps, image scan | ✅/💡 |
-| T16 | Audit tampering | L | M | append-only tables, no UPDATE grants for app role on audit | ✅ |
+Who could attack, how, what stops them and what is left: [32](32-threat-model.md).
 
 ## 11. Before the first customer's AWS account
 

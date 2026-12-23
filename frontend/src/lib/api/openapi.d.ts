@@ -445,7 +445,11 @@ export interface paths {
         get: operations["read_me_auth_me_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Close My Account
+         * @description Remove everything that says who this person is. Refused while a team depends on them.
+         */
+        delete: operations["close_my_account_auth_me_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4743,6 +4747,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UserRead"];
                 };
+            };
+        };
+    };
+    close_my_account_auth_me_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

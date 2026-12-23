@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session
 
+from app.deploy.live import live_deployments
 from app.jobs import watch
 from app.models import (
     AiCall,
@@ -25,7 +26,6 @@ from app.models import (
     Team,
 )
 from app.modules.servers.service import ONLINE_FOR
-from app.ops.customers import live_deployments
 from app.ops.permissions import require
 from app.ops.schemas import AiFailure, AiRead, AiUse, Overview, Queue, ServerRow, Step
 

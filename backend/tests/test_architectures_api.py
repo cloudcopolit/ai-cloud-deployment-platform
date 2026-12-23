@@ -75,7 +75,6 @@ def _setup_analyzed_repo(
         ),
         message="feat: production api service",
         author_name="Arch Dev",
-        author_email="archdev@example.com",
         committed_at=datetime.now(UTC),
     )
     db_session.add(commit)

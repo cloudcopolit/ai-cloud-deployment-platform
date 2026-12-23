@@ -25,13 +25,16 @@ def test_request_id_is_generated_and_returned(monkeypatch) -> None:
     monkeypatch.setattr(core_logging, "logger", capture)
 
     with TestClient(app) as client:
-        response = client.get("/ping", headers={"Authorization": "Bearer super-secret-token"})
+        response = client.get(
+            "/ping?code=one-time-code", headers={"Authorization": "Bearer super-secret-token"}
+        )
 
     assert response.status_code == 200
     assert response.headers["X-Request-ID"]
     assert response.headers["X-Request-ID"] == capture.messages[0]["extra"]["correlation_id"]
     assert "super-secret-token" not in json.dumps(capture.messages)
     assert "Bearer" not in json.dumps(capture.messages)
+    assert "one-time-code" not in json.dumps(capture.messages)
 
 
 def test_redact_function_masks_sensitive_map_values() -> None:

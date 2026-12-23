@@ -26,6 +26,11 @@ describe('the Markdown of the guide', () => {
     ])
   })
 
+  it('links to other pages of CloudPilot', () => {
+    expect(parseInline('[policy](/privacy)')).toEqual([{ kind: 'link', text: 'policy', href: '/privacy' }])
+    expect(parseInline('[x](//evil/x)')).toMatchObject([{ kind: 'text' }])
+  })
+
   it('reads paragraphs, both kinds of lists, and code with empty lines', () => {
     const blocks = parseMarkdown('One\ntwo.\n\n- a\n- b\n\n1. first\n2. second\n\n```\nx\n\ny\n```\n\nEnd.')
     expect(blocks.map((block) => block.kind)).toEqual(['paragraph', 'list', 'list', 'code', 'paragraph'])

@@ -3,15 +3,15 @@ import secrets
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 
 from app.core.config import settings
 from app.core.dependencies import DbSession
 from app.core.security import ACCESS_COOKIE, create_access_token
 from app.integrations import github
-from app.modules.auth import service
-from app.modules.auth.dependencies import CurrentUser
+from app.modules.auth import closing, service
+from app.modules.auth.dependencies import CurrentUser, SignedInPerson
 from app.modules.auth.schemas import DevLoginRequest, EmailLoginRequest, TokenResponse, UserRead
 
 logger = logging.getLogger("cloudpilot.auth")
@@ -249,4 +249,13 @@ def dev_login(body: DevLoginRequest, db: DbSession, response: Response):
 
 @router.post("/logout", status_code=204)
 def logout(response: Response):
+    response.delete_cookie(ACCESS_COOKIE, path="/")
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def close_my_account(
+    person: SignedInPerson, db: DbSession, request: Request, response: Response
+) -> None:
+    """Remove everything that says who this person is. Refused while a team depends on them."""
+    closing.close_account(db, person, request)
     response.delete_cookie(ACCESS_COOKIE, path="/")

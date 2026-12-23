@@ -1,7 +1,8 @@
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
-from sqlalchemy import String
+from sqlalchemy import DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -28,6 +29,8 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )  # GitHub emails can be hidden
     avatar_url: Mapped[str | None] = mapped_column(String(500))
     github_login: Mapped[str | None] = mapped_column(String(39), index=True)
+    # the person is gone, and with them everything above that led to them
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # set for one request that signed in with an API token; never stored
     token: TokenAccess | None = None

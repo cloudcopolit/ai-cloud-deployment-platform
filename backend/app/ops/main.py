@@ -14,7 +14,7 @@ from app.core.errors import (
     handle_validation_error,
 )
 from app.core.logging import RequestIDMiddleware, configure_logging
-from app.core.middleware import OriginSecurityMiddleware
+from app.core.middleware import BodyLimitMiddleware, OriginSecurityMiddleware
 from app.core.ratelimit import IpRateLimitMiddleware
 from app.db.session import SessionLocal
 from app.ops import platform
@@ -25,6 +25,7 @@ configure_logging()
 
 app = FastAPI(title="CloudPilot operations", docs_url=None, redoc_url=None)
 
+app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(RequestIDMiddleware, service="ops-api")
 app.add_middleware(OriginSecurityMiddleware, only_origin=ops_settings.url)
 app.add_middleware(IpRateLimitMiddleware, session_factory=SessionLocal)

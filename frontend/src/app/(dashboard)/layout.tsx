@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Suspense } from 'react'
+import { cache, Suspense } from 'react'
 import { redirect } from 'next/navigation'
 
 import { ThemeToggle } from '@/components/app/theme'
@@ -10,7 +10,7 @@ import { Notice } from '@/components/app/states'
 import { GitHubAccessSchema, ProjectSchema } from '@/lib/api/schemas'
 import { getCurrentUser, getTeams } from '@/lib/session'
 import { PendingInvitation } from './_components/pending-invitation'
-import { DashboardSidebar } from './_components/dashboard-sidebar'
+import { MobileMenu, Sidebar, type NavigationData } from './_components/navigation'
 
 // a customer's pages are never for search engines
 export const metadata = { robots: { index: false, follow: false } }
@@ -19,11 +19,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <div className="flex min-h-svh bg-background text-foreground">
       <Suspense fallback={<SidebarSkeleton />}>
-        <Sidebar />
+        <SideNavigation />
       </Suspense>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-3 border-b bg-background/90 px-4 backdrop-blur sm:px-6">
-          {/* the sidebar is hidden below md; the overview page lists every project */}
+          <Suspense fallback={null}>
+            <PhoneNavigation />
+          </Suspense>
           <Link href="/dashboard" className="mr-auto md:hidden" aria-label="CloudPilot overview">
             <Logo className="h-6" />
           </Link>
@@ -57,7 +59,7 @@ async function PausedTeams() {
     ))
 }
 
-async function Sidebar() {
+const navigation = cache(async (): Promise<NavigationData> => {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
   // Both requests start together (no waterfall).
@@ -65,13 +67,15 @@ async function Sidebar() {
     getTeams(),
     apiGet('/projects', ProjectSchema.array())
   ])
-  return (
-    <DashboardSidebar
-      user={user}
-      teams={teams.ok ? teams.data : []}
-      projects={projects.ok ? projects.data : []}
-    />
-  )
+  return { user, teams: teams.ok ? teams.data : [], projects: projects.ok ? projects.data : [] }
+})
+
+async function SideNavigation() {
+  return <Sidebar {...(await navigation())} />
+}
+
+async function PhoneNavigation() {
+  return <MobileMenu {...(await navigation())} />
 }
 
 /** Real GitHub reachability for this deployment; never a decorative "connected" light. */

@@ -6,11 +6,12 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Subquery, func, or_, select, tuple_
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.core.errors import BadRequest, Conflict, NotFound
+from app.deploy.live import live_deployments
 from app.models import (
     AiCall,
     AWSAccount,
@@ -59,20 +60,6 @@ def position(before: str) -> tuple[datetime, uuid.UUID]:
         return datetime.fromisoformat(at), uuid.UUID(id_)
     except ValueError:
         raise BadRequest("This page does not exist.") from None
-
-
-def live_deployments() -> Subquery:
-    """What answers visitors in each environment: the last one that succeeded, unless the
-    environment was taken down since."""
-    last = (
-        select(Deployment.id, Deployment.environment_id, Deployment.status)
-        .add_columns(Deployment.cost_estimate["monthly_total"].as_float().label("usd"))
-        .where(Deployment.status.in_(["SUCCESS", "DESTROYED"]))
-        .ext(distinct_on(Deployment.environment_id))
-        .order_by(Deployment.environment_id, Deployment.created_at.desc())
-        .subquery()
-    )
-    return select(last).where(last.c.status == "SUCCESS").subquery()
 
 
 def _team(db: Session, team_id: uuid.UUID, *, lock: bool = False) -> Team:

@@ -1,5 +1,6 @@
 {
  "routes": [
+  "DELETE /auth/me",
   "DELETE /environments/{environment_id}",
   "DELETE /environments/{environment_id}/domain",
   "DELETE /servers/{server_id}",
