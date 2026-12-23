@@ -20,3 +20,20 @@ One row per decision across all batches (see README.md in this folder).
 | D1.14 | 1 | A process admits as many requests as it has connections | A larger pool; an async database driver | Neutral | No | Accepted |
 | D1.15 | 1 | Sizes are starting values; what costs money is changed by a person | Fixed plans; raw OpenTofu variables | Differentiator | ADR-037 | Accepted |
 | D1.16 | 1 | The exported OpenTofu is the one that deploys | A simplified generator | Differentiator | ADR-044 | Accepted |
+| D2.1 | 2 | One stack whose parts are optional | A stack per kind of application; per service; Kubernetes | Neutral | ADR-046 | Accepted |
+| D2.2 | 2 | Static sites are files behind CloudFront | Nginx in a task; S3 website hosting; Amplify | Neutral | ADR-047 | Accepted |
+| D2.3 | 2 | Workers are services without an address | Several processes in one container; Lambda | Neutral | ADR-048 | Accepted |
+| D2.4 | 2 | The cache is Valkey on ElastiCache | Redis OSS; serverless; Redis in a task | Small advantage | ADR-049 | Accepted |
+| D2.5 | 2 | New code goes to an environment under a rule a person set | On push by default; a pipeline file; GitHub's approvals | Differentiator | ADR-050 | Accepted |
+| D2.6 | 2 | Submodules are fetched without credentials | With the App's token; not at all | Neutral | ADR-051 | Accepted |
+| D2.7 | 2 | Roles are sets of permissions, with exceptions per project and environment | Ranks; custom roles; a policy engine | Differentiator | ADR-052 | Accepted |
+| D2.8 | 2 | Invitations and tokens are random values stored as hashes | Service accounts; OIDC first; JWTs | Neutral | ADR-053 | Accepted |
+| D2.9 | 2 | Programs for other people's machines in Go without dependencies | Python; Node.js; Rust | Neutral | ADR-054 | Accepted |
+| D2.10 | 2 | A server asks for work and gets signed descriptions, never commands | SSH; Ansible; k3s; Coolify as the base; mTLS | Differentiator | ADR-055 | Accepted |
+| D2.11 | 2 | Secrets for a server are sealed with its key | Sealing in the browser; a key of ours | Differentiator | ADR-056 | Accepted |
+| D2.12 | 2 | The operations console is another program with other rights | Admin pages in the product; Retool; a database client | Neutral | ADR-057 | Accepted |
+| D2.13 | 2 | A design names what asked for each part; options with scores | A model writes the comparison; no weights | Differentiator | ADR-058 | Accepted |
+| D2.14 | 2 | The guide is the knowledge, kept and searched in PostgreSQL | OpenSearch; a vector database; a hosted help centre | Neutral | ADR-059 | Accepted |
+| D2.15 | 2 | CloudPilot as separate Fargate tasks; waiting single-use runners; no RDS Proxy | One host; EKS; a task per job | Neutral | ADR-060 | Accepted |
+| D2.16 | 2 | Metrics as log lines, silence as an alarm | OpenTelemetry; Prometheus; Datadog | Neutral | ADR-061 | Accepted |
+| D2.17 | 2 | People can disappear, what was done stays | Deleting rows; by hand only | Neutral | ADR-062 | Accepted |
