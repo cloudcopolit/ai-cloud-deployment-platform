@@ -488,6 +488,33 @@ def detect_static(facts: Facts) -> None:
         return
 
 
+# ───────────────────────── files git keeps outside the commit ─────────────────────────
+SUBMODULE_PATH = re.compile(r"^[ \t]*path[ \t]*=[ \t]*(\S.*)$", re.MULTILINE)
+LARGE_FILES = re.compile(r"^[ \t]*([^\s#]\S*)[ \t][^\n]*\bfilter=lfs\b", re.MULTILINE)
+
+
+def detect_files_outside_the_commit(facts: Facts) -> None:
+    """A build starts from the commit's archive, which has no submodules and only pointers to
+    large files. The build can still work, so this warns before the first failed one."""
+    snap = facts.snapshot
+    for path in snap.of_kind(Kind.GIT):
+        submodules = path == ".gitmodules"
+        found = (SUBMODULE_PATH if submodules else LARGE_FILES).findall(snap.files[path])
+        if not found:
+            continue
+        names = ", ".join(name.strip()[:60] for name in found[:3])
+        facts.finding(
+            "GIT_SUBMODULES" if submodules else "GIT_LARGE_FILES",
+            Severity.WARNING,
+            f"The build gets the commit without its submodules: {names}."
+            if submodules
+            else f"The build gets pointers in place of the files Git LFS stores: {names}.",
+            evidence=[facts.evidence(path, "git")],
+            action="If the application needs them, build the image in your own CI, where git can "
+            "fetch them, and deploy that image.",
+        )
+
+
 # ───────────────────────── config files (CI, IaC, k8s, platforms) ─────────────────────────
 CONFIG_KINDS: dict[Kind, ConfigKind] = {
     Kind.CI: "ci",

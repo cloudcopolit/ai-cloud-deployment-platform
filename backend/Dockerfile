@@ -12,7 +12,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PYTHONPATH=/app
+    PYTHONPATH=/app \
+    LANGSMITH_TRACING=false \
+    LANGCHAIN_TRACING_V2=false
 
 WORKDIR /app
 
@@ -59,7 +61,7 @@ RUN tar -xzf /tmp/tofu.tgz -C /usr/local/bin tofu && rm /tmp/tofu.tgz && tofu ve
 # registry, and providers execute from the image because the job work dir is a noexec tmpfs.
 # The lock file generated here ships with the stack, so the cache is used (not copied).
 COPY docker/deploy-runner/tofurc /opt/tofu/tofurc
-COPY infrastructure/opentofu/stacks/container-postgres/versions.tf /opt/tofu/pin/versions.tf
+COPY infrastructure/opentofu/stacks/web-app/versions.tf /opt/tofu/pin/versions.tf
 # hadolint ignore=DL3003
 RUN mkdir -p /opt/tofu/plugin-cache \
     && cd /opt/tofu/pin \
@@ -75,11 +77,11 @@ COPY --from=tofu-tools /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=tofu-tools /opt/tofu /opt/tofu
 # The fixed module library (read-only), with the provider lock file generated above.
 COPY infrastructure/opentofu /opt/cloudpilot/opentofu
-RUN cp /opt/tofu/pin/.terraform.lock.hcl /opt/cloudpilot/opentofu/stacks/container-postgres/
+RUN cp /opt/tofu/pin/.terraform.lock.hcl /opt/cloudpilot/opentofu/stacks/web-app/
 
 ENV TF_CLI_CONFIG_FILE=/opt/tofu/tofurc \
     TF_PLUGIN_CACHE_DIR=/opt/tofu/plugin-cache \
-    CLOUDPILOT_STACKS_DIR=/opt/cloudpilot/opentofu/stacks \
+    CLOUDPILOT_IAC_DIR=/opt/cloudpilot/opentofu \
     TF_IN_AUTOMATION=1 \
     CHECKPOINT_DISABLE=1 \
     HOME=/tmp \

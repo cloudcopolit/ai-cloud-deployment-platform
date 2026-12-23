@@ -6,6 +6,7 @@ const FAILURE_COPY: Record<ApiFailure['kind'], { title: string; Icon: typeof Inf
   unauthenticated: { title: 'Your session has ended', Icon: Lock },
   forbidden: { title: 'Your role does not allow this', Icon: ShieldAlert },
   not_found: { title: 'Not found', Icon: SearchX },
+  refused: { title: 'Not possible yet', Icon: Info },
   invalid: { title: 'Unexpected response', Icon: AlertTriangle },
   error: { title: 'Something went wrong', Icon: AlertTriangle }
 }

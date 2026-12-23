@@ -101,6 +101,7 @@ class ComponentType(StrEnum):
     ECS_SERVICE = "ecs_service"
     LAMBDA = "lambda"
     ALB = "alb"
+    NLB = "nlb"
     RDS = "rds"
     ELASTICACHE = "elasticache"
     S3 = "s3"
@@ -280,10 +281,17 @@ class Finding(Strict):
     suggested_action: Annotated[str, StringConstraints(max_length=500)] | None = None
 
 
+class AnswerOption(Strict):
+    value: ShortStr  # what is sent back
+    label: ShortStr
+
+
 class MissingInfo(Strict):
     key: ShortStr
     question: Annotated[str, StringConstraints(max_length=500)]
     required: bool = True
+    # v1.2: the accepted answers when they are a closed list; empty means free text
+    options: Annotated[list[AnswerOption], Field(max_length=20)] = Field(default_factory=list)
 
 
 class UnsupportedTechnology(Strict):
@@ -299,6 +307,37 @@ class DeploymentRecommendation(Strict):
     services: list[ShortStr] = Field(default_factory=list)  # DetectedService names it covers
     automated_by_cloudpilot: bool
     confidence: Confidence
+
+
+FactStatus = Literal["detected", "inferred", "default", "answered"]
+
+
+class BuildFact(Strict):
+    """One decision taken while writing a Dockerfile, and why."""
+
+    name: ShortStr
+    value: Annotated[str, StringConstraints(max_length=500)]
+    status: FactStatus
+    note: Annotated[str, StringConstraints(max_length=500)] | None = None
+    evidence: Annotated[list[Evidence], Field(max_length=5)] = Field(default_factory=list)
+
+
+class GeneratedDockerfile(Strict):
+    """A Dockerfile CloudPilot wrote for one service. Shown to the user before anything is built."""
+
+    service: ShortStr
+    path: Annotated[str, StringConstraints(max_length=1024)] = "."  # the build context
+    provider: ShortStr
+    dockerfile: Annotated[str, StringConstraints(max_length=20_000, strip_whitespace=False)]
+    dockerignore: Annotated[str, StringConstraints(max_length=5_000, strip_whitespace=False)]
+    plan_hash: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    port: int | None = Field(default=None, ge=1, le=65535)
+    release_command: Annotated[str, StringConstraints(max_length=500)] | None = None
+    build_args: Annotated[list[ShortStr], Field(max_length=200)] = Field(default_factory=list)
+    facts: Annotated[list[BuildFact], Field(max_length=50)] = Field(default_factory=list)
+    assumptions: Annotated[
+        list[Annotated[str, StringConstraints(max_length=500)]], Field(max_length=50)
+    ] = Field(default_factory=list)
 
 
 class Usage(Strict):
@@ -325,7 +364,7 @@ class AnalysisMeta(Strict):
 
 
 class AnalysisReport(Strict):
-    schema_version: Literal["1.0", "1.1"] = "1.1"
+    schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
     repository: RepositoryRef
     summary: Annotated[str, StringConstraints(max_length=1000)]
     languages: Annotated[list[Language], Field(max_length=50)] = Field(default_factory=list)
@@ -343,6 +382,10 @@ class AnalysisReport(Strict):
         default_factory=list
     )
     recommendation: DeploymentRecommendation | None = None  # v1.1
+    # v1.2: one per service that has no Dockerfile of its own and that CloudPilot can build
+    dockerfiles: Annotated[list[GeneratedDockerfile], Field(max_length=50)] = Field(
+        default_factory=list
+    )
     overall_confidence: Confidence
     meta: AnalysisMeta
 

@@ -1,0 +1,38 @@
+import type { z } from 'zod'
+
+import type { components } from './openapi'
+import type * as schemas from './schemas'
+
+/* Compile-time proof that every field the pages read exists in the API. openapi.d.ts is generated
+ * from the backend (scripts/dev/api-types.sh), so a renamed or removed field fails `pnpm typecheck`
+ * instead of failing in front of a customer. Extra fields in the API are fine. */
+
+type Api = components['schemas']
+type Schema = keyof typeof schemas
+type FieldsOf<S extends Schema> = (typeof schemas)[S] extends z.ZodObject
+  ? keyof z.input<(typeof schemas)[S]>
+  : never
+
+/** Fields a page reads that the API does not have: must be nobody. */
+type Unknown<S extends Schema, A extends keyof Api> = Exclude<FieldsOf<S>, keyof Api[A]>
+type Nobody<T extends never> = T
+
+export type Contract = [
+  Nobody<Unknown<'TeamSchema', 'TeamRead'>>,
+  Nobody<Unknown<'ProjectSchema', 'ProjectRead'>>,
+  Nobody<Unknown<'RepositorySchema', 'RepositoryRead'>>,
+  Nobody<Unknown<'AwsAccountSchema', 'AWSAccountRead'>>,
+  Nobody<Unknown<'OnboardingSchema', 'OnboardingRead'>>,
+  Nobody<Unknown<'EnvironmentSchema', 'EnvironmentRead'>>,
+  Nobody<Unknown<'EnvironmentSettingsSchema', 'EnvironmentSettings'>>,
+  Nobody<Unknown<'SizeSchema', 'SizeRead'>>,
+  Nobody<Unknown<'EstimateSchema', 'EstimateRead'>>,
+  Nobody<Unknown<'VariablesSchema', 'VariablesRead'>>,
+  Nobody<Unknown<'VariableSchema', 'VariableRead'>>,
+  Nobody<Unknown<'DomainSchema', 'DomainRead'>>,
+  Nobody<Unknown<'DeploymentSummarySchema', 'DeploymentSummary'>>,
+  Nobody<Unknown<'DeploymentSchema', 'DeploymentRead'>>,
+  Nobody<Unknown<'ApprovalSchema', 'ApprovalRead'>>,
+  Nobody<Unknown<'AuditEntrySchema', 'AuditEntryRead'>>,
+  Nobody<Unknown<'ArchitectureVersionSchema', 'ArchitectureVersionRead'>>
+]

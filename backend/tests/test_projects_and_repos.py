@@ -3,10 +3,12 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.core.security import ACCESS_COOKIE, create_access_token
-from app.models import Plan, Subscription, Team, TeamMember, User
+from app.models import Plan, Repository, Subscription, Team, TeamMember, User
+from tests.factories import headers_for, make_project, make_team, make_user
 
 FRONTEND = "http://localhost:3000"
 
@@ -203,3 +205,58 @@ def test_team_details_update_and_members(
     members = members_res.json()
     assert len(members) >= 2
     assert any(m["role"] == "OWNER" for m in members)
+
+
+def test_project_list_uses_a_fixed_number_of_queries(
+    client: TestClient, db_session: Session
+) -> None:
+    """The list must not issue extra queries per project (N+1)."""
+    user = make_user(db_session)
+    team = make_team(db_session, {user: "OWNER"}, max_projects=100)
+
+    def queries_for_list() -> int:
+        statements: list[str] = []
+
+        def record(_conn, _cursor, statement, *_args) -> None:
+            statements.append(statement)
+
+        bind = db_session.get_bind()
+        event.listen(bind, "before_cursor_execute", record)
+        try:
+            response = client.get("/projects", headers=headers_for(user))
+        finally:
+            event.remove(bind, "before_cursor_execute", record)
+        assert response.status_code == 200
+        return len(statements)
+
+    make_project(db_session, team)
+    with_one = queries_for_list()
+    for _ in range(12):
+        make_project(db_session, team)
+    assert queries_for_list() == with_one
+
+
+def test_project_list_counts_repositories_and_deployments(
+    client: TestClient, db_session: Session
+) -> None:
+    user = make_user(db_session)
+    team = make_team(db_session, {user: "OWNER"})
+    busy, empty = make_project(db_session, team, "Busy"), make_project(db_session, team, "Empty")
+    for n in range(2):
+        db_session.add(
+            Repository(
+                project_id=busy.id,
+                github_repository_id=f"77{n}",
+                owner="acme",
+                name=f"app-{n}",
+                url=f"https://github.com/acme/app-{n}",
+                default_branch="main",
+            )
+        )
+    db_session.flush()
+
+    listed = {p["id"]: p for p in client.get("/projects", headers=headers_for(user)).json()}
+    assert listed[str(busy.id)]["repository_count"] == 2
+    assert listed[str(empty.id)]["repository_count"] == 0
+    assert listed[str(busy.id)]["team_name"] == team.name
+    assert listed[str(empty.id)]["deployment_count"] == 0

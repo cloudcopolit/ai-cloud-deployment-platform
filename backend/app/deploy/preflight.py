@@ -1,62 +1,85 @@
-"""Deterministic checks that run before a deployment enters the runner queue."""
+"""Deterministic checks before a deployment is queued: everything that can be known without AWS
+is reported at once, with what to do about it."""
 
 from __future__ import annotations
 
-import ipaddress
-import re
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
-ENVIRONMENTS = frozenset({"development", "staging", "production"})
-IMAGE_DIGEST = re.compile(r"^[a-z0-9][a-z0-9._/:-]{0,250}@sha256:[0-9a-f]{64}$")
+from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
+from cloudpilot_ai.automation import WEB_APP, unsupported_parts
+from cloudpilot_ai.contracts import ArchitecturePlan
+
+from app.models import AWSAccount
+from app.modules.environments.settings import EnvironmentSettings
 
 
-def _invalid_ingress_cidrs(ingress_cidrs: list[str]) -> list[str]:
-    bad: list[str] = []
-    for raw in ingress_cidrs:
-        try:
-            net = ipaddress.ip_network(raw.strip(), strict=False)
-        except ValueError:
-            bad.append(raw)
-            continue
-        if net.version != 4 or net.prefixlen < 16:
-            bad.append(raw)
-    return bad
+@dataclass(frozen=True)
+class Finding:
+    code: str
+    message: str
 
 
-def validate_deployment_request(
-    plan: dict[str, Any],
-    *,
-    environment: str,
-    account_region: str,
-    image_uri: str,
-    ingress_cidrs: list[str],
-    aws_account_id: str | None = None,
-) -> list[str]:
-    """Return blocking preflight findings without making AWS calls."""
-    findings: list[str] = []
-    if environment not in ENVIRONMENTS:
-        findings.append("environment must be development, staging, or production")
-    if plan.get("region") != account_region:
-        findings.append("architecture region does not match the target AWS account region")
-    if not IMAGE_DIGEST.fullmatch(image_uri):
-        findings.append("image_uri must be an immutable sha256 image digest")
-    elif aws_account_id is not None:
-        expected_prefix = f"{aws_account_id}.dkr.ecr.{account_region}.amazonaws.com/"
-        if not image_uri.startswith(expected_prefix):
-            findings.append(
-                "image_uri must belong to the target AWS account's ECR registry "
-                "in the target region"
+def check_account(account: AWSAccount | None) -> list[Finding]:
+    if account is None:
+        return [Finding("NO_AWS_ACCOUNT", "Choose an AWS account for this environment.")]
+    if account.status != "ACTIVE":
+        return [
+            Finding("AWS_ACCOUNT_NOT_ACTIVE", "Verify the connection to the AWS account first.")
+        ]
+    try:
+        load_prices(account.default_region)
+    except PriceTableMissing:
+        return [
+            Finding(
+                "REGION_NOT_SUPPORTED",
+                f"CloudPilot has no prices for {account.default_region} yet, so it cannot keep "
+                "to a budget there.",
             )
-    if not ingress_cidrs:
-        findings.append("at least one ingress CIDR is required")
-    elif _invalid_ingress_cidrs(ingress_cidrs):
+        ]
+    return []
+
+
+def check_architecture(plan: dict[str, Any]) -> list[Finding]:
+    """The stack deploys one HTTP service and at most one database. A plan with more parts is
+    priced and drawn, but deploying it would silently leave something out."""
+    if plan.get("archetype") != WEB_APP:
+        return [
+            Finding(
+                "NOT_AUTOMATED",
+                "CloudPilot cannot deploy this architecture by itself yet. If the analysis asked "
+                "a question, answer it and design the architecture again.",
+            )
+        ]
+    parts = unsupported_parts(ArchitecturePlan.model_validate(plan, strict=False))
+    if parts or not plan.get("automated"):
+        return [
+            Finding(
+                "UNSUPPORTED_PARTS",
+                f"The design has parts CloudPilot cannot deploy yet: {', '.join(parts)}. Remove "
+                "them, or go back to the version before.",
+            )
+        ]
+    return []
+
+
+def check_environment(settings: EnvironmentSettings, missing: Sequence[str]) -> list[Finding]:
+    findings = []
+    if settings.access == "private" and not settings.allowed_cidrs:
         findings.append(
-            "ingress_cidrs must contain only IPv4 CIDRs no wider than /16 (0.0.0.0/0 is disallowed)"
+            Finding(
+                "NO_ALLOWED_ADDRESSES",
+                "The environment is private and nobody is on its list. Add your IP address, or "
+                "open it to everyone.",
+            )
         )
-    if not plan.get("automated"):
-        findings.append("architecture is not an automated, module-backed deployment")
-    components = {str(item.get("type")) for item in plan.get("components", [])}
-    missing = sorted({"ecs_service", "rds"} - components)
     if missing:
-        findings.append(f"automated container-postgres deployment is missing: {', '.join(missing)}")
+        findings.append(
+            Finding(
+                "MISSING_VARIABLES",
+                f"The code reads {', '.join(missing)}, which have no value here. Add them, or "
+                "deploy without them if the application does not need them.",
+            )
+        )
     return findings

@@ -8,6 +8,10 @@ name: Deploy
 # AWS access uses GitHub OIDC (role cloudpilot-github-deploy): no AWS keys are stored in GitHub.
 # The host is found by its tag project=cloudpilot-v1 and updated through SSM Run Command (no SSH).
 # Secrets on the host live only in deploy/aws-ec2/.env there; this workflow changes IMAGE_TAG only.
+#
+# The workflow runs only while a hosted environment exists: set the repository variable
+# DEPLOY_ENABLED=true after creating the host and the OIDC role, and remove it after destroying them.
+# Without it every job is skipped, so pushes to dev do not fail for a missing environment.
 
 on:
   push:
@@ -33,7 +37,7 @@ concurrency:
 
 env:
   AWS_REGION: eu-central-1
-  AWS_ROLE_ARN: arn:aws:iam::333888905249:role/cloudpilot-github-deploy
+  AWS_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN || 'arn:aws:iam::333888905249:role/cloudpilot-github-deploy' }}
   REGISTRY: 333888905249.dkr.ecr.eu-central-1.amazonaws.com
   # Public host name of the v1 server; the frontend bakes https://$APP_HOST:8443 in at build time.
   # Override with the repository variable APP_HOST if the server is recreated with a new IP.
@@ -43,18 +47,18 @@ env:
 jobs:
   backend-checks:
     name: Backend checks
-    if: inputs.image_tag == ''
+    if: vars.DEPLOY_ENABLED == 'true' && inputs.image_tag == ''
     uses: ./.github/workflows/backend.yml # zizmor: ignore[self-repository] -- actionlint 1.7.12 in CI does not parse the newer syntax yet
 
   frontend-checks:
     name: Frontend checks
-    if: inputs.image_tag == ''
+    if: vars.DEPLOY_ENABLED == 'true' && inputs.image_tag == ''
     uses: ./.github/workflows/frontend.yml # zizmor: ignore[self-repository] -- actionlint 1.7.12 in CI does not parse the newer syntax yet
 
   build:
     name: Build ${{ matrix.component }} image
     needs: [backend-checks, frontend-checks]
-    if: inputs.image_tag == ''
+    if: vars.DEPLOY_ENABLED == 'true' && inputs.image_tag == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -119,7 +123,7 @@ jobs:
     name: Deploy to the v1 host
     needs: [build]
     # Runs after a successful build, or alone when a tag is given to redeploy (rollback).
-    if: always() && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.image_tag != ''))
+    if: always() && vars.DEPLOY_ENABLED == 'true' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.image_tag != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

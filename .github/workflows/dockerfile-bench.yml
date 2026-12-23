@@ -1,0 +1,108 @@
+# Builds and runs the Dockerfiles CloudPilot writes for real public repositories.
+# Third-party code runs here, so the jobs get no secrets and a read-only token.
+name: Dockerfile bench
+
+on:
+  push:
+    branches: ["feat/**"]
+    paths:
+      - ai/src/cloudpilot_ai/deployment/dockerfile/**
+      - ai/src/cloudpilot_ai/analysis/**
+      - ai/eval/dockerfile_bench.py
+      - ai/eval/real_repos.yaml
+      - .github/workflows/dockerfile-bench.yml
+  schedule:
+    - cron: "37 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dockerfile-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MINIMUM_RATE: "0.75"
+
+jobs:
+  corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      repositories: ${{ steps.list.outputs.repositories }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai/pyproject.toml
+      - run: pip install -q ./ai
+      - id: list
+        run: echo "repositories=$(python ai/eval/dockerfile_bench.py list)" >> "$GITHUB_OUTPUT"
+
+  repository:
+    name: ${{ matrix.entry.name }}
+    needs: corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        entry: ${{ fromJSON(needs.corpus.outputs.repositories) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai/pyproject.toml
+      - run: pip install -q ./ai
+      - name: Fetch the repository at its pinned commit
+        env:
+          REPO: ${{ matrix.entry.repo }}
+          SHA: ${{ matrix.entry.sha }}
+        run: |
+          git init -q "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          git fetch -q --depth 1 "https://github.com/$REPO" "$SHA"
+          git checkout -q FETCH_HEAD
+      - name: Generate, build, run and request
+        env:
+          NAME: ${{ matrix.entry.name }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          python ai/eval/dockerfile_bench.py run "$NAME" "$RUNNER_TEMP/app" --out "$RUNNER_TEMP/out/$NAME.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-${{ matrix.entry.name }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14
+
+  report:
+    needs: repository
+    if: always() && needs.repository.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai/pyproject.toml
+      - run: pip install -q ./ai
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bench-*
+          path: results
+      - name: Write the table
+        run: |
+          set -o pipefail
+          python ai/eval/dockerfile_bench.py report results --minimum "$MINIMUM_RATE" | tee -a "$GITHUB_STEP_SUMMARY"

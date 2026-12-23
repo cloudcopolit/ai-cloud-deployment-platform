@@ -1,6 +1,6 @@
 # Contributing to CloudPilot
 
-Thanks for helping improve CloudPilot. This is a private project; this guide is for authorized team collaborators, not public contributions. The project is in early development: the backend authentication slice and the frontend dashboard shell work, while the AI agents and infrastructure are still placeholders. Check the current implementation (and the status table in the [README](README.md#project-status)) before relying on roadmap descriptions.
+Thanks for helping improve CloudPilot. What works today is listed in the [README](README.md#what-works-today); check it before relying on a description of future work.
 
 ## Before you start
 

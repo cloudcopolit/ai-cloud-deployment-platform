@@ -4,10 +4,12 @@ import { useState } from 'react'
 import { AlertTriangle, Check, Info, OctagonX, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import type { Finding, Report } from '@/lib/api/schemas'
+import type { DetectedService, Finding, Report } from '@/lib/api/schemas'
+
+import { DockerfilesView } from './dockerfiles-view'
 
 const METHOD_LABEL = {
-  container: 'Containers (ECS Fargate behind a load balancer)',
+  container: 'A container on ECS Fargate, behind CloudFront',
   static_site: 'Static website (S3, with CloudFront on real AWS)',
   serverless: 'Serverless functions',
   unsupported: 'Not deployable yet'
@@ -92,6 +94,11 @@ function Paged<T>({ items, render, page = 60 }: { items: T[]; render: (item: T, 
   )
 }
 
+function dockerfileSource(service: DetectedService, report: Report): string {
+  if (service.has_dockerfile) return 'in the repository'
+  return report.dockerfiles.some((d) => d.service === service.name) ? 'written by CloudPilot' : 'missing'
+}
+
 export function ReportView({ report }: { report: Report }) {
   const rec = report.recommendation
   const runtimeDeps = report.dependencies.filter((d) => !d.dev_only)
@@ -170,7 +177,7 @@ export function ReportView({ report }: { report: Report }) {
                       ) : null}
                     </td>
                     <td className="p-2.5 font-mono text-xs">{s.health_endpoint ?? '—'}</td>
-                    <td className="p-2.5">{s.has_dockerfile ? 'yes' : 'no'}</td>
+                    <td className="p-2.5">{dockerfileSource(s, report)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -178,6 +185,15 @@ export function ReportView({ report }: { report: Report }) {
           </div>
         )}
       </Section>
+
+      {report.dockerfiles.length ? (
+        <Section title="Dockerfiles written by CloudPilot" count={report.dockerfiles.length}>
+          <p className="text-sm text-muted-foreground">
+            These services have no Dockerfile. A Dockerfile you add to the repository is always used instead.
+          </p>
+          <DockerfilesView items={report.dockerfiles} />
+        </Section>
+      ) : null}
 
       {report.blockers.length ? (
         <Section title="Blockers" count={report.blockers.length}>

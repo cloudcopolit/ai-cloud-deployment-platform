@@ -61,7 +61,7 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
       'Explains every component, assumption and risk',
       'Estimates the monthly cost'
     ],
-    never: ['Writes Terraform', 'Approves or deploys anything'],
+    never: ['Writes infrastructure code', 'Approves or deploys anything'],
     level: 'REAL',
     levelNote:
       'Automated archetype synthesis with regional AWS Price List costs, live LLM refinement, and multi-target IaC.',
@@ -73,7 +73,7 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
     tagline: 'Applies an approved plan, step by step.',
     avatar: '/icons/agents/deployment.svg',
     does: [
-      'Renders Terraform from a fixed, reviewed module library',
+      'Runs OpenTofu from a fixed, reviewed module library',
       'Shows the plan and cost change before approval',
       'Applies only the exact plan an ADMIN or OWNER approved'
     ],

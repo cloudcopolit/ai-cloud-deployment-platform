@@ -37,7 +37,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'You approve',
-    caption: 'The exact Terraform plan, by hash',
+    caption: 'The exact plan, by hash',
     level: 'REAL',
     visual: <SpriteIcon name="ui-user-check" className="size-7" />
   },

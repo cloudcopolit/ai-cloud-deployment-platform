@@ -1,136 +1,49 @@
 # 09 · DevOps & Deployment
 
-> ✅ = exists today · 📋 = referenced by the README but **not seen** (CI workflows, root README, frontend, AI layer) · 💡 = proposed.
-> This file separates two questions: **(A)** how the team builds CloudPilot, **(B)** how CloudPilot deploys customers' apps (that's `07` §6).
+> How the team builds, checks and runs CloudPilot. How CloudPilot deploys a customer's application is in [07](07-workflows-and-sequences.md) §6 and [ADR-036 to 041](12-decisions-adr.md).
 
-## 1. Local environment ✅
+## 1. Local environment
 
-```bash
-cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-docker compose -f db.yml up -d                  # postgres:16, container cloudpilot-db, :5432
-cp .env.example .env                            # JWT_SECRET_KEY + GitHub OAuth values
-alembic upgrade head && python -m app.db.seed
-uvicorn app.main:app --reload                   # :8000/docs
-docker exec -it cloudpilot-db psql -U cloudpilot -c "CREATE DATABASE cloudpilot_test;"   # once
-pytest --cov
-```
+The [README](../README.md#local-development) has the commands, [docs/environments.md](../docs/environments.md) the Compose files. Use `localhost` everywhere: cookies are bound to the host name.
 
-Gotchas from the README: use `localhost` everywhere (cookies are host-bound); `FRONTEND_URL` must equal the frontend origin with no trailing slash; the app refuses to start when a required variable is missing.
+## 2. Processes
 
-## 2. Configuration
-
-| Variable | Notes | Prod rule |
+| Process | Command | Needs |
 |---|---|---|
-| `DATABASE_URL` | SQLAlchemy URL | managed PG, TLS |
-| `ENVIRONMENT` | `development` enables dev-login and non-Secure cookies | 💡 `Literal[development,test,staging,production]` |
-| `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES` | HS256, 30 | secret manager; ≥ 32 chars |
-| `FRONTEND_URL` | CORS + redirects | exact origin |
-| `GITHUB_CLIENT_ID/SECRET/REDIRECT_URI` | OAuth sign-in | |
-| 💡 `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET` | repo access | secret manager |
-| 💡 `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | AI layer | secret manager |
-| 💡 `AWS_BACKEND_ROLE_ARN` (+ region) | principal that calls `AssumeRole` | instance/task role, no keys |
-| 💡 `WORKER_*` (poll interval, job timeout, heartbeat) | worker | |
+| API | `uvicorn app.main:app` | Database; CloudPilot's AWS identity for verifying accounts, secrets and certificates |
+| Worker | `python -m app.jobs.worker` | Database, GitHub, a model key if one is used. **No AWS identity** |
+| Deploy runner | `python -m app.deploy.runner` | Database, CloudPilot's AWS identity, the egress proxy. One job per container, then a fresh one |
+| Migrations | `alembic upgrade head` | Once, before the new version starts; never in every replica |
 
-Rule: **no defaults for secrets**; `.env.example` lists every key with a dummy value; `.env` is git-ignored (verify the root `.gitignore` — issue **I1**).
+Settings are listed in the `.env.example` files. No secret has a default value, and the application refuses to start without a required one.
 
-## 3. Repository hygiene (fix first) 💡
-
-| Item | Action |
+| Setting | Meaning |
 |---|---|
-| `.gitignore` is 0 bytes in `backend/` (I1) | root or backend ignore for `.env`, `.venv/`, `pgdata/`, `__pycache__/`, `.mypy_cache/`, `.ruff_cache/`, `.pytest_cache/`, `htmlcov/` |
-| Line endings mixed (I3) | `.gitattributes`: `* text=auto eol=lf`; normalize in one commit |
-| Stray unpinned `pyjwt`/`httpx` in `requirements.txt` (I2) | delete the two lines |
-| Dockerfile mentions `docker-compose.test.yml` (I10) | add the file or fix the comment |
-| Monorepo layout | 💡 `backend/ ai/ frontend/ contracts/ project_context/ ruff.toml` with path-filtered CI |
+| `CLOUDPILOT_AWS_*` | CloudPilot's own identity, allowed only to assume customers' roles (ADR-028) |
+| `PLATFORM_EGRESS_CIDRS` | CloudPilot's public addresses, added to private environments so health checks pass. Detected when empty |
+| `ONBOARDING_TEMPLATE_URL` | Public address of the onboarding template; with it customers connect with one click, without it with one command |
+| `LLM_PROVIDER_PRIORITY` | Order of model providers; Claude first (ADR-035) |
 
-## 4. Docker ✅/💡
+## 3. Checks
 
-Existing: multi-stage `Dockerfile` (`base` / `test` / `runtime`). Proposed full-stack compose for local dev and demo:
+| When | What | Where |
+|---|---|---|
+| While working | Lint, types and tests of what changed | `scripts/dev/quick-check.sh` |
+| End of a batch | Every suite once, audits, build, generated files | `scripts/dev/gate.sh` |
+| Pull request | The same, plus end-to-end tests, image builds, OpenTofu tests, scanners | GitHub Actions |
+| A change to the Dockerfile generator | Builds and starts the image of every repository in the corpus | `dockerfile-bench.yml` |
+| On a schedule | New AWS prices and base image digests, as pull requests | `aws-prices.yml`, `base-images.yml` |
 
-```yaml
-# docker-compose.yml (proposal)
-services:
-  db:
-    image: postgres:16
-    environment: { POSTGRES_USER: cloudpilot, POSTGRES_PASSWORD: cloudpilot, POSTGRES_DB: cloudpilot }
-    volumes: [ "pgdata:/var/lib/postgresql/data" ]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U cloudpilot"], interval: 5s, retries: 10 }
-  api:
-    build: { context: ./backend, target: runtime }
-    env_file: ./backend/.env
-    depends_on: { db: { condition: service_healthy } }
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
-    ports: [ "8000:8000" ]
-  worker:                       # same image, different command (see 03 §7)
-    build: { context: ./backend, target: runtime }
-    env_file: ./backend/.env
-    depends_on: { db: { condition: service_healthy } }
-    command: python -m app.jobs.worker
-volumes: { pgdata: {} }
-```
+## 4. How CloudPilot itself ships
 
-Runtime image rules: non-root user, no dev dependencies, `HEALTHCHECK` on `/health/live`, pinned base digest, image scan in CI.
-Migrations: in a real environment run `alembic upgrade head` as a **separate one-off step** before rolling out the new API version, not inside every replica's start command.
+One EC2 host with Docker Compose behind Caddy: [deploy/aws-ec2](../deploy/aws-ec2/README.md). GitHub signs in to AWS with OIDC, images are tagged with the commit, and a rollback is a deployment of an older commit's images. The environment was destroyed on 2026-12-10 to stop its cost, so the Deploy workflow has no target now.
 
-## 5. Continuous integration 📋 (workflows not seen) → proposed pipeline 💡
+A migration must work with the version before it for one release: add columns as nullable first, remove them later.
 
-The README says CI enforces: Ruff lint + format, mypy, pytest-cov (≥ 90 %), pip-audit, Docker `test` stage, migration checks.
+## 5. What is missing
 
-```mermaid
-flowchart LR
-    PR[Pull request] --> L[ruff check + format --check]
-    L --> T[mypy]
-    T --> U[pytest --cov, fail_under 90<br/>Postgres service, *_test DB]
-    U --> M[migration checks:<br/>single head, models==migrations, round trip]
-    M --> A[pip-audit]
-    A --> D[docker build --target test]
-    D --> C[contract tests + JSON-schema export diff]
-    C --> OK[merge]
-    OK --> I[build runtime image → registry → deploy staging]
-```
+Traces, metrics and alerts for CloudPilot itself; backups of its database with a practised restore; more than one host. The design is in [25](25-scaling-platform-and-apps.md).
 
-💡 Add: **contract-package tests** (valid/invalid fixtures), **OpenAPI diff** check (frontend client regenerates), **secret scanning** (gitleaks), **image scan** (Trivy), path filters so `ai/` and `backend/` pipelines run independently.
+## 6. Definition of done for a change
 
-## 6. Environments 💡
-
-| Env | Purpose | Data | AWS |
-|---|---|---|---|
-| local | development | seed data | none (mock STS/GitHub with fakes) |
-| CI | tests | ephemeral `*_test` DB | none |
-| staging | demo rehearsal, integration with **real GitHub App + a sandbox AWS account** | fake teams | dedicated sandbox account(s) |
-| production | first release / pilot users | real | customers' accounts via roles |
-
-Never point staging at production DB or production GitHub App. Use separate GitHub OAuth apps per environment (the redirect URI differs).
-
-## 7. How CloudPilot itself ships (demo topology) 💡
-
-Frontend `app.<domain>` and API `api.<domain>` share the **parent domain** (cookie must not be third-party).
-
-| Option | Pros | Cons | Use when |
-|---|---|---|---|
-| **A. One EC2/VM + Docker Compose** (api, worker, reverse proxy with TLS; RDS or compose PG) | cheapest, simplest to debug | single point of failure | first release |
-| **B. ECS Fargate (api + worker services) + RDS + ALB** | closer to what CloudPilot recommends to customers ("eat your own dog food") | more setup/cost | pilot, if time allows |
-
-Dogfooding is a strong demo: **deploy CloudPilot's own backend with CloudPilot** (it is also the first golden fixture for the Analysis Agent).
-
-Release flow: PR → CI green → merge to `main` → build image tagged with git SHA → push registry → run migrations → roll API + worker → smoke test `/health/ready` → rollback = redeploy previous SHA (migrations must be backward compatible for one release: add columns nullable first, drop later).
-
-## 8. Observability 💡
-
-| Signal | Plan |
-|---|---|
-| Logs | JSON to stdout; fields `ts, level, msg, correlation_id, user_id, team_id, job_id`; shipped to CloudWatch/Loki; redaction filter |
-| Metrics | request rate/latency/errors; job queue depth, job duration by outcome, LLM latency/tokens/cost, GitHub rate-limit remaining |
-| Traces | optional OpenTelemetry; `correlation_id` is the minimum |
-| Health | `/health/live` (process up), `/health/ready` (DB reachable, migrations at head), `/health/db` ✅ |
-| Alerts | error-rate spike, stuck `RUNNING` jobs (heartbeat stale), queue age > N min, DB connections |
-
-## 9. Backups & disaster recovery 💡
-
-PG automated backups + PITR (RDS) or nightly `pg_dump` for the demo; **practice a restore once**. History tables are the product — losing `deployments`/`approvals` is unacceptable. Terraform state is in the customer's bucket, so CloudPilot DB loss does not orphan customer infrastructure.
-
-## 10. Definition of done for any backend change
-
-Ruff clean · mypy clean · tests added and ≥ 90 % coverage · migration generated, reviewed, round-trips · docs in `project_context/` updated in the same PR (README table) · no secrets in diff · error paths return the envelope.
+Ruff and mypy clean · tests for the behaviour, coverage at least 90% · a migration that goes up and down · generated files fresh · documents updated in the same pull request · no secrets in the diff.

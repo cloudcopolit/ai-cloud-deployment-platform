@@ -67,19 +67,20 @@ def test_express_mongo_without_dockerfile() -> None:
         "orders-api",
     )
     assert {d.engine for d in report.data_stores} == {"mongodb"}
-    assert {"NO_DOCKERFILE", "NO_LOCKFILE"} <= codes(report.warnings)
+    assert {"DOCKERFILE_GENERATED", "NO_LOCKFILE"} <= codes(report.warnings)
+    assert [d.service for d in report.dockerfiles] == ["orders-api"]
     assert "MONGO_URL" in {e.name for e in report.env_vars}
     assert report.recommendation is not None
-    assert report.recommendation.automated_by_cloudpilot is False  # needs Dockerfile + MongoDB
+    assert report.recommendation.automated_by_cloudpilot is False  # MongoDB
 
 
-def test_static_site_is_automatable_without_a_build() -> None:
+def test_static_site_is_recommended_but_not_promised() -> None:
     report = analyze(repos.STATIC_SITE)
     svc = service(report)
     assert svc.metadata["static_site"] is True
     assert report.recommendation is not None
     assert report.recommendation.method == "static_site"
-    assert report.recommendation.automated_by_cloudpilot is True
+    assert report.recommendation.automated_by_cloudpilot is False  # no static stack yet
     assert "NO_HEALTH_ENDPOINT" not in codes(report.warnings)
     assert report.is_deployable
 
@@ -405,3 +406,89 @@ def test_dotnet_dockerfile_expose_still_identifies_api() -> None:
     assert svc.language == "csharp"
     assert svc.service_type.value == "api"
     assert svc.port == 8080
+
+
+def test_two_sql_engines_become_one_choice() -> None:
+    files = {
+        "package.json": '{"name":"api","scripts":{"start":"node server.js"},'
+        '"dependencies":{"express":"4","pg":"8","mysql2":"3"}}',
+        "server.js": "require('express')().listen(process.env.PORT || 3000)\n",
+    }
+    report = analyze(files)
+    question = next(m for m in report.missing_info if m.key == "datastore:engine")
+    assert question.required
+    assert [o.value for o in question.options] == ["mysql", "postgresql"]
+    chosen = analyze(files, user_answers={"datastore:engine": "mysql"})
+    assert {d.engine for d in chosen.data_stores} == {"mysql"}
+    assert not chosen.missing_info
+
+
+def test_spring_profiles_run_in_memory_until_a_database_is_chosen() -> None:
+    files = {
+        "build.gradle": "plugins { id 'org.springframework.boot' version '4.0.0' }\n"
+        "dependencies {\n  implementation 'org.springframework.boot:spring-boot-starter-web'\n"
+        "  runtimeOnly 'com.h2database:h2'\n  runtimeOnly 'com.mysql:mysql-connector-j'\n"
+        "  runtimeOnly 'org.postgresql:postgresql'\n}\n",
+        "src/main/java/a/ShopApplication.java": "class ShopApplication {}\n",
+        "src/main/resources/application.properties": "database=h2\n",
+        "src/main/resources/application-mysql.properties": "database=mysql\n",
+        "src/main/resources/application-postgres.properties": "database=postgres\n",
+    }
+    report = analyze(files)
+    assert report.data_stores == []
+    assert "IN_MEMORY_DATABASE" in codes(report.warnings)
+    question = next(m for m in report.missing_info if m.key == "datastore:engine")
+    assert not question.required
+    assert report.is_deployable
+    chosen = analyze(files, user_answers={"datastore:engine": "postgresql"})
+    assert {d.engine for d in chosen.data_stores} == {"postgresql"}
+
+
+def test_a_committed_secret_is_a_decision_not_a_dead_end() -> None:
+    report = analyze(repos.SECRET_COMMITTED)
+    asked = {m.key: m for m in report.missing_info if m.key.startswith("secret:")}
+    assert set(asked) == {"secret:.env", "secret:app/settings.py"}
+    assert {o.value for o in asked["secret:.env"].options} == {"rotated", "not-a-secret"}
+    answered = analyze(
+        repos.SECRET_COMMITTED,
+        user_answers={"secret:.env": "rotated", "secret:app/settings.py": "not-a-secret"},
+    )
+    assert answered.blockers == []
+    assert "SECRET_ACCEPTED" in codes(answered.warnings)
+    assert answered.is_deployable
+
+
+def test_rails_development_keys_are_a_warning() -> None:
+    value = "a1b2c3d4e5f6" * 8
+    files = {
+        "Gemfile": 'gem "rails"\ngem "pg"\ngroup :development do\n  gem "sqlite3"\nend\n',
+        "Gemfile.lock": "",
+        "config/application.rb": "",
+        "config/secrets.yml": f"development:\n  secret_key_base: {value}\n",
+    }
+    report = analyze(files)
+    assert report.blockers == []
+    assert "LOCAL_SECRET_COMMITTED" in codes(report.warnings)
+    assert {d.engine for d in report.data_stores} == {"postgresql"}  # not the local SQLite
+    files["config/secrets.yml"] = f"production:\n  secret_key_base: {value}\n"
+    assert "SECRET_COMMITTED" in codes(analyze(files).blockers)
+
+
+def test_a_provider_driver_keeps_the_customers_own_database() -> None:
+    files = {
+        "package.json": '{"name":"web","scripts":{"start":"next start","build":"next build"},'
+        '"dependencies":{"next":"16","@neondatabase/serverless":"1"}}',
+        "package-lock.json": "{}",
+    }
+    report = analyze(files)
+    assert report.data_stores == []
+    assert "HOSTED_DATABASE" in codes(report.warnings)
+
+
+def test_indirect_go_modules_are_not_data_stores() -> None:
+    files = {
+        "go.mod": "module a/b\n\ngo 1.26\n\nrequire (\n\tgithub.com/gin-gonic/gin v1.10.0\n"
+        "\tgo.mongodb.org/mongo-driver/v2 v2.0.0 // indirect\n)\n",
+        "main.go": "package main\n\nfunc main() {}\n",
+    }
+    assert analyze(files).data_stores == []

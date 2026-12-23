@@ -40,3 +40,16 @@ test('landing page has no horizontal scroll on a phone @mobile', async ({ page }
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 })
+
+test('search engines find the public page and nothing else', async ({ page, request }) => {
+  const robots = await (await request.get('/robots.txt')).text()
+  expect(robots).toContain('Disallow: /projects')
+  expect(robots).toContain('Sitemap: ')
+  expect(await (await request.get('/sitemap.xml')).text()).toContain('<urlset')
+  await page.goto('/')
+  const image = await page.locator('meta[property="og:image"]').first().getAttribute('content')
+  const preview = await request.get(new URL(image ?? '').pathname)
+  expect(preview.headers()['content-type']).toBe('image/png')
+  await page.goto('/login')
+  await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute('content', /noindex/)
+})

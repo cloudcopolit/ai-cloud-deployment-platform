@@ -22,6 +22,7 @@ from cloudpilot_ai.analysis.detect_infra import (
     detect_config_files,
     detect_dockerfiles,
     detect_env,
+    detect_files_outside_the_commit,
     detect_k8s_images,
     detect_static,
 )
@@ -105,6 +106,7 @@ def build_diagnostic_graph(
         detect_k8s_images(facts)
         detect_static(facts)
         detect_config_files(facts)
+        detect_files_outside_the_commit(facts)
         detect_env(facts)
         detect_code_signals(facts)
         detect_secrets(facts)

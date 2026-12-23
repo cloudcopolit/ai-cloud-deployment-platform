@@ -7,6 +7,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
     database_url: str
+    # requests of one process that use the database at the same time; the others wait their turn
+    database_pool_size: int = Field(15, ge=1, le=100)
+    database_wait_s: float = Field(10.0, gt=0)
     environment: Literal["development", "test", "staging", "production"] = "development"
 
     groq_api_key: str | None = None
@@ -55,8 +58,17 @@ class Settings(BaseSettings):
     cloudpilot_aws_region: str = "us-east-1"
     cloudpilot_aws_endpoint_url: str | None = None  # LocalStack in tests; empty = real AWS
 
+    # Published copy of the onboarding template (an S3 https URL); without it the setup page
+    # offers the command line only (ADR-040)
+    onboarding_template_url: str | None = None
+    # Addresses CloudPilot checks deployed applications from, comma-separated CIDRs. Empty: the
+    # server's own public address is detected.
+    platform_egress_cidrs: str = ""
+
     # Deployments (ADR-029/032/033)
-    deploy_monthly_cost_cap_usd: float = Field(100.0, gt=0)
+    # Upper limit over every environment's own budget
+    deploy_monthly_cost_cap_usd: float = Field(1000.0, gt=0)
+    source_archive_max_mb: int = Field(250, ge=1)
     deploy_approval_ttl_hours: int = Field(24, ge=1)
     deploy_runner_stale_after_s: int = Field(300, ge=60)
     deploy_job_timeout_s: int = Field(5400, ge=600)  # apply + RDS + health check
@@ -67,7 +79,7 @@ class Settings(BaseSettings):
     trusted_proxies: str = ""  # comma-separated peer IPs whose X-Forwarded-For is trusted
 
     # Language models (ADR-022). A provider without a key is never called (MOCKED-ONLY).
-    llm_provider_priority: str = "groq,anthropic,openai,gemini,xai"
+    llm_provider_priority: str = "anthropic,groq,openai,gemini,xai"
     anthropic_api_key: str | None = None
     openai_api_key: str | None = None
     gemini_api_key: str | None = None

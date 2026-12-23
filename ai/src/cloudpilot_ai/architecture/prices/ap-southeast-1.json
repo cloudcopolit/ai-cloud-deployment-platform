@@ -9,7 +9,7 @@
       "sku": "UXD3JNG6UAM79CW6",
       "offer": "AWSELB",
       "description": "$0.0252 per Application LoadBalancer-hour (or partial hour)",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "alb_lcu_hour": {
       "usd": 0.008,
@@ -17,7 +17,7 @@
       "sku": "45KY3J5YX2QM6KS7",
       "offer": "AWSELB",
       "description": "$0.008 per used Application load balancer capacity unit-hour (or partial hour)",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "apigateway_http_million_requests": {
       "usd": 1.25e-06,
@@ -25,7 +25,7 @@
       "sku": "HTX6VZU3YCMMNRM5",
       "offer": "AmazonApiGateway",
       "description": "$1.25/million requests - API Gateway HTTP API (first 300 million)",
-      "published": "2026-11-23"
+      "published": "2026-12-10"
     },
     "aurora_serverless_v2_acu_hour": {
       "usd": 0.2,
@@ -33,7 +33,7 @@
       "sku": "YVTJD5SMKSVRWBS3",
       "offer": "AmazonRDS",
       "description": "USD 0.2 per Aurora Capacity Unit hour running Aurora PostgreSQL Serverless v2",
-      "published": "2026-12-02"
+      "published": "2026-12-18"
     },
     "cloudfront_us_transfer_out_gb": {
       "usd": 0.085,
@@ -41,7 +41,7 @@
       "sku": "GV2WFGX37Q9PDSHF",
       "offer": "AmazonCloudFront",
       "description": "$0.085 per GB - first 10 TB / month data transfer out",
-      "published": "2026-10-19"
+      "published": "2026-12-18"
     },
     "cloudwatch_logs_ingest_gb": {
       "usd": 0.7,
@@ -49,7 +49,7 @@
       "sku": "ZEKCE7VGMSM5XZPW",
       "offer": "AmazonCloudWatch",
       "description": "$0.70 per GB custom log data ingested in Standard log class - Asia Pacific (Singapore)",
-      "published": "2026-11-25"
+      "published": "2026-12-17"
     },
     "cloudwatch_logs_storage_gb_month": {
       "usd": 0.03,
@@ -57,7 +57,23 @@
       "sku": "RKCBFFXUWXG8KUQY",
       "offer": "AmazonCloudWatch",
       "description": "$0.03 per GB-mo of log storage - Asia Pacific (Singapore)",
-      "published": "2026-11-25"
+      "published": "2026-12-17"
+    },
+    "codebuild_medium_minute": {
+      "usd": 0.01,
+      "unit": "minutes",
+      "sku": "46QW8EKWXHYZ68G2",
+      "offer": "CodeBuild",
+      "description": "AWS CodeBuild - Build minutes on build.general1.medium - Asia Pacific (Singapore)",
+      "published": "2026-12-09"
+    },
+    "codebuild_small_minute": {
+      "usd": 0.005,
+      "unit": "minutes",
+      "sku": "2FQZXBQT369M266G",
+      "offer": "CodeBuild",
+      "description": "AWS CodeBuild - Build minutes on build.general1.small - Asia Pacific (Singapore)",
+      "published": "2026-12-09"
     },
     "dynamodb_storage_gb_month": {
       "usd": 0.0,
@@ -65,7 +81,7 @@
       "sku": "YCMS8QPJ7DRVHAXD",
       "offer": "AmazonDynamoDB",
       "description": "$0.00 per GB-Month of storage for first 25 free GB-Months",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "dynamodb_write_request_unit": {
       "usd": 7.1e-07,
@@ -73,7 +89,7 @@
       "sku": "PZTVP859DVDCGT8X",
       "offer": "AmazonDynamoDB",
       "description": "$0.71 per million write request units (Asia Pacific (Singapore))",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "ecr_storage_gb_month": {
       "usd": 0.1,
@@ -81,7 +97,7 @@
       "sku": "7V2YHG7PQ82BEXNB",
       "offer": "AmazonECR",
       "description": "$0.10 per GB-month of data storage",
-      "published": "2026-12-03"
+      "published": "2026-12-10"
     },
     "elasticache_redis_t4g_micro_hour": {
       "usd": 0.024,
@@ -89,7 +105,7 @@
       "sku": "2EWBNSK2RMEHF7K3",
       "offer": "AmazonElastiCache",
       "description": "$0.024 per T4G Micro Cache node-hour (or partial hour) running Redis",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "fargate_gb_hour": {
       "usd": 0.00553,
@@ -97,7 +113,7 @@
       "sku": "QS3CZ6GMHQ9NKE65",
       "offer": "AmazonECS",
       "description": "AWS Fargate - Memory - Asia Pacific (Singapore)",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "fargate_vcpu_hour": {
       "usd": 0.05056,
@@ -105,7 +121,7 @@
       "sku": "YQWFZ9WNR4X9DUPX",
       "offer": "AmazonECS",
       "description": "AWS Fargate - vCPU - Asia Pacific (Singapore)",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "lambda_gb_second": {
       "usd": 1.66667e-05,
@@ -113,7 +129,7 @@
       "sku": "67ZV6RMYY72YSRDC",
       "offer": "AWSLambda",
       "description": "AWS Lambda - Total Compute - Asia Pacific (Singapore)-Tier-1",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "lambda_request": {
       "usd": 2e-07,
@@ -121,7 +137,7 @@
       "sku": "36D3E7396ZKUSWWW",
       "offer": "AWSLambda",
       "description": "AWS Lambda - Total Requests - Asia Pacific (Singapore)",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "mq_rabbitmq_storage_gb_month": {
       "usd": 0.12,
@@ -145,7 +161,7 @@
       "sku": "RWKZFCABGYDFA49N",
       "offer": "AmazonMSK",
       "description": "$0.12 per GB-Mo for storage in Asia Pacific (Singapore)",
-      "published": "2026-11-26"
+      "published": "2026-12-07"
     },
     "msk_t3_small_broker_hour": {
       "usd": 0.0578,
@@ -153,7 +169,23 @@
       "sku": "9P4FQNXFURNPQ2NZ",
       "offer": "AmazonMSK",
       "description": "$0.0578 per broker hour for Kafka.t3.small in Asia Pacific (Singapore)",
-      "published": "2026-11-26"
+      "published": "2026-12-07"
+    },
+    "nlb_hour": {
+      "usd": 0.0252,
+      "unit": "Hrs",
+      "sku": "WUD77WXSFRU628UM",
+      "offer": "AWSELB",
+      "description": "$0.0252 per Network LoadBalancer-hour (or partial hour)",
+      "published": "2026-12-10"
+    },
+    "nlb_lcu_hour": {
+      "usd": 0.006,
+      "unit": "LCU-Hrs",
+      "sku": "YEREUZKF8ZSAFR8M",
+      "offer": "AWSELB",
+      "description": "$0.006 per used Network load balancer capacity unit-hour (or partial hour)",
+      "published": "2026-12-10"
     },
     "opensearch_t3_small_hour": {
       "usd": 0.056,
@@ -161,7 +193,7 @@
       "sku": "34KDZRAMSAW72G9F",
       "offer": "AmazonES",
       "description": "$ 0.056 per t3.small.search instance hour (or partial hour) - APS1",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "public_ipv4_hour": {
       "usd": 0.005,
@@ -169,7 +201,7 @@
       "sku": "C8D8VMQRDHMB9KRU",
       "offer": "AmazonVPC",
       "description": "$0.005 per In-use public IPv4 address per hour",
-      "published": "2026-12-04"
+      "published": "2026-12-14"
     },
     "rds_gp3_gb_month": {
       "usd": 0.138,
@@ -177,7 +209,143 @@
       "sku": "FXXDJWB23UZKQHCN",
       "offer": "AmazonRDS",
       "description": "$0.138 per GB-month of provisioned GP3 storage running PostgreSQL",
-      "published": "2026-12-02"
+      "published": "2026-12-18"
+    },
+    "rds_gp3_multi_az_gb_month": {
+      "usd": 0.276,
+      "unit": "GB-Mo",
+      "sku": "BGF4DVRTWCBBXHUW",
+      "offer": "AmazonRDS",
+      "description": "$0.276 per GB-month of provisioned GP3 storage for Multi-AZ deployments running PostgreSQL",
+      "published": "2026-12-18"
+    },
+    "rds_mysql_m7g_large_multi_hour": {
+      "usd": 0.468,
+      "unit": "Hrs",
+      "sku": "S355ASZUFPUC4NQQ",
+      "offer": "AmazonRDS",
+      "description": "$ 0.468 per RDS db.m7g.large Multi-AZ instance hour (or partial hour) running MySQL",
+      "published": "2026-12-18"
+    },
+    "rds_mysql_m7g_large_single_hour": {
+      "usd": 0.234,
+      "unit": "Hrs",
+      "sku": "SRU2GJQUPVSKPYU4",
+      "offer": "AmazonRDS",
+      "description": "$ 0.234 per RDS db.m7g.large Single-AZ instance hour (or partial hour) running MySQL",
+      "published": "2026-12-18"
+    },
+    "rds_mysql_t4g_large_multi_hour": {
+      "usd": 0.406,
+      "unit": "Hrs",
+      "sku": "DWUD7XFFKN5M2XDB",
+      "offer": "AmazonRDS",
+      "description": "$ 0.406 per RDS db.t4g.large Multi-AZ instance hour (or partial hour) running MySQL",
+      "published": "2026-12-18"
+    },
+    "rds_mysql_t4g_large_single_hour": {
+      "usd": 0.203,
+      "unit": "Hrs",
+      "sku": "J57XFMB6VSUEJU5M",
+      "offer": "AmazonRDS",
+      "description": "$ 0.203 per RDS db.t4g.large Single-AZ instance hour (or partial hour) running MySQL",
+      "published": "2026-12-18"
+    },
+    "rds_mysql_t4g_medium_multi_hour": {
+      "usd": 0.203,
+      "unit": "Hrs",
+      "sku": "JPWHSJ2BAD4HNMU4",
+      "offer": "AmazonRDS",
+      "description": "$ 0.203 per RDS db.t4g.medium Multi-AZ instance hour (or partial hour) running MySQL",
+      "published": "2026-12-18"
+    },
+    "rds_mysql_t4g_medium_single_hour": {
+      "usd": 0.102,
+      "unit": "Hrs",
+      "sku": "EMH7UB7D5ZZTE7R4",
+      "offer": "AmazonRDS",
+      "description": "$ 0.102 per RDS db.t4g.medium Single-AZ instance hour (or partial hour) running MySQL",
+      "published": "2026-12-18"
+    },
+    "rds_mysql_t4g_micro_multi_hour": {
+      "usd": 0.051,
+      "unit": "Hrs",
+      "sku": "TRCXRM3SUJ7RJ7VU",
+      "offer": "AmazonRDS",
+      "description": "$ 0.051 per RDS db.t4g.micro Multi-AZ instance hour (or partial hour) running MySQL",
+      "published": "2026-12-18"
+    },
+    "rds_mysql_t4g_micro_single_hour": {
+      "usd": 0.025,
+      "unit": "Hrs",
+      "sku": "45E67P7R8R7HMVBG",
+      "offer": "AmazonRDS",
+      "description": "$ 0.025 per RDS db.t4g.micro Single-AZ instance hour (or partial hour) running MySQL",
+      "published": "2026-12-18"
+    },
+    "rds_mysql_t4g_small_multi_hour": {
+      "usd": 0.102,
+      "unit": "Hrs",
+      "sku": "D4EDKJPF8CY877KS",
+      "offer": "AmazonRDS",
+      "description": "$ 0.102 per RDS db.t4g.small Multi-AZ instance hour (or partial hour) running MySQL",
+      "published": "2026-12-18"
+    },
+    "rds_mysql_t4g_small_single_hour": {
+      "usd": 0.051,
+      "unit": "Hrs",
+      "sku": "FXKF8R956DAU27E8",
+      "offer": "AmazonRDS",
+      "description": "$ 0.051 per RDS db.t4g.small Single-AZ instance hour (or partial hour) running MySQL",
+      "published": "2026-12-18"
+    },
+    "rds_postgres_m7g_large_multi_hour": {
+      "usd": 0.468,
+      "unit": "Hrs",
+      "sku": "VKVT2TSR7SXUP3BB",
+      "offer": "AmazonRDS",
+      "description": "$ 0.468 per RDS db.m7g.large Multi-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-18"
+    },
+    "rds_postgres_m7g_large_single_hour": {
+      "usd": 0.234,
+      "unit": "Hrs",
+      "sku": "8W5CS8WBUSEKDU63",
+      "offer": "AmazonRDS",
+      "description": "$ 0.234 per RDS db.m7g.large Single-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-18"
+    },
+    "rds_postgres_t4g_large_multi_hour": {
+      "usd": 0.406,
+      "unit": "Hrs",
+      "sku": "3P37ENARFWQQXC4A",
+      "offer": "AmazonRDS",
+      "description": "$ 0.406 per RDS db.t4g.large Multi-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-18"
+    },
+    "rds_postgres_t4g_large_single_hour": {
+      "usd": 0.203,
+      "unit": "Hrs",
+      "sku": "XZFZ3T3EVGXM7PR8",
+      "offer": "AmazonRDS",
+      "description": "$ 0.203 per RDS db.t4g.large Single-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-18"
+    },
+    "rds_postgres_t4g_medium_multi_hour": {
+      "usd": 0.203,
+      "unit": "Hrs",
+      "sku": "3G8THFFBJ944M2HP",
+      "offer": "AmazonRDS",
+      "description": "$ 0.203 per RDS db.t4g.medium Multi-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-18"
+    },
+    "rds_postgres_t4g_medium_single_hour": {
+      "usd": 0.102,
+      "unit": "Hrs",
+      "sku": "MRHX8CSFGNNN9JPV",
+      "offer": "AmazonRDS",
+      "description": "$ 0.102 per RDS db.t4g.medium Single-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-18"
     },
     "rds_postgres_t4g_micro_hour": {
       "usd": 0.025,
@@ -185,7 +353,39 @@
       "sku": "BQ5T85JXP99J9D2J",
       "offer": "AmazonRDS",
       "description": "$ 0.025 per RDS db.t4g.micro Single-AZ instance hour (or partial hour) running PostgreSQL",
-      "published": "2026-12-02"
+      "published": "2026-12-18"
+    },
+    "rds_postgres_t4g_micro_multi_hour": {
+      "usd": 0.051,
+      "unit": "Hrs",
+      "sku": "3YWGCUC3FR6GZ92A",
+      "offer": "AmazonRDS",
+      "description": "$ 0.051 per RDS db.t4g.micro Multi-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-18"
+    },
+    "rds_postgres_t4g_micro_single_hour": {
+      "usd": 0.025,
+      "unit": "Hrs",
+      "sku": "BQ5T85JXP99J9D2J",
+      "offer": "AmazonRDS",
+      "description": "$ 0.025 per RDS db.t4g.micro Single-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-18"
+    },
+    "rds_postgres_t4g_small_multi_hour": {
+      "usd": 0.102,
+      "unit": "Hrs",
+      "sku": "UKJCZAE8NMNQEK2C",
+      "offer": "AmazonRDS",
+      "description": "$ 0.102 per RDS db.t4g.small Multi-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-18"
+    },
+    "rds_postgres_t4g_small_single_hour": {
+      "usd": 0.051,
+      "unit": "Hrs",
+      "sku": "EGTBSGEA54PMU4UD",
+      "offer": "AmazonRDS",
+      "description": "$ 0.051 per RDS db.t4g.small Single-AZ instance hour (or partial hour) running PostgreSQL",
+      "published": "2026-12-18"
     },
     "route53_hosted_zone_month": {
       "usd": 0.5,
@@ -193,7 +393,7 @@
       "sku": "KVPGEJE88UW8S779",
       "offer": "AmazonRoute53",
       "description": "$0.50 per Hosted Zone for the first 25 Hosted Zones",
-      "published": "2026-12-04"
+      "published": "2026-12-10"
     },
     "s3_standard_gb_month": {
       "usd": 0.025,
@@ -201,7 +401,7 @@
       "sku": "M6MTARCQFUQBQ2V3",
       "offer": "AmazonS3",
       "description": "$0.025 per GB - first 50 TB / month of storage used",
-      "published": "2026-11-29"
+      "published": "2026-12-14"
     },
     "secretsmanager_secret_month": {
       "usd": 0.4,
@@ -209,7 +409,7 @@
       "sku": "J5PMSXRJZ3HNHFEV",
       "offer": "AWSSecretsManager",
       "description": "$0.40 per Secret",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     },
     "sqs_standard_million_requests": {
       "usd": 4e-07,
@@ -217,7 +417,7 @@
       "sku": "PVF7MDBNRK7V9S5H",
       "offer": "AWSQueueService",
       "description": "$0.40 per million Amazon SQS standard requests in Tier1 in Asia Pacific (Singapore)",
-      "published": "2026-11-25"
+      "published": "2026-12-10"
     }
   }
 }

@@ -4,12 +4,15 @@ missing information, and recommend a deployment method with its reasoning."""
 from __future__ import annotations
 
 import posixpath
+import re
 from collections import Counter
 from typing import Literal
 
 from cloudpilot_ai.analysis.candidate_selection import reportable_service_candidates
+from cloudpilot_ai.analysis.dockerfiles import plan_dockerfiles
 from cloudpilot_ai.analysis.facts import Facts, ServiceCandidate
 from cloudpilot_ai.analysis.files import LANGUAGE_BY_EXT
+from cloudpilot_ai.automation import MANAGED_DATABASES, not_automated
 from cloudpilot_ai.contracts import (
     AnalysisMeta,
     AnalysisReport,
@@ -21,9 +24,10 @@ from cloudpilot_ai.contracts import (
     ServiceType,
     Severity,
 )
+from cloudpilot_ai.deployment.dockerfile import GenerationOutcome
 from cloudpilot_ai.ontology import classify_port_source
 
-ANALYZER_VERSION = "cloudpilot-analyzer/0.3.0"
+ANALYZER_VERSION = "cloudpilot-analyzer/0.4.0"
 
 # Stacks CloudPilot can plan for (ADR-022). Anything else is reported, not guessed.
 PLANNABLE_LANGUAGES = {
@@ -39,9 +43,6 @@ PLANNABLE_LANGUAGES = {
     "rust",
     "html",
 }
-
-# Data stores the automated container archetype provisions itself (managed PostgreSQL).
-AUTOMATED_STORES = {"postgresql"}
 
 DISPLAY = {
     "postgresql": "PostgreSQL",
@@ -106,6 +107,84 @@ def _apply_answers(
             svc.service_type = ServiceType.WORKER
 
 
+def _settle_secrets(facts: Facts, answers: dict[str, str]) -> None:
+    """A committed secret blocks until a person decides about each file."""
+    remaining = []
+
+    for finding in facts.blockers:
+        path = finding.evidence[0].file_path if finding.evidence else ""
+        choice = answers.get(f"secret:{path}", "").strip().lower()
+
+        if finding.code != "SECRET_COMMITTED" or choice not in {"rotated", "not-a-secret"}:
+            remaining.append(finding)
+            if finding.code == "SECRET_COMMITTED":
+                facts.ask(
+                    f"secret:{path}",
+                    f"{path} seems to contain a secret. Anyone who can read the repository or "
+                    "its history has it. What did you do about it?",
+                    options={
+                        "rotated": "I replaced the credential; the committed one no longer works",
+                        "not-a-secret": "It is a test value, not a real credential",
+                    },
+                )
+            continue
+
+        facts.finding(
+            "SECRET_ACCEPTED",
+            Severity.WARNING,
+            f"{finding.message} You answered: "
+            + ("the credential was replaced." if choice == "rotated" else "it is a test value."),
+            evidence=list(finding.evidence),
+        )
+
+    facts.blockers[:] = remaining
+
+
+def _settle_engine(facts: Facts, answers: dict[str, str]) -> None:
+    """Several SQL engines in one repository are alternatives: create one, never all."""
+    found = sorted(MANAGED_DATABASES.keys() & set(facts.data_stores))
+
+    if len(found) < 2:
+        return
+
+    choice = answers.get("datastore:engine", "").strip().lower()
+    # Spring profiles: the application starts on an in-memory database unless one is chosen.
+    in_memory = any(d.name.split(":")[-1] == "h2" for d in facts.dependencies) and any(
+        re.search(r"(^|/)application-(mysql|postgres\w*|mariadb)\.(properties|ya?ml)$", path)
+        for path in facts.snapshot.kinds
+    )
+    options = {engine: f"Managed {DISPLAY[engine]}" for engine in found}
+
+    if in_memory:
+        options["none"] = "None: keep the in-memory database, data is lost on every release"
+        choice = choice or "none"
+
+    if in_memory or choice not in options:
+        facts.ask(
+            "datastore:engine",
+            f"The application supports {' and '.join(DISPLAY[e] for e in found)}. "
+            "Which database should CloudPilot create?",
+            required=not in_memory,
+            options=options,
+        )
+
+    if choice not in options:
+        return
+
+    for engine in found:
+        if engine != choice:
+            facts.data_stores.pop(engine)
+
+    if choice == "none":
+        facts.finding(
+            "IN_MEMORY_DATABASE",
+            Severity.WARNING,
+            "The application starts on its in-memory database: data is lost on every release.",
+            action="Answer the database question to create a managed one, and set "
+            "SPRING_PROFILES_ACTIVE to the matching profile.",
+        )
+
+
 def _languages(facts: Facts) -> list[Language]:
     total = sum(facts.snapshot.language_bytes.values()) or 1
     out = []
@@ -140,6 +219,7 @@ def _languages(facts: Facts) -> list[Language]:
 def _recommend(
     facts: Facts,
     services: list[ServiceCandidate],
+    dockerfiles: dict[str, GenerationOutcome],
 ) -> DeploymentRecommendation:
     stores = sorted(facts.data_stores)
 
@@ -176,17 +256,15 @@ def _recommend(
         ]
 
         if needs_build:
-            reasons.append(
-                f"{', '.join(needs_build)} must be built first (npm run build). "
-                "CloudPilot does not run repository code yet, so this deployment "
-                "is not automated."
-            )
+            reasons.append(f"{', '.join(needs_build)} must be built first (npm run build).")
+
+        reasons.append("CloudPilot does not deploy static websites by itself yet.")
 
         return DeploymentRecommendation(
             method="static_site",
             reasoning=" ".join(reasons)[:1000],
             services=[s.name for s in runnable][:50],
-            automated_by_cloudpilot=not needs_build,
+            automated_by_cloudpilot=False,
             confidence=0.85,
         )
 
@@ -218,31 +296,32 @@ def _recommend(
                 "behind a load balancer."
             )
 
-    missing_docker = [s.name for s in servers if not s.dockerfile]
+    written = [s.name for s in servers if s.name in dockerfiles and dockerfiles[s.name].generated]
+    missing_docker = [s.name for s in servers if not s.dockerfile and s.name not in written]
+
+    if written:
+        reasons.append(
+            f"CloudPilot wrote a Dockerfile for {', '.join(written[:8])}; review it before the "
+            "first deployment."
+        )
 
     if missing_docker:
         automated = False
 
-        reasons.append(
-            f"No Dockerfile for {', '.join(missing_docker[:8])}; "
-            "CloudPilot does not generate Dockerfiles yet."
-        )
+        reasons.append(f"No Dockerfile for {', '.join(missing_docker[:8])}.")
 
-    if "postgresql" not in stores:
-        automated = False
+    missing_stores = not_automated(set(stores))
 
-    extra = [DISPLAY.get(e, e) for e in stores if e not in AUTOMATED_STORES]
-
-    if extra:
+    if missing_stores:
         automated = False
 
         reasons.append(
-            f"Needs {', '.join(extra)}, which the automated archetype "
-            "does not provision (it provisions managed PostgreSQL only)."
+            f"Needs {', '.join(DISPLAY.get(e, e) for e in missing_stores)}, which CloudPilot does "
+            "not create yet (it creates PostgreSQL and MySQL)."
         )
 
-    elif "postgresql" in stores:
-        reasons.append("PostgreSQL maps to Amazon RDS.")
+    for engine in sorted(MANAGED_DATABASES.keys() & set(stores)):
+        reasons.append(f"{DISPLAY[engine]} maps to Amazon RDS.")
 
     return DeploymentRecommendation(
         method="container",
@@ -325,6 +404,8 @@ def assemble(
     services = _resolve_services(facts)
 
     _apply_answers(facts, services, answers)
+    _settle_secrets(facts, answers)
+    _settle_engine(facts, answers)
 
     if not services:
         facts.finding(
@@ -334,6 +415,8 @@ def assemble(
             "Dockerfile or static site.",
             action="Point CloudPilot at the directory that contains the application.",
         )
+
+    dockerfiles = plan_dockerfiles(facts, services, answers)
 
     for svc in services:
         runnable_http = (
@@ -368,15 +451,6 @@ def assemble(
                 f"No health-check route was found for '{svc.name}'.",
                 evidence=svc.evidence[:1],
                 action="Add a lightweight GET /health route so the load balancer can check it.",
-            )
-
-        if not svc.static_site and svc.dockerfile is None and svc.service_type is not None:
-            facts.finding(
-                "NO_DOCKERFILE",
-                Severity.WARNING,
-                f"'{svc.name}' has no Dockerfile; a container deployment needs one.",
-                evidence=svc.evidence[:1],
-                action="Add a Dockerfile. CloudPilot does not generate Dockerfiles yet.",
             )
 
         if svc.language and svc.language not in PLANNABLE_LANGUAGES and svc.dockerfile is None:
@@ -446,9 +520,12 @@ def assemble(
 
             facts.ask(
                 "datastore:sqlite",
-                "SQLite data does not survive container restarts. "
-                "Use managed PostgreSQL ('postgresql') or keep SQLite "
-                "and accept data loss ('keep')?",
+                "SQLite keeps its data in a file that is lost whenever a container is replaced. "
+                "Which database should this application use?",
+                options={
+                    "postgresql": "Managed PostgreSQL (the code must read DATABASE_URL)",
+                    "keep": "Keep SQLite and accept losing its data on every release",
+                },
             )
 
     if facts.snapshot.truncated:
@@ -460,7 +537,7 @@ def assemble(
             "results may be incomplete.",
         )
 
-    recommendation = _recommend(facts, services)
+    recommendation = _recommend(facts, services, dockerfiles)
 
     confidences = [s.confidence for s in services] or [0.3]
 
@@ -535,6 +612,7 @@ def assemble(
         missing_info=facts.missing[:50],
         unsupported=facts.unsupported[:50],
         recommendation=recommendation,
+        dockerfiles=[o.generated for o in dockerfiles.values() if o.generated][:50],
         overall_confidence=round(min(1.0, overall), 2),
         meta=AnalysisMeta(
             analyzer_version=ANALYZER_VERSION,

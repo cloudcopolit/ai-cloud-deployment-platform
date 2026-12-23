@@ -19,10 +19,10 @@ from cloudpilot_ai.deployment.cicd_generator import (
     build_cicd_artifact,
     generate_github_actions,
     generate_gitlab_ci,
-    generate_hardened_dockerfile,
     generate_jenkinsfile,
     validate_cicd_artifact,
 )
+from cloudpilot_ai.deployment.stack_export import build_stack_artifact
 from cloudpilot_ai.deployment.tf_generator import (
     build_terraform_artifact,
     generate_tf_template,
@@ -38,12 +38,12 @@ __all__ = [
     "build_ansible_artifact",
     "build_cicd_artifact",
     "build_deployment_artifact",
+    "build_stack_artifact",
     "build_terraform_artifact",
     "generate_ansible_playbook",
     "generate_cfn_template",
     "generate_github_actions",
     "generate_gitlab_ci",
-    "generate_hardened_dockerfile",
     "generate_jenkinsfile",
     "generate_tf_template",
     "validate_ansible_playbook",

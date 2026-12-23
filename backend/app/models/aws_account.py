@@ -1,7 +1,16 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -37,3 +46,5 @@ class AWSAccount(UUIDPrimaryKeyMixin, Base):
     verified_identity_arn: Mapped[str | None] = mapped_column(Text)
     external_id_enforced: Mapped[bool | None] = mapped_column(Boolean)
     verification_message: Mapped[str | None] = mapped_column(Text)
+    # version of the onboarding stack found in the customer's account at the last verification
+    onboarding_version: Mapped[int | None] = mapped_column(Integer)

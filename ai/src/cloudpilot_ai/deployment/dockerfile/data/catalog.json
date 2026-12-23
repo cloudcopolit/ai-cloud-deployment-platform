@@ -1,0 +1,1362 @@
+{
+  "schema_version": 1,
+  "generated_on": "2026-12-22",
+  "sources": [
+    "https://raw.githubusercontent.com/endoflife-date/endoflife.date/master/products",
+    "registry manifests"
+  ],
+  "runtimes": {
+    "node": {
+      "default": "26",
+      "cycles": {
+        "26": {
+          "released": "2026-05-05",
+          "eol": "2029-04-30",
+          "lts": true,
+          "latest": "26.15.1",
+          "images": {
+            "build": "public.ecr.aws/docker/library/node:26-trixie",
+            "runtime": "public.ecr.aws/docker/library/node:26-trixie-slim"
+          }
+        },
+        "24": {
+          "released": "2025-05-06",
+          "eol": "2028-04-30",
+          "lts": true,
+          "latest": "24.24.0",
+          "images": {
+            "build": "public.ecr.aws/docker/library/node:24-trixie",
+            "runtime": "public.ecr.aws/docker/library/node:24-trixie-slim"
+          }
+        },
+        "22": {
+          "released": "2024-04-24",
+          "eol": "2027-04-30",
+          "lts": true,
+          "latest": "22.24.0",
+          "images": {
+            "build": "public.ecr.aws/docker/library/node:22-trixie",
+            "runtime": "public.ecr.aws/docker/library/node:22-trixie-slim"
+          }
+        }
+      }
+    },
+    "python": {
+      "default": "3.13",
+      "cycles": {
+        "3.15": {
+          "released": "2026-10-09",
+          "eol": "2031-10-31",
+          "lts": false,
+          "latest": "3.15.3",
+          "images": {
+            "build": "public.ecr.aws/docker/library/python:3.15-trixie",
+            "runtime": "public.ecr.aws/docker/library/python:3.15-slim-trixie"
+          }
+        },
+        "3.14": {
+          "released": "2025-10-07",
+          "eol": "2030-10-31",
+          "lts": false,
+          "latest": "3.14.11",
+          "images": {
+            "build": "public.ecr.aws/docker/library/python:3.14-trixie",
+            "runtime": "public.ecr.aws/docker/library/python:3.14-slim-trixie"
+          }
+        },
+        "3.13": {
+          "released": "2024-10-07",
+          "eol": "2029-10-31",
+          "lts": false,
+          "latest": "3.13.18",
+          "images": {
+            "build": "public.ecr.aws/docker/library/python:3.13-trixie",
+            "runtime": "public.ecr.aws/docker/library/python:3.13-slim-trixie"
+          }
+        },
+        "3.12": {
+          "released": "2023-10-02",
+          "eol": "2028-10-31",
+          "lts": false,
+          "latest": "3.12.16",
+          "images": {
+            "build": "public.ecr.aws/docker/library/python:3.12-trixie",
+            "runtime": "public.ecr.aws/docker/library/python:3.12-slim-trixie"
+          }
+        },
+        "3.11": {
+          "released": "2022-10-24",
+          "eol": "2027-10-31",
+          "lts": false,
+          "latest": "3.11.18",
+          "images": {
+            "build": "public.ecr.aws/docker/library/python:3.11-trixie",
+            "runtime": "public.ecr.aws/docker/library/python:3.11-slim-trixie"
+          }
+        }
+      }
+    },
+    "go": {
+      "default": "1.27",
+      "cycles": {
+        "1.27": {
+          "released": "2026-08-19",
+          "eol": null,
+          "lts": false,
+          "latest": "1.27.5",
+          "images": {
+            "build": "public.ecr.aws/docker/library/golang:1.27-trixie"
+          }
+        },
+        "1.26": {
+          "released": "2026-02-10",
+          "eol": null,
+          "lts": false,
+          "latest": "1.26.12",
+          "images": {
+            "build": "public.ecr.aws/docker/library/golang:1.26-trixie"
+          }
+        }
+      }
+    },
+    "java": {
+      "default": "25",
+      "cycles": {
+        "25": {
+          "released": "2025-09-22",
+          "eol": "2033-09-30",
+          "lts": true,
+          "latest": "25.0.5.1+2",
+          "images": {
+            "build": "public.ecr.aws/docker/library/eclipse-temurin:25-jdk-noble",
+            "runtime": "public.ecr.aws/docker/library/eclipse-temurin:25-jre-noble",
+            "maven": "public.ecr.aws/docker/library/maven:3-eclipse-temurin-25-noble",
+            "gradle": "public.ecr.aws/docker/library/gradle:jdk25-noble"
+          }
+        },
+        "21": {
+          "released": "2023-10-10",
+          "eol": "2031-09-30",
+          "lts": true,
+          "latest": "21.0.13.1+2",
+          "images": {
+            "build": "public.ecr.aws/docker/library/eclipse-temurin:21-jdk-noble",
+            "runtime": "public.ecr.aws/docker/library/eclipse-temurin:21-jre-noble",
+            "maven": "public.ecr.aws/docker/library/maven:3-eclipse-temurin-21-noble",
+            "gradle": "public.ecr.aws/docker/library/gradle:jdk21-noble"
+          }
+        },
+        "17": {
+          "released": "2021-09-22",
+          "eol": "2029-01-31",
+          "lts": true,
+          "latest": "17.0.21.1+2",
+          "images": {
+            "build": "public.ecr.aws/docker/library/eclipse-temurin:17-jdk-noble",
+            "runtime": "public.ecr.aws/docker/library/eclipse-temurin:17-jre-noble",
+            "maven": "public.ecr.aws/docker/library/maven:3-eclipse-temurin-17-noble",
+            "gradle": "public.ecr.aws/docker/library/gradle:jdk17-noble"
+          }
+        },
+        "11": {
+          "released": "2021-08-01",
+          "eol": "2032-01-31",
+          "lts": true,
+          "latest": "11.0.33.1+1",
+          "images": {
+            "build": "public.ecr.aws/docker/library/eclipse-temurin:11-jdk-noble",
+            "runtime": "public.ecr.aws/docker/library/eclipse-temurin:11-jre-noble",
+            "maven": "public.ecr.aws/docker/library/maven:3-eclipse-temurin-11-noble"
+          }
+        },
+        "8": {
+          "released": "2021-07-29",
+          "eol": "2032-12-31",
+          "lts": true,
+          "latest": "8u514-b01",
+          "images": {
+            "build": "public.ecr.aws/docker/library/eclipse-temurin:8-jdk-noble",
+            "runtime": "public.ecr.aws/docker/library/eclipse-temurin:8-jre-noble",
+            "maven": "public.ecr.aws/docker/library/maven:3-eclipse-temurin-8-noble"
+          }
+        }
+      }
+    },
+    "ruby": {
+      "default": "4.0",
+      "cycles": {
+        "4.0": {
+          "released": "2025-12-25",
+          "eol": "2029-03-31",
+          "lts": false,
+          "latest": "4.0.10",
+          "images": {
+            "build": "public.ecr.aws/docker/library/ruby:4.0-trixie",
+            "runtime": "public.ecr.aws/docker/library/ruby:4.0-slim-trixie"
+          },
+          "patches": {
+            "4.0.0": {
+              "build": "public.ecr.aws/docker/library/ruby:4.0.0-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:4.0.0-slim-trixie"
+            },
+            "4.0.1": {
+              "build": "public.ecr.aws/docker/library/ruby:4.0.1-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:4.0.1-slim-trixie"
+            },
+            "4.0.2": {
+              "build": "public.ecr.aws/docker/library/ruby:4.0.2-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:4.0.2-slim-trixie"
+            },
+            "4.0.3": {
+              "build": "public.ecr.aws/docker/library/ruby:4.0.3-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:4.0.3-slim-trixie"
+            },
+            "4.0.4": {
+              "build": "public.ecr.aws/docker/library/ruby:4.0.4-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:4.0.4-slim-trixie"
+            },
+            "4.0.5": {
+              "build": "public.ecr.aws/docker/library/ruby:4.0.5-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:4.0.5-slim-trixie"
+            },
+            "4.0.6": {
+              "build": "public.ecr.aws/docker/library/ruby:4.0.6-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:4.0.6-slim-trixie"
+            },
+            "4.0.7": {
+              "build": "public.ecr.aws/docker/library/ruby:4.0.7-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:4.0.7-slim-trixie"
+            },
+            "4.0.8": {
+              "build": "public.ecr.aws/docker/library/ruby:4.0.8-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:4.0.8-slim-trixie"
+            },
+            "4.0.9": {
+              "build": "public.ecr.aws/docker/library/ruby:4.0.9-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:4.0.9-slim-trixie"
+            }
+          }
+        },
+        "3.4": {
+          "released": "2024-12-24",
+          "eol": "2028-03-31",
+          "lts": false,
+          "latest": "3.4.13",
+          "images": {
+            "build": "public.ecr.aws/docker/library/ruby:3.4-trixie",
+            "runtime": "public.ecr.aws/docker/library/ruby:3.4-slim-trixie"
+          },
+          "patches": {
+            "3.4.10": {
+              "build": "public.ecr.aws/docker/library/ruby:3.4.10-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.4.10-slim-trixie"
+            },
+            "3.4.11": {
+              "build": "public.ecr.aws/docker/library/ruby:3.4.11-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.4.11-slim-trixie"
+            },
+            "3.4.12": {
+              "build": "public.ecr.aws/docker/library/ruby:3.4.12-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.4.12-slim-trixie"
+            },
+            "3.4.5": {
+              "build": "public.ecr.aws/docker/library/ruby:3.4.5-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.4.5-slim-trixie"
+            },
+            "3.4.6": {
+              "build": "public.ecr.aws/docker/library/ruby:3.4.6-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.4.6-slim-trixie"
+            },
+            "3.4.7": {
+              "build": "public.ecr.aws/docker/library/ruby:3.4.7-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.4.7-slim-trixie"
+            },
+            "3.4.8": {
+              "build": "public.ecr.aws/docker/library/ruby:3.4.8-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.4.8-slim-trixie"
+            },
+            "3.4.9": {
+              "build": "public.ecr.aws/docker/library/ruby:3.4.9-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.4.9-slim-trixie"
+            }
+          }
+        },
+        "3.3": {
+          "released": "2023-12-25",
+          "eol": "2027-03-31",
+          "lts": false,
+          "latest": "3.3.14",
+          "images": {
+            "build": "public.ecr.aws/docker/library/ruby:3.3-trixie",
+            "runtime": "public.ecr.aws/docker/library/ruby:3.3-slim-trixie"
+          },
+          "patches": {
+            "3.3.10": {
+              "build": "public.ecr.aws/docker/library/ruby:3.3.10-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.3.10-slim-trixie"
+            },
+            "3.3.11": {
+              "build": "public.ecr.aws/docker/library/ruby:3.3.11-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.3.11-slim-trixie"
+            },
+            "3.3.12": {
+              "build": "public.ecr.aws/docker/library/ruby:3.3.12-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.3.12-slim-trixie"
+            },
+            "3.3.13": {
+              "build": "public.ecr.aws/docker/library/ruby:3.3.13-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.3.13-slim-trixie"
+            },
+            "3.3.9": {
+              "build": "public.ecr.aws/docker/library/ruby:3.3.9-trixie",
+              "runtime": "public.ecr.aws/docker/library/ruby:3.3.9-slim-trixie"
+            }
+          }
+        }
+      }
+    }
+  },
+  "shared": {
+    "static": "public.ecr.aws/nginx/nginx-unprivileged:stable-trixie",
+    "distroless-static": "gcr.io/distroless/static-debian13:nonroot",
+    "debian-slim": "public.ecr.aws/docker/library/debian:trixie-slim"
+  },
+  "images": {
+    "gcr.io/distroless/static-debian13:nonroot": {
+      "digest": "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/debian:trixie-slim": {
+      "digest": "sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/eclipse-temurin:11-jdk-noble": {
+      "digest": "sha256:ebe97c6c2805238fdb608973723bcd33ffd2d2cb2d3fbb8e26a8c71f422f4c5a",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/eclipse-temurin:11-jre-noble": {
+      "digest": "sha256:f2b938d7433b93447f3382ab3b8944dead84eac8f007ac169d91a086ae7b5be4",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/eclipse-temurin:17-jdk-noble": {
+      "digest": "sha256:e1023fefc4dc08fe5d48911edd23a43534c131cd06565857761a6485c59066c4",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/eclipse-temurin:17-jre-noble": {
+      "digest": "sha256:f6a19c1962bad247c71c7a265ea3bd4798a09791fd09b5b43ef91cca6c70902e",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/eclipse-temurin:21-jdk-noble": {
+      "digest": "sha256:94b1944cddd1829ecf6adec6f7b0dd9eb8727320d91309cf053ee9429baf5630",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/eclipse-temurin:21-jre-noble": {
+      "digest": "sha256:24993b031606539deb2743c4623a63285995177fcabbf8f99378a241dddab5f7",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/eclipse-temurin:25-jdk-noble": {
+      "digest": "sha256:4b8048a40721206a8880e8cd3a6a699fb3d94be4afb5c8ff587bbd8b303149a1",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/eclipse-temurin:25-jre-noble": {
+      "digest": "sha256:e1f573688f5faf6da5726c0edc3a52bfd8b160f512532ba3aa5a37a79d5c9ffb",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/eclipse-temurin:8-jdk-noble": {
+      "digest": "sha256:91e7c8037c34c18acf7767e27bb936c803be3f42920a3627bcfb3e4c2782a6dc",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le"
+      ]
+    },
+    "public.ecr.aws/docker/library/eclipse-temurin:8-jre-noble": {
+      "digest": "sha256:38b3e9d4502b41b7121d487d21d9ecaec97a785f3db956d5016234f621e9b72a",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le"
+      ]
+    },
+    "public.ecr.aws/docker/library/golang:1.26-trixie": {
+      "digest": "sha256:b2c8c53becd3d01a624909c470eb30447fd04bbdd6785b24dfc6ec9842f73045",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/golang:1.27-trixie": {
+      "digest": "sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/gradle:jdk17-noble": {
+      "digest": "sha256:ba32907423dd153e09ea90709eb95f486bbe3bab6f229708abbf86bb72c0b61a",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/gradle:jdk21-noble": {
+      "digest": "sha256:2e92f8fd27a22a27f4e2443ac8d8ea5c12e2bc63dd8ae7a8bf058c49100d825d",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/gradle:jdk25-noble": {
+      "digest": "sha256:7937eab684fdb57f8d6ab1a4cc144f649de8c3c5871dd5d81be9f03ff16e01f6",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/maven:3-eclipse-temurin-11-noble": {
+      "digest": "sha256:5fd7b2c25e959e1d23cf72d3e809208c2734af83e1b0fb9a3f88413a997fe833",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/maven:3-eclipse-temurin-17-noble": {
+      "digest": "sha256:4eb2c7abab9d24cdda72b7152e2b94ae77ea422c6b5e803aa6ca52e5e161c5c8",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/maven:3-eclipse-temurin-21-noble": {
+      "digest": "sha256:241634ebebf171ebbb7b103af27e769d539f66ab96a6f69541506642d4e937a0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/maven:3-eclipse-temurin-25-noble": {
+      "digest": "sha256:fc4a52f83c754d3cdf2bbb95e00b376dbd56a67c7a22fbc065893e77089decaa",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/maven:3-eclipse-temurin-8-noble": {
+      "digest": "sha256:e8848ee4f823940a78dbfc16f59f01754804148507357da0e917f70dbdabcf68",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le"
+      ]
+    },
+    "public.ecr.aws/docker/library/node:22-trixie": {
+      "digest": "sha256:797b650165d4bcb42a5b09cf1322cd75269a46d9aa4c7dcfae4442f30b0380ea",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/node:22-trixie-slim": {
+      "digest": "sha256:45721e27b64d8e502e2f73c1662ecc4ec1e21da6c750402cbff7b508b4e42298",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/node:24-trixie": {
+      "digest": "sha256:d1ad65ef0c4244223de9fb5fb5752cf756231585484fd1de67e1d66e156ca4c5",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/node:24-trixie-slim": {
+      "digest": "sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/node:26-trixie": {
+      "digest": "sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/node:26-trixie-slim": {
+      "digest": "sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/python:3.11-slim-trixie": {
+      "digest": "sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb74b9d3c5164cf017849cf",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/python:3.11-trixie": {
+      "digest": "sha256:451ded09f0f625f8e484ce55d0652460361878e613687bd20609d83e1f3d888e",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/python:3.12-slim-trixie": {
+      "digest": "sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/python:3.12-trixie": {
+      "digest": "sha256:6a5147c10864953ec4f0bfb231392018cf6eef451f6226a1355f8009864d4a31",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/python:3.13-slim-trixie": {
+      "digest": "sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/python:3.13-trixie": {
+      "digest": "sha256:c755b9da2bbf247d2ee0b9ea65436657f28b6e16fe086a8f5a3db99eea1d46de",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/python:3.14-slim-trixie": {
+      "digest": "sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/python:3.14-trixie": {
+      "digest": "sha256:1a2244eb9c1f40330594e20bc12c862ec8c3aba4ad6f8d027305f24e5330f561",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/python:3.15-slim-trixie": {
+      "digest": "sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/python:3.15-trixie": {
+      "digest": "sha256:75ff2c421ef26d5a83ea3bfa5296d8fb66942745325809744f930547dc74067d",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3-slim-trixie": {
+      "digest": "sha256:89e2d7168046c53f3bab819f80c5a5cfa6d93443f1b3fb0c745c39fe01ae7bdf",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3-trixie": {
+      "digest": "sha256:8a8d748085995df984541049220191b95ee4cdf295dca02fef2dfaaeba4b3cd8",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3.10-slim-trixie": {
+      "digest": "sha256:de11c1891cf52d78106f7bf5ee8c5a5e6f35c51210ea2e56b4748fed671b4b23",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3.10-trixie": {
+      "digest": "sha256:68bd1dda47a9be048606f81b8cbe7f335ea4e211ce88e0c02d1d534839aa03a7",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3.11-slim-trixie": {
+      "digest": "sha256:6043d86f12575b1f4a5cf28b93fd664413a1a24b43c361a14d20a071617e7806",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3.11-trixie": {
+      "digest": "sha256:62a3af3e221b9d13546cd79a08f5c2ea85eeef247d02502b16dda4a34bdc42f8",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3.12-slim-trixie": {
+      "digest": "sha256:4fe029f46a87c5e4a72d3b2ae18345852d6141344013308887eef1ebc1e18d32",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3.12-trixie": {
+      "digest": "sha256:7c5e3a1984c02eb413f5cd1948ac86847047e14b0c3cef2714c0a38231ff3b9b",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3.13-slim-trixie": {
+      "digest": "sha256:db3ad6dd68a886d51a187fb9bf486052f2976cdbe3b750169c25092aba1297fa",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3.13-trixie": {
+      "digest": "sha256:fb47256a33515bb6a0d067529ff50042cb5a99c6675e1417c1d09e70dd13b439",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3.9-slim-trixie": {
+      "digest": "sha256:d95708805496c06b312506dea398ea3e27f2467b36bfc62bdbac8788396455d3",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.3.9-trixie": {
+      "digest": "sha256:e2fa0657778154ecab37463fdc4776e187855c5b0274d09bce395f3d4b81605d",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4-slim-trixie": {
+      "digest": "sha256:b52345aadece7434239b7d331ac4e812e79ebbb1d27b9180b2c2685e880fdd8d",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4-trixie": {
+      "digest": "sha256:91a3d72825fc895c2dc4a3216a5c354e67a6989ae1d009229bb6904d25ac9bf0",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.10-slim-trixie": {
+      "digest": "sha256:b573616eed67613e1d380ebb777d87aa094fad7505bdbc2d1b45dca9dd9116b9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.10-trixie": {
+      "digest": "sha256:ce3b7a999d9e430e59e1a12456c631fbea3dd18948c89cf8a913c3566c77b2ae",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.11-slim-trixie": {
+      "digest": "sha256:71363b823df5bdec8330f98578a2d16b6a43f6ca2aafe4321e478ba2362521c8",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.11-trixie": {
+      "digest": "sha256:f368a521417846ed4d0b0582e8a3f0fa8e579c58e364f9dacfda70b7168f1dd7",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.12-slim-trixie": {
+      "digest": "sha256:65680693964528b522a38d85ec5065538c7ab9e75268802aab9770f39ee56de0",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.12-trixie": {
+      "digest": "sha256:09e55ffd89bacb59398d260e49450ed30627276672358a27ccea7641f96595be",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.5-slim-trixie": {
+      "digest": "sha256:f1cca61013f823406e5ec23d3b8804ee0ba916febbfee089e647db93e8e749c7",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.5-trixie": {
+      "digest": "sha256:73e085e58f9496502b0463a787b497b961d946bc1db43c6782c0c3c95281e432",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.6-slim-trixie": {
+      "digest": "sha256:01214554febcb5f31192cbbab9b564d81691b92b7b19c2741609746a19ced582",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.6-trixie": {
+      "digest": "sha256:1b282c003e9f5fd583aa3695692a4a8a4c4a51aec0ef95b009e9ca949f6f1662",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.7-slim-trixie": {
+      "digest": "sha256:93dd13e28987e373857fbda4a7f4ae99e9f7acb6fcc266035e551229974d1c89",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.7-trixie": {
+      "digest": "sha256:779ca68b84fe3804e27f5b7ea5ab001005c708b7236a798c15b860d71cba9d21",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.8-slim-trixie": {
+      "digest": "sha256:ff7780d9fc05a54690c722ee0621bae2aa818331be88ebbeb0f5e7bd7cdb7f37",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.8-trixie": {
+      "digest": "sha256:5c58050b16e00de92e7614bee88cd27865c0bdba262feb44aa838ae5da4431c9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.9-slim-trixie": {
+      "digest": "sha256:c2637069aa39420c6f4f2638fc6c7dbcf35fc5a85263a0ef00d823f34e2a589e",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:3.4.9-trixie": {
+      "digest": "sha256:645f168370dbb455b2c702a72d57a6477736fb955bc8b973e7607fbd3dc589a9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0-slim-trixie": {
+      "digest": "sha256:eaecebca63205af55a09292294e4d2421c20b07ae5ee7192ae6a9c3f7aff07f5",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0-trixie": {
+      "digest": "sha256:cac7ef0b451e3e19621bc7991f8dd0dd045f4ee57fe208ffbd2e23a9cfc38d49",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.0-slim-trixie": {
+      "digest": "sha256:fe89c3e461b5258352ed5cbe0355fe239a0c7d0ca6c4d9fa22537b98d4432a6c",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.0-trixie": {
+      "digest": "sha256:5c41c8e4cde76a43773222821a3ea723de4a4bda82b92d8dabc88faca96c7163",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.1-slim-trixie": {
+      "digest": "sha256:939bb2710ba0a49ffdba9470b4e562c9dfc5ee6718ba5a5214f1d421d0414d29",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.1-trixie": {
+      "digest": "sha256:63630ac659ef391f38632b3eff2527575056c732531bc53f450a2a9d1b1a8b19",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.2-slim-trixie": {
+      "digest": "sha256:12f002ff598856284c9fd35526712d5431c47d60dd91eb3a00f9e01777c762d5",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.2-trixie": {
+      "digest": "sha256:807b8f3d32280ca472bbc0a270fb34672c65e82c4096b84252894596b36e530f",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.3-slim-trixie": {
+      "digest": "sha256:327406df0303d3de9d3f6b196c645511edaee360a46681a310d1c738bb9a2ad2",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.3-trixie": {
+      "digest": "sha256:ae7837a8c6b75077eae4bf7142022993b499305c455f4d53ba7053c875889e26",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.4-slim-trixie": {
+      "digest": "sha256:2f6614b6d259073d02a4c5ae3b42244fe791efec6536678777c8167cfc26bb79",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.4-trixie": {
+      "digest": "sha256:8b9d39df3e5a2e6b8a488fd07e58d9589ab8fbce79afdabf8b141eb359eafeea",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.5-slim-trixie": {
+      "digest": "sha256:42ad5227a4b2758f32563b34b5967e1055e75c80243eef04e6d2572887d1dec4",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.5-trixie": {
+      "digest": "sha256:c39cc53241276d3f8ce66adc4984e054a3a53851fba9e144b5bfe14f72f2036a",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.6-slim-trixie": {
+      "digest": "sha256:58479f164d5947f852da27a4436c89bb986a811f959c40552bc7f6ccaabcc9c9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.6-trixie": {
+      "digest": "sha256:8dc3950712ad2078bdd275b890419ba2fd3aab5a0653b291a7325f0d8a24ca05",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.7-slim-trixie": {
+      "digest": "sha256:6c6b7b8c7d750604178aa60c2fa436890cd17c5695bdbd3213db2e4efbf98eb9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.7-trixie": {
+      "digest": "sha256:cb7e8ade83823d88a8ed9d56da1df9fffe76bc1f5d2edaada3c79f84db92fcbc",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.8-slim-trixie": {
+      "digest": "sha256:55d1710ff7d36fc88ce792c45b5e04145590c29ba220fb5f1e412b90766b19bf",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.8-trixie": {
+      "digest": "sha256:155974d81dd535a263a2b9392a7198ebafe0c869a90561cc6dee12b9a34e1b38",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.9-slim-trixie": {
+      "digest": "sha256:d8cb2c0714bdaba0f318af897a01d2dbde3cfa8e62d47e99cea55feb13c0e90d",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/ruby:4.0.9-trixie": {
+      "digest": "sha256:ac9b27edd4382328460376335b40bcc294c756be117ba93179cf0317f5e86bec",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/nginx/nginx-unprivileged:stable-trixie": {
+      "digest": "sha256:30ef89643e72de9120263e06ffa7452ba50892e8c34212da8574ea39b1a3fc4b",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    }
+  }
+}

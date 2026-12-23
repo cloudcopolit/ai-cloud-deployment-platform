@@ -101,12 +101,46 @@ SELECTORS: dict[str, tuple[str, bool, dict[str, str]]] = {
         {"usagetype": "{P}Requests-RBP|{P}Requests-Tier1"},
     ),
 }
+SELECTORS |= {
+    "nlb_hour": ("AWSELB", True, {"usagetype": "{P}LoadBalancerUsage", "productFamily": "Load Balancer-Network"}),
+    "nlb_lcu_hour": ("AWSELB", True, {"usagetype": "{P}LCUUsage", "productFamily": "Load Balancer-Network"}),
+    "rds_gp3_multi_az_gb_month": (
+        "AmazonRDS",
+        True,
+        {"usagetype": "{P}RDS:Multi-AZ-GP3-Storage", "databaseEngine": "PostgreSQL", "deploymentOption": "Multi-AZ"},
+    ),
+    "codebuild_small_minute": ("CodeBuild", True, {"usagetype": "{P}Build-Min:Linux:g1.small"}),
+    "codebuild_medium_minute": ("CodeBuild", True, {"usagetype": "{P}Build-Min:Linux:g1.medium"}),
+}
+# Every database size CloudPilot offers, for both engines, with and without a standby.
+DATABASE_CLASSES = ("db.t4g.micro", "db.t4g.small", "db.t4g.medium", "db.t4g.large", "db.m7g.large")
+for _engine, _name in (("postgres", "PostgreSQL"), ("mysql", "MySQL")):
+    for _class in DATABASE_CLASSES:
+        for _mode, _usage, _option in (
+            ("single", "InstanceUsage", "Single-AZ"),
+            ("multi", "Multi-AZUsage", "Multi-AZ"),
+        ):
+            SELECTORS[f"rds_{_engine}_{_class.removeprefix('db.').replace('.', '_')}_{_mode}_hour"] = (
+                "AmazonRDS",
+                True,
+                {
+                    "usagetype": f"{{P}}{_usage}:{_class}",
+                    "databaseEngine": _name,
+                    "deploymentOption": _option,
+                },
+            )
 # Regional usage-type prefixes across AWS Price List offers.
 REGION_PREFIX = {
     "us-east-1": ["", "USE1-"],
     "eu-west-1": ["", "EU-", "EUW1-"],
+    "eu-central-1": ["", "EUC1-"],
+    "me-central-1": ["", "MEC1-"],
     "ap-southeast-1": ["", "APS1-"],
 }
+
+
+# Not sold in every region; a plan that needs a missing price is not automated there.
+OPTIONAL = ("apigateway_", "aurora_", "codebuild_", "elasticache_", "mq_", "msk_", "opensearch_", "rds_")
 
 
 def _download(offer: str, region: str | None) -> dict:
@@ -141,8 +175,16 @@ def refresh(region: str) -> dict:
             offers[cache_key] = _download(offer, region if regional else None)
         data = offers[cache_key]
         skus = [sku for sku, product in data["products"].items() if _match(product, filters, prefixes)]
+        if not skus and key.startswith(OPTIONAL):
+            print(f"{region}: {key} is not offered", file=sys.stderr)
+            continue
         if len(skus) != 1:
-            raise SystemExit(f"{key}: expected exactly one SKU, found {len(skus)}: {skus[:5]}")
+            usage = sorted(
+                {str(p.get("attributes", {}).get("usagetype")) for p in data["products"].values()}
+            )
+            raise SystemExit(
+                f"{key}: expected exactly one SKU, found {len(skus)}: {skus[:5]}\n{usage[:60]}"
+            )
         sku = skus[0]
         dimensions = [
             dim for term in data["terms"]["OnDemand"][sku].values() for dim in term["priceDimensions"].values()
@@ -166,13 +208,17 @@ def refresh(region: str) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--region", default="us-east-1")
+    parser.add_argument("--region", choices=sorted(REGION_PREFIX), action="append")
+    parser.add_argument("--print", action="store_true", dest="echo", help="also print the tables")
     args = parser.parse_args()
-    table = refresh(args.region)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUT_DIR / f"{args.region}.json"
-    path.write_text(json.dumps(table, indent=2) + "\n", encoding="utf-8")
-    print(f"wrote {path} ({len(table['items'])} prices, pricing_as_of {table['pricing_as_of']})")
+    for region in args.region or sorted(REGION_PREFIX):
+        table = refresh(region)
+        path = OUT_DIR / f"{region}.json"
+        path.write_text(json.dumps(table, indent=2) + "\n", encoding="utf-8")
+        print(f"wrote {path} ({len(table['items'])} prices, pricing_as_of {table['pricing_as_of']})")
+        if args.echo:
+            print(f"PRICES {region} {json.dumps(table, separators=(',', ':'))}")
     return 0
 
 

@@ -20,6 +20,7 @@ from cloudpilot_ai.analysis.detect_infra import (
     detect_config_files,
     detect_dockerfiles,
     detect_env,
+    detect_files_outside_the_commit,
     detect_k8s_images,
     detect_static,
 )
@@ -28,6 +29,7 @@ from cloudpilot_ai.analysis.detect_lang import (
     detect_jvm,
     detect_node,
     detect_other,
+    detect_procfile,
     detect_python,
 )
 from cloudpilot_ai.analysis.facts import Facts
@@ -135,6 +137,7 @@ def analyze_repository_with_trace(
             detect_jvm,
             detect_go,
             detect_other,
+            detect_procfile,
         ):
             detector(facts)
 
@@ -155,6 +158,7 @@ def analyze_repository_with_trace(
         detect_k8s_images(facts)
         detect_static(facts)
         detect_config_files(facts)
+        detect_files_outside_the_commit(facts)
 
         task.output = {
             "dockerfiles": sum(1 for service in facts.services.values() if service.dockerfile),

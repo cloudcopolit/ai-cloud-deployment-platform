@@ -87,7 +87,7 @@ export function buildSteps(plan: ArchitecturePlan, ctx: BuildContext): BuildStep
   steps.push({
     kind: 'gate',
     text: 'Stopped for human approval',
-    detail: 'Nothing is created in AWS until an ADMIN or OWNER approves the exact Terraform plan.'
+    detail: 'Nothing is created in AWS until an ADMIN or OWNER approves the exact plan.'
   })
   return steps
 }

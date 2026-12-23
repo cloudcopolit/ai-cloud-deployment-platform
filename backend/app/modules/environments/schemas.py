@@ -1,0 +1,144 @@
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
+from app.modules.environments.settings import EnvironmentSettings, Size
+
+ENVIRONMENT_NAME = r"^[a-z][a-z0-9-]{0,18}[a-z0-9]$"
+VARIABLE_NAME = r"^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+DOMAIN_NAME = r"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+# Set by the deployment itself; a customer value would silently break the application.
+RESERVED_VARIABLES = frozenset({"PORT"})
+
+
+class EnvironmentCreateRequest(BaseModel):
+    name: str = Field(..., pattern=ENVIRONMENT_NAME)
+    size: Size = "development"
+    aws_account_id: UUID | None = None
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
+class EnvironmentUpdateRequest(BaseModel):
+    aws_account_id: UUID | None = None
+    settings: dict[str, Any] | None = None
+    protected: bool | None = None
+
+
+class EstimateRequest(BaseModel):
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
+class EstimateLine(BaseModel):
+    part: str
+    monthly_usd: float
+    basis: str
+
+
+class EstimateRead(BaseModel):
+    """Before any plan: the plan of a deployment prices what OpenTofu will really create."""
+
+    region: str
+    database: str | None
+    monthly_usd: float
+    lines: list[EstimateLine]
+    pricing_as_of: str
+
+
+class SizeRead(BaseModel):
+    size: Size
+    settings: EnvironmentSettings
+    monthly_usd: float
+
+
+class EnvironmentRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    project_id: UUID
+    aws_account_id: UUID | None = None
+    name: str
+    size: Size
+    settings: EnvironmentSettings
+    protected: bool
+    created_at: datetime
+    updated_at: datetime
+    # settings that reach AWS with the next deployment
+    pending_settings: list[str] = []
+    # destroy is possible, and needed before the environment can be removed
+    has_infrastructure: bool = False
+    # what runs there now
+    url: str | None = None
+    live_deployment_id: UUID | None = None
+    latest_deployment_id: UUID | None = None
+    latest_deployment_status: str | None = None
+
+
+# ───────────────────────── variables ─────────────────────────
+class VariableWrite(BaseModel):
+    name: str = Field(..., pattern=VARIABLE_NAME)
+    kind: Literal["plain", "secret"]
+    # SecretStr for both kinds: a value never shows up in logs or validation errors
+    value: SecretStr = Field(..., max_length=16_384)
+
+    @field_validator("name")
+    @classmethod
+    def _not_reserved(cls, value: str) -> str:
+        if value in RESERVED_VARIABLES:
+            raise ValueError(f"{value} is set by CloudPilot.")
+        return value
+
+
+class VariablesUpdateRequest(BaseModel):
+    set: list[VariableWrite] = Field(default_factory=list, max_length=200)
+    remove: list[str] = Field(default_factory=list, max_length=200)
+
+    @field_validator("set")
+    @classmethod
+    def _once(cls, values: list[VariableWrite]) -> list[VariableWrite]:
+        if len({v.name for v in values}) != len(values):
+            raise ValueError("Each variable can appear once.")
+        return values
+
+
+class VariableRead(BaseModel):
+    """A secret shows its name and when it changed, never its value."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    kind: Literal["plain", "secret"]
+    plain_value: str | None = None
+    updated_at: datetime
+
+
+class VariablesRead(BaseModel):
+    variables: list[VariableRead]
+    # names the analyzed code reads that have no value here yet
+    missing: list[str]
+    # the running release was made with older values: deploy to apply the change
+    pending: bool
+
+
+# ───────────────────────── domain ─────────────────────────
+class DomainRequest(BaseModel):
+    name: str = Field(..., pattern=DOMAIN_NAME, max_length=253)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _lowercase(cls, value: object) -> object:
+        return value.strip().lower().rstrip(".") if isinstance(value, str) else value
+
+
+class DnsRecord(BaseModel):
+    purpose: Literal["certificate", "traffic"]
+    name: str
+    type: Literal["CNAME"] = "CNAME"
+    value: str
+
+
+class DomainRead(BaseModel):
+    name: str
+    status: Literal["PENDING_VALIDATION", "ISSUED", "FAILED"]
+    records: list[DnsRecord]

@@ -15,4 +15,4 @@ concurrency:
 
 jobs:
   security:
-    uses: Yousefa7medmaher/reusable-workflows/.github/workflows/security-scan.yml@main
+    uses: Yousefa7medmaher/reusable-workflows/.github/workflows/security-scan.yml@99c4d2ad9bdd561a07f432379183b509f38c7ee4 # main, 2026-12-22

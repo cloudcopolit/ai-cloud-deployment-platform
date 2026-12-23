@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from cloudpilot_ai.architecture import (
@@ -5,12 +6,15 @@ from cloudpilot_ai.architecture import (
     ClarificationNeeded,
     clarify_workload,
     edit_architecture_turn,
-    recommend_architecture,
+    propose_architecture,
 )
+from cloudpilot_ai.automation import WEB_APP
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, WorkloadProfile
 from cloudpilot_ai.deployment import (
+    DeploymentArtifact,
     build_ansible_artifact,
     build_deployment_artifact,
+    build_stack_artifact,
     build_terraform_artifact,
 )
 from cloudpilot_ai.prototype.architect import run_architecture_agent
@@ -93,7 +97,7 @@ def generate_architecture_proposal(
     )
     if settings.architect_automated_archetypes or wp is not None:
         gw = build_gateway()
-        plan = recommend_architecture(
+        plan = propose_architecture(
             report,
             source_analysis_id=analysis.id,
             region=wp.region if wp is not None else request.region,
@@ -293,21 +297,9 @@ def edit_architecture_version(
         llm=gw if gw.available else None,
         use_sam=request.use_sam,
     )
-    eff_format = "sam" if request.use_sam else request.format
-    stack_name = f"{project.slug}-stack" if hasattr(project, "slug") else "cloudpilot-app"
-    if eff_format == "terraform":
-        artifact = build_terraform_artifact(
-            turn.plan, stack_name=stack_name, network_mode=request.network_mode
-        )
-    elif eff_format == "ansible":
-        artifact = build_ansible_artifact(turn.plan, stack_name=stack_name)
-    else:
-        artifact = build_deployment_artifact(
-            turn.plan,
-            stack_name=stack_name,
-            use_sam=(eff_format == "sam"),
-            network_mode=request.network_mode,
-        )
+    artifact = _artifact(
+        turn.plan, "sam" if request.use_sam else request.format, request.network_mode
+    )
 
     max_ver = (
         db.scalar(
@@ -349,6 +341,24 @@ def edit_architecture_version(
     )
 
 
+def _artifact(
+    plan: ArchitecturePlan, format: str, network_mode: Literal["managed", "external"]
+) -> DeploymentArtifact:
+    """The infrastructure as code of a plan. What CloudPilot deploys itself is always exported as
+    the stack it really runs, whatever format was asked for; the answer names its format."""
+    if plan.archetype == WEB_APP and plan.automated:
+        return build_stack_artifact(plan)
+    if format == "terraform":
+        return build_terraform_artifact(
+            plan, stack_name="cloudpilot-app", network_mode=network_mode
+        )
+    if format == "ansible":
+        return build_ansible_artifact(plan, stack_name="cloudpilot-app")
+    return build_deployment_artifact(
+        plan, stack_name="cloudpilot-app", use_sam=format == "sam", network_mode=network_mode
+    )
+
+
 def get_architecture_template(
     db: Session,
     architecture_id: UUID,
@@ -362,23 +372,11 @@ def get_architecture_template(
     """Phase 4: Generate & validate CFN/SAM/Terraform for an ArchitectureVersion."""
     version_read = get_architecture_version(db, architecture_id, version_number, user)
     plan = ArchitecturePlan.model_validate(version_read.architecture_data, strict=False)
-    mode = "external" if network_mode == "external" else "managed"
-    eff_format = "sam" if use_sam else format
-    if eff_format == "terraform":
-        artifact = build_terraform_artifact(
-            plan,
-            stack_name="cloudpilot-app",
-            network_mode=mode,  # type: ignore[arg-type]
-        )
-    elif eff_format == "ansible":
-        artifact = build_ansible_artifact(plan, stack_name="cloudpilot-app")
-    else:
-        artifact = build_deployment_artifact(
-            plan,
-            stack_name="cloudpilot-app",
-            use_sam=(eff_format == "sam"),
-            network_mode=mode,  # type: ignore[arg-type]
-        )
+    artifact = _artifact(
+        plan,
+        "sam" if use_sam else format,
+        "external" if network_mode == "external" else "managed",
+    )
     return ArchitectureTemplateResponse(
         format=artifact.format,
         stack_name=artifact.stack_name,

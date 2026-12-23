@@ -1,0 +1,39 @@
+name: AWS prices
+
+# Refreshes the price tables architectures and plans are costed with
+# (ai/src/cloudpilot_ai/architecture/prices) from the public AWS Price List. Read-only: the new
+# tables are printed in the log; a person reviews and commits them.
+
+on:
+  push:
+    branches: ["feat/**"]
+    paths:
+      - scripts/refresh_aws_prices.py
+      - .github/workflows/aws-prices.yml
+  schedule:
+    - cron: "13 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-prices-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    name: Read the public price list
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Refresh every region
+        run: python3 scripts/refresh_aws_prices.py --print
+
+      - name: Show what changed
+        run: git --no-pager diff --stat -- ai/src || true

@@ -116,80 +116,76 @@ stateDiagram-v2
 ```
 Version statuses are 💡 proposals (`architecture_versions.status` is an unconstrained string in the ERD).
 
-## 5. Connect an AWS account 📋💡
+## 5. Connect an AWS account
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant U as User (ADMIN+)
+    participant U as Admin
     participant API
-    participant DB
-    participant STS as AWS STS
-    participant C as Customer account
-    U->>API: POST /teams/{id}/aws-accounts {aws_account_id, region}
-    API->>DB: INSERT aws_accounts (PENDING_VERIFICATION, external_id=random)
-    API-->>U: role template (trust CloudPilot principal + ExternalId condition)
-    U->>C: creates IAM role from template
-    U->>API: POST /aws-accounts/{id}/verify {role_arn}
-    API->>DB: authorize aws_accounts/{id} against the caller's team
-    API->>API: validate allowed partition, expected CloudPilot IAM role, and account ID matches the authorized record
-    API->>STS: AssumeRole(role_arn, ExternalId)
-    alt success
-        STS-->>API: short-lived credentials (memory only)
-        API->>DB: status ACTIVE, last_verified_at
-    else denied
-        API->>DB: status VERIFICATION_FAILED
+    participant C as Customer's AWS account
+    U->>API: Add the account number and region
+    API-->>U: CloudFormation stack: roles, boundary, private bucket, build project
+    U->>C: Create the stack (one click, or one command)
+    loop while the page is open
+        API->>C: Assume the role with the External ID
+        API->>C: Assume it without the External ID
     end
+    Note over API,C: ACTIVE only when the first succeeds and the second is denied
 ```
+
 No access keys are ever collected or stored.
 
-## 6. Deployment (Phase 2) 📋💡
+## 6. Deployment
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant U as User (ADMIN+)
+    participant U as Admin
     participant API
-    participant DB
-    participant W as Worker
-    participant TF as Terraform runner (sandbox)
-    participant AWS as Customer AWS
-    U->>API: POST /projects/{id}/deployments {architecture_version, aws_account, commit}
-    API->>DB: guard: version APPROVED, account ACTIVE, no active deployment, monthly quota
-    API->>DB: INSERT deployments (QUEUED) + planned deployment_steps
-    API-->>U: 202
-    W->>DB: claim → RUNNING
-    W->>TF: generate Dockerfile + Terraform from plan
-    W->>DB: step results (GENERATE_*, BUILD, PUSH_IMAGE …)
-    W->>TF: terraform init / plan (AssumeRole)
-    TF->>AWS: read-only plan
-    W->>DB: step PLAN_REVIEW → deployment awaits approval
-    U->>API: POST /deployments/{id}/approve  ← human gate
-    API->>DB: INSERT approvals (APPROVED, approved_by)
-    W->>TF: terraform apply
-    TF->>AWS: create resources
-    W->>DB: INSERT infrastructure_resources and step results
-    W->>AWS: health check
-    W->>DB: status SUCCESS | FAILED (failing step + error_code)
+    participant W as Worker (internet)
+    participant R as Runner (AWS role)
+    participant AWS as Customer's account
+    U->>API: Deploy this version to this environment
+    API->>API: Preflight: account, design, variables, access list
+    W->>W: Download the commit, add the generated Dockerfile
+    W->>AWS: Upload through a presigned address
+    R->>AWS: Build the image with CodeBuild
+    R->>AWS: OpenTofu plan, policy checks, monthly cost
+    R-->>U: Plan and its hash, waiting for approval
+    U->>API: Approve this hash
+    U->>API: Apply
+    R->>AWS: Apply exactly the approved plan file
+    R->>AWS: Release command once, then a rolling update
+    W->>AWS: Open the public address
+    W-->>U: SUCCESS, or FAILED with the step and its log
 ```
 
-Proposed ordered `step_type` values 💡: `VALIDATE_PLAN` → `GENERATE_DOCKERFILE` → `BUILD_IMAGE` → `PUSH_IMAGE` → `GENERATE_TERRAFORM` → `TERRAFORM_INIT` → `TERRAFORM_PLAN` → `AWAIT_APPROVAL` → `TERRAFORM_APPLY` → `HEALTH_CHECK` → `FINALIZE`. Terraform **state lives in the customer's own S3 bucket** (ADR‑013), never in PostgreSQL.
+A repeat deployment of an image skips the source and build steps. Promote and roll back are this sequence from the plan onwards.
 
-## 7. Deployment status machine 📋
+## 7. Deployment states
 
 ```mermaid
 stateDiagram-v2
-    [*] --> QUEUED
-    QUEUED --> RUNNING
-    QUEUED --> CANCELLED
-    RUNNING --> SUCCESS
-    RUNNING --> FAILED
-    RUNNING --> CANCELLED
-    FAILED --> [*]: user may start a RETRY deployment
+    [*] --> SOURCE_QUEUED: from the repository
+    [*] --> QUEUED: from an image
+    SOURCE_QUEUED --> FETCHING_SOURCE
+    FETCHING_SOURCE --> QUEUED
+    QUEUED --> BUILDING
+    BUILDING --> PLANNING
+    QUEUED --> PLANNING
+    PLANNING --> AWAITING_APPROVAL
+    PLANNING --> BLOCKED: policy
+    AWAITING_APPROVAL --> APPLY_QUEUED
+    AWAITING_APPROVAL --> CANCELLED: rejected
+    APPLY_QUEUED --> APPLYING
+    APPLYING --> VERIFY_QUEUED
+    VERIFY_QUEUED --> VERIFYING
+    VERIFYING --> SUCCESS
     SUCCESS --> [*]
-    CANCELLED --> [*]
 ```
-`trigger_type`: `MANUAL`, `AUTO` (push to deployment branch), `RETRY`, `HEALING`. Step status: `QUEUED, RUNNING, SUCCESS, FAILED, SKIPPED`.
+
+Any running state can end in `FAILED`, or in `TIMED_OUT` when its process stops reporting. `CANCELLED` is possible while a deployment waits, until apply starts; a running build or plan cannot be interrupted yet. Destroying is a deployment of its own: `DESTROY_QUEUED → DESTROYING → DESTROYED | DESTROY_FAILED`.
 
 ## 8. Monitoring → incident → self-healing (Phase 3) 📋💡
 

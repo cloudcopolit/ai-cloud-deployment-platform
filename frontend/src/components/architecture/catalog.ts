@@ -15,6 +15,7 @@ const CATALOG: Record<string, Entry> = {
   waf: { label: 'AWS WAF', zone: 'edge', icon: 'waf' },
   acm: { label: 'Certificate Manager', zone: 'edge', icon: 'acm' },
   alb: { label: 'Application Load Balancer', zone: 'ingress', icon: 'alb' },
+  nlb: { label: 'Internal load balancer', zone: 'ingress', icon: 'alb' },
   ecs_service: { label: 'ECS on Fargate', zone: 'compute', icon: 'ecs_service' },
   lambda: { label: 'Lambda', zone: 'compute', icon: 'lambda' },
   rds: { label: 'RDS', zone: 'data', icon: 'rds' },
@@ -49,7 +50,7 @@ export function describe(component: PlanComponent): NodeInfo {
   return { label: entry.label, service: icon?.title ?? entry.label, zone: entry.zone, iconSrc: icon?.src ?? null }
 }
 
-export const ENTRY_TYPES = new Set(['route53', 'cloudfront', 'api_gateway', 'alb'])
+export const ENTRY_TYPES = new Set(['route53', 'cloudfront', 'api_gateway', 'alb', 'nlb'])
 
 export type Edge = { from: string; to: string; kind: 'request' | 'dependency' }
 

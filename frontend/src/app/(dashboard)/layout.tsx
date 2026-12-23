@@ -10,6 +10,9 @@ import { GitHubAccessSchema, ProjectSchema, TeamSchema } from '@/lib/api/schemas
 import { getCurrentUser } from '@/lib/session'
 import { DashboardSidebar } from './_components/dashboard-sidebar'
 
+// a customer's pages are never for search engines
+export const metadata = { robots: { index: false, follow: false } }
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-svh bg-background text-foreground">

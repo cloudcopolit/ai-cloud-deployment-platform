@@ -1,5 +1,6 @@
-"""Worker process: `python -m app.jobs.worker`. Claims QUEUED jobs one at a time, sweeps
-stale ones, and stops cleanly on SIGTERM/SIGINT (the current job finishes first)."""
+"""Worker process: `python -m app.jobs.worker`. Claims analysis jobs and the deployment steps that
+need the internet, one at a time, sweeps stale ones, and stops cleanly on SIGTERM/SIGINT (the
+current job finishes first)."""
 
 from __future__ import annotations
 
@@ -14,7 +15,10 @@ import uuid
 from app.core.config import settings
 from app.core.logging import configure_logging
 from app.db.session import SessionLocal
-from app.integrations.github_app import get_github_client
+from app.deploy import jobs as deploy_jobs
+from app.deploy.runner import keep_alive
+from app.integrations.github_app import GitHubClient, get_github_client
+from app.jobs import deployments
 from app.jobs.queue import claim_next, sweep
 from app.jobs.runner import execute
 
@@ -24,6 +28,23 @@ SWEEP_EVERY_S = 15
 
 def worker_id() -> str:
     return f"{socket.gethostname()[:30]}-{os.getpid()}-{uuid.uuid4().hex[:6]}"
+
+
+def _run_deployment_step(me: str, github: GitHubClient) -> bool:
+    """At most one step of one deployment. People are waiting for these, so they come first."""
+    with SessionLocal() as db:
+        claimed = deploy_jobs.claim(db, me, deploy_jobs.WORKER_JOBS)
+    if claimed is None:
+        return False
+    deployment_id, action = claimed
+    logger.info("job_claimed", extra={"context": {"job_id": str(deployment_id), "step": action}})
+    finish = keep_alive(deployment_id, me)
+    try:
+        with SessionLocal() as db:
+            deployments.execute(db, deployment_id, action, github)
+    finally:
+        finish()
+    return True
 
 
 def run(stop: threading.Event, *, once: bool = False) -> int:
@@ -40,6 +61,11 @@ def run(stop: threading.Event, *, once: bool = False) -> int:
             if swept.requeued or swept.timed_out or swept.cancelled:
                 logger.info("sweep", extra={"context": swept.__dict__})
             last_sweep = time.monotonic()
+        if _run_deployment_step(me, github):
+            processed += 1
+            if once:
+                break
+            continue
         with SessionLocal() as db:
             job_id = claim_next(db, me)
         if job_id is None:

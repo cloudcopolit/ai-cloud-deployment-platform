@@ -1,254 +1,297 @@
-"""Pure units behind deployments: policy, plan cost, onboarding permissions, health check,
-output sanitising, two-runner exclusivity, rate limits (ADR-026..033)."""
+"""Pure parts of a deployment: the source archive, the build recipe, the onboarding permissions,
+the health check, and what is removed from logs."""
 
 from __future__ import annotations
 
+import io
 import json
+import tarfile
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
-from cloudpilot_ai.architecture.pricing import load_prices
+from cloudpilot_ai.contracts import AnalysisReport
 from fastapi.testclient import TestClient
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.errors import RateLimited
+from app.core.errors import BadRequest, RateLimited
 from app.core.ratelimit import hit
 from app.db.session import SessionLocal
-from app.deploy import policy, verify
-from app.deploy.onboarding import OnboardingNames, render_template
+from app.deploy import source, verify
+from app.deploy.onboarding import BUILDSPEC, OnboardingNames, render_template
+from app.deploy.recipe import recipe_for, release_command
 from app.deploy.tofu import sanitize
 from app.models import RateLimitBucket
 from tests.factories import headers_for, make_team, make_user
-from tests.test_deployments_api import MY_IP, deploy_enabled, plan_json  # noqa: F401 (autouse)
+from tests.fakes import tar_gz
 
-DID = str(uuid.UUID(int=5))
-
-
-def checks(plan: dict, **kw: object) -> dict[str, bool]:
-    args = {
-        "region": "us-east-1",
-        "deployment_id": DID,
-        "ingress_cidrs": [MY_IP],
-        "monthly_cost": 50.0,
-        "monthly_cap": 100.0,
-    } | kw
-    return {c.id: c.passed for c in policy.check_plan(plan, **args)}  # type: ignore[arg-type]
+SHA = "c" * 40
 
 
-def test_a_clean_plan_passes_every_check() -> None:
-    assert all(checks(plan_json(DID)).values())
+# ───────────────────────── source archive ─────────────────────────
+def write(path: Path, members: list[tarfile.TarInfo | tuple[str, str]]) -> Path:
+    with tarfile.open(path, "w:gz") as archive:
+        for member in members:
+            if isinstance(member, tarfile.TarInfo):
+                archive.addfile(member)
+            else:
+                info = tarfile.TarInfo(member[0])
+                info.size = len(member[1])
+                archive.addfile(info, io.BytesIO(member[1].encode()))
+    return path
 
 
-def _public_rule(**after: object) -> dict:
-    return {
-        "address": "aws_vpc_security_group_ingress_rule.alb_http_public[0]",
-        "mode": "managed",
-        "type": "aws_vpc_security_group_ingress_rule",
-        "change": {
-            "actions": ["create"],
-            "after": {
-                "cidr_ipv4": "0.0.0.0/0",
-                "ip_protocol": "tcp",
-                "from_port": 80,
-                "to_port": 80,
-            }
-            | after,
-        },
+def link(name: str, target: str, kind: bytes = tarfile.SYMTYPE) -> tarfile.TarInfo:
+    info = tarfile.TarInfo(name)
+    info.type, info.linkname = kind, target
+    return info
+
+
+def names(path: Path) -> list[str]:
+    with tarfile.open(path) as archive:
+        return archive.getnames()
+
+
+def test_generated_files_replace_the_repositorys_own(tmp_path: Path) -> None:
+    upstream = tmp_path / "in.tar.gz"
+    upstream.write_bytes(tar_gz({"app.py": "x", "Dockerfile": "FROM old"}, "acme-app-1"))
+    packed = source.pack(upstream, tmp_path / "out.tar.gz", {"Dockerfile": "FROM new"})
+    with tarfile.open(tmp_path / "out.tar.gz") as archive:
+        assert sorted(archive.getnames()) == ["Dockerfile", "app.py"]
+        dockerfile = archive.extractfile("Dockerfile")
+        assert dockerfile is not None
+        assert dockerfile.read() == b"FROM new"
+    assert packed.files == 2
+    again = source.pack(upstream, tmp_path / "again.tar.gz", {"Dockerfile": "FROM new"})
+    assert again.sha256 == packed.sha256  # the same input gives the same bytes
+
+
+def test_links_and_devices_cannot_leave_the_archive(tmp_path: Path) -> None:
+    upstream = write(
+        tmp_path / "in.tar.gz",
+        [
+            ("top/ok.txt", "ok"),
+            link("top/inside", "ok.txt"),
+            link("top/a/up", "../ok.txt"),
+            link("top/absolute", "/etc/passwd"),
+            link("top/outside", "../../etc/passwd"),
+            link("top/hard", "top/ok.txt", tarfile.LNKTYPE),
+            link("top/device", "", tarfile.CHRTYPE),
+        ],
+    )
+    source.pack(upstream, tmp_path / "out.tar.gz", {})
+    assert names(tmp_path / "out.tar.gz") == ["ok.txt", "inside", "a/up"]
+
+
+@pytest.mark.parametrize("name", ["top/../../evil", "top//etc/cron.d/x"])
+def test_a_path_that_leaves_its_folder_stops_everything(tmp_path: Path, name: str) -> None:
+    upstream = write(tmp_path / "in.tar.gz", [(name, "x")])
+    with pytest.raises(source.UnsafeArchive):
+        source.pack(upstream, tmp_path / "out.tar.gz", {})
+
+
+def test_a_generated_file_stays_inside_too(tmp_path: Path) -> None:
+    upstream = write(tmp_path / "in.tar.gz", [("top/a", "x")])
+    with pytest.raises(source.UnsafeArchive):
+        source.pack(upstream, tmp_path / "out.tar.gz", {"../Dockerfile": "FROM x"})
+
+
+def test_there_is_a_limit_to_the_number_of_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(source, "MAX_FILES", 2)
+    upstream = write(tmp_path / "in.tar.gz", [(f"top/{i}", "x") for i in range(3)])
+    with pytest.raises(source.UnsafeArchive, match="more than 2 files"):
+        source.pack(upstream, tmp_path / "out.tar.gz", {})
+
+
+# ───────────────────────── build recipe ─────────────────────────
+def report(**service: Any) -> AnalysisReport:
+    values = {
+        "name": "web",
+        "path": "apps/web",
+        "service_type": "web",
+        "port": 3000,
+        "has_dockerfile": False,
+        "confidence": 0.9,
+        "evidence": [],
+    } | service
+    generated = {
+        "service": "web",
+        "path": "apps/web/Dockerfile",
+        "dockerfile": "FROM node\n",
+        "dockerignore": ".git\n",
+        "build_args": ["NEXT_PUBLIC_API", "NEXT_PUBLIC_X"],
+        "release_command": "npm run migrate",
     }
+    return _report(services=[_service(values)], dockerfiles=[_generated(generated)])
 
 
-def test_a_public_deployment_may_open_http_on_the_load_balancer_only() -> None:
-    """ADR-034: 0.0.0.0/0 is allowed on the one public ALB rule, and only when public."""
-    plan = plan_json(DID)
-    plan["resource_changes"].append(_public_rule())
-    assert all(checks(plan, public_ingress=True).values())
-    assert checks(plan)["no_open_ingress"] is False  # the same plan, not public: refused
+def _report(**values: Any) -> AnalysisReport:
+    return AnalysisReport.model_construct(**values)
 
 
-@pytest.mark.parametrize(
-    "tamper",
-    [
-        {"from_port": 22, "to_port": 22},  # another port
-        {"cidr_ipv4": "0.0.0.0/1"},  # another range on the public address
-    ],
-)
-def test_a_public_deployment_still_refuses_anything_wider(tamper: dict) -> None:
-    plan = plan_json(DID)
-    plan["resource_changes"].append(_public_rule(**tamper))
-    assert checks(plan, public_ingress=True)["no_open_ingress"] is False
+def _service(values: dict[str, Any]) -> Any:
+    from cloudpilot_ai.contracts import DetectedService
 
-
-def test_public_does_not_open_other_rules() -> None:
-    plan = plan_json(DID)
-    plan["resource_changes"][2]["change"]["after"].update(cidr_ipv4="0.0.0.0/0")
-    assert checks(plan, public_ingress=True)["no_open_ingress"] is False
-
-
-@pytest.mark.parametrize(
-    ("mutate", "failing"),
-    [
-        (
-            lambda p: p["resource_changes"].append(
-                {
-                    "address": "aws_instance.x",
-                    "mode": "managed",
-                    "type": "aws_instance",
-                    "change": {
-                        "actions": ["create"],
-                        "after": {"tags_all": {"cloudpilot:deployment-id": DID}},
-                    },
-                }
-            ),
-            "allowed_resource_types",
-        ),
-        (
-            lambda p: p["resource_changes"][2]["change"]["after"].update(cidr_ipv4="0.0.0.0/0"),
-            "no_open_ingress",
-        ),
-        (
-            lambda p: p["resource_changes"][2]["change"]["after"].update(
-                cidr_ipv4="198.51.100.9/32"
-            ),
-            "no_open_ingress",
-        ),
-        (
-            lambda p: p["resource_changes"][0]["change"]["after"].update(tags_all={}),
-            "deployment_tag",
-        ),
-        (
-            lambda p: p["resource_changes"][5]["change"]["after"].update(
-                instance_class="db.r6g.4xlarge"
-            ),
-            "size_caps",
-        ),
-        (lambda p: p["variables"]["region"].update(value="eu-west-1"), "region"),
-        (
-            lambda p: p["resource_changes"].append(
-                {
-                    "address": "aws_iam_role_policy.x",
-                    "mode": "managed",
-                    "type": "aws_iam_role_policy",
-                    "change": {
-                        "actions": ["create"],
-                        "after": {
-                            "policy": json.dumps(
-                                {"Statement": [{"Action": "s3:*", "Resource": "*"}]}
-                            )
-                        },
-                    },
-                }
-            ),
-            "no_iam_wildcards",
-        ),
-    ],
-)
-def test_each_policy_catches_its_violation(mutate, failing: str) -> None:
-    plan = plan_json(DID)
-    mutate(plan)
-    result = checks(plan)
-    assert result[failing] is False
-    assert [k for k, v in result.items() if not v] == [failing]
-
-
-def test_cost_cap_blocks_expensive_plans() -> None:
-    assert checks(plan_json(DID), monthly_cost=150.0)["monthly_cost_cap"] is False
-
-
-def test_plan_cost_uses_the_price_table() -> None:
-    prices = load_prices("us-east-1")
-    cost = policy.plan_cost(plan_json(DID), prices)
-    assert cost["pricing_as_of"] == prices.pricing_as_of
-    items = {line["item"]: line["monthly_usd"] for line in cost["lines"]}
-    expected_rds = round(
-        prices["rds_postgres_t4g_micro_hour"].usd * 730 + 20 * prices["rds_gp3_gb_month"].usd, 2
+    fields = {k: v for k, v in values.items() if k in DetectedService.model_fields}
+    return DetectedService.model_construct(
+        **{**{"metadata": {}, "health_endpoint": None}, **fields}
     )
-    assert items["aws_db_instance.this"] == pytest.approx(expected_rds, abs=0.01)
-    assert items["public IPv4 addresses"] == pytest.approx(
-        3 * prices["public_ipv4_hour"].usd * 730, abs=0.01
-    )
-    assert cost["monthly_total"] == pytest.approx(sum(items.values()), abs=0.01)
 
 
-def test_summary_counts_actions() -> None:
-    s = policy.summarize(plan_json(DID))
-    assert (s.add, s.change, s.destroy) == (9, 0, 0)
+def _generated(values: dict[str, Any]) -> Any:
+    from cloudpilot_ai.contracts import GeneratedDockerfile
+
+    return GeneratedDockerfile.model_construct(**values)
 
 
-def test_onboarding_permissions_cannot_escalate() -> None:
-    names = OnboardingNames(account_id="333888905249", suffix="ab12cd34")
-    doc = json.loads(
-        render_template(
-            names,
-            external_id="cp-x" * 10,
-            platform_principal_arn="arn:aws:iam::333888905249:user/p",
-            region="us-east-1",
-        )
-    )
-    statements = doc["Resources"]["DeployBoundary"]["Properties"]["PolicyDocument"]["Statement"]
-    by_sid = {s["Sid"]: s for s in statements}
-    # new roles must carry the same boundary, and live under /cloudpilot/
-    create = by_sid["TaskRolesUnderPathWithBoundary"]
-    assert create["Condition"] == {"StringEquals": {"iam:PermissionsBoundary": names.boundary_arn}}
-    assert create["Resource"].endswith(":role/cloudpilot/*")
-    assert by_sid["PassTaskRolesToEcsOnly"]["Condition"] == {
+def test_a_generated_dockerfile_travels_with_the_source() -> None:
+    values = {"NEXT_PUBLIC_API": "https://api.example.com", "SECRET_LOOKING": "no"}
+    recipe = recipe_for(report(), "web", commit_sha=SHA, variables=values)
+    assert recipe["context"] == "apps/web"
+    assert recipe["dockerfile"] == "apps/web/Dockerfile"
+    assert set(recipe["files"]) == {"apps/web/Dockerfile", "apps/web/.dockerignore"}
+    assert recipe["build_args"] == {"NEXT_PUBLIC_API": "https://api.example.com"}
+    assert recipe["tag"].startswith("c" * 12 + "-")
+    assert release_command(report(), "web") == "npm run migrate"
+    assert release_command(report(), "other") is None
+
+
+def test_the_tag_changes_with_what_goes_into_the_image() -> None:
+    def tag(**variables: str) -> str:
+        return str(recipe_for(report(), "web", commit_sha=SHA, variables=variables)["tag"])
+
+    assert tag() == tag(UNRELATED="1")
+    assert tag() != tag(NEXT_PUBLIC_API="https://other.example.com")
+
+
+def test_the_repositorys_own_dockerfile_is_used_as_it_is() -> None:
+    own = report(has_dockerfile=True, metadata={"dockerfile": "apps/web/Dockerfile"})
+    recipe = recipe_for(own, "web", commit_sha=SHA, variables={})
+    assert (recipe["context"], recipe["files"]) == ("apps/web", {})
+    shared = report(has_dockerfile=True, metadata={"dockerfile": "docker/web.Dockerfile"})
+    assert recipe_for(shared, "web", commit_sha=SHA, variables={})["context"] == "docker"
+    root = report(has_dockerfile=True, path=".", metadata={})
+    recipe = recipe_for(root, "web", commit_sha=SHA, variables={})
+    assert (recipe["context"], recipe["dockerfile"]) == (".", "Dockerfile")
+
+
+def test_a_recipe_needs_a_service_and_a_dockerfile() -> None:
+    with pytest.raises(BadRequest, match="no service named"):
+        recipe_for(report(), "api", commit_sha=SHA, variables={})
+    nothing = _report(services=report().services, dockerfiles=[])
+    with pytest.raises(BadRequest, match="no Dockerfile"):
+        recipe_for(nothing, "web", commit_sha=SHA, variables={})
+
+
+# ───────────────────────── onboarding ─────────────────────────
+def template() -> dict[str, Any]:
+    document: dict[str, Any] = json.loads(render_template())
+    return document
+
+
+def statements() -> dict[str, dict[str, Any]]:
+    policy = template()["Resources"]["DeployBoundary"]["Properties"]["PolicyDocument"]
+    return {s["Sid"]: s for s in policy["Statement"]}
+
+
+def test_the_permissions_fit_in_one_managed_policy() -> None:
+    policy = template()["Resources"]["DeployBoundary"]["Properties"]["PolicyDocument"]
+    text = json.dumps(policy, separators=(",", ":"))
+    assert len(text) < 5_500  # AWS allows 6,144 after the names are filled in
+
+
+def test_the_deploy_role_cannot_give_itself_more() -> None:
+    by_sid = statements()
+    role = by_sid["RolesWithBoundary"]
+    assert "iam:PermissionsBoundary" in role["Condition"]["StringEquals"]
+    for sid in ("RolesWithBoundary", "Roles", "OnlyTheEcsManagedPolicy", "PassRolesToEcsOnly"):
+        assert by_sid[sid]["Resource"]["Fn::Sub"].endswith(":role/cloudpilot/*")
+    names_ = OnboardingNames("333888905249", "ab12cd34")
+    # its own role, the build role and the boundary live where it has no permission
+    assert ":role/cloudpilot-onboarding/" in names_.role_arn
+    resources = template()["Resources"]
+    for name in ("DeployRole", "BuildRole", "DeployBoundary"):
+        assert resources[name]["Properties"]["Path"] == "/cloudpilot-onboarding/"
+    for statement in by_sid.values():
+        actions = statement["Action"]
+        actions = [actions] if isinstance(actions, str) else actions
+        assert not {"*", "iam:*"} & set(actions)
+        assert not any("Policy" in a and "Version" in a for a in actions)
+    assert by_sid["PassRolesToEcsOnly"]["Condition"] == {
         "StringEquals": {"iam:PassedToService": "ecs-tasks.amazonaws.com"}
     }
-    assert by_sid["OnlyTheEcsExecutionManagedPolicy"]["Condition"]["ArnEquals"][
-        "iam:PolicyARN"
-    ].endswith("AmazonECSTaskExecutionRolePolicy")
-    # no statement grants iam:* or *:*
-    for s in statements:
-        actions = [s["Action"]] if isinstance(s["Action"], str) else s["Action"]
-        assert "*" not in actions
-        assert "iam:*" not in actions
-    assert all(s.get("Condition") for s in statements if s["Sid"] == "ArchetypeServices")
 
 
-def test_health_check_retries_until_2xx() -> None:
-    answers = iter([502, 503, 200])
+def test_other_resources_of_the_account_are_out_of_reach() -> None:
+    deny = statements()["NeverTouchOtherResources"]
+    assert deny["Effect"] == "Deny"
+    assert deny["Condition"] == {
+        "StringNotEquals": {"aws:ResourceTag/cloudpilot:managed-by": "cloudpilot"}
+    }
+
+
+def test_the_role_answers_only_to_cloudpilot_with_the_external_id() -> None:
+    trust = template()["Resources"]["DeployRole"]["Properties"]["AssumeRolePolicyDocument"]
+    (statement,) = trust["Statement"]
+    assert statement["Principal"] == {"AWS": {"Ref": "PlatformPrincipal"}}
+    assert statement["Condition"] == {"StringEquals": {"sts:ExternalId": {"Ref": "ExternalId"}}}
+
+
+def test_the_build_checks_the_archive_before_it_uses_it() -> None:
+    check, unpack = BUILDSPEC.index("sha256sum -c"), BUILDSPEC.index("tar -xzf")
+    assert check < unpack
+    bucket = template()["Resources"]["StateBucket"]["Properties"]
+    assert bucket["VersioningConfiguration"] == {"Status": "Enabled"}
+    assert all(bucket["PublicAccessBlockConfiguration"].values())
+
+
+# ───────────────────────── health check ─────────────────────────
+def test_health_check_retries_until_the_application_answers() -> None:
+    answers = iter([502, None, 302])
 
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(next(answers), text='{"status":"ok"}')
+        status = next(answers)
+        if status is None:
+            raise httpx.ConnectError("not yet")
+        return httpx.Response(status, text='{"status":"ok"}')
 
     result = verify.http_health(
-        "http://alb/health",
+        "https://x/health",
         timeout_s=60,
         interval_s=1,
         sleep=lambda s: None,
         transport=httpx.MockTransport(handler),
     )
-    assert result.passed
-    assert result.attempts == 3
-    assert (
-        result.log == ["#1 HTTP 502 in 0 ms", "#2 HTTP 503 in 0 ms", "#3 HTTP 200 in 0 ms"]
-        or len(result.log) == 3
-    )
+    assert (result.passed, result.attempts, result.status_code) == (True, 3, 302)
+    assert result.log[1] == "#2 ConnectError"
 
 
 def test_health_check_gives_up_honestly() -> None:
     result = verify.http_health(
-        "http://alb/health",
+        "https://x/health",
         timeout_s=0,
         interval_s=1,
         sleep=lambda s: None,
         transport=httpx.MockTransport(lambda r: httpx.Response(503)),
     )
-    assert not result.passed
-    assert result.status_code == 503
+    assert (result.passed, result.status_code) == (False, 503)
 
 
 def test_tofu_output_is_sanitised() -> None:
     line = "aws_access_key AKIAABCDEFGHIJKLMNOP password=hunter2hunter2 token: abcdefghijkl"
     clean = sanitize(line)
-    assert "AKIAABCDEFGHIJKLMNOP" not in clean
-    assert "hunter2hunter2" not in clean
-    assert "abcdefghijkl" not in clean
+    for part in ("AKIAABCDEFGHIJKLMNOP", "hunter2hunter2", "abcdefghijkl"):
+        assert part not in clean
 
 
+# ───────────────────────── rate limits ─────────────────────────
 def test_rate_limit_counts_per_window_and_says_when_to_retry(db_session: Session) -> None:
     key = f"test:{uuid.uuid4()}"
     now = datetime(2026, 10, 26, 12, 0, 30, tzinfo=UTC)
@@ -280,20 +323,3 @@ def test_ip_rate_limit_answers_429_with_retry_after(
     with SessionLocal() as db:
         db.execute(delete(RateLimitBucket).where(RateLimitBucket.key == "ip:testclient"))
         db.commit()
-
-
-def test_two_runners_never_claim_the_same_deployment(
-    client: TestClient,
-    db_session: Session,
-    fake_github,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from app.deploy import runner
-    from tests.test_deployments_api import _world, plan
-
-    w = _world(client, db_session, fake_github, monkeypatch)
-    plan(client, w)
-    first = runner.claim_next(db_session, "runner-a")
-    second = runner.claim_next(db_session, "runner-b")
-    assert first is not None
-    assert second is None

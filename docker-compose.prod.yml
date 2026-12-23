@@ -43,7 +43,9 @@ services:
   backend:
     <<: *hardening
     tmpfs: [/tmp]
-    environment: *production-env
+    environment:
+      <<: *production-env
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2} # API processes; one serves about 100 requests/s
     ports: !override
       - "${BIND_ADDRESS:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
 

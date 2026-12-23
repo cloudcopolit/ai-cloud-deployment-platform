@@ -409,6 +409,35 @@ class GitHubClient:
                 chunks.append(chunk)
         return b"".join(chunks)
 
+    def download_archive(
+        self, owner: str, name: str, sha: str, destination: Path, max_bytes: int
+    ) -> int:
+        """Save the repository at one commit as a .tar.gz. Returns its size."""
+        if mirror := self._route(owner):
+            return mirror.download_archive(owner, name, sha, destination, max_bytes)
+        if not _SHA.match(sha):
+            raise BadRequest("A full 40-character commit SHA is required.")
+        _, auth = self._auth(owner, name)
+        url = f"{self._api_url}/repos/{owner}/{name}/tarball/{sha}"
+        # GitHub answers with a redirect to a short-lived address on codeload.github.com, which
+        # must not receive our token: httpx drops it when the host changes
+        with (
+            self._http.stream("GET", url, headers=auth, follow_redirects=True) as response,
+            destination.open("wb") as out,
+        ):
+            if response.status_code >= 400:
+                response.read()
+                self._raise_for_status(response, owner, name)
+            total = 0
+            for chunk in response.iter_bytes():
+                total += len(chunk)
+                if total > max_bytes:
+                    raise RepositoryTooLarge(
+                        f"The repository is larger than {max_bytes // 1_000_000} MB."
+                    )
+                out.write(chunk)
+        return total
+
     # ───────────────────────── status ─────────────────────────
     def access_status(self) -> AccessStatus:
         installations: int | None = None

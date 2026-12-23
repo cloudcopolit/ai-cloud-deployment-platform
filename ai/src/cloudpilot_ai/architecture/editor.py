@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import Field
 
 from cloudpilot_ai.architecture.recommender import recompute_cost
+from cloudpilot_ai.automation import WEB_APP, unsupported_parts
 from cloudpilot_ai.aws.policy_rag import retrieve_policies
 from cloudpilot_ai.contracts import (
     ArchitecturePlan,
@@ -653,6 +654,16 @@ def edit_architecture_turn(
         chat_ops=chat_ops,
         canvas_events=list(canvas_events),
     )
+    if applied and updated_plan.archetype == WEB_APP:
+        parts = unsupported_parts(updated_plan)
+        updated_plan = updated_plan.model_copy(update={"automated": not parts})
+        if parts:
+            diff.append(f"CloudPilot cannot deploy this by itself yet: {', '.join(parts)}.")
+        elif any(op.op == "update_config" for op in applied):
+            diff.append(
+                "Sizes and access are chosen per environment: change them in its settings, where "
+                "every deployment reads them."
+            )
     if applied:
         policies = retrieve_policies(
             updated_plan.components,

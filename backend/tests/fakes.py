@@ -4,8 +4,10 @@ httpx.MockTransport, so the real GitHubClient code (auth, paging, errors) still 
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import re
+import tarfile
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -21,6 +23,17 @@ RAW = "https://raw.github.test"
 
 def sha_of(text: str) -> str:
     return hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()
+
+
+def tar_gz(files: dict[str, str], folder: str) -> bytes:
+    """An archive like GitHub's: everything below one folder."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for path, text in files.items():
+            member = tarfile.TarInfo(f"{folder}/{path}")
+            member.size = len(text.encode())
+            archive.addfile(member, io.BytesIO(text.encode()))
+    return buffer.getvalue()
 
 
 @dataclass
@@ -149,6 +162,12 @@ class FakeGitHub:
                     if c["sha"] == commit_match.group(1):
                         return httpx.Response(200, json=c)
             return httpx.Response(422, json={"message": "No commit found for SHA"})
+        archive_match = re.match(r"^/tarball/([0-9a-f]{40})$", rest)
+        if archive_match:
+            files = repo.files.get(archive_match.group(1))
+            if files is None:
+                return httpx.Response(404, json={"message": "Not Found"})
+            return httpx.Response(200, content=tar_gz(files, f"{repo.owner}-{repo.name}-x"))
         tree_match = re.match(r"^/git/trees/([0-9a-f]{40})$", rest)
         if tree_match:
             files = repo.files.get(tree_match.group(1))

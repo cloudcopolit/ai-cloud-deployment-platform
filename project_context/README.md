@@ -5,7 +5,7 @@
 
 ## What CloudPilot is (one paragraph)
 
-CloudPilot connects to a GitHub repository, analyzes the application, proposes an AWS architecture, lets the user review and edit it, and (later) deploys it into the **user's own AWS account** with Terraform. Every commit, architecture version and deployment attempt is recorded, so history stays traceable. It is built for small development teams and startups.
+CloudPilot connects to a GitHub repository, analyzes the application, proposes an AWS architecture with its price, and after a person approves the exact plan builds and runs it in the **customer's own AWS account** with OpenTofu. Every commit, architecture version, approval and deployment is recorded. It is built for small development teams and startups.
 
 ## Reading order
 
@@ -23,17 +23,28 @@ CloudPilot connects to a GitHub repository, analyzes the application, proposes a
 | 08 | [`08-security.md`](08-security.md) | auth, RBAC, AWS access model, untrusted-repo rules, threat list |
 | 09 | [`09-devops-and-deployment.md`](09-devops-and-deployment.md) | local env, Docker, CI, environments, how CloudPilot itself ships |
 | 10 | [`10-testing-strategy.md`](10-testing-strategy.md) | test pyramid, what exists, what to add per module |
-| 11 | [`11-implementation-roadmap.md`](11-implementation-roadmap.md) | ordered, dependency-aware plan from today to the final product |
+| 11 | [`11-implementation-roadmap.md`](11-implementation-roadmap.md) | the first roadmap; replaced by 27 |
 | 12 | [`12-decisions-adr.md`](12-decisions-adr.md) | architectural decisions: accepted vs proposed |
 | 13 | [`13-open-questions-and-risks.md`](13-open-questions-and-risks.md) | what the team must still decide; risk register |
+| 14 | [`14-onprem-host-agent.md`](14-onprem-host-agent.md) | the agent on a customer's own server (design) |
+| 15, 19 | [`15`](15-dockerfile-and-composable-stacks.md), [`19`](19-docker-generator-design.md) | Dockerfile generator and stacks |
+| 18 | [`18-uiux-frontend-guide.md`](18-uiux-frontend-guide.md) | interface rules |
+| 20 | [`20-scale-rag-iac-tools.md`](20-scale-rag-iac-tools.md) | knowledge, blocks and tools for agents (design) |
+| 21 | [`21-coverage-map.md`](21-coverage-map.md) | **what is built, partial, designed or missing** |
+| 22, 23, 24 | [`22`](22-environments-and-cd-pipelines.md), [`23`](23-secrets-management.md), [`24`](24-one-click-integrations.md) | environments and pipelines, secrets, connections |
+| 25, 26 | [`25`](25-scaling-platform-and-apps.md), [`26`](26-host-scaling-and-ha.md) | scaling the platform, applications and hosts |
+| 27, 28 | [`27`](27-implementation-roadmap-2027.md), [`28`](28-fast-delivery-engineering.md) | **the order of work and its gates**, how we work |
+| 30, 31 | [`30`](30-pricing-model.md), [`31`](31-admin-consoles.md) | prices, admin consoles (design) |
+| – | [`batch-reports/`](batch-reports/README.md) | what each batch changed and why |
 
 Supporting material:
 
 | Path | Contents |
 |---|---|
+| [`generated/api-endpoints.md`](generated/api-endpoints.md), [`generated/database-schema.md`](generated/database-schema.md) | **Written from the code**, checked in CI: every endpoint, every table |
 | [`database/erd.md`](database/erd.md) | Mermaid ERD: overview + one diagram per domain (generated from the `.drawio`) |
-| [`database/data-dictionary.md`](database/data-dictionary.md) | Every table & column, types, nullability, constraints (27 tables) |
-| [`database/schema-full.sql`](database/schema-full.sql) | Draft PostgreSQL DDL for the whole target schema |
+| [`database/data-dictionary.md`](database/data-dictionary.md) | Original target design: tables and columns, including domains that are not built |
+| [`database/schema-full.sql`](database/schema-full.sql) | Original draft of the whole target schema |
 | [`diagrams/CloudPilot_ERD.drawio`](diagrams/CloudPilot_ERD.drawio) | Original editable ERD (open in draw.io) |
 | [`contracts/ai-contracts.md`](contracts/ai-contracts.md) | AnalysisReport / ArchitecturePlan / error formats explained |
 | [`contracts/ai_contracts.py`](contracts/ai_contracts.py) | The same contracts as Pydantic v2 code (draft) |
@@ -47,16 +58,6 @@ Supporting material:
 | 💡 **Proposed** | a recommendation made while writing this folder; **not yet agreed by the team** |
 
 Anything marked 💡 is a suggestion to review, not a decision. Decisions live in [`12-decisions-adr.md`](12-decisions-adr.md).
-
-## Where this information came from
-
-Three inputs were read in full:
-
-1. **`backend.zip`** — the FastAPI backend (snapshot; latest file timestamps 2026‑10‑15). 107 files (85 with content, 22 empty). The empty ones include 16 stub files for the four feature modules `analysis`, `deployments`, `projects`, `repositories`, and an empty `.gitignore`.
-2. **`CloudPilot_ERD.drawio`** — 24 tables, 43 relationships, 8 color-coded domains.
-3. **`CloudPilot AI Team — Analysis & Orchestration Implementation Brief`** (PDF, 4 pages).
-
-**Not seen** (so not documented as fact): the AI-layer code, the frontend, the root-level `README`, `ruff.toml`, and the CI workflows. The backend README refers to all of them (`../ruff.toml`, "the AI layer", "root README → Continuous integration"), so they exist somewhere in the monorepo. Where this folder makes assumptions about them it says so.
 
 ## Source-of-truth hierarchy (when documents disagree)
 
@@ -72,44 +73,8 @@ Update the matching file **in the same pull request** as the change:
 
 | You changed… | Update |
 |---|---|
-| a model / migration | `04-database-design.md`, `database/*` (regenerate from models), `01-current-state.md` |
-| an endpoint | `05-api-specification.md` |
+| a model / migration | run `scripts/dev/api-types.sh`; `04-database-design.md` when a rule changes |
+| an endpoint | run `scripts/dev/api-types.sh`; `05-api-specification.md` when a rule changes |
 | an agent contract | `contracts/*`, `06-ai-orchestration.md` |
 | an architectural choice | add an ADR in `12-decisions-adr.md` |
-| finished a roadmap item | tick it in `11-implementation-roadmap.md`, update `01-current-state.md` |
-
-## Folder layout
-
-```
-project_context/
-├── README.md
-├── AGENTS.md                      # rules + workflow for AI assistants
-├── 00-project-overview.md
-├── 01-current-state.md
-├── 02-system-architecture.md
-├── 03-backend-architecture.md
-├── 04-database-design.md
-├── 05-api-specification.md
-├── 06-ai-orchestration.md
-├── 07-workflows-and-sequences.md
-├── 08-security.md
-├── 09-devops-and-deployment.md
-├── 10-testing-strategy.md
-├── 11-implementation-roadmap.md
-├── 12-decisions-adr.md
-├── 13-open-questions-and-risks.md
-├── database/    erd.md · data-dictionary.md · schema-full.sql
-├── diagrams/    CloudPilot_ERD.drawio
-└── contracts/   ai-contracts.md · ai_contracts.py
-```
-
-## What was verified (and what was not)
-
-| Artifact | Verification |
-|---|---|
-| `database/schema-full.sql` | **Executed on PostgreSQL 16.15**: all 27 tables created; one-deployment-branch index, role `CHECK`, approvals exactly-one-subject `CHECK` and `RESTRICT` deletes were each tested to reject bad data |
-| `contracts/ai_contracts.py` | **Run** under pydantic 2.14.1 (`python ai_contracts.py`); the example JSON in `contracts/ai-contracts.md` validates |
-| `database/erd.md`, `data-dictionary.md`, `schema-full.sql` | generated from one spec, so they cannot disagree with each other; ERD columns cross-checked against the `.drawio` (24 tables) |
-| Mermaid diagrams | written to avoid known syntax pitfalls; **not rendered** by a Mermaid engine here: preview once in GitHub/VS Code |
-| Columns of `plans`/`subscriptions` | **inferred** (README/seed), verify against the models |
-| CI workflows, frontend, AI code | **not seen** |
+| what works | `01-current-state.md`, `21-coverage-map.md` |

@@ -6,9 +6,15 @@ import json
 import uuid
 
 import pytest
-from cloudpilot_ai.architecture import container_postgres, design_architecture
+from cloudpilot_ai.architecture import design_architecture, propose_architecture
+from cloudpilot_ai.architecture.presets import FARGATE_SIZES, PRESETS, estimate, total
 from cloudpilot_ai.architecture.pricing import HOURS_PER_MONTH, load_prices
-from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, ComponentType
+from cloudpilot_ai.contracts import (
+    AnalysisReport,
+    ArchitecturePlan,
+    ComponentType,
+    WorkloadProfile,
+)
 
 from tests import fixture_repos as repos
 from tests.test_analysis_golden import analyze
@@ -49,31 +55,61 @@ def test_price_table_is_the_generated_aws_one() -> None:
 
 def test_fastapi_postgres_gets_an_automated_plan_priced_from_the_table() -> None:
     _, plan = plan_for(repos.FASTAPI_POSTGRES)
-    assert (plan.archetype, plan.automated, plan.schema_version) == (
-        "container-postgres",
-        True,
-        "1.1",
-    )
+    assert (plan.archetype, plan.automated) == ("web-app", True)
     app = component(plan, ComponentType.ECS_SERVICE)
     assert app.config["container_port"] == 8000
     assert app.config["health_path"] == "/health"
     assert (app.config["cpu"], app.config["memory"]) == (256, 512)
     assert "JWT_SECRET" in app.config["env_names"]  # needed by the app, supplied by the user
     assert "DATABASE_URL" not in app.config["env_names"]  # provided by the deployment
-    assert component(plan, ComponentType.RDS).config["instance_class"] == "db.t4g.micro"
+    database = component(plan, ComponentType.RDS)
+    assert (database.config["engine"], database.config["instance_class"]) == (
+        "postgres",
+        "db.t4g.micro",
+    )
 
     table = load_prices("us-east-1")
     assert plan.cost.pricing_as_of == table.pricing_as_of
     by_id = {line.component_id: line.monthly_usd for line in plan.cost.lines}
-    expected_db = round(
-        table["rds_postgres_t4g_micro_hour"].usd * HOURS_PER_MONTH
-        + table["rds_gp3_gb_month"].usd * container_postgres.DB_STORAGE_GB,
-        2,
+    expected_db = (
+        table["rds_postgres_t4g_micro_single_hour"].usd * HOURS_PER_MONTH
+        + table["rds_gp3_gb_month"].usd * 20
     )
     assert by_id["db"] == pytest.approx(expected_db, abs=0.011)
     assert plan.cost.monthly_total == pytest.approx(sum(by_id.values()), abs=0.01)
-    assert not plan.security.encryption_in_transit  # HTTP only, stated honestly
-    assert {r.code for r in plan.risks} >= {"HTTP_ONLY", "SINGLE_TASK", "NO_DB_BACKUPS"}
+    assert plan.security.encryption_in_transit
+    assert {r.code for r in plan.risks} == {"SINGLE_TASK", "NO_DB_BACKUPS"}
+
+
+def test_an_app_without_a_database_or_a_dockerfile_is_automated() -> None:
+    files = {k: v for k, v in NODE_PG.items() if k != "Dockerfile"}
+    files["package.json"] = files["package.json"].replace(',"pg":"8.13.0"', "")
+    report, plan = plan_for(files)
+    assert report.recommendation is not None
+    assert report.recommendation.automated_by_cloudpilot
+    assert plan.automated
+    assert not [c for c in plan.components if c.type == ComponentType.RDS]
+    assert component(plan, ComponentType.ECR).config["dockerfile"] == "generated"
+
+
+def test_mysql_gets_a_mysql_database() -> None:
+    files = {**NODE_PG, "package.json": NODE_PG["package.json"].replace('"pg"', '"mysql2"')}
+    _, plan = plan_for(files)
+    assert plan.automated
+    assert component(plan, ComponentType.RDS).config["engine"] == "mysql"
+
+
+def test_every_preset_is_a_real_fargate_size_and_fits_its_budget() -> None:
+    for region in ("us-east-1", "eu-west-1", "eu-central-1", "me-central-1", "ap-southeast-1"):
+        prices = load_prices(region)
+        costs = []
+        for preset in PRESETS.values():
+            assert preset.memory in FARGATE_SIZES[preset.cpu]
+            assert preset.min_tasks <= preset.max_tasks
+            for engine in (None, "postgres", "mysql"):
+                assert total(estimate(preset, engine, prices)) < preset.monthly_budget_usd
+            costs.append(total(estimate(preset, "postgres", prices)))
+        assert costs == sorted(costs)
 
 
 def test_different_repositories_get_different_plans() -> None:
@@ -97,7 +133,7 @@ def test_the_same_report_always_gives_the_same_plan() -> None:
     ("files", "reason"),
     [
         (FASTAPI_REDIS, "other data stores are not automated yet: redis"),
-        (repos.EXPRESS_MONGO, "it needs PostgreSQL"),
+        (repos.EXPRESS_MONGO, "other data stores are not automated yet: mongodb"),
         (repos.STATIC_SITE, "not a container"),
         (repos.MONOREPO_KAFKA, "exactly one HTTP service"),
     ],
@@ -128,3 +164,29 @@ def test_v1_0_plans_stored_before_the_upgrade_still_load() -> None:
     # stored as JSON and read back the way the backend reads it
     loaded = ArchitecturePlan.model_validate_json(json.dumps(stored))
     assert (loaded.automated, loaded.archetype) == (False, None)
+
+
+def test_a_described_load_does_not_change_what_can_be_deployed() -> None:
+    """The product proposes the deployable design with or without a workload profile."""
+    report = analyze(repos.FASTAPI_POSTGRES)
+    plans = [
+        propose_architecture(
+            report,
+            source_analysis_id=ANALYSIS_ID,
+            workload_profile=WorkloadProfile(expected_users=users, region="eu-west-1"),
+        )
+        for users in (500, 20_000_000)
+    ]
+    for plan in plans:
+        assert (plan.archetype, plan.automated, plan.region) == ("web-app", True, "eu-west-1")
+    assert plans[0].components == plans[1].components
+    assert "2 copies production starts with are enough" in plans[0].assumptions[0].statement
+    assert "let production grow to" in plans[1].assumptions[0].statement
+
+
+def test_a_region_without_prices_gets_a_recommendation_only() -> None:
+    far = WorkloadProfile(expected_users=500, region="sa-east-1")
+    plan = propose_architecture(
+        analyze(repos.FASTAPI_POSTGRES), source_analysis_id=ANALYSIS_ID, workload_profile=far
+    )
+    assert plan.automated is False

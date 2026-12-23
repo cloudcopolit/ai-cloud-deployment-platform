@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import itertools
+import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.orm import Session
 
@@ -13,6 +14,7 @@ from app.core.security import create_access_token
 from app.models import Plan, Project, Subscription, Team, TeamMember, User
 
 if TYPE_CHECKING:
+    from app.models import AWSAccount, Environment
     from tests.fakes import FakeGitHub
 
 FRONTEND = "http://localhost:3000"
@@ -114,6 +116,45 @@ def connected_repository(
     )
     db.commit()
     return team, project, repo
+
+
+def make_environment(
+    db: Session, project: Project, account: AWSAccount | None = None, **values: Any
+) -> Environment:
+    """An environment that is ready to deploy to: private, with one address on its list."""
+    from app.models import Environment
+
+    fields = {
+        "name": "dev",
+        "size": "development",
+        "settings": {"allowed_cidrs": ["203.0.113.7/32"]},
+        "aws_account_id": account.id if account else None,
+    } | values
+    environment = Environment(project_id=project.id, **fields)
+    db.add(environment)
+    db.commit()
+    return environment
+
+
+def make_account(db: Session, team: Team, status: str = "ACTIVE") -> AWSAccount:
+    """A connected AWS account with the names CloudPilot gives it."""
+    from app.deploy.onboarding import OnboardingNames
+    from app.models import AWSAccount
+
+    account = AWSAccount(
+        id=uuid.uuid4(),
+        team_id=team.id,
+        aws_account_id="333888905249",
+        external_id=f"cp-{uuid.uuid4().hex}{uuid.uuid4().hex}"[:43],
+        default_region="eu-west-1",
+        status=status,
+    )
+    names = OnboardingNames(account.aws_account_id, account.id.hex[:8])
+    account.role_arn, account.boundary_arn = names.role_arn, names.boundary_arn
+    account.state_bucket = names.state_bucket
+    db.add(account)
+    db.commit()
+    return account
 
 
 def run_queued_job_inline(db: Session, fake: FakeGitHub, analysis_id) -> str | None:

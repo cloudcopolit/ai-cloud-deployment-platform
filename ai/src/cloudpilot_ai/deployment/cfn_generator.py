@@ -34,14 +34,14 @@ class TemplateValidationIssue(Strict):
 
 class TemplateValidationResult(Strict):
     valid: bool
-    format: Literal["cloudformation", "sam", "terraform", "ansible"]
+    format: Literal["cloudformation", "sam", "terraform", "ansible", "opentofu"]
     validator: Literal["cfn-lint", "builtin"] = "builtin"
     issues: list[TemplateValidationIssue] = Field(default_factory=list)
     cfn_lint_ran: bool = False
 
 
 class DeploymentArtifact(Strict):
-    format: Literal["cloudformation", "sam", "terraform", "ansible"]
+    format: Literal["cloudformation", "sam", "terraform", "ansible", "opentofu"]
     stack_name: str
     region: str
     network_mode: NetworkMode = "managed"

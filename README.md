@@ -7,161 +7,85 @@
 </p>
 
 <p align="center">
-  <img alt="Next.js" src="https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=nextdotjs&logoColor=white">
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white">
-  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white">
-  <img alt="Pydantic" src="https://img.shields.io/badge/Pydantic-E92063?style=flat-square&logo=pydantic&logoColor=white">
-  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white">
-  <img alt="Terraform (planned)" src="https://img.shields.io/badge/Terraform-planned-844FBA?style=flat-square&logo=terraform&logoColor=white">
-  <img alt="AWS (planned)" src="https://img.shields.io/badge/AWS-planned-232F3E?style=flat-square&logo=amazonaws&logoColor=white">
+  <strong>From a GitHub repository to a running application in your own AWS account, with a person approving every change.</strong>
 </p>
 
 <p align="center">
-  <strong>Plan and deploy cloud infrastructure for your application, with a human in control.</strong><br>
-  A private project exploring AI-assisted AWS architecture and deployment.
+  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/backend.yml"><img alt="Backend" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/backend.yml/badge.svg?branch=dev"></a>
+  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/frontend.yml"><img alt="Frontend" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/frontend.yml/badge.svg?branch=dev"></a>
+  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/ai.yml"><img alt="AI" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/ai.yml/badge.svg?branch=dev"></a>
+  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/infrastructure.yml"><img alt="Infrastructure" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/infrastructure.yml/badge.svg?branch=dev"></a>
+  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/security.yml"><img alt="Security" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/security.yml/badge.svg?branch=dev"></a>
+  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/repository.yml"><img alt="Repository" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/repository.yml/badge.svg?branch=dev"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/backend.yml"><img alt="Backend" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/backend.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/frontend.yml"><img alt="Frontend" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/frontend.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/ai.yml"><img alt="AI" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/ai.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/infrastructure.yml"><img alt="Infrastructure" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/infrastructure.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/security.yml"><img alt="Security" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/security.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/repository.yml"><img alt="Repository" src="https://github.com/cloudcopolit/ai-cloud-deployment-platform/actions/workflows/repository.yml/badge.svg?branch=main"></a>
-</p>
-
-<p align="center">
-  <a href="#project-status">Status</a> &middot;
-  <a href="#architecture">Architecture</a> &middot;
+  <a href="#what-works-today">What works</a> &middot;
+  <a href="#how-it-works">How it works</a> &middot;
   <a href="#repository-structure">Structure</a> &middot;
   <a href="#local-development">Local development</a> &middot;
   <a href="#quality-checks">Quality checks</a> &middot;
-  <a href="#continuous-integration">CI</a> &middot;
-  <a href="#known-limitations">Limitations</a>
+  <a href="#limits">Limits</a>
 </p>
 
 ---
 
-> **Private project:** This repository is for authorized project collaborators; it is not a public open-source project.
-> **Current status:** early development. GitHub sign-in, a protected dashboard shell, and the first database tables work locally. The AI agents, infrastructure generation, and cloud deployment are **planned, not implemented**. This README marks each part as one or the other.
+## What works today
 
-## Project status
-
-| Area | Current state |
+| Step | What CloudPilot does |
 |---|---|
-| Backend API (`backend/`) | **Implemented:** FastAPI app, PostgreSQL schema for users, teams, plans, subscriptions, projects, repositories, branches and commits (Alembic migrations), idempotent seed script, GitHub OAuth sign-in, JWT in an HttpOnly cookie, CORS, development-only login. **Placeholder:** `analysis`, `deployments`, `projects`, `repositories` modules are empty. |
-| Frontend (`frontend/`) | **Implemented:** Next.js 16 app with login page, route protection (`src/proxy.ts`), server-side session lookup, and a protected dashboard layout with logout. **Planned:** projects, repository connection, architecture editor, deployment history. |
-| AI layer (`ai/`) | **Placeholder.** Agent, prompt, tool, and workflow directories are empty on `main`. A Code Architect prototype is in progress on a feature branch. See [ai/README.md](ai/README.md). |
-| Containers (`docker-compose*.yml`) | **Implemented:** Dockerfiles for the backend and frontend (non-root) and Docker Compose environments for development (hot reload, seed data), testing (isolated, in-memory database), and production (read-only, secrets supplied externally). See [docs/environments.md](docs/environments.md). |
-| Infrastructure (`infrastructure/`) | **Placeholder.** Terraform module and environment directories contain no configuration; there is no cloud deployment. |
-| Tests | Backend: pytest suite (auth, OAuth client, CORS, seed, migrations) against PostgreSQL with a 90% coverage gate. Frontend: Vitest unit tests for route protection and API schemas. |
-| CI | GitHub Actions quality gates for every component, security scans, and workflow linting. See [Continuous integration](#continuous-integration). |
+| Connect | GitHub sign-in, teams with roles, a repository by URL (public, or private through the GitHub App), an AWS account through a CloudFormation stack the customer reviews. No access keys. |
+| Understand | Reads files as text and never runs them. Rules find services, ports, health paths, databases and variables, each with the file that proves it. A model is asked only about what the rules cannot decide. What is missing becomes a question. |
+| Design | One web service with an optional PostgreSQL or MySQL database, drawn, priced from a dated AWS price table, and editable. |
+| Build | Generates a Dockerfile when there is none (Python, Node, Java, Go, Ruby, static sites) and builds the image with CodeBuild inside the customer's account. An image built elsewhere works too. |
+| Environments | `development`, `staging` and `production` sizes, every value adjustable. Variables and secrets per environment; secret values live only in the customer's Secrets Manager. |
+| Deploy | An OpenTofu plan, policy checks and its monthly cost, bound by hash to one person's approval. HTTPS on a `cloudfront.net` address from the first deployment, custom domains by one DNS record, private environments by address list. |
+| Release | Migrations run first, then a rolling update that undoes itself when the new version is not healthy. Promote the same image to the next environment, or roll back to an earlier release. |
+| Leave | Download the OpenTofu that runs the application, or destroy the environment; destroying ends with a check that nothing tagged is left. |
 
-## Vision
+Not built yet: more than one service per project, workers and schedules, monitoring and chat after deployment, automatic deployment on push, billing, and deployment to your own server. The order of work is in [the roadmap](project_context/27-implementation-roadmap-2027.md); a feature is listed above only when it runs.
 
-CloudPilot aims to help a developer take an existing application from source code to a reviewed cloud deployment:
+**Safety principle:** a model may propose; code validates, a person approves the exact plan, and AWS permissions limit what can run.
 
-1. Analyze the application and identify its runtime, dependencies, ports, and health checks.
-2. Propose an AWS architecture and generate infrastructure code.
-3. Let the user inspect and edit the plan.
-4. Validate the application and infrastructure before deployment.
-5. Deploy only after explicit approval, then verify the result.
-6. In a later phase, monitor the deployment and suggest safe, approved recovery actions.
-
-**Safety principle:** AI can propose actions; validation rules, human approval, and cloud permissions must control what actually runs.
-
-## Architecture
-
-### What runs today
+## How it works
 
 ```mermaid
 flowchart LR
-    U[Browser] -->|pages| F["Frontend<br/>Next.js 16"]
-    U -->|"sign-in redirect"| B["Backend API<br/>FastAPI"]
-    F -->|"/auth/me with cookie"| B
-    B -->|"OAuth code exchange, profile"| G[GitHub]
-    B -->|SQLAlchemy| D[("PostgreSQL 16")]
+    U[Browser] --> F["Frontend<br/>Next.js"]
+    F --> B["API<br/>FastAPI"]
+    B --> D[("PostgreSQL<br/>data and job queue")]
+    W["Worker<br/>internet, no AWS identity"] --> D
+    R["Deploy runner<br/>AWS role, no internet"] --> D
+    W -->|files at one commit| G[GitHub]
+    subgraph AWS[Customer's AWS account]
+        S[("Private bucket<br/>source, plans, state")] --> C[CodeBuild] --> E[ECR]
+        E --> T["ECS Fargate"]
+        N["CloudFront<br/>HTTPS"] --> T
+        T --> P[("RDS")]
+        X[Secrets Manager] --> T
+    end
+    W -->|presigned upload| S
+    W -->|health check| N
+    R -->|temporary role| AWS
 ```
 
-- The **frontend** protects `/dashboard`, `/projects`, `/settings`, and `/team` in `src/proxy.ts` and loads the signed-in user server-side from `GET /auth/me`.
-- The **backend** runs the GitHub OAuth flow, creates or updates the user, and issues a short-lived JWT in an HttpOnly cookie. Team roles will be checked from the database on each request, not stored in the token.
-- Details: [backend/README.md](backend/README.md) and [frontend/README.md](frontend/README.md).
-
-### Planned flow
-
-The diagram shows the intended product flow. It is a design sketch; none of the AI, generation, or deployment steps exist yet.
-
-```mermaid
-flowchart LR
-    A[Application repository] --> B[Backend and frontend analysis]
-    B --> C[Architecture plan]
-    C --> D[Infrastructure generation]
-    D --> E[Validation and tests]
-    E --> F{Human approval}
-    F -->|approved| G[Cloud deployment]
-    G --> H[Health verification]
-    H -.later phase.-> I[Monitoring and diagnosis]
-    I -.approved recovery only.-> J[Repair or human escalation]
-```
-
-### Components and responsibilities
-
-| Component | Responsibility | Status |
-|---|---|---|
-| Frontend | Sign-in, protected dashboard; later the chat-based workflow and architecture editor | Partially implemented |
-| Backend API | Identity, teams, subscriptions, projects, source-control records; later analysis, architecture versions, deployments | Partially implemented |
-| Orchestrator (`ai/agents/orchestrator`) | Coordinate analysis, planning, validation, approval, and deployment across agents | Planned |
-| Code analyzer agent | Identify how an application is built and run | Planned |
-| Architecture agent | Produce a cloud resource plan | Planned |
-| Terraform agent | Generate infrastructure-as-code | Planned |
-| Validator agent | Check generated plans and application behavior | Planned |
-| Prompts, tools, workflows (`ai/`) | Prompt templates, tools agents may call, and workflow definitions used by the orchestrator | Planned |
-| Infrastructure (`infrastructure/terraform`) | Reusable modules (VPC, compute, load balancer, security group) and per-environment configuration | Planned |
-| Monitoring and recovery | Diagnose issues and propose controlled repairs | Later-phase concept |
-
-**How the AI parts are meant to fit together:** the backend will hand an analysis or planning request to the orchestrator; the orchestrator calls specialized agents, which use prompts from `ai/prompts/` and act only through tools in `ai/tools/`; multi-step sequences are described in `ai/workflows/`. Agent output is treated as untrusted and must pass validation and human approval before anything is deployed. CI already discovers and checks any AI project added under `ai/`; see [ai/README.md](ai/README.md) for the conventions.
-
-### Planned technology direction
-
-These technologies are part of the project plan, not current integrations:
-
-| Area | Planned direction |
-|---|---|
-| AI integrations | Amazon Bedrock, Model Context Protocol (MCP), retrieval-augmented generation |
-| Workflow orchestration | An AWS workflow engine is under consideration |
-| Cloud infrastructure | AWS and Terraform; deployment tooling remains to be defined |
-| Containers and orchestration | Docker, Kubernetes |
-| Observability | Prometheus, Grafana, and CloudWatch are candidates |
+- The worker talks to GitHub and to the finished application and holds no AWS credentials. The runner assumes the customer's role for one job and can reach only AWS.
+- Design decisions and their alternatives: [decision records](project_context/12-decisions-adr.md). Everything else about the system: [project_context](project_context/README.md).
+- Generated reference: [API endpoints](project_context/generated/api-endpoints.md), [database schema](project_context/generated/database-schema.md).
 
 ## Repository structure
 
 ```text
 .
-├── .github/
-│   ├── workflows/           # CI: backend, frontend, ai, infrastructure, security, repository
-│   ├── scripts/             # CI helper scripts (AI discovery, link and config validation)
-│   ├── requirements-ci.txt  # Pinned Python tools for repository-level CI jobs
-│   ├── dependabot.yml
-│   ├── PULL_REQUEST_TEMPLATE.md
-│   └── ISSUE_TEMPLATE/
-├── ai/                      # AI layer (placeholders; see ai/README.md)
-│   ├── agents/              # orchestrator, code_analyzer, architecture, terraform, validator
-│   ├── prompts/ tools/ workflows/ tests/
-│   ├── requirements-dev.txt # Shared Ruff/mypy pins for AI projects
-│   └── mypy.ini
-├── assets/                  # Project logos and brand assets
-├── backend/                 # FastAPI API, SQLAlchemy models, Alembic migrations, pytest suite
-├── docs/                    # api/, architecture/, decisions/ (empty, ready for documentation)
-├── frontend/                # Next.js 16 + TypeScript app, Vitest tests
-├── infrastructure/
-│   └── terraform/           # modules/ and environments/ (dev, staging, prod) placeholders
-├── ruff.toml                # Shared Python lint and format policy
-├── docker-compose.yml       # Shared Compose base; combine with an overlay below
-├── docker-compose.{dev,test,prod}.yml  # Environment overlays (docs/environments.md)
-├── .env.example             # Placeholder values for the dev/test Compose environments
-├── CONTRIBUTING.md  CODE_OF_CONDUCT.md  SECURITY.md  LICENSE
-└── README.md
+├── ai/                      # cloudpilot_ai: analysis, architecture, Dockerfiles, pricing, LLM gateway, tools
+├── backend/                 # FastAPI API, worker, deploy runner, Alembic migrations
+├── frontend/                # Next.js application, unit and end-to-end tests
+├── infrastructure/opentofu/ # The stack CloudPilot deploys and the modules it is made of
+├── deploy/, docker/         # How CloudPilot itself runs
+├── e2e/, examples/          # End-to-end helpers and a reference application
+├── project_context/         # Design documents, decisions, roadmap, batch reports
+├── scripts/                 # Development, prices, checks
+└── docker-compose*.yml      # Environments (docs/environments.md)
 ```
 
 ## Prerequisites
@@ -212,35 +136,30 @@ Real `.env` files are ignored by Git. Never commit them, paste them into issues,
 
 ## Quality checks
 
-Run the checks for the components you change before opening a pull request. They are the same commands CI runs.
-
-| Component | Commands (run from the component directory) |
+| When | Command |
 |---|---|
-| Backend | `ruff check .` · `ruff format --check .` · `mypy` · `pytest --cov` (needs the `cloudpilot_test` database, see the [backend README](backend/README.md#running-the-tests)) |
-| Frontend | `pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm build` |
-| AI projects | See [ai/README.md](ai/README.md#running-the-checks-locally) |
-| Repository (from the root) | `python .github/scripts/validate_structured_files.py` · `python .github/scripts/check_markdown_links.py` · `python .github/scripts/discover_ai_projects.py` |
+| While working | `scripts/dev/quick-check.sh` (only what changed) |
+| Before a pull request | `scripts/dev/gate.sh` (every suite, one table) |
+| After changing the API or a model | `scripts/dev/api-types.sh` (types and reference pages) |
 
-The full list, including the security and workflow-lint commands, is in [CONTRIBUTING.md](CONTRIBUTING.md#reproduce-ci-locally).
+Commands per component, and the security and workflow checks, are in [CONTRIBUTING.md](CONTRIBUTING.md#reproduce-ci-locally).
 
 ## Continuous integration
 
-Every workflow runs on pull requests targeting `dev`, `testing`, or `main`, on pushes to those branches, and on manual dispatch. Workflows have no path filters, so every pull request always reports every check. Each job has read-only repository permissions, receives no secrets, and never deploys.
+Workflows run on pull requests to `dev`, `testing` and `main`, with read-only permissions.
 
-| Workflow | Job (status check name) | What it checks |
-|---|---|---|
-| [Backend](.github/workflows/backend.yml) | `Backend lint and types` | Ruff lint, Ruff format, mypy (with the Pydantic plugin) |
-| | `Backend tests` | pytest against a disposable PostgreSQL 16 service, ≥ 90% branch coverage, and Alembic checks (single head, downgrade/upgrade round trip, no model changes without a migration) |
-| [Frontend](.github/workflows/frontend.yml) | `Frontend checks` | `pnpm install --frozen-lockfile`, ESLint, TypeScript (after `next typegen`), Vitest, production build |
-| [AI](.github/workflows/ai.yml) | `AI checks` | Discovers every project under `ai/`, then per project: Ruff, mypy, offline pytest. Fails on Python code outside a project or projects without tests |
-| [Infrastructure](.github/workflows/infrastructure.yml) | `Infrastructure checks` | When present: `terraform fmt`, `init -backend=false` + `validate`, TFLint, Hadolint, `docker compose config` (overlays merged with their base). Always: Trivy misconfiguration scan. Empty Compose files and missing Terraform are reported as notices |
-| [Security](.github/workflows/security.yml) | `Secret scan` | Gitleaks over the commits a PR introduces (full branch history on push and weekly) |
-| | `Dependency audit` | `pip-audit` for the backend and every AI project, `pnpm audit --audit-level high` for the frontend; also weekly |
-| [Repository](.github/workflows/repository.yml) | `Repository hygiene` | Whitespace errors, Ruff on CI scripts, JSON/YAML/TOML syntax, Markdown links and anchors, actionlint, zizmor workflow-security audit |
+| Workflow | What it checks |
+|---|---|
+| [Backend](.github/workflows/backend.yml) | Ruff, mypy, pytest on PostgreSQL 16 (at least 90% branch coverage), migrations up and down |
+| [AI](.github/workflows/ai.yml) | Ruff, mypy, offline tests |
+| [Frontend](.github/workflows/frontend.yml) | ESLint, TypeScript, unit tests, build, API types up to date |
+| [E2E](.github/workflows/e2e.yml) | The whole application in a browser, with accessibility checks |
+| [Infrastructure](.github/workflows/infrastructure.yml) | OpenTofu validation and tests, TFLint, Hadolint, Trivy |
+| [Dockerfile bench](.github/workflows/dockerfile-bench.yml) | Builds and starts the generated image for a fixed set of public repositories |
+| [Security](.github/workflows/security.yml) | Secret scan, dependency audit |
+| [Repository](.github/workflows/repository.yml) | Links, file syntax, workflow audit |
 
-Third-party actions are pinned to full commit SHAs and tool containers to image digests; Dependabot proposes updates weekly against `dev`.
-
-**Branch flow:** feature branches → `dev` (integration) → `testing` (pre-production) → `main` (production). CI validates; it does not deploy.
+Actions are pinned to commit SHAs and containers to digests. **Branch flow:** feature branches → `dev` → `testing` → `main`.
 
 ## Contributing
 
@@ -250,26 +169,13 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. In short:
 
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), never in a public issue. Never commit credentials, `.env` files, Terraform state, or real account identifiers; the Secret scan check blocks commits that look like credentials, but rotating an exposed secret is always required, because removing it from a later commit does not remove it from Git history.
 
-## Known limitations
+## Limits
 
-- No AI agents, orchestrator, prompts, tools, or workflows exist on `main` yet.
-- No Terraform configuration or cloud deployment exists; infrastructure checks currently only run the Trivy scan.
-- The production Compose overlay targets a single host and expects you to provide TLS termination and database backups; there is no cloud deployment yet.
-- Backend `projects`, `repositories`, `analysis`, and `deployments` modules are empty placeholders; there is no refresh token yet.
-- The frontend has no formatter configured (ESLint only) and no component or end-to-end tests yet.
-- The repository is private on GitHub's Free plan, so branch protection, CodeQL code scanning, and dependency review are not available; see CONTRIBUTING.md for what that means for required checks.
+- One HTTP service and at most one database can be deployed. Other designs are drawn and priced, and say what is not automated.
+- Files that git keeps outside the commit (submodules, Git LFS) are not part of a build.
+- AWS allows five VPCs per region by default and each environment uses one.
+- Prices are list prices of a dated table for the supported regions, without taxes, discounts or traffic.
 
-## Roadmap
+## License
 
-The roadmap is directional and subject to change. Each phase needs a runnable demonstration and documented verification before it should be considered complete.
-
-| Phase | Goal |
-|---|---|
-| 1 | Define and build a deployment MVP for a supported application |
-| 2 | Add a reviewable architecture and editing experience |
-| 3 | Add deployment monitoring and diagnosis |
-| 4 | Add tightly controlled, human-approved recovery |
-
-## Access and license
-
-Repository access is restricted to authorized collaborators. The [MIT License](LICENSE) currently grants broad rights to anyone who obtains a copy of the source, including rights to use, modify, and redistribute it. A private GitHub repository controls who can access the repository; it does not make the MIT license proprietary. Keep MIT only if those permissions match the team's intent.
+[MIT](LICENSE).

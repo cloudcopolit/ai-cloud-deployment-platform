@@ -9,9 +9,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from fastapi import Request
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from app.core.ratelimit import client_ip
 from app.models import AuditLog
 
 
@@ -20,6 +22,16 @@ class RequestInfo:
     ip: str | None = None
     user_agent: str | None = None
     correlation_id: str | None = None
+
+
+def request_info(request: Request | None) -> RequestInfo:
+    if request is None:
+        return RequestInfo()
+    return RequestInfo(
+        ip=client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+        correlation_id=getattr(request.state, "correlation_id", None),
+    )
 
 
 def _entry_hash(prev_hash: str | None, payload: dict[str, Any]) -> str:

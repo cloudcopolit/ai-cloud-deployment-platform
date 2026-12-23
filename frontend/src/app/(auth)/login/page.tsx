@@ -6,7 +6,7 @@ import { ConnectCard } from './_components/connect-card'
 import { DevLogin } from './_components/dev-login'
 import { EmailLogin } from './_components/email-login'
 
-export const metadata = { title: 'Sign in' }
+export const metadata = { title: 'Sign in', robots: { index: false } }
 
 const ERROR_MESSAGES: Record<string, string> = {
   github_failed: 'GitHub sign-in failed. Please try again.',
