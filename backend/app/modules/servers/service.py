@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Request
-from sqlalchemy import select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core import audit
@@ -15,7 +15,7 @@ from app.core.errors import Conflict, NotFound, ServiceUnavailable
 from app.core.one_time_secrets import SERVER_JOIN, new_secret
 from app.core.permissions import Permission, require
 from app.core.switches import require_on
-from app.models import Environment, Project, Server, ServerWork, User
+from app.models import Environment, EnvironmentServer, Project, Server, ServerWork, User
 from app.modules.agent.install import can_install, newer_than
 from app.modules.servers.schemas import (
     InstallCommand,
@@ -54,10 +54,14 @@ def _problems(server: Server, facts: Facts | None) -> list[str]:
 
 def _read(db: Session, server: Server) -> ServerRead:
     facts = Facts.model_validate(server.facts) if server.facts else None
+    helps = select(EnvironmentServer.environment_id).where(EnvironmentServer.server_id == server.id)
     rows = db.execute(
         select(Environment, Project)
         .join(Project, Project.id == Environment.project_id)
-        .where(Environment.server_id == server.id, Environment.archived_at.is_(None))
+        .where(
+            or_(Environment.server_id == server.id, Environment.id.in_(helps)),
+            Environment.archived_at.is_(None),
+        )
         .order_by(Project.name, Environment.name)
     )
     seen = server.last_seen_at
@@ -73,10 +77,17 @@ def _read(db: Session, server: Server) -> ServerRead:
         newer_agent=newer_than(server.agent_version),
         address=server.public_address,
         public=is_public(server.public_address),
+        inner_address=server.inner_address,
         facts=facts,
         problems=_problems(server, facts),
         environments=[
-            ServerEnvironment(id=e.id, name=e.name, project_id=p.id, project_name=p.name)
+            ServerEnvironment(
+                id=e.id,
+                name=e.name,
+                project_id=p.id,
+                project_name=p.name,
+                main=e.server_id == server.id,
+            )
             for e, p in rows
         ],
         created_at=server.created_at,
@@ -167,6 +178,8 @@ def update_server(
         server.name = data.name
     if "address" in data.model_fields_set:
         server.address = str(data.address) if data.address else None
+    if "inner_address" in data.model_fields_set:
+        server.inner_address = str(data.inner_address) if data.inner_address else None
     _record(db, server, user, request, "SERVER_CHANGED", fields=sorted(data.model_fields_set))
     db.commit()
     return _read(db, server)
@@ -185,5 +198,7 @@ def revoke_server(
         .where(ServerWork.server_id == server.id, ServerWork.status == "QUEUED")
         .values(status="WITHDRAWN")
     )
+    # environments that ran copies on it go on without them from their next deployment
+    db.execute(delete(EnvironmentServer).where(EnvironmentServer.server_id == server.id))
     _record(db, server, user, request, "SERVER_REMOVED")
     db.commit()

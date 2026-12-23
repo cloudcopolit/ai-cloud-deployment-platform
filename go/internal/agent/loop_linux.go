@@ -96,7 +96,7 @@ func (a *Agent) once(ctx context.Context) (int, error) {
 
 // Watch remembers once a minute how everything is doing, for the charts. It needs nobody's order.
 func (a *Agent) Watch(ctx context.Context) {
-	(&watcher{host: a.host}).run(ctx, func(state *State) { a.state.Store(state) })
+	(&watcher{host: a.host, tell: a.log.Info}).run(ctx, func(state *State) { a.state.Store(state) })
 }
 
 // reply answers questions next to everything else: somebody waits for them.
@@ -140,7 +140,9 @@ func (a *Agent) carryOut(ctx context.Context, sent Signed) {
 	}
 	a.log.Info("order", "kind", order.Kind, "id", order.ID)
 	alive := a.signsOfLife(ctx, order.ID)
+	a.host.busy.Lock()
 	outcome := a.do(ctx, order)
+	a.host.busy.Unlock()
 	alive()
 	a.log.Info("order ended", "id", order.ID, "ok", outcome.OK, "message", outcome.Message)
 	a.tellEnd(ctx, order.ID, outcome)
@@ -157,13 +159,17 @@ func (a *Agent) do(ctx context.Context, order *Order) Outcome {
 	if order.Kind == "DESTROY" {
 		return a.host.destroy(ctx, order.App, order.FinalBackup, tell)
 	}
-	secrets, err := a.id.openAll(order.Plan.Secrets, order.SealContext)
+	secrets := map[string]string{}
+	var err error
+	if order.Plan.isMain(a.id.ServerID) { // another server gets the values from the main one
+		secrets, err = a.id.openAll(order.Plan.Secrets, order.SealContext)
+	}
 	if err != nil {
 		tell(StepReport{Step: "APPLY", Status: "FAILED", Message: err.Error()})
 		return Outcome{Code: "SECRET_UNREADABLE", Message: err.Error()}
 	}
 	d := &deployment{
-		Host: a.host, plan: order.Plan, secrets: secrets, tell: tell,
+		Host: a.host, id: a.id, plan: order.Plan, secrets: secrets, tell: tell,
 		fetch: func(ctx context.Context) (io.ReadCloser, error) { return a.link.source(ctx, order.ID) },
 	}
 	things, err := d.deploy(ctx)

@@ -53,7 +53,13 @@ func readOrder(id *Identity, sent Signed, now time.Time, done func(string) bool)
 	}
 	switch order.Kind {
 	case "DEPLOY":
-		return &order, order.readPlan()
+		if err := order.readPlan(); err != nil {
+			return &order, err
+		}
+		if !order.Plan.has(id.ServerID) {
+			return &order, errors.New("the plan does not name this server")
+		}
+		return &order, nil
 	case "DESTROY":
 		if !appName.MatchString(order.App) {
 			return nil, errors.New("the order names no environment")

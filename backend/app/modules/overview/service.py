@@ -16,7 +16,17 @@ from app.alerts.site import SILENT_AFTER
 from app.core.actors import Actors
 from app.core.permissions import access_to
 from app.deploy.live import live_deployments
-from app.models import Alert, Commit, Deployment, Environment, Project, Server, SiteCheck, User
+from app.models import (
+    Alert,
+    Commit,
+    Deployment,
+    Environment,
+    EnvironmentServer,
+    Project,
+    Server,
+    SiteCheck,
+    User,
+)
 from app.models.deployment import IN_PROGRESS
 from app.models.team_member import TeamMember
 from app.modules.deployments import queries
@@ -246,21 +256,18 @@ def _silent(
 ) -> list[Attention]:
     """A server that stopped calling is worth a look, also where nobody turned alerts on."""
     told = {alert.environment_id for alert in alerts if alert.kind == "SERVER_SILENT"}
-    ids = {places[id_][0].server_id for id_ in live if id_ not in told}
+    ids = [id_ for id_ in live if id_ not in told]
     late = datetime.now(UTC) - SILENT_AFTER
-    servers = {
-        server.id: server
-        for server in db.scalars(
-            select(Server).where(
-                Server.id.in_(ids), Server.status == "ACTIVE", Server.last_seen_at < late
-            )
-        )
-    }
+    silent = select(Environment.id, Server).where(
+        Environment.id.in_(ids), Server.status == "ACTIVE", Server.last_seen_at < late
+    )
+    main = silent.join(Server, Server.id == Environment.server_id)
+    others = silent.join(EnvironmentServer, EnvironmentServer.environment_id == Environment.id)
+    others = others.join(Server, Server.id == EnvironmentServer.server_id)
     found = []
-    for id_ in live:
+    for id_, server in [*db.execute(main), *db.execute(others)]:
         environment, project = places[id_]
-        server = servers.get(environment.server_id) if environment.server_id else None
-        if id_ in told or server is None or server.last_seen_at is None:
+        if server.last_seen_at is None:
             continue
         found.append(
             Attention(

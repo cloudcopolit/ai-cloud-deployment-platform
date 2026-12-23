@@ -272,6 +272,9 @@ func chart(samples []sample, app string, step time.Duration) *Metrics {
 		for service, used := range mine.Services {
 			note(minute.At, "cpu", service, "percent", used.CPU)
 			note(minute.At, "memory", service, "percent", used.Memory)
+			if used.Copies > 0 {
+				note(minute.At, "copies", service, "count", float64(used.Copies))
+			}
 		}
 		note(minute.At, "requests", "site", "per_minute", float64(mine.Requests))
 		if mine.Requests > 0 {

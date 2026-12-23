@@ -109,6 +109,8 @@ type watcher struct {
 	busy, idle uint64
 	read       map[string]mark // access logs of the proxy
 	recent     []sample
+	scaled     map[string]time.Time // when the number of copies was changed last
+	tell       func(what string, about ...any)
 }
 
 type mark struct {
@@ -125,8 +127,9 @@ func (w *watcher) run(ctx context.Context, tell func(*State)) {
 		}
 		_ = w.host.remember(s)
 		w.recent = append(w.recent, s)
-		w.recent = w.recent[max(0, len(w.recent)-stateMinutes):]
-		if state := summarize(w.recent); state != nil {
+		w.recent = w.recent[max(0, len(w.recent)-calmFor):]
+		w.scale(ctx)
+		if state := summarize(w.recent[max(0, len(w.recent)-stateMinutes):]); state != nil {
 			tell(state)
 		}
 	}

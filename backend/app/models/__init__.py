@@ -45,6 +45,7 @@ from app.models.project import Project  # noqa: F401
 from app.models.repository import Repository  # noqa: F401
 from app.models.seal import AuditSeal  # noqa: F401
 from app.models.server import (  # noqa: F401
+    EnvironmentServer,
     Server,
     ServerQuestion,
     ServerWork,

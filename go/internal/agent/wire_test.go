@@ -144,7 +144,7 @@ func TestWhatIsSent(t *testing.T) {
 		"facts": Facts{
 			Hostname: "vps-1", OS: "ubuntu", OSVersion: "24.04", OSName: "Ubuntu 24.04 LTS", Arch: "amd64", CPUs: 2,
 			MemoryMB: 3900, DiskTotalGB: 80.5, DiskFreeGB: 61.5, Docker: "29.1.0", Compose: "5.1.0",
-			Listeners: []Listener{{Port: 22, Process: "sshd"}, {Port: 5432, Process: "postgres"}},
+			Can: []string{"fleet"}, Listeners: []Listener{{Port: 22, Process: "sshd"}, {Port: 5432, Process: "postgres"}},
 		},
 		"state":   summarize([]sample{busyMinute(0, 0), busyMinute(1, 1), busyMinute(2, 1)}),
 		"report":  map[string]any{"steps": []StepReport{{Step: "BUILD", Status: "SUCCESS", Message: "Built 1 of 1 images", Log: []string{"#1 DONE"}}}},

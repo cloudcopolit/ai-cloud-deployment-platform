@@ -135,6 +135,10 @@ The order was too old, was done before, or is not what somebody approved. Deploy
 
 The message says what Docker answered. Often the disk is full: `docker system df` shows what uses it.
 
+## OTHER_SERVER_FAILED: one of several servers did not take part
+
+An application on several servers gets a new version everywhere or nowhere. The message names the server and what it said. If it **does not call CloudPilot**, see whether it is on; if it will not come back, take it out under **Size and access**, **More servers**, and deploy again. If it **does not reach the main server**, open the port the page names in the firewall in front of the main server. Visitors stayed with the version before.
+
 ## SECRET_UNREADABLE: the server cannot open a secret
 
 It was sealed for another key, for example before the server was set up again. Enter the value again and deploy.

@@ -90,6 +90,8 @@
 | 081 | PostgreSQL is a second lock between teams | Accepted |
 | 082 | Whoever connects a repository shows that they may read it | Accepted |
 | 083 | GitLab is read with the account of the member who chose the repository | Accepted |
+| 084 | Several servers of an environment are joined by a small program of our own, and change version together | Accepted |
+| 085 | An image that one registry does not hand out comes from another, by the same digest | Accepted |
 
 ---
 
@@ -730,6 +732,25 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - *GitLab on a server of the customer* works by the same code with another `GITLAB_URL`, one for each installation of CloudPilot.
 **Alternatives.** Project or group access tokens (narrower, but made by hand, pasted, and renewed by hand); a user of ours that every project invites (one account that reads every customer); cloning with `git` (runs hooks and filters, and needs the tokens in more places).
 **Consequences.** Rights follow a person: when they lose access at GitLab, so do we. A key that opens GitLab as somebody is in the database, sealed; whoever has the database *and* the process of the API or the worker can use it. Never tried against the real GitLab: the stand-in follows its documentation.
+
+## ADR-084 · Several servers of an environment are joined by a small program of our own, and change version together — Accepted (2026-12-23)
+**Context.** One server is a limit twice: its size, and that a new version, a reboot or a full disk of that machine is everybody's problem. Customers have a second and a third server, often at another provider, behind a firewall, and without a private network. The plan of [26](26-host-scaling-and-ha.md) was a WireGuard mesh set up by the agents.
+**Decision.**
+- *One main server, up to four others.* The main one has the address, the certificates, the database, the cache, the backups and the workers. The others run more copies of what answers visitors. When the main server is off, the application is off, and every page that offers this says so: this is room, and not high availability of the data.
+- *One plan for all.* It names the servers with the public keys they have at CloudPilot; one approval covers it, and each server gets it in a signed order of its own and does its part. The list of changes says what happens on which server, and which port opens for whom.
+- *A bridge instead of a network.* Next to the application on each server runs the agent's own program in a container that sees one folder. The others call the main server on one port, over TLS 1.3 with certificates on both sides. Three things go through it and nothing else: visitors to the copies, connections to this environment's database and cache, and what a new release needs. On the other servers the copies find the database under the name it has on the main one, so an application needs no change.
+- *Who may come* is in the plan. A server's certificate for one environment is signed with its own key, which stays with the agent. Taking a server out of the plan hangs up on it.
+- *Everywhere or nowhere.* The main server builds, migrates and starts the release. Then it offers it: the images, and the values the application gets, with the password of the database, which CloudPilot never sees. The others start it next to the release they have and say whether it works. The main server tries the way to each copy itself. Only then visitors move, on all servers together; if one says no, or nothing, everybody keeps what they had.
+- *A server that is gone is noticed by use*, not only by asking: a visitor who gets no copy within a second is given to another one, and the port that leads there closes. The proxy asks every copy every five seconds as well.
+- *More copies under load* are started by the agent between two numbers a person approved, when the copies of a service use three quarters of their processor for two minutes and the server has memory left. Off by default.
+**Alternatives.** WireGuard (a kernel module and tools on systems we do not choose, a mesh of addresses that has to be managed, and every container could reach every other one; it would carry more than three things); an overlay network of Docker Swarm (a second orchestrator, open ports in every direction, little development); K3s (a cluster to look after; still the answer for many servers, [26](26-host-scaling-and-ha.md)); the application's traffic through CloudPilot (we would be in the way of every visitor); a balancer of the provider (each has another one, and the data would still need a way); moving server after server (two versions at a time after a migration, and a failure in the middle leaves both).
+**Consequences.** The database of the main server is the limit that stays; a copy of it on a second server with a planned change-over is a later step. A visitor whose request was already with a server that dies gets an error, unless it only read something. All servers need the same kind of processor. Tried with two Docker daemons on one machine: a version that changes without a failed request, one that fails on the second server and comes to none, a server that dies without a word. Never tried between two providers.
+
+## ADR-085 · An image that one registry does not hand out comes from another, by the same digest — Accepted (2026-12-23)
+**Context.** The images we did not build (the proxy, databases, base images) come from Amazon ECR Public, because Docker Hub limits anonymous pulls. ECR Public has limits as well: our own pipeline ran into them, and so will a customer's server.
+**Decision.** Where an image has a second home, the agent takes it from there when the first one refuses: official images from Docker Hub, and those of Valkey and nginx from their own names there. The digest is part of every name, so Docker takes the approved bytes or nothing, whoever hands them out. A build that failed because its base image was refused runs once more with the other home in its place; a build that failed because of the code does not.
+**Alternatives.** A registry of our own (a service to run and pay before there are customers; the third home later); asking customers for an account at Docker (something to paste); only trying again (a limit lasts for hours).
+**Consequences.** A plan shows the first home, and the container may name the second. Base images that a customer's own Dockerfile takes from elsewhere are not covered.
 
 ---
 

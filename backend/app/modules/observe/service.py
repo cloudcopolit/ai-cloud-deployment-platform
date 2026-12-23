@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.errors import BadRequest, Conflict, UpstreamError
-from app.models import AuditLog, Deployment, Environment, Project, User
+from app.models import AuditLog, Deployment, Environment, Project, Server, User
 from app.modules.aws_accounts.access import customer_session
 from app.modules.environments.lookup import (
     account_of,
@@ -24,8 +24,15 @@ from app.modules.environments.lookup import (
     server_of,
 )
 from app.modules.observe import cloudwatch
-from app.modules.observe.schemas import Logs, LogsRequest, Metrics, MetricsRequest, Reading
-from app.servers import questions
+from app.modules.observe.schemas import (
+    MOST_LINES,
+    Logs,
+    LogsRequest,
+    Metrics,
+    MetricsRequest,
+    Reading,
+)
+from app.servers import fleet, questions
 from app.servers.plan import app_name
 
 LOOK_IS_NOTED_FOR = timedelta(hours=1)
@@ -74,8 +81,9 @@ def _ask_server(
     if server is None or server.status != "ACTIVE":
         raise Conflict("The server of this environment is not connected any more.")
     question = {"app": app_name(environment), **ask.model_dump(mode="json")}
-    row = questions.ask(db, server, environment.id, user.id, kind, question)
-    return Reading(state="WAITING", id=row.id)
+    others = [s for s in fleet.others_of(db, environment.id) if s.status == "ACTIVE"]
+    asked = questions.ask(db, [server, *others], environment.id, user.id, kind, question)
+    return Reading(state="WAITING", id=asked)
 
 
 def _session(
@@ -140,13 +148,42 @@ def _refused(exc: Exception) -> UpstreamError:
 
 
 def collect(db: Session, reading_id: uuid.UUID, user: User) -> Reading:
-    """The answer of a server. It can be read once; after that CloudPilot no longer has it."""
-    row = questions.collect(db, reading_id, user.id)
-    environment_for(db, row.environment_id, user, "details")  # rights may have changed since
-    if row.status == "FAILED":
-        return Reading(state="FAILED", message=row.message)
-    if row.status != "DONE":
-        return Reading(state="WAITING", id=row.id)
-    if row.kind == "LOGS":
-        return Reading(state="DONE", logs=Logs.model_validate(row.answer))
-    return Reading(state="DONE", metrics=Metrics.model_validate(row.answer))
+    """The answer of the servers. It can be read once; after that CloudPilot no longer has it."""
+    parts = questions.collect(db, reading_id, user.id)
+    environment_for(db, parts[0].environment_id, user, "details")  # rights may have changed since
+    if any(part.status in questions.WAITS for part in parts):
+        return Reading(state="WAITING", id=reading_id)
+    names = {
+        part.server_id: "" if part is parts[0] else db.get_one(Server, part.server_id).name
+        for part in parts
+    }
+    silent = [part for part in parts if part.status == "FAILED"]
+    if len(silent) == len(parts):
+        return Reading(state="FAILED", message=silent[0].message)
+    said = [(names[p.server_id], p.answer) for p in parts if p.status == "DONE"]
+    missing = ", ".join(names[part.server_id] or "the main server" for part in silent)
+    message = f"Without {missing}: no answer from there." if missing else None
+    if parts[0].kind == "LOGS":
+        logs = merge_logs([Logs.model_validate(answer) for _, answer in said])
+        return Reading(state="DONE", logs=logs, message=message)
+    metrics = merge_metrics([(name, Metrics.model_validate(answer)) for name, answer in said])
+    return Reading(state="DONE", metrics=metrics, message=message)
+
+
+def merge_logs(found: list[Logs]) -> Logs:
+    """The newest lines of all servers, in the order of time."""
+    lines = sorted((line for logs in found for line in logs.lines), key=lambda line: line.at)
+    more = any(logs.more for logs in found) or len(lines) > MOST_LINES
+    return Logs(lines=lines[-MOST_LINES:], more=more)
+
+
+def merge_metrics(found: list[tuple[str, Metrics]]) -> Metrics:
+    """Each server has charts of its own; those of the others carry its name. Visitors are counted
+    by the main one alone."""
+    series = [
+        line if not name else line.model_copy(update={"of": f"{line.of} on {name}"[:64]})
+        for name, metrics in found
+        for line in metrics.series
+        if not name or line.of != "site"
+    ]
+    return Metrics(step_s=found[0][1].step_s, series=series[:100])

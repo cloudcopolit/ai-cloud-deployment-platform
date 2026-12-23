@@ -5,9 +5,11 @@ steps of the one deployment the server is working on."""
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Conflict, NotFound
@@ -15,7 +17,9 @@ from app.deploy.jobs import DeploymentJob, now
 from app.deploy.tofu import sanitize
 from app.models import (
     Deployment,
+    DeploymentStep,
     Environment,
+    EnvironmentServer,
     InfrastructureResource,
     Project,
     Server,
@@ -37,48 +41,57 @@ def owner_of(server: Server) -> str:
 
 def take(db: Session, server: Server) -> ServerWork | None:
     """The oldest order for this server. An order is given out once: after a crash nobody knows
-    how far it came, so a person decides (ADR-008)."""
+    how far it came, so a person decides (ADR-008). Servers next to the main one begin after it."""
+    look_after_destroying(db, server)
     work = db.scalar(
         select(ServerWork)
+        .join(Deployment, Deployment.id == ServerWork.deployment_id)
         .where(
             ServerWork.server_id == server.id,
             ServerWork.status == "QUEUED",
             ServerWork.expires_at > now(),
+            or_(ServerWork.role != "OTHER", Deployment.status != "SERVER_QUEUED"),
         )
         .order_by(ServerWork.created_at, ServerWork.id)
         .limit(1)
-        .with_for_update(skip_locked=True)
+        .with_for_update(skip_locked=True, of=ServerWork)
     )
     if work is None:
         return None
     deployment = db.get_one(Deployment, work.deployment_id, with_for_update=True)
-    if deployment.status != "SERVER_QUEUED":  # cancelled in the meantime
+    expected = {"MAIN": "SERVER_QUEUED", "OTHER": RUNNING[work.kind]}.get(work.role)
+    if expected and deployment.status != expected:  # cancelled in the meantime, or it failed
         work.status = "WITHDRAWN"
         db.commit()
         return None
     work.status, work.taken_at = "RUNNING", now()
-    deployment.status = RUNNING[work.kind]
-    deployment.locked_by = owner_of(server)
-    deployment.heartbeat_at = now()
-    # from here on something may exist on the server
-    _job(db, deployment).step(FIRST_STEP[work.kind], "RUNNING")
+    if work.role == "MAIN":
+        deployment.status = RUNNING[work.kind]
+        deployment.locked_by = owner_of(server)
+        deployment.heartbeat_at = now()
+        # from here on something may exist on the server
+        _job(db, deployment).step(FIRST_STEP[work.kind], "RUNNING")
+    db.commit()
     return work
 
 
 def is_working(db: Session, server: Server) -> bool:
     """Something is on its way, so the agent should ask again soon."""
-    return (
-        db.scalar(
-            select(Environment.id)
-            .join(Deployment, Deployment.environment_id == Environment.id)
-            .where(
-                Environment.server_id == server.id,
-                Deployment.status.in_(BEFORE_ORDER),
-            )
-            .limit(1)
-        )
-        is not None
+    waits = select(ServerWork.id).where(
+        ServerWork.server_id == server.id,
+        ServerWork.status == "QUEUED",
+        ServerWork.expires_at > now(),
     )
+    helps = select(EnvironmentServer.environment_id).where(EnvironmentServer.server_id == server.id)
+    planned = (
+        select(Environment.id)
+        .join(Deployment, Deployment.environment_id == Environment.id)
+        .where(
+            or_(Environment.server_id == server.id, Environment.id.in_(helps)),
+            Deployment.status.in_(BEFORE_ORDER),
+        )
+    )
+    return bool(db.scalar(select(or_(waits.exists(), planned.exists()))))
 
 
 def running_work(db: Session, server: Server, work_id: uuid.UUID) -> tuple[ServerWork, Deployment]:
@@ -86,7 +99,9 @@ def running_work(db: Session, server: Server, work_id: uuid.UUID) -> tuple[Serve
     if work is None or work.server_id != server.id:
         raise NotFound("This server has no such work.")
     deployment = db.get_one(Deployment, work.deployment_id)
-    if work.status != "RUNNING" or deployment.locked_by != owner_of(server):
+    # the servers next to the main one come to an end after it
+    lost = work.role == "MAIN" and deployment.locked_by != owner_of(server)
+    if work.status != "RUNNING" or lost:
         raise Conflict("CloudPilot no longer waits for this work.")
     return work, deployment
 
@@ -99,7 +114,12 @@ def _job(db: Session, deployment: Deployment) -> DeploymentJob:
 
 def report(db: Session, server: Server, work_id: uuid.UUID, steps: list[StepReport]) -> None:
     """Also with no steps: then it only says that the agent is still at it."""
-    _, deployment = running_work(db, server, work_id)
+    work, deployment = running_work(db, server, work_id)
+    if work.role != "MAIN":
+        for step in steps:
+            _note_other(db, work, server, step.status, step.message, step.log)
+        db.commit()
+        return
     deployment.heartbeat_at = now()
     job = _job(db, deployment)
     for step in steps:
@@ -108,6 +128,8 @@ def report(db: Session, server: Server, work_id: uuid.UUID, steps: list[StepRepo
             output["note"] = sanitize(step.message)
         if step.log:
             output["log_tail"] = [sanitize(line) for line in step.log]
+        if step.step == "SERVERS" and (told := _told(db, deployment.id, "SERVERS")):
+            output["servers"] = told
         job.step(
             step.step,
             step.status,
@@ -117,6 +139,43 @@ def report(db: Session, server: Server, work_id: uuid.UUID, steps: list[StepRepo
             else None,
         )
     db.commit()
+
+
+# ───────────────────────── servers next to the main one ─────────────────────────
+def _told(db: Session, deployment_id: uuid.UUID, step: str) -> dict[str, Any]:
+    """What the servers next to the main one said, by their names. Locks the step until the end of
+    the transaction: they report at the same time."""
+    row = db.scalar(
+        select(DeploymentStep)
+        .where(DeploymentStep.deployment_id == deployment_id, DeploymentStep.step_type == step)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return dict((row.output_data or {}).get("servers") or {}) if row else {}
+
+
+def _note_other(
+    db: Session,
+    work: ServerWork,
+    server: Server,
+    status: str,
+    message: str | None,
+    log: Sequence[str] = (),
+) -> None:
+    """Beside the step of the main server, which alone says how the step went."""
+    # taking everything away has steps of its own, and a server that leaves belongs to neither
+    step = "DESTROY" if work.kind == "DESTROY" and work.role == "OTHER" else "SERVERS"
+    told = _told(db, work.deployment_id, step)
+    told[server.name] = {"status": status} | ({"note": sanitize(message)} if message else {})
+    if log:
+        told[server.name]["log_tail"] = [sanitize(line) for line in log]
+    row = db.scalar(
+        select(DeploymentStep).where(
+            DeploymentStep.deployment_id == work.deployment_id, DeploymentStep.step_type == step
+        )
+    )
+    if row is not None:
+        row.output_data = {**(row.output_data or {}), "servers": told}
 
 
 def addresses(deployment: Deployment) -> dict[str, str]:
@@ -135,9 +194,18 @@ def addresses(deployment: Deployment) -> dict[str, str]:
 def finish(db: Session, server: Server, work_id: uuid.UUID, outcome: Outcome) -> None:
     work, deployment = running_work(db, server, work_id)
     work.status, work.finished_at = ("DONE" if outcome.ok else "FAILED"), now()
+    if work.kind == "DESTROY":
+        work.said = outcome.model_dump(include={"code", "message", "remaining", "kept"})
+    if work.role != "MAIN":
+        _note_other(db, work, server, "SUCCESS" if outcome.ok else "FAILED", outcome.message)
+        if work.role == "OTHER" and work.kind == "DESTROY":
+            _conclude_destroying(db, deployment)
+        db.commit()
+        return
     job = _job(db, deployment)
     if work.kind == "DESTROY":
-        _destroyed(job, outcome)
+        _conclude_destroying(db, deployment)
+        db.commit()
     elif not outcome.ok:
         message = sanitize(outcome.message or "The server could not finish.")
         job.finish("FAILED", error=(outcome.code or "SERVER_FAILED", message))
@@ -168,17 +236,76 @@ def _deployed(job: DeploymentJob, server: Server, outcome: Outcome) -> None:
     job.audit("DEPLOYMENT_SUCCEEDED", url=d.outputs.get("url"), checked_by="server")
 
 
-def _destroyed(job: DeploymentJob, outcome: Outcome) -> None:
-    job.deployment.destroy_check = {
-        "clean": outcome.ok,
-        "remaining": outcome.remaining,
-        "kept": outcome.kept,
+# ───────────────────────── taking it away ─────────────────────────
+# a server that is on asks every few seconds; what it has to remove is gone in a minute
+FETCHED_WITHIN, REMOVED_WITHIN = timedelta(minutes=3), timedelta(minutes=15)
+
+
+def look_after_destroying(db: Session, main: Server) -> None:
+    """The main server is done and another one is not: wait for that one, but not for ever. Called
+    whenever the main server asks for work, which keeps the job alive meanwhile."""
+    deployments = db.scalars(
+        select(Deployment)
+        .where(Deployment.status == "DESTROYING", Deployment.locked_by == owner_of(main))
+        .with_for_update(skip_locked=True)
+    ).all()
+    for deployment in deployments:
+        works = _destroying(db, deployment)
+        if not works or works[0].finished_at is None:
+            continue
+        for work in works:
+            limit = REMOVED_WITHIN if work.taken_at else FETCHED_WITHIN
+            if work.finished_at is None and (work.taken_at or work.created_at) < now() - limit:
+                work.status, work.finished_at = "FAILED", now()
+                work.said = {"remaining": ["It did not answer, so everything is still there."]}
+        _conclude_destroying(db, deployment)
+    if deployments:
+        db.commit()
+
+
+def _destroying(db: Session, deployment: Deployment) -> Sequence[ServerWork]:
+    """The orders of the newest try, that of the main server first: it is written first."""
+    orders = select(ServerWork).where(
+        ServerWork.deployment_id == deployment.id,
+        ServerWork.kind == "DESTROY",
+        ServerWork.role != "LEAVES",
+    )
+    main = db.scalar(
+        orders.where(ServerWork.role == "MAIN").order_by(ServerWork.created_at.desc()).limit(1)
+    )
+    if main is None:
+        return []
+    others = orders.where(ServerWork.role == "OTHER", ServerWork.created_at >= main.created_at)
+    return [main, *db.scalars(others.order_by(ServerWork.created_at))]
+
+
+def _conclude_destroying(db: Session, deployment: Deployment) -> None:
+    """When every server has said how it went. The caller commits."""
+    works = _destroying(db, deployment)
+    deployment.heartbeat_at = now()
+    if any(w.finished_at is None for w in works):
+        return
+    main = works[0]
+    remaining, kept, problems = [], [], []
+    for work in works:
+        said = work.said or {}
+        name = "" if work is main else f"{db.get_one(Server, work.server_id).name}: "
+        remaining += [f"{name}{thing}" for thing in said.get("remaining", [])]
+        kept += [f"{name}{thing}" for thing in said.get("kept", [])]
+        if work.status != "DONE":
+            problems.append(f"{name}{said.get('message') or 'It could not remove everything.'}")
+    clean = not problems
+    deployment.destroy_check = {
+        "clean": clean,
+        "remaining": remaining,
+        "kept": kept,
         "checked_at": now().isoformat(),
     }
-    if outcome.ok:
+    job = _job(db, deployment)
+    if clean:
         job.finish("DESTROYED")
-        job.audit("DESTROYED", kept=outcome.kept)
+        job.audit("DESTROYED", kept=kept)
         return
-    message = sanitize(outcome.message or "The server could not remove everything.")
-    job.finish("DESTROY_FAILED", error=(outcome.code or "DESTROY_FAILED", message))
-    job.audit("DESTROY_FAILED", remaining=len(outcome.remaining))
+    code = (main.said or {}).get("code") or "DESTROY_FAILED"
+    job.finish("DESTROY_FAILED", error=(code, sanitize(" ".join(problems))))
+    job.audit("DESTROY_FAILED", remaining=len(remaining))

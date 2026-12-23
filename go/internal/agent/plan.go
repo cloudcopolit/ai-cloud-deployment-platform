@@ -28,6 +28,7 @@ type Plan struct {
 	ReleaseCommands []ReleaseCommand  `json:"release_commands"`
 	Database        *Database         `json:"database"`
 	Cache           *Cache            `json:"cache"`
+	Fleet           *Fleet            `json:"fleet"` // nil: one server
 }
 
 // Site is how the environment is reached from outside: by its domain, or by a port of the server.
@@ -65,7 +66,8 @@ type Service struct {
 	HealthPath string   `json:"health_path"`
 	CPUs       float64  `json:"cpus"`
 	MemoryMB   int      `json:"memory_mb"`
-	Copies     int      `json:"copies"`
+	Copies     int      `json:"copies"` // on this server; what answers visitors runs on each
+	Most       int      `json:"most"`   // as many as the agent may start when they are busy; 0: never more
 }
 
 type ReleaseCommand struct {
@@ -96,13 +98,14 @@ var (
 
 const (
 	mostServices = 30
+	mostCopies   = 20 // of one service on one server
 	lowestPort   = 1024
 )
 
 // Validate refuses everything this agent does not expect. CloudPilot checks its plans too; this
 // is the last look before something changes here.
 func (p *Plan) Validate() error {
-	if p.Version != 1 {
+	if p.Version != 1 && (p.Version != 2 || p.Fleet == nil) {
 		return errors.New("this agent is too old for the plan; update it")
 	}
 	if !appName.MatchString(p.App) || !releaseName.MatchString(p.Release) {
@@ -120,6 +123,11 @@ func (p *Plan) Validate() error {
 	}
 	if err := p.Site.check(services); err != nil {
 		return err
+	}
+	if p.Fleet != nil {
+		if err := p.Fleet.check(p.Site); err != nil {
+			return err
+		}
 	}
 	for _, names := range []map[string]string{p.Environment, p.Secrets} {
 		for name := range names {
@@ -147,7 +155,7 @@ func (p *Plan) checkServices() (map[string]Service, error) {
 			return nil, fmt.Errorf("two services are called %s", s.Name)
 		case owner == nil || owner[1] != p.App:
 			return nil, fmt.Errorf("%s runs an image that is not of this environment", s.Name)
-		case s.MemoryMB < 64 || s.CPUs <= 0 || s.Copies < 1 || s.Copies > 20:
+		case s.MemoryMB < 64 || s.CPUs <= 0 || s.Copies < 1 || s.Copies > mostCopies || s.Most > mostCopies || (s.Most != 0 && s.Most < s.Copies):
 			return nil, fmt.Errorf("%s has no valid size", s.Name)
 		case s.Port < 0 || s.Port > 65535 || (s.Port > 0 && !strings.HasPrefix(s.HealthPath, "/")):
 			return nil, fmt.Errorf("%s has no valid port", s.Name)

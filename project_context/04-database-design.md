@@ -81,7 +81,7 @@ flowchart LR
 | Approvals | `approvals` | ✅ (deployments) |
 | Incident / Healing | `incidents`, `healing_actions` | 📋 |
 | Cost | `cost_estimates`, `cost_records` | 📋 |
-| Customers' servers | `servers` (`trusts_key`: which key of CloudPilot it obeys), `server_work` (`signatures` by the name of the key), `server_questions` (unlogged; a row lives for minutes), `signing_handovers` (each older key names the next) | ✅ |
+| Customers' servers | `servers` (`trusts_key`: which key of CloudPilot it obeys; `inner_address`), `environment_servers` (servers next to the main one; `environments.bridge_port`), `server_work` (`signatures` by the name of the key; `role`: the main server, another one, or one that leaves), `server_questions` (unlogged; a row lives for minutes), `signing_handovers` (each older key names the next) | ✅ |
 | Rights | role `cloudpilot_person` with a policy `own_teams` on every table of a team, function `cloudpilot_teams()` ([ADR-081](12-decisions-adr.md)) | ✅ |
 | Alerts and messages | `alerts` (one open row for each thing that is wrong), `site_checks`, `notification_channels` (address encrypted), `notifications` (a message and how its sending went; 30 days) | ✅ |
 | Assistant | `assistant_questions` (question, steps in words, answer; 30 days, for the person who asked alone), `assistant_notes` (unlogged: what a look found, until the answer is there) | ✅ |

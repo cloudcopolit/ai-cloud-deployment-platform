@@ -61,6 +61,8 @@
   {"ask": "connect a private GitLab project", "answer": ["start#connect-gitlab"]},
   {"ask": "deploy from GitLab CI", "answer": ["cli#gitlab-ci-without-a-key"]},
   {"ask": "merge request preview", "answer": ["delivery#a-copy-for-each-pull-request", "delivery#pull-requests-secrets-and-strangers"]},
+  {"ask": "run my application on two servers", "answer": ["servers#one-application-on-several-servers"]},
+  {"ask": "start more copies automatically on my server", "answer": ["servers#more-copies-when-it-is-busy"]},
   {"ask": "what is the weather in Cairo tomorrow", "answer": []},
   {"ask": "recommend a good restaurant", "answer": []}
 ]

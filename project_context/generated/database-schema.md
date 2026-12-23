@@ -2,7 +2,7 @@
 
 # Database schema
 
-65 tables.
+66 tables.
 
 ## agent_runs
 
@@ -513,6 +513,17 @@ The customer's own address for an environment and its certificate.
 
 - `ck_environment_domains_ck_environment_domains_status`: status IN ('PENDING_VALIDATION','ISSUED','FAILED')
 
+## environment_servers
+
+Another server that runs copies of an environment, next to the main one (ADR-084). It counts with the next deployment.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| environment_id | UUID | no | environments.id |
+| server_id | UUID | no | servers.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
 ## environment_variables
 
 Name and kind of one variable. A secret's value is written to the customer's AWS account and never stored: the constraint makes that impossible, not just unintended. For a server it is kept sealed, and only that server has the key (ADR-056).
@@ -543,6 +554,7 @@ One running copy of a project: where it runs, size, access, variables and domain
 | aws_account_id | UUID | yes | aws_accounts.id |
 | server_id | UUID | yes | servers.id |
 | server_port | INTEGER | yes |  |
+| bridge_port | INTEGER | yes |  |
 | name | VARCHAR(20) | no |  |
 | size | VARCHAR(16) | no |  |
 | settings | JSONB | no |  |
@@ -959,6 +971,7 @@ Something somebody wants to see from a server now. Unlogged: its rows are in no 
 | server_id | UUID | no | servers.id |
 | environment_id | UUID | no | environments.id |
 | asked_by | UUID | no | users.id |
+| part_of | UUID | yes |  |
 | kind | VARCHAR(16) | no |  |
 | question | JSONB | no |  |
 | status | VARCHAR(16) | no |  |
@@ -979,16 +992,19 @@ One signed order for one server. The deploy runner writes it after it has checke
 | server_id | UUID | no | servers.id |
 | deployment_id | UUID | no | deployments.id |
 | kind | VARCHAR(16) | no |  |
+| role | VARCHAR(8) | no |  |
 | status | VARCHAR(16) | no |  |
 | body | TEXT | no |  |
 | signatures | JSONB | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | expires_at | TIMESTAMP WITH TIME ZONE | no |  |
 | taken_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| said | JSONB | yes |  |
 | finished_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 
 - `ck_server_work_ck_server_work_kind`: kind IN ('DEPLOY','DESTROY')
+- `ck_server_work_ck_server_work_role`: role IN ('MAIN','OTHER','LEAVES')
 - `ck_server_work_ck_server_work_status`: status IN ('QUEUED','RUNNING','DONE','FAILED','WITHDRAWN')
 
 ## servers
@@ -1009,6 +1025,7 @@ A machine of the customer with CloudPilot's agent on it. It proves who it is wit
 | facts | JSONB | yes |  |
 | seen_address | VARCHAR(45) | yes |  |
 | address | VARCHAR(45) | yes |  |
+| inner_address | VARCHAR(45) | yes |  |
 | last_seen_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | created_by | UUID | yes | users.id |
 | revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |

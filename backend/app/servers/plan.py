@@ -21,8 +21,11 @@ from cloudpilot_ai.deployment.stack_inputs import containers, image_owner, part,
 from app.deploy.policy import PlanSummary
 from app.models import Environment, EnvironmentDomain, EnvironmentVariable, Server
 from app.modules.environments.settings import EnvironmentSettings
+from app.servers import fleet
 
-VERSION = 1
+# 2: on several servers; an agent that does not know them refuses the plan
+VERSION, FLEET_VERSION = 1, 2
+MOST_COPIES = 20  # of one service on one server
 FIRST_PORT = 8080
 # What an earlier release brings back; the rest is the environment's as it is today
 RELEASE_VARIABLES = ("environment", "sealed")
@@ -64,6 +67,7 @@ def server_variables(
     domain: EnvironmentDomain | None,
     platform_cidrs: Sequence[str],
     images: Mapping[str, str],
+    others: Sequence[Server] = (),
 ) -> dict[str, Any]:
     """The same facts about a release as for AWS, under the same names (deploy/stack.py), so that
     pages and rollbacks read both alike."""
@@ -105,11 +109,15 @@ def server_variables(
         if engine
         else None,
         "cache": {} if part(plan, ComponentType.ELASTICACHE) else None,
+        "grows": settings.grows,
         "server": {
             "id": str(server.id),
             "name": server.name,
             "address": server.public_address,
             "port": environment.server_port,
+            "fleet": fleet.describe(server, others, environment.bridge_port or fleet.FIRST_PORT)
+            if others
+            else None,
         },
     }
 
@@ -139,8 +147,9 @@ def build_plan(
     services = variables["services"]
     database, cache, domain = variables["database"], variables["cache"], variables["domain"]
     images = image_of_recipes(services, recipes)
+    several = variables["server"].get("fleet")
     return {
-        "version": VERSION,
+        "version": FLEET_VERSION if several else VERSION,
         "app": app,
         "title": title,
         "release": release,
@@ -180,7 +189,7 @@ def build_plan(
                 "health_path": s["health_path"] if s["port"] else "",
                 "cpus": s["cpu"] / CPU_UNITS,
                 "memory_mb": s["memory"],
-                "copies": s["min_tasks"],
+                **_copies(s, several, grows=bool(variables.get("grows"))),
             }
             for name, s in sorted(services.items())
         ],
@@ -195,7 +204,18 @@ def build_plan(
         if database
         else None,
         "cache": {"image": catalog.shared("server-cache")} if cache is not None else None,
+        "fleet": several,
     }
+
+
+def _copies(
+    service: Mapping[str, Any], several: Mapping[str, Any] | None, *, grows: bool
+) -> dict[str, int]:
+    """On each server. What answers visitors is spread over all of them."""
+    servers = 1 + len(several["others"]) if several and service["port"] else 1
+    copies = fleet.share(service["min_tasks"], servers)
+    most = min(fleet.share(service["max_tasks"], servers), MOST_COPIES) if grows else 0
+    return {"copies": copies, "most": most if most > copies else 0}
 
 
 def image_of_recipes(
@@ -246,10 +266,44 @@ def changes(
         found.append(Change(f"Container {service['name']}", "container", action))
     for name in sorted(was_running - {s["name"] for s in plan["services"]}):
         found.append(Change(f"Container {name}", "container", "delete"))
+    found += _elsewhere(plan, old)
     if plan["site"]["routes"] and plan["site"] != old["site"]:
         where = plan["site"]["domain"] or f"port {plan['site']['port']}"
         action = "update" if old["site"] else "create"
         found.append(Change(f"Address: {where}", "address", action))
+    return found
+
+
+def _elsewhere(plan: Mapping[str, Any], old: Mapping[str, Any]) -> list[Change]:
+    """What happens on the servers next to the main one."""
+    now, was = plan.get("fleet"), old.get("fleet")
+    before = {s["id"]: s["name"] for s in was["others"]} if was else {}
+    found = []
+    if now:
+        names = ", ".join(s["name"] for s in now["others"])
+        port = Change(f"Port {now['port']} for {names}", "port", "update" if was else "create")
+        if now != was:
+            found.append(port)
+        old_fronts = {s["name"] for s in old["services"] if s.get("port")}
+        fronts = {s["name"] for s in plan["services"] if s["port"]}
+        for server in now["others"]:
+            had = old_fronts if server["id"] in before else set()
+            found += [
+                Change(
+                    f"Container {name} on {server['name']}",
+                    "container",
+                    "delete" if name not in fronts else "update" if name in had else "create",
+                )
+                for name in sorted(fronts | had)
+            ]
+    elif was:
+        found.append(Change(f"Port {was['port']}", "port", "delete"))
+    stay = set(fleet.other_ids(plan))
+    found += [
+        Change(f"Everything of it on {name}", "container", "delete")
+        for id_, name in before.items()
+        if id_ not in stay
+    ]
     return found
 
 

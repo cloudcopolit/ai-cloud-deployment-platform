@@ -22,6 +22,8 @@ _WHAT = {"site": "The application", "server": "The server"}
 
 
 def _of(subject: str) -> str:
+    if subject.startswith("server "):  # one of several
+        return f"The {subject}"
     return _WHAT.get(subject, subject.capitalize() if subject in {"database", "cache"} else subject)
 
 

@@ -35,6 +35,8 @@ class Facts(BaseModel):
     docker: Short = ""  # version; empty: not installed
     compose: Short = ""
     listeners: list[Listener] = Field(default_factory=list, max_length=500)
+    # what the agent knows beyond the first plans
+    can: list[Short] = Field(default_factory=list, max_length=20)
 
     def used_by(self, port: int) -> str | None:
         """The program that listens there, unless it is CloudPilot's own proxy."""

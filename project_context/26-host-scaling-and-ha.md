@@ -1,5 +1,7 @@
 # Scaling and high availability on customer servers (VPS / on-prem) (design v0.1, Dec 22, 2026)
 
+> **Built in batch 4**: replicas on one server, copies that follow the load, and up to five servers for one environment, joined by a bridge of our own instead of WireGuard ([ADR-084](12-decisions-adr.md)). Not built: servers that are bought and given back by themselves (needs an account at a provider), a copy of the database on a second server, two addresses, K3s. Where this page and the ADR differ, the ADR counts.
+
 On AWS, capacity is elastic. A customer's own server is not: the hardware is fixed unless the provider has an API. So host scaling means: use one server well, then add servers, with CloudPilot doing the placement, load balancing, failover and capacity advice. Builds on `05` (host agent) and `20` (scaling).
 
 ## 1. Ladder (each step is an approved plan; the agent reports facts and metrics)

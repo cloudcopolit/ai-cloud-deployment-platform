@@ -13,7 +13,7 @@ Open **Servers**, give the server a name and press **Add server**. Run the comma
 
 ## What the agent does
 
-It opens no port. It asks CloudPilot for work every few seconds and does only what is signed for this server, approved by your team, and not done before. A plan describes containers; it cannot contain a command for the server.
+It opens no port, except on the main server of an application on several servers. It asks CloudPilot for work every few seconds and does only what is signed for this server, approved by your team, and not done before. A plan describes containers; it cannot contain a command for the server.
 
 When somebody opens **Logs** or **Metrics**, the agent also answers with lines and numbers of the applications CloudPilot runs there. That changes nothing, and it does not read anything else of the server.
 
@@ -24,6 +24,21 @@ The page of the server says when a newer agent is out. Run `sudo cloudpilot-agen
 ## Firewall and domains
 
 An environment without a domain answers on a port of its own, without HTTPS. The page shows which port to open. With a domain, open ports 80 and 443 and point the domain to the server: the certificate is made and renewed by itself.
+
+## One application on several servers
+
+When one server is too small, or when a new version should not depend on one machine alone, open the environment, then **Size and access**, and choose up to four **More servers**. They count from the next deployment on, with one approval for all of them.
+
+- The first server stays the main one. It has the address, the database, the cache, the backups and the workers. The others run copies of what answers visitors. The number of copies is spread over all of them, at least one on each.
+- The main server builds the version once and gives it to the others. Visitors move to it only when it answers on every server; if it fails on one, everybody keeps the version before.
+- The others call the main server on one port, which the page and the plan name. Open it for them in the firewall in front of the main server. The connection is encrypted, and only the servers in the plan are let in. If your servers have a private network, enter the address there under **Servers**, **Address for your other servers**.
+- When one of the others is off, visitors go to the rest. When the main server is off, the application is off. If you need more than that, run it on AWS.
+
+All of them need the same kind of processor, and an agent that is up to date. If you remove a server from CloudPilot, deploy again, so that the main server no longer lets it in.
+
+## More copies when it is busy
+
+Under **Size and access**, turn on **Start more copies when they are busy** and choose the most. When the copies use most of their processor for two minutes, the agent starts another one, as long as the server has memory for it. After ten quiet minutes they stop again, one by one. It is off until you turn it on, and nobody has to approve each copy: you approve the most with the plan.
 
 ## Backups of the database
 

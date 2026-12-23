@@ -25,6 +25,7 @@ export function LogsPanel({ environment }: { environment: Environment }) {
   const [words, setWords] = useState('')
   const [logs, setLogs] = useState<Logs | null>(null)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
+  const [missing, setMissing] = useState<string | null>(null)
   const [busy, setBusy] = useState(true)
   const [follow, setFollow] = useState(false)
   const [seen, setSeen] = useState<string[]>(() => Object.keys(environment.settings.services))
@@ -45,6 +46,7 @@ export function LogsPanel({ environment }: { environment: Environment }) {
         setFailure(result.ok ? null : result)
         const found = result.ok ? result.data.logs : null
         if (!found) return
+        setMissing(result.ok ? result.data.message : null)
         setLogs((shown) => (before && shown ? { lines: withEarlier(found.lines, shown.lines), more: found.more } : found))
         setSeen((known) => [...new Set([...known, ...found.lines.map((line) => line.service)])].sort())
       } catch {
@@ -162,6 +164,7 @@ export function LogsPanel({ environment }: { environment: Environment }) {
         </span>
       </div>
       {failure ? <ErrorState failure={failure} /> : null}
+      {missing ? <p className="text-sm text-muted-foreground">{missing}</p> : null}
       {!logs && !failure ? <Skeleton className="h-96 w-full rounded-xl" /> : null}
       {logs && !lines.length ? (
         <EmptyState title={filter.search ? 'No line contains this' : 'Nothing was written in this time'}>

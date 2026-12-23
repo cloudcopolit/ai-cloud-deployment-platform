@@ -65,6 +65,7 @@ from app.modules.environments.lookup import (
 )
 from app.modules.environments.settings import EnvironmentSettings, merged
 from app.modules.environments.variables import config_fingerprint, needed_variables
+from app.servers import fleet
 from app.servers.plan import RELEASE_VARIABLES as SERVER_RELEASE_VARIABLES
 from app.servers.plan import image_names, server_variables
 
@@ -284,6 +285,7 @@ def _variables(
             domain=domain,
             platform_cidrs=cidrs,
             images=release.images,
+            others=fleet.others_of(db, environment.id),
         )
         if release.earlier is None:
             return today
@@ -323,7 +325,9 @@ def _queue(
 ) -> Deployment:
     environment, version = target.environment, release.version
     variables = _variables(db, target, release, newest)
-    steps = SERVER_STEPS if target.server else STEPS
+    steps: tuple[str, ...] = SERVER_STEPS if target.server else STEPS
+    if target.server and not variables["server"]["fleet"]:
+        steps = tuple(step for step in steps if step != "SERVERS")
     deployment = Deployment(
         id=deployment_id,
         project_id=target.project.id,

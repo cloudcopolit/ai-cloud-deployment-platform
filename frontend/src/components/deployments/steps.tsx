@@ -5,7 +5,7 @@ import { Check, ChevronRight, Loader2, Minus, X } from 'lucide-react'
 
 import { SpriteIcon } from '@/components/brand/icons'
 import type { DeployStep } from '@/lib/api/schemas'
-import { STEP_COPY, stepSummary, visibleSteps } from '@/lib/deployments/status'
+import { serversOf, STEP_COPY, stepSummary, visibleSteps } from '@/lib/deployments/status'
 import { formatDuration } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -36,6 +36,7 @@ function Step({ step, now, last }: { step: DeployStep; now: number; last: boolea
   const started = step.started_at ? Date.parse(step.started_at) : null
   const ended = step.completed_at ? Date.parse(step.completed_at) : running ? now : null
   const line = stepSummary(step)
+  const servers = serversOf(step)
 
   return (
     <li className="relative ps-9">
@@ -78,6 +79,21 @@ function Step({ step, now, last }: { step: DeployStep; now: number; last: boolea
         )}
       </button>
       {step.error_message ? <p className="mt-1 text-sm text-destructive">{step.error_message}</p> : null}
+      {servers.length ? (
+        <ul className="mt-1 space-y-1 text-sm">
+          {servers.map((server) => (
+            <li key={server.name} className="flex items-start gap-2">
+              <span className="scale-75">
+                <Mark status={server.status} />
+              </span>
+              <span className="min-w-0">
+                {server.name}
+                {server.note ? <span className="text-muted-foreground">: {server.note}</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {open ? (
         <pre
           tabIndex={0}

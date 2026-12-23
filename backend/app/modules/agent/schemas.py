@@ -108,7 +108,16 @@ class Program(BaseModel):
 
 
 class StepReport(_Strict):
-    step: Literal["APPLY", "BUILD", "RELEASE", "ROLLOUT", "HEALTH_CHECK", "DESTROY", "VERIFY_CLEAN"]
+    step: Literal[
+        "APPLY",
+        "BUILD",
+        "RELEASE",
+        "ROLLOUT",
+        "SERVERS",
+        "HEALTH_CHECK",
+        "DESTROY",
+        "VERIFY_CLEAN",
+    ]
     status: Literal["RUNNING", "SUCCESS", "FAILED", "SKIPPED"]
     message: Line | None = None
     log: list[Line] = Field(default_factory=list, max_length=100)

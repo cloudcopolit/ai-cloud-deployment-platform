@@ -14,7 +14,9 @@ const NAMES: Record<string, string> = {
   egress_ports: 'outgoing ports',
   database: 'database',
   cache: 'cache',
-  alerts: 'alerts'
+  alerts: 'alerts',
+  grows: 'more copies under load',
+  other_servers: 'servers'
 }
 
 export function settingName(key: string): string {

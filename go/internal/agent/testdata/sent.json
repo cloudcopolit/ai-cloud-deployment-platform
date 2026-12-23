@@ -84,6 +84,17 @@
       ]
      },
      {
+      "name": "copies",
+      "of": "web",
+      "unit": "count",
+      "points": [
+       [
+        "2026-01-01T00:00:00Z",
+        1
+       ]
+      ]
+     },
+     {
       "name": "cpu",
       "of": "web",
       "unit": "percent",
@@ -133,6 +144,9 @@
     "port": 5432,
     "process": "postgres"
    }
+  ],
+  "can": [
+   "fleet"
   ]
  },
  "outcome": {

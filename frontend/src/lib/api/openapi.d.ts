@@ -4643,6 +4643,8 @@ export interface components {
             assistant_logs: boolean;
             /** Aws Account Id */
             aws_account_id?: string | null;
+            /** Bridge Port */
+            bridge_port?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -4675,6 +4677,11 @@ export interface components {
              * @default 0
              */
             open_alerts: number;
+            /**
+             * Other Servers
+             * @default []
+             */
+            other_servers: components["schemas"]["OtherServer"][];
             /**
              * Pending Settings
              * @default []
@@ -4738,6 +4745,11 @@ export interface components {
             /** Egress Ports */
             egress_ports?: number[];
             /**
+             * Grows
+             * @default false
+             */
+            grows: boolean;
+            /**
              * Log Days
              * @enum {integer}
              */
@@ -4763,6 +4775,8 @@ export interface components {
             aws_account_id?: string | null;
             /** Four Eyes */
             four_eyes?: boolean | null;
+            /** Other Server Ids */
+            other_server_ids?: string[] | null;
             /** Protected */
             protected?: boolean | null;
             /** Restricted */
@@ -4877,6 +4891,8 @@ export interface components {
         Facts: {
             /** Arch */
             arch: string;
+            /** Can */
+            can?: string[];
             /**
              * Compose
              * @default
@@ -5498,6 +5514,16 @@ export interface components {
             signatures: {
                 [key: string]: string;
             };
+        };
+        /** OtherServer */
+        OtherServer: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** Outcome */
         Outcome: {
@@ -6331,6 +6357,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Main */
+            main: boolean;
             /** Name */
             name: string;
             /**
@@ -6360,6 +6388,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Inner Address */
+            inner_address: string | null;
             /** Last Seen At */
             last_seen_at: string | null;
             /** Name */
@@ -6382,6 +6412,8 @@ export interface components {
         ServerUpdate: {
             /** Address */
             address?: string | null;
+            /** Inner Address */
+            inner_address?: string | null;
             /** Name */
             name?: string | null;
         };
@@ -6556,7 +6588,7 @@ export interface components {
              * Step
              * @enum {string}
              */
-            step: "APPLY" | "BUILD" | "RELEASE" | "ROLLOUT" | "HEALTH_CHECK" | "DESTROY" | "VERIFY_CLEAN";
+            step: "APPLY" | "BUILD" | "RELEASE" | "ROLLOUT" | "SERVERS" | "HEALTH_CHECK" | "DESTROY" | "VERIFY_CLEAN";
         };
         /**
          * StillThere

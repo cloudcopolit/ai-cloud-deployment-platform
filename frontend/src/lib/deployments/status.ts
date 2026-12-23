@@ -62,9 +62,23 @@ export const STEP_COPY: Record<string, StepCopy> = {
   APPLY: { title: 'Change the infrastructure', icon: 'ui-rocket' },
   RELEASE: { title: 'Run the release command', icon: 'ui-terminal' },
   ROLLOUT: { title: 'Replace the running version', icon: 'ui-refresh' },
+  SERVERS: { title: 'Bring it to the other servers', icon: 'ui-server' },
   HEALTH_CHECK: { title: 'Open the application', icon: 'ui-globe' },
   DESTROY: { title: 'Destroy', icon: 'ui-trash' },
   VERIFY_CLEAN: { title: 'Prove that nothing is left', icon: 'ui-search' }
+}
+
+/** What the servers next to the main one said about a step, as the API passes it on. */
+export function serversOf(step: {
+  output_data?: Record<string, unknown> | null
+}): { name: string; status: string; note?: string }[] {
+  const told = step.output_data?.servers
+  if (!told || typeof told !== 'object') return []
+  return Object.entries(told as Record<string, { status?: unknown; note?: unknown }>).map(([name, said]) => ({
+    name,
+    status: String(said.status ?? ''),
+    note: typeof said.note === 'string' ? said.note : undefined
+  }))
 }
 
 const DESTROY_STEPS = new Set(['DESTROY', 'VERIFY_CLEAN'])

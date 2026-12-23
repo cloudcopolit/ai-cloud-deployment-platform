@@ -2,7 +2,17 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -42,6 +52,8 @@ class Server(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # where its requests come from, and the address people use when that differs (NAT)
     seen_address: Mapped[str | None] = mapped_column(String(45))
     address: Mapped[str | None] = mapped_column(String(45))
+    # where other servers of the team reach it, when that is another one (a private network)
+    inner_address: Mapped[str | None] = mapped_column(String(45))
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
@@ -51,6 +63,22 @@ class Server(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     @property
     def public_address(self) -> str | None:
         return self.address or self.seen_address
+
+
+class EnvironmentServer(UUIDPrimaryKeyMixin, Base):
+    """Another server that runs copies of an environment, next to the main one (ADR-084). It counts
+    with the next deployment."""
+
+    __tablename__ = "environment_servers"
+    __table_args__ = (UniqueConstraint("environment_id", "server_id"),)
+
+    environment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("environments.id", ondelete="RESTRICT")
+    )
+    server_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("servers.id", ondelete="RESTRICT"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class SigningHandover(UUIDPrimaryKeyMixin, Base):
@@ -76,6 +104,7 @@ class ServerWork(UUIDPrimaryKeyMixin, Base):
             "status IN ('QUEUED','RUNNING','DONE','FAILED','WITHDRAWN')",
             name="ck_server_work_status",
         ),
+        CheckConstraint("role IN ('MAIN','OTHER','LEAVES')", name="ck_server_work_role"),
         Index("ix_server_work_server_id_status", "server_id", "status"),
     )
 
@@ -84,6 +113,8 @@ class ServerWork(UUIDPrimaryKeyMixin, Base):
         ForeignKey("deployments.id", ondelete="RESTRICT"), index=True
     )
     kind: Mapped[str] = mapped_column(String(16))
+    # OTHER: next to the main server. LEAVES: it no longer belongs to the environment
+    role: Mapped[str] = mapped_column(String(8), default="MAIN", server_default="MAIN")
     status: Mapped[str] = mapped_column(String(16), default="QUEUED", server_default="QUEUED")
     # exactly the text that was signed
     body: Mapped[str] = mapped_column(Text)
@@ -92,6 +123,8 @@ class ServerWork(UUIDPrimaryKeyMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # what the server said at the end of destroying: what is left, and what stays on purpose
+    said: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -116,6 +149,8 @@ class ServerQuestion(UUIDPrimaryKeyMixin, Base):
     asked_by: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
+    # the same question to several servers of an environment: the id of the first one
+    part_of: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     kind: Mapped[str] = mapped_column(String(16))
     question: Mapped[dict[str, Any]] = mapped_column(JSONB)
     status: Mapped[str] = mapped_column(String(16), default="ASKED", server_default="ASKED")

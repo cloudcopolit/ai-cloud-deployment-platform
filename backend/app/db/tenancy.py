@@ -44,6 +44,7 @@ THROUGH = {
     "deployment_steps": ("deployment_id", "deployments"),
     "deployments": ("project_id", "projects"),
     "environment_domains": ("environment_id", "environments"),
+    "environment_servers": ("environment_id", "environments"),
     "environment_variables": ("environment_id", "environments"),
     "environments": ("project_id", "projects"),
     "infrastructure_resources": ("deployment_id", "deployments"),

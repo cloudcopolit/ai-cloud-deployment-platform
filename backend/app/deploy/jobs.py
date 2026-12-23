@@ -38,6 +38,8 @@ SERVER_STEPS = (
     "BUILD",
     "RELEASE",
     "ROLLOUT",
+    # only with servers next to the main one
+    "SERVERS",
     "HEALTH_CHECK",
     "DESTROY",
     "VERIFY_CLEAN",

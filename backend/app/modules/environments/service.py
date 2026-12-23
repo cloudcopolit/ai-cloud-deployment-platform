@@ -49,6 +49,7 @@ from app.modules.environments.schemas import (
     EnvironmentUpdateRequest,
     EstimateLine,
     EstimateRead,
+    OtherServer,
     ServiceEstimate,
     SizeRead,
 )
@@ -64,6 +65,7 @@ from app.modules.environments.settings import (
 from app.modules.environments.variables import delete_secrets, newest_report
 from app.modules.previews.schemas import PullRequest
 from app.modules.teams.limits import check_environment
+from app.servers import fleet
 from app.servers.checks import CACHE_MB, DATABASE_MB
 
 # ───────────────────────── access ─────────────────────────
@@ -78,6 +80,8 @@ def _read(db: Session, environment: Environment, project: Project, user: User) -
     # as if it had been saved today: settings that did not exist then have their defaults
     then = (live.config or {}).get("settings") if live else None
     deployed = merged(environment.size, then, {}).model_dump() if then else None  # type: ignore[arg-type]
+    others = fleet.others_of(db, environment.id) if environment.server_id else []
+    spread_now = set(fleet.other_ids((live.config or {}).get("server_plan"))) if live else set()
     latest = db.scalar(
         select(Deployment)
         .where(Deployment.environment_id == environment.id)
@@ -90,10 +94,15 @@ def _read(db: Session, environment: Environment, project: Project, user: User) -
         aws_account_id=environment.aws_account_id,
         server_id=environment.server_id,
         server_port=environment.server_port,
+        other_servers=[OtherServer.model_validate(server) for server in others],
+        bridge_port=environment.bridge_port,
         name=environment.name,
         size=environment.size,
         settings=settings,
-        pending_settings=_pending(environment, deployed, settings) if deployed else [],
+        pending_settings=_pending(environment, deployed, settings)
+        + (["other_servers"] if spread_now != {str(server.id) for server in others} else [])
+        if deployed
+        else [],
         open_alerts=alert_state.open_alerts(db, environment.id),
         has_infrastructure=applied_deployment(db, environment.id) is not None,
         protected=environment.protected,
@@ -315,6 +324,10 @@ def update_environment(
         db, environment, project, aws_account_id=data.aws_account_id, server_id=data.server_id
     )
     changes += [moved] if moved else []
+    if data.other_server_ids is not None and place.spread(
+        db, environment, project, data.other_server_ids
+    ):
+        changes.append("other_servers")
     if data.settings is not None:
         before = merged(environment.size, environment.settings, {}).model_dump()  # type: ignore[arg-type]
         after = _validated(environment.size, environment.settings, data.settings)

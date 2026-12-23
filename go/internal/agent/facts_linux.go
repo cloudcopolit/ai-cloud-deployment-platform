@@ -31,6 +31,7 @@ func (h *Host) facts(ctx context.Context) Facts {
 		DiskFreeGB:  free,
 		Docker:      docker,
 		Compose:     compose,
+		Can:         []string{"fleet"},
 		Listeners:   listeners(filepath.Join(h.root, "proc"), h.proxyPorts()),
 	}
 }

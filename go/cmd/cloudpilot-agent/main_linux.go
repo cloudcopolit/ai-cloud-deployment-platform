@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/agent"
+	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/bridge"
 )
 
 // set by the release build: which version this is, and the key the next one has to be signed with
@@ -48,6 +49,9 @@ func run(ctx context.Context, args []string) error {
 	if args[0] == "version" {
 		fmt.Println(version)
 		return nil
+	}
+	if args[0] == "bridge" && len(args) == 1 { // in a container of its own, with one folder
+		return bridge.Run(ctx, "/bridge", slog.New(slog.NewTextHandler(os.Stderr, nil)))
 	}
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("run this as root")

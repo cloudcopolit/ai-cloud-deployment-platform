@@ -589,9 +589,20 @@ export const ServerSchema = z.object({
   address: z.string().nullable(),
   /** the internet can reach its address, as far as the number tells */
   public: z.boolean(),
+  /** where the team's other servers reach it, when that is another address */
+  inner_address: z.string().nullable(),
   facts: ServerFactsSchema.nullable(),
   problems: z.array(z.string()),
-  environments: z.array(z.object({ id: z.string(), name: z.string(), project_id: z.string(), project_name: z.string() }))
+  environments: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      project_id: z.string(),
+      project_name: z.string(),
+      /** false: it runs copies for another server */
+      main: z.boolean()
+    })
+  )
 })
 export type Server = z.infer<typeof ServerSchema>
 export const InstallCommandSchema = z.object({
@@ -653,7 +664,9 @@ export const EnvironmentSettingsSchema = ServiceSizeSchema.extend({
     cpu_percent: z.number(),
     memory_percent: z.number(),
     errors_percent: z.number()
-  })
+  }),
+  /** on a server: more copies start by themselves, up to the most */
+  grows: z.boolean()
 })
 export type EnvironmentSettings = z.infer<typeof EnvironmentSettingsSchema>
 
@@ -676,6 +689,9 @@ export const EnvironmentSchema = z.object({
   /** one of the two: an AWS account or a server */
   server_id: z.string().nullable(),
   server_port: z.number().nullable(),
+  /** servers next to it that run copies as well, and the port on which they call the main one */
+  other_servers: z.array(z.object({ id: z.string(), name: z.string() })),
+  bridge_port: z.number().nullable(),
   name: z.string(),
   size: EnvironmentSizeSchema,
   settings: EnvironmentSettingsSchema,

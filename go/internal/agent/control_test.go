@@ -25,6 +25,7 @@ type control struct {
 	t   *testing.T
 	key *ecdsa.PrivateKey
 	url string
+	id  string // of the server
 
 	mu       sync.Mutex
 	server   ed25519.PublicKey
@@ -47,7 +48,7 @@ func newControl(t *testing.T) *control {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &control{t: t, key: key, answers: make(chan Answer, 8)}
+	c := &control{t: t, id: "s", key: key, answers: make(chan Answer, 8)}
 	server := httptest.NewServer(c)
 	t.Cleanup(server.Close)
 	c.url = server.URL
@@ -91,7 +92,7 @@ func (c *control) identity() *Identity {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	id.ServerID, id.Name, id.CloudPilot = "s", "vps", c.public()
+	id.ServerID, id.Name, id.CloudPilot = c.id, "vps", c.public()
 	c.server = id.signer().Public().(ed25519.PublicKey)
 	return id
 }
@@ -99,7 +100,7 @@ func (c *control) identity() *Identity {
 func (c *control) order(content map[string]any) {
 	raw := make([]byte, 8)
 	_, _ = rand.Read(raw)
-	content["id"], content["server_id"] = hex.EncodeToString(raw), "s"
+	content["id"], content["server_id"] = hex.EncodeToString(raw), c.id
 	content["expires_at"] = time.Now().Add(time.Hour).Unix()
 	body, err := json.Marshal(content)
 	if err != nil {
@@ -166,7 +167,7 @@ func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256(body)
 	text := r.Method + "\n" + r.URL.RequestURI() + "\n" + r.Header.Get("X-CloudPilot-Time") + "\n" + hex.EncodeToString(sum[:])
 	signature, _ := base64.StdEncoding.DecodeString(r.Header.Get("X-CloudPilot-Signature"))
-	if r.Header.Get("X-CloudPilot-Server") != "s" || !ed25519.Verify(c.server, []byte(text), signature) {
+	if r.Header.Get("X-CloudPilot-Server") != c.id || !ed25519.Verify(c.server, []byte(text), signature) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}

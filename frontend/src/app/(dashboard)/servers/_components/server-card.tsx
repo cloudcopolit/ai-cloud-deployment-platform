@@ -52,6 +52,7 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
   const [server, setServer] = useState(initial)
   const [command, setCommand] = useState<InstallCommand | null>(null)
   const [address, setAddress] = useState(initial.address ?? '')
+  const [inner, setInner] = useState(initial.inner_address ?? '')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const path = `/servers/${server.id}`
@@ -122,6 +123,7 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
               <Link href={`/projects/${e.project_id}/environments/${e.id}`} className="underline underline-offset-4">
                 {e.project_name} / {e.name}
               </Link>
+              {e.main ? '' : ' (copies)'}
             </span>
           ))}
         </p>
@@ -135,9 +137,10 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
               className="flex flex-wrap items-end gap-2"
               onSubmit={(event) => {
                 event.preventDefault()
-                void act('PATCH', path, ServerSchema, { address: address.trim() || null }).then(
-                  (changed) => changed && setServer(changed)
-                )
+                void act('PATCH', path, ServerSchema, {
+                  address: address.trim() || null,
+                  inner_address: inner.trim() || null
+                }).then((changed) => changed && setServer(changed))
               }}
             >
               <Field label="Public IP address" className="min-w-48 flex-1">
@@ -148,6 +151,17 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
                     value={address}
                     placeholder="The address its calls come from"
                     onChange={(event) => setAddress(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="Address for your other servers" optional className="min-w-48 flex-1">
+                {(control) => (
+                  <Input
+                    {...control}
+                    className="font-mono"
+                    value={inner}
+                    placeholder="In a private network, 10.0.0.5"
+                    onChange={(event) => setInner(event.target.value)}
                   />
                 )}
               </Field>

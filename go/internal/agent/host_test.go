@@ -214,7 +214,7 @@ func examplePlan(t *testing.T) *Plan {
 func TestContainersGetLimitsAndNothingOfTheServer(t *testing.T) {
 	p := examplePlan(t)
 	values := environmentOf(p, Credentials{Database: "pw"}, map[string]string{"API_KEY": "a$b", "DB_NAME": "mine"})
-	raw, err := releaseFile(p, values)
+	raw, err := releaseFile(p, p.Services, values)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -718,9 +718,9 @@ func TestTheAgentIsReplacedOnlyByANewerOneOfCloudPilot(t *testing.T) {
 	if err := writeJSON(filepath.Join(m.root, identity), id); err != nil {
 		t.Fatal(err)
 	}
-	m.write(program, "old")
+	m.write(programFile, "old")
 	content := func() string {
-		raw, err := os.ReadFile(filepath.Join(m.root, program))
+		raw, err := os.ReadFile(filepath.Join(m.root, programFile))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -757,7 +757,7 @@ func TestTheAgentIsReplacedOnlyByANewerOneOfCloudPilot(t *testing.T) {
 	if err := m.Update(ctx, key, "0.1.0", &said); err != nil || content() != "new" || !m.did("systemctl restart cloudpilot-agent") {
 		t.Fatal(err, content())
 	}
-	info, err := os.Stat(filepath.Join(m.root, program))
+	info, err := os.Stat(filepath.Join(m.root, programFile))
 	if err != nil || info.Mode().Perm() != 0o755 {
 		t.Fatal(info, err)
 	}

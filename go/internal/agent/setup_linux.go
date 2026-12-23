@@ -16,10 +16,10 @@ import (
 )
 
 const (
-	program  = "usr/local/bin/cloudpilot-agent"
-	identity = "etc/cloudpilot/agent.json"
-	unit     = "etc/systemd/system/cloudpilot-agent.service"
-	service  = "cloudpilot-agent"
+	programFile = "usr/local/bin/cloudpilot-agent"
+	identity    = "etc/cloudpilot/agent.json"
+	unit        = "etc/systemd/system/cloudpilot-agent.service"
+	service     = "cloudpilot-agent"
 )
 
 // The agent needs root for Docker and for installing it. systemd keeps the rest of the system
@@ -31,7 +31,7 @@ Wants=network-online.target
 After=network-online.target docker.service
 
 [Service]
-ExecStart=/` + program + ` run
+ExecStart=/` + programFile + ` run
 Restart=always
 RestartSec=5
 # a release that is on its way ends in order
@@ -124,7 +124,7 @@ func (h *Host) Update(ctx context.Context, key, version string, say io.Writer) e
 	if err != nil {
 		return fmt.Errorf("nothing was changed: %w", err)
 	}
-	if err := writeFile(filepath.Join(h.root, program), fresh, 0o755); err != nil {
+	if err := writeFile(filepath.Join(h.root, programFile), fresh, 0o755); err != nil {
 		return err
 	}
 	if err := h.run(ctx, nil, nil, "systemctl", "restart", service); err != nil {
@@ -137,7 +137,7 @@ func (h *Host) Update(ctx context.Context, key, version string, say io.Writer) e
 // Uninstall takes the agent away. The applications go on running; how to remove them is said.
 func (h *Host) Uninstall(ctx context.Context, say io.Writer) error {
 	_ = h.run(ctx, nil, nil, "systemctl", "disable", "--now", service)
-	for _, file := range []string{unit, identity, program} {
+	for _, file := range []string{unit, identity, programFile} {
 		if err := os.Remove(filepath.Join(h.root, file)); err != nil && !isMissing(err) {
 			return err
 		}

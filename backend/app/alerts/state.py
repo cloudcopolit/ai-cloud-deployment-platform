@@ -49,6 +49,7 @@ def note(
     detail: str = "",
 ) -> bool:
     """Whether something changed. The caller commits."""
+    subject = subject[:64]
     # two messages about the same thing at the same moment open one alert
     lock = f"alert:{environment.id}:{kind}:{subject}"
     db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": lock})

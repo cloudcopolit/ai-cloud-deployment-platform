@@ -36,6 +36,7 @@
 | Operations console | Works | API tests under its own database role, browser tests |
 | Guide with search | Works by words; by meaning with an embedding model, which is not chosen yet | 45 questions with known answers |
 | CloudPilot on Fargate: network, services, scaling, alarms, releases | Written and tested offline | **Not applied** |
+| One application on up to five servers, joined by the agent's bridge; copies that follow the load | Works | Go tests with two Docker daemons and with the race detector, API tests. **Never tried between two real servers** |
 | Logs and metrics read where they are; alerts by e-mail, Slack and signed webhooks | Works against stand-ins | API tests; a browser journey with a real agent for servers. **Never seen with real alarms of AWS, Slack or a mail server** |
 | Assistant: questions about an application, suggestions that become plans | Works with a scripted model | API and browser tests. **The quality of its answers with a real model is unknown** |
 | Copies for pull requests, pipelines without a stored key, working hours | Works against stand-ins | API tests, `tofu test` |
@@ -46,7 +47,7 @@
 
 ## 3. Not built
 
-GitLab and Bitbucket · several servers for one environment · schedules, queues and buckets for customers' applications · an Arabic interface · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
+Bitbucket · a second copy of the database on another server · servers that come and go with the load · schedules, queues and buckets for customers' applications · an Arabic interface · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
 
 ## 4. Known problems
 

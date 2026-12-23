@@ -901,6 +901,7 @@
   "EnvironmentRead": {
    "assistant_logs": false,
    "aws_account_id": true,
+   "bridge_port": true,
    "created_at": false,
    "expires_at": true,
    "four_eyes": false,
@@ -911,6 +912,7 @@
    "live_deployment_id": true,
    "name": false,
    "open_alerts": false,
+   "other_servers": false,
    "pending_settings": false,
    "permissions": false,
    "power": false,
@@ -935,6 +937,7 @@
    "cpu": false,
    "database": false,
    "egress_ports": false,
+   "grows": false,
    "log_days": false,
    "max_tasks": false,
    "memory": false,
@@ -946,6 +949,7 @@
    "assistant_logs": true,
    "aws_account_id": true,
    "four_eyes": true,
+   "other_server_ids": true,
    "protected": true,
    "restricted": true,
    "second_factor": true,
@@ -990,6 +994,7 @@
   },
   "Facts": {
    "arch": false,
+   "can": false,
    "compose": false,
    "cpus": false,
    "disk_free_gb": false,
@@ -1243,6 +1248,10 @@
   "Order": {
    "body": false,
    "signatures": false
+  },
+  "OtherServer": {
+   "id": false,
+   "name": false
   },
   "Outcome": {
    "code": true,
@@ -1567,6 +1576,7 @@
   },
   "ServerEnvironment": {
    "id": false,
+   "main": false,
    "name": false,
    "project_id": false,
    "project_name": false
@@ -1578,6 +1588,7 @@
    "environments": false,
    "facts": true,
    "id": false,
+   "inner_address": true,
    "last_seen_at": true,
    "name": false,
    "newer_agent": true,
@@ -1588,6 +1599,7 @@
   },
   "ServerUpdate": {
    "address": true,
+   "inner_address": true,
    "name": true
   },
   "ServiceEstimate": {

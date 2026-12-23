@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/bridge"
 	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/web"
 )
 
@@ -50,6 +50,8 @@ type AppState struct {
 	BackupDays int         `json:"backup_days"`
 	LastBackup time.Time   `json:"last_backup"`
 	Secret     Credentials `json:"secret"`
+	// how many copies of each service the agent may run by itself
+	Scale map[string]Scale `json:"scale,omitempty"`
 	// newest first; what older releases left is removed
 	Releases []PastRelease `json:"releases"`
 }
@@ -90,6 +92,11 @@ type deployment struct {
 	tell    func(StepReport)
 	fetch   func(context.Context) (io.ReadCloser, error)
 	state   AppState
+	id      *Identity
+	// a new release begins with as many copies as the busy one before it has
+	start map[string]int
+	// what a healthy copy of a service answers with
+	healthy map[string]string
 }
 
 // step runs one part and tells the page how it went.
@@ -111,9 +118,21 @@ func (d *deployment) step(name, code string, part func() (string, []string, erro
 // visitors over and only then stops the old one. Whatever fails before that changes nothing for
 // visitors.
 func (d *deployment) deploy(ctx context.Context) ([]Thing, error) {
+	things, err := d.bringUp(ctx)
+	if err != nil && d.plan.Fleet != nil && d.plan.isMain(d.id.ServerID) {
+		d.release(bridge.Gone) // the others wait for a word, however early it ended here
+	}
+	return things, err
+}
+
+func (d *deployment) bringUp(ctx context.Context) ([]Thing, error) {
 	var err error
 	if d.state, err = d.loadApp(d.plan.App); err != nil {
 		return nil, err
+	}
+	d.learnCopies(ctx)
+	if !d.plan.isMain(d.id.ServerID) {
+		return d.join(ctx)
 	}
 	if err := d.step("APPLY", "PREPARE_FAILED", func() (string, []string, error) { return d.prepare(ctx) }); err != nil {
 		return nil, err
@@ -128,18 +147,63 @@ func (d *deployment) deploy(ctx context.Context) ([]Thing, error) {
 	if err := d.releaseCommands(ctx, file); err != nil {
 		return nil, d.takeBack(ctx, file, err)
 	}
-	if err := d.step("ROLLOUT", "RELEASE_NOT_HEALTHY", func() (string, []string, error) { return d.rollOut(ctx, file) }); err != nil {
-		return nil, d.takeBack(ctx, file, err)
+	for _, part := range d.lastParts(file) {
+		if err := d.step(part.name, part.code, func() (string, []string, error) { return part.do(ctx) }); err != nil {
+			return nil, d.takeBack(ctx, file, err)
+		}
 	}
-	if err := d.step("HEALTH_CHECK", "HEALTH_CHECK_FAILED", func() (string, []string, error) { return d.checkSite(ctx) }); err != nil {
-		return nil, d.takeBack(ctx, file, err)
-	}
-	d.state.Release = d.plan.Release
-	if err := d.saveApp(d.plan.App, d.state); err != nil {
+	if err := d.settle(ctx); err != nil {
 		return nil, err
 	}
-	d.tidy(ctx)
+	if d.plan.Fleet != nil {
+		d.release(bridge.Done)
+	} else {
+		d.closeBridge(ctx)
+	}
 	return d.things(ctx), nil
+}
+
+type part struct {
+	name, code string
+	do         func(context.Context) (string, []string, error)
+}
+
+// lastParts bring the release up and the visitors to it. With other servers, nobody is led
+// anywhere before each of them says that the release works there too.
+func (d *deployment) lastParts(file string) []part {
+	begin := func(ctx context.Context) (string, []string, error) { return "", nil, d.begin(ctx, file) }
+	check := part{"HEALTH_CHECK", "HEALTH_CHECK_FAILED", d.checkSite}
+	if d.plan.Fleet == nil {
+		return []part{{"ROLLOUT", "RELEASE_NOT_HEALTHY", func(ctx context.Context) (string, []string, error) {
+			err := d.begin(ctx, file)
+			if err == nil {
+				err = d.switchOver(ctx, file)
+			}
+			return "", logOf(err), err
+		}}, check}
+	}
+	check.do = func(ctx context.Context) (string, []string, error) {
+		if err := d.switchOver(ctx, file); err != nil {
+			return "", logOf(err), err
+		}
+		return d.checkSite(ctx)
+	}
+	return []part{
+		{"ROLLOUT", "RELEASE_NOT_HEALTHY", begin},
+		{"SERVERS", "OTHER_SERVER_FAILED", d.waitForOthers},
+		check,
+	}
+}
+
+// settle remembers that this release runs, and forgets what is too old to go back to.
+func (d *deployment) settle(ctx context.Context) error {
+	d.state.Release = d.plan.Release
+	d.state.Scale = scaleOf(d.plan, d.id.ServerID)
+	if err := d.saveApp(d.plan.App, d.state); err != nil {
+		return err
+	}
+	d.tidy(ctx)
+	return nil
 }
 
 // prepare installs what the server needs and starts the data stores.
@@ -148,10 +212,11 @@ func (d *deployment) prepare(ctx context.Context) (string, []string, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	for _, network := range []string{proxyNetwork, d.plan.App} {
-		if err := d.ensureNetwork(ctx, network); err != nil {
-			return "", nil, err
-		}
+	if err := d.ensureNetworks(ctx); err != nil {
+		return "", nil, err
+	}
+	if err := d.ensureShared(ctx); err != nil {
+		return "", nil, err
 	}
 	if d.state.Secret.Database == "" {
 		if d.state.Secret.Database, err = password(); err != nil {
@@ -173,6 +238,9 @@ func (d *deployment) prepare(ctx context.Context) (string, []string, error) {
 	if err := d.startData(ctx); err != nil {
 		return "", nil, err
 	}
+	if err := d.openBridge(ctx); err != nil {
+		return "", logOf(err), err
+	}
 	if hadDatabase && d.state.Engine != "" {
 		file, err := d.backup(ctx, d.plan.App, "before-"+d.plan.Release)
 		if err != nil {
@@ -181,6 +249,15 @@ func (d *deployment) prepare(ctx context.Context) (string, []string, error) {
 		said += "; the database was saved to " + file
 	}
 	return said, nil, nil
+}
+
+func (d *deployment) ensureNetworks(ctx context.Context) error {
+	for _, network := range []string{proxyNetwork, d.plan.App} {
+		if err := d.ensureNetwork(ctx, network); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (h *Host) ensureNetwork(ctx context.Context, name string) error {
@@ -263,12 +340,7 @@ func (d *deployment) build(ctx context.Context) (string, []string, error) {
 	var log []string
 	for _, b := range missing {
 		var said transcript
-		args := []string{"build", "--file", filepath.Join(folder, filepath.FromSlash(b.Dockerfile)), "--tag", b.Image, "--label", labelApp + "=" + d.plan.App}
-		for _, name := range slices.Sorted(maps.Keys(b.Args)) {
-			args = append(args, "--build-arg", name+"="+b.Args[name])
-		}
-		args = append(args, filepath.Join(folder, filepath.FromSlash(b.Context)))
-		if err := d.run(ctx, nil, &said, "docker", args...); err != nil {
+		if err := d.buildOne(ctx, folder, b, &said); err != nil {
 			return "", logOf(err), fmt.Errorf("the image %s could not be built: %w", b.Image, err)
 		}
 		log = append(log, said.tail()...)
@@ -392,16 +464,27 @@ func makeFolders(root *os.Root, name string) error {
 // ───────────────────────── release ─────────────────────────
 
 func (d *deployment) writeRelease() (string, error) {
-	content, err := releaseFile(d.plan, environmentOf(d.plan, d.state.Secret, d.secrets))
+	return d.writeServices(d.plan.Services, environmentOf(d.plan, d.state.Secret, d.secrets))
+}
+
+func (d *deployment) writeServices(here []Service, environment map[string]string) (string, error) {
+	started := slices.Clone(here)
+	for i, s := range started {
+		started[i].Copies = d.copiesOf(s)
+	}
+	content, err := releaseFile(d.plan, started, environment)
 	if err != nil {
 		return "", err
 	}
-	folder := d.appFile(d.plan.App, "releases", d.plan.Release)
-	if err := writeJSON(filepath.Join(folder, "site.json"), entryOf(d.plan)); err != nil {
-		return "", err
-	}
-	file := filepath.Join(folder, "compose.json")
+	file := d.appFile(d.plan.App, "releases", d.plan.Release, "compose.json")
 	return file, writeFile(file, content, 0o600)
+}
+
+// copiesOf is with how many a service starts.
+func (d *deployment) copiesOf(s Service) int { return max(s.Copies, min(d.start[s.Name], s.Most)) }
+
+func (d *deployment) siteFile(release string) string {
+	return d.appFile(d.plan.App, "releases", release, "site.json")
 }
 
 func (d *deployment) releaseCommands(ctx context.Context, file string) error {
@@ -421,54 +504,69 @@ func (d *deployment) releaseCommands(ctx context.Context, file string) error {
 	})
 }
 
-func (d *deployment) rollOut(ctx context.Context, file string) (string, []string, error) {
+func upCommand(file string) []string {
+	return []string{"compose", "-f", file, "up", "--detach", "--no-build", "--no-deps"}
+}
+
+// begin starts what answers visitors next to the release before, and waits until it is healthy.
+func (d *deployment) begin(ctx context.Context, file string) error {
 	var fronts []string
-	for _, s := range d.plan.Services {
-		if s.Port != 0 {
-			fronts = append(fronts, s.Name)
+	for _, s := range d.plan.fronts() {
+		fronts = append(fronts, s.Name)
+	}
+	if len(fronts) == 0 {
+		return nil
+	}
+	if _, err := d.docker(ctx, append(upCommand(file), fronts...)...); err != nil {
+		return err
+	}
+	for _, s := range d.plan.fronts() {
+		if err := d.waitHealthy(ctx, s); err != nil {
+			return err
 		}
 	}
-	up := []string{"compose", "-f", file, "up", "--detach", "--no-build", "--no-deps"}
-	if len(fronts) > 0 {
-		if _, err := d.docker(ctx, append(up, fronts...)...); err != nil {
-			return "", nil, err
+	return nil
+}
+
+// switchOver leads the visitors to the new release, stops the old one, and starts the workers.
+func (d *deployment) switchOver(ctx context.Context, file string) error {
+	entry := entryOf(d.plan)
+	if d.plan.Fleet != nil {
+		entry.Others, entry.Health = d.entrances(), map[string]question{}
+		for _, s := range d.plan.fronts() {
+			entry.Health[s.Name] = question{Path: s.HealthPath, Status: d.healthy[s.Name]}
 		}
-		for _, s := range d.plan.Services {
-			if s.Port != 0 {
-				if err := d.waitHealthy(ctx, s); err != nil {
-					return "", logOf(err), err
-				}
-			}
+		if err := d.serve(ctx, d.plan.Release); err != nil {
+			return err
 		}
-		if len(d.plan.Site.Routes) > 0 {
-			err := d.changeSites(ctx, func(s *sites) {
-				s.Image, s.Apps[d.plan.App] = d.plan.ProxyImage, entryOf(d.plan)
-			})
-			if err != nil {
-				return "", logOf(err), err
-			}
+	}
+	if err := writeJSON(d.siteFile(d.plan.Release), entry); err != nil {
+		return err
+	}
+	if len(d.plan.Site.Routes) > 0 {
+		err := d.changeSites(ctx, func(s *sites) { s.Image, s.Apps[d.plan.App] = d.plan.ProxyImage, entry })
+		if err != nil {
+			return err
 		}
 	}
 	// a worker runs in one release at a time, or the same job is done twice
 	if err := d.stopOthers(ctx); err != nil {
-		return "", nil, err
+		return err
 	}
-	if _, err := d.docker(ctx, up...); err != nil {
-		return "", nil, err
+	if _, err := d.docker(ctx, upCommand(file)...); err != nil {
+		return err
 	}
 	for _, s := range d.plan.Services {
 		if s.Port == 0 {
 			if err := d.waitRunning(ctx, s); err != nil {
-				return "", logOf(err), err
+				return err
 			}
 		}
 	}
 	if len(d.plan.Site.Routes) == 0 { // it had an address before
-		if err := d.changeSites(ctx, func(s *sites) { delete(s.Apps, d.plan.App) }); err != nil {
-			return "", nil, err
-		}
+		return d.changeSites(ctx, func(s *sites) { delete(s.Apps, d.plan.App) })
 	}
-	return "", nil, nil
+	return nil
 }
 
 type container struct {
@@ -540,11 +638,13 @@ func (d *deployment) waitHealthy(ctx context.Context, s Service) error {
 				return err
 			}
 			address := fmt.Sprintf("http://%s:%d%s", c.NetworkSettings.Networks[d.plan.App].IPAddress, s.Port, s.HealthPath)
-			if last = answers(ctx, visitor, address, d.host()); last == nil {
+			var status int
+			if status, last = asks(ctx, visitor, address, d.host()); last == nil {
 				healthy++
+				d.healthy[s.Name] = fmt.Sprintf("%dxx", status/100)
 			}
 		}
-		if healthy == s.Copies {
+		if healthy == d.copiesOf(s) {
 			return nil
 		}
 		if d.now().After(deadline) && len(copies) > 0 {
@@ -557,25 +657,28 @@ func (d *deployment) waitHealthy(ctx context.Context, s Service) error {
 }
 
 // host is the name visitors use: some applications answer to nothing else.
-func (d *deployment) host() string {
-	return strings.TrimPrefix(strings.TrimPrefix(d.plan.Site.URL, "https://"), "http://")
-}
+func (d *deployment) host() string { return hostIn(d.plan.Site.URL) }
 
 func answers(ctx context.Context, visitor *http.Client, address, host string) error {
+	_, err := asks(ctx, visitor, address, host)
+	return err
+}
+
+func asks(ctx context.Context, visitor *http.Client, address, host string) (int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	req.Host = host
 	res, err := visitor.Do(req)
 	if err != nil {
-		return errors.New("no answer")
+		return 0, errors.New("no answer")
 	}
 	res.Body.Close()
 	if res.StatusCode >= 400 {
-		return fmt.Errorf("it answers with HTTP %d", res.StatusCode)
+		return res.StatusCode, fmt.Errorf("it answers with HTTP %d", res.StatusCode)
 	}
-	return nil
+	return res.StatusCode, nil
 }
 
 // waitRunning gives a worker ten seconds to fail: it has no address to ask.
@@ -642,7 +745,7 @@ func (d *deployment) takeBack(ctx context.Context, file string, cause error) err
 			return errors.Join(cause, fmt.Errorf("the release before could not be started again: %w", err))
 		}
 	}
-	if err := d.sitesBack(ctx, before); err != nil {
+	if err := errors.Join(d.serveAgain(before), d.sitesBack(ctx, before)); err != nil {
 		return errors.Join(cause, err)
 	}
 	if err := d.removeContainers(ctx, func(release string) bool { return release == d.plan.Release }); err != nil {
@@ -660,7 +763,7 @@ func (d *deployment) sitesBack(ctx context.Context, before string) error {
 	}
 	old := siteEntry{}
 	if before != "" {
-		if err := readJSON(d.appFile(d.plan.App, "releases", before, "site.json"), &old); err != nil {
+		if err := readJSON(d.siteFile(before), &old); err != nil {
 			return err
 		}
 	}
@@ -711,9 +814,10 @@ func (d *deployment) checkSite(ctx context.Context) (string, []string, error) {
 // tidy removes what older releases left. Nothing here can make a deployment fail.
 func (d *deployment) tidy(ctx context.Context) {
 	var images []string
-	for _, b := range d.plan.Builds {
-		images = append(images, b.Image)
+	for _, s := range d.plan.Services {
+		images = append(images, s.Image)
 	}
+	images = unique(images)
 	past := []PastRelease{{Release: d.plan.Release, Images: images}}
 	for _, r := range d.state.Releases {
 		if r.Release != d.plan.Release {

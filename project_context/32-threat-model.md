@@ -122,6 +122,8 @@ flowchart LR
 |---|---|---|
 | Orders from somebody else | Every order is signed with a key in AWS KMS that only the runner may use and nobody can read, names one server, ends after an hour, and is carried out once. The key can be changed: the old one names the new one ([ADR-079](12-decisions-adr.md)) | Whoever controls the runner can sign as long as they do |
 | Our API is taken over and sends orders | It has no key: it can withhold orders, not write them | — |
+| Somebody finds the port between the servers of an environment | TLS 1.3 with certificates on both sides, signed with the keys the approved plan names; it leads to this environment's database, cache and release, and to nothing else of the server | A flood of connections costs the main server its processor; the firewall in front of it can name the others |
+| Somebody controls one of several servers | It has what the application has: the values of the secrets and a way to the database. It is nobody in other environments, and taking it out of the plan hangs up on it | Until the next deployment it stays connected; change the secrets as well |
 | A server lies | It can only lie about itself; its reports are data, limited in size | — |
 | A name of a customer leads our health check into our network | Resolved once, public addresses only, connected to that address | — |
 | The agent's program is exchanged | A release has one signed list with its version. The installer checks it before it unpacks, the agent before it updates itself with the key it was built with ([ADR-079](12-decisions-adr.md)) | The first installation trusts the address of CloudPilot that shows the command |

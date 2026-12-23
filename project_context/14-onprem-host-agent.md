@@ -15,7 +15,9 @@ Status: **H0 to H2 are built** (batch 2, 2026-12-23), and H3's workers, cache an
 
 Logs and metrics (first half of H4) are built: questions travel with the answers to the agent's own calls, carry no signature because they change nothing, and are answered only for applications of CloudPilot. The agent samples `docker stats`, `/proc` and the proxy's access log once a minute and keeps eight days in `/opt/cloudpilot/history`. The access log holds status and duration of a request, never its address or who sent it.
 
-Not built: H3 replicas across servers, H4 alerts, H5 offline installation, L1 to L3 autonomy.
+Copies on several servers and copies that come and go with the load are built too ([ADR-084](12-decisions-adr.md)).
+
+Not built: H5 offline installation, L1 to L3 autonomy.
 
 Decisions from the owner: installed agent that connects out · approved-plan-then-run · Docker + Compose + reverse proxy with automatic HTTPS · Ubuntu 22.04/24.04, Debian 12, RHEL/Rocky/Alma 8/9. Same product promise as AWS: analyze → plan with cost/risks → approve exact plan → execute → verify → audit.
 

@@ -7,17 +7,25 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.deploy import jobs, review
-from app.models import Deployment, Environment, Project, Server, ServerWork
+from app.models import (
+    Deployment,
+    Environment,
+    EnvironmentServer,
+    Project,
+    Server,
+    ServerWork,
+)
 from app.modules.environments.lookup import live_deployment
-from app.servers import checks, plan, signing
+from app.servers import checks, fleet, plan, signing
 from app.servers.facts import Facts
 
 logger = logging.getLogger("cloudpilot.deploy")
@@ -31,22 +39,31 @@ class ServerJob(jobs.DeploymentJob):
 
 
 def plan_of(deployment: Deployment | None, server: Server) -> dict[str, Any] | None:
-    if deployment is None or deployment.server_id != server.id:
+    """The plan that runs, if this server has a part in it."""
+    if deployment is None:
         return None
-    return (deployment.config or {}).get("server_plan")
+    found: dict[str, Any] | None = (deployment.config or {}).get("server_plan")
+    if deployment.server_id == server.id or str(server.id) in fleet.other_ids(found):
+        return found
+    return None
 
 
 def _live_plans(db: Session, server: Server, *, but: uuid.UUID) -> list[dict[str, Any]]:
     """What the server's other environments run now."""
+    helps = select(EnvironmentServer.environment_id).where(EnvironmentServer.server_id == server.id)
     others = db.scalars(
         select(Environment).where(
-            Environment.server_id == server.id,
+            or_(Environment.server_id == server.id, Environment.id.in_(helps)),
             Environment.id != but,
             Environment.archived_at.is_(None),
         )
     )
     found = (plan_of(live_deployment(db, other.id), server) for other in others)
     return [p for p in found if p is not None]
+
+
+def _servers(db: Session, ids: Sequence[str]) -> list[Server]:
+    return [db.get_one(Server, uuid.UUID(id_)) for id_ in ids]
 
 
 def run_plan(job: ServerJob) -> None:
@@ -87,17 +104,24 @@ def run_plan(job: ServerJob) -> None:
         before=before,
         others=others,
         unsealed=[name for name, value in variables["sealed"].items() if not value],
+        server_id=job.server.id,
     )
+    if wanted["fleet"]:
+        next_to = _servers(job.db, fleet.other_ids(wanted))
+        live = {s.id: _live_plans(job.db, s, but=job.environment.id) for s in next_to}
+        found += checks.check_fleet(wanted, job.server, next_to, live)
     review.conclude(job, summary, found)
 
 
-def _order(job: ServerJob, kind: str, **content: Any) -> None:
+def _order(
+    job: ServerJob, kind: str, content: dict[str, Any], server: Server, role: str = "MAIN"
+) -> None:
     """Sign what the server may do now, for this server and this hour only."""
     order_id, expires = uuid.uuid4(), jobs.now() + ORDER_TTL
     body = json.dumps(
         {
             "id": str(order_id),
-            "server_id": str(job.server.id),
+            "server_id": str(server.id),
             "kind": kind,
             "expires_at": int(expires.timestamp()),
             **content,
@@ -108,16 +132,20 @@ def _order(job: ServerJob, kind: str, **content: Any) -> None:
     job.db.add(
         ServerWork(
             id=order_id,
-            server_id=job.server.id,
+            server_id=server.id,
             deployment_id=job.deployment.id,
             kind=kind,
+            role=role,
             body=body,
             signatures=signing.sign(body),
             created_at=jobs.now(),  # wall clock: the newest order is the one that counts
             expires_at=expires,
         )
     )
-    job.hand_over("SERVER_QUEUED")
+
+
+def _away(job: ServerJob, *, final_backup: bool = False) -> dict[str, Any]:
+    return {"app": plan.app_name(job.environment), "final_backup": final_backup}
 
 
 def run_apply(job: ServerJob) -> None:
@@ -129,31 +157,51 @@ def run_apply(job: ServerJob) -> None:
             "The stored plan does not match the approved one; nothing was sent to the server.",
         )
         return
+    wanted = job.config["server_plan"]
+    next_to = _servers(job.db, fleet.other_ids(wanted))
+    if away := checks.away(next_to):
+        # said now, or the main server would wait for them for half an hour
+        job.fail("APPLY", "OTHER_SERVER_FAILED", f"{away} Nothing was changed.")
+        return
     if review.use_approval(job) is None:
         return
-    job.audit("APPLY_STARTED", server=job.server.name)
+    names = [s.name for s in next_to]
+    job.audit("APPLY_STARTED", server=job.server.name, **({"others": names} if names else {}))
     # as text: the agent compares the fingerprint of exactly these characters
     context = str(job.environment.preview_of_id or job.environment.id)
-    _order(job, "DEPLOY", plan=text, plan_hash=job.deployment.plan_hash, seal_context=context)
+    signed = {"plan": text, "plan_hash": job.deployment.plan_hash, "seal_context": context}
+    _order(job, "DEPLOY", signed, job.server)
+    for server in next_to:
+        _order(job, "DEPLOY", signed, server, "OTHER")
+    # what a server had that no longer belongs to the environment goes away
+    before = (live_deployment(job.db, job.environment.id) or job.deployment).config
+    left = set(fleet.other_ids((before or {}).get("server_plan"))) - set(fleet.other_ids(wanted))
+    for server in _servers(job.db, sorted(left)):
+        if server.status == "ACTIVE":
+            _order(job, "DESTROY", _away(job), server, "LEAVES")
+    job.hand_over("SERVER_QUEUED")
 
 
 def run_destroy(job: ServerJob) -> None:
     job.audit("DESTROY_STARTED", server=job.server.name)
+    live = job.config.get("server_plan") or {}
+    next_to = [s for s in _servers(job.db, fleet.other_ids(live)) if s.status == "ACTIVE"]
     if job.server.status == "REVOKED":
         note = "The server was removed from CloudPilot, so nothing on it was touched."
         job.deployment.destroy_check = {"clean": False, "remaining": [note], "kept": []}
+        for server in next_to:
+            _order(job, "DESTROY", _away(job), server, "LEAVES")
         job.step("DESTROY", "SKIPPED", output={"note": note})
         job.finish("DESTROYED")
         job.audit("DESTROYED", untouched=True)
         return
-    live = job.config.get("server_plan") or {}
     keep = bool((job.variables.get("database") or {}).get("final_snapshot"))
-    _order(
-        job,
-        "DESTROY",
-        app=plan.app_name(job.environment),
-        final_backup=keep and bool(live.get("database")),
-    )
+    # the main server first: the others' orders are told from those of an earlier try by that
+    last_backup = keep and bool(live.get("database"))
+    _order(job, "DESTROY", _away(job, final_backup=last_backup), job.server)
+    for server in next_to:
+        _order(job, "DESTROY", _away(job), server, "OTHER")
+    job.hand_over("SERVER_QUEUED")
 
 
 ACTIONS = {"plan": run_plan, "apply": run_apply, "destroy": run_destroy}
@@ -185,7 +233,7 @@ def sweep(db: Session) -> int:
     for work in rows:
         work.status = "WITHDRAWN"
         d = db.get_one(Deployment, work.deployment_id)
-        if d.status == "SERVER_QUEUED":
+        if work.role == "MAIN" and d.status == "SERVER_QUEUED":
             d.status = "DESTROY_FAILED" if work.kind == "DESTROY" else "FAILED"
             d.error_code = "SERVER_DID_NOT_ANSWER"
             d.error_message = "The server did not ask for its work within an hour. Is it running?"
