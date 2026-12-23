@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -31,6 +32,7 @@ type call struct{ Route, Path, Body string }
 // world is a CloudPilot that answers from a script. An address with several answers gives them
 // one after another and stays with the last.
 type world struct {
+	busy    sync.Mutex
 	t       *testing.T
 	answers map[string][]any
 	calls   []call
@@ -70,6 +72,9 @@ func newWorld(t *testing.T) *world {
 type m = map[string]any
 
 func (w *world) ServeHTTP(res http.ResponseWriter, req *http.Request) {
+	// a command that ran out of time leaves a request behind, and the next one comes meanwhile
+	w.busy.Lock()
+	defer w.busy.Unlock()
 	body, _ := io.ReadAll(req.Body)
 	route := req.Method + " " + req.URL.Path
 	w.calls = append(w.calls, call{route, req.URL.Path, string(body)})
@@ -137,6 +142,8 @@ func (w *world) expect(code int, out, err string, args ...string) {
 }
 
 func (w *world) sent(route string) []string {
+	w.busy.Lock()
+	defer w.busy.Unlock()
 	var bodies []string
 	for _, c := range w.calls {
 		if c.Route == route {
@@ -365,9 +372,10 @@ func TestTheEndOfADeploymentThatFails(t *testing.T) {
 
 func TestStillRunningIsAnExitCodeOfItsOwn(t *testing.T) {
 	w := newWorld(t)
+	// all of them first: when the time is up, the server can still be answering the last question
 	w.answers["GET /deployments/"+deployment] = []any{deployed("BUILDING", nil)}
-	w.expect(3, "", "still running", "watch", deployment, "--timeout", "30ms")
 	w.answers["POST /environments/"+production+"/deliveries"] = []any{delivered("CHECKING", nil)}
+	w.expect(3, "", "still running", "watch", deployment, "--timeout", "30ms")
 	w.expect(0, "", "goes to production", "deploy", "production", "--no-wait")
 	w.expect(0, delivery, "", "deploy", "production", "--no-wait", "--json")
 }

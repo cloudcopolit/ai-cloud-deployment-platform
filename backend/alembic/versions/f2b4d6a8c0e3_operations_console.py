@@ -27,10 +27,11 @@ def _time(name: str, *, now: bool = False, needed: bool = False) -> sa.Column:
     )
 
 
-def _json(name: str, empty: str) -> sa.Column:
-    return sa.Column(
-        name, postgresql.JSONB(), nullable=False, server_default=sa.text(f"'{empty}'::jsonb")
-    )
+NO_FIELDS, NO_ITEMS = sa.text("'{}'::jsonb"), sa.text("'[]'::jsonb")
+
+
+def _json(name: str, empty: sa.TextClause) -> sa.Column:
+    return sa.Column(name, postgresql.JSONB(), nullable=False, server_default=empty)
 
 
 def _references(**columns: str) -> list[sa.ForeignKeyConstraint]:
@@ -89,7 +90,7 @@ def upgrade() -> None:
         sa.Column("target_id", sa.String(64), nullable=True),
         sa.Column("team_id", sa.UUID(), nullable=True),
         sa.Column("reason", sa.Text(), nullable=True),
-        _json("details", "{}"),
+        _json("details", NO_FIELDS),
         sa.Column("ip", sa.String(64), nullable=True),
         sa.Column("prev_hash", sa.String(64), nullable=True),
         sa.Column("entry_hash", sa.String(64), nullable=False),
@@ -145,7 +146,7 @@ def upgrade() -> None:
         "switches",
         sa.Column("key", sa.String(32), nullable=False),
         sa.Column("on", sa.Boolean(), nullable=False),
-        _json("except_teams", "[]"),
+        _json("except_teams", NO_ITEMS),
         sa.Column("note", sa.String(300), nullable=True),
         sa.Column("changed_by", sa.UUID(), nullable=False),
         _time("changed_at", now=True),
