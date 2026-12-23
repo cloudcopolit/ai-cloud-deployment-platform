@@ -695,6 +695,8 @@ def main() -> int:
         logger.warning("neither CLOUDPILOT_AWS_* nor AGENT_SIGNING_KEY is set; idling")
         stop.wait()
         return 0
+    with SessionLocal() as db:
+        signing.announce(db)
     return run(once=args.once, stop=stop)
 
 

@@ -7,6 +7,7 @@ from app.core.dependencies import DbSession
 from app.core.errors import Forbidden
 from app.core.one_time_secrets import API_TOKEN, SUPPORT_VISIT
 from app.core.security import ACCESS_COOKIE, BACKGROUND_HEADER
+from app.db.tenancy import act_for
 from app.models import User
 from app.modules.auth import sessions
 from app.modules.support import service as support
@@ -46,7 +47,10 @@ def get_current_user(
         holder = api_tokens.sign_in(db, token) if credentials else None
         if holder is None or holder.token is None:
             raise unauthorized
+        if holder.token.app and request.url.path != "/mcp":
+            raise unauthorized  # the person let it in there and nowhere else
         request.state.api_token = holder.token.name  # for the audit log
+        act_for(db, holder)
         return holder
 
     if token.startswith(f"{SUPPORT_VISIT}_"):
@@ -55,12 +59,14 @@ def get_current_user(
             raise unauthorized
         only_looks(request)
         request.state.api_token = guest.token.name
+        act_for(db, guest)
         return guest
 
     user = sessions.find(db, token, active=BACKGROUND_HEADER not in request.headers)
     if user is None:
         raise unauthorized
     user.token = None
+    act_for(db, user)
     return user
 
 

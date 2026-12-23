@@ -14,9 +14,11 @@ from cloudpilot_ai.assistant import Look, Note, Question, Step, next_step, witho
 from cloudpilot_ai.contracts import ErrorCode
 from cloudpilot_ai.errors import AgentError
 from cloudpilot_ai.ports import LLMGateway
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.turns import in_turn
 from app.db.session import SessionLocal
 from app.integrations.llm import gateway_for
 from app.models import AssistantNote, AssistantQuestion
@@ -35,18 +37,24 @@ def _gateway(db: Session, row: AssistantQuestion) -> LLMGateway:
 
 
 def _claim(db: Session) -> AssistantQuestion | None:
-    """The oldest question whose turn it is, also one whose worker died while it thought."""
+    """The question whose turn it is, also one whose worker died while it thought."""
     now = datetime.now(UTC)
-    row = db.scalar(
-        select(AssistantQuestion)
-        .where(
+    thinks = and_(AssistantQuestion.status == "THINKING", AssistantQuestion.held_until > now)
+    waiting = in_turn(
+        db,
+        select(AssistantQuestion).where(
             AssistantQuestion.status.in_(["QUEUED", "THINKING"]),
             func.coalesce(AssistantQuestion.held_until, now) <= now,
-        )
-        .order_by(AssistantQuestion.created_at)
-        .limit(1)
-        .with_for_update(skip_locked=True)
+        ),
+        work=AssistantQuestion.__table__,
+        team=AssistantQuestion.team_id,
+        # one that still waits did not have its turn
+        started=case((AssistantQuestion.status != "QUEUED", AssistantQuestion.created_at)),
+        running=thinks,
+        at_once=settings.team_questions_at_once,
+        then=(AssistantQuestion.created_at,),
     )
+    row = db.scalar(waiting.with_for_update(skip_locked=True, of=AssistantQuestion))
     if row is None:
         db.rollback()
         return None

@@ -14,8 +14,9 @@ import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
-import { PipelinesSchema, PipelineTrustSchema, type Environment, type Pipelines } from '@/lib/api/schemas'
-import { workflowStep } from '@/lib/deployments/previews'
+import { PipelinesSchema, PipelineTrustSchema, type Environment, type Host, type Pipelines } from '@/lib/api/schemas'
+import { gitlabJob, workflowStep } from '@/lib/deployments/previews'
+import { HOSTS } from '@/lib/hosts'
 import { may } from '@/lib/permissions'
 import { useLoaded } from '@/lib/use-loaded'
 
@@ -26,13 +27,14 @@ function Add({ path, data, onAdded }: { path: string; data: Pipelines; onAdded: 
   const [place, setPlace] = useState('')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
+  const host = HOSTS[data.repositories.find((one) => one.id === repository)?.host ?? 'GITHUB'].name
 
   async function add(event: React.FormEvent) {
     event.preventDefault()
     setBusy(true)
     const answer = await apiFetch(path, PipelineTrustSchema, {
       method: 'POST',
-      body: { repository_id: repository, ref: `refs/${kind}/${name.trim()}`, github_environment: place.trim() || null }
+      body: { repository_id: repository, ref: `refs/${kind}/${name.trim()}`, job_environment: place.trim() || null }
     })
     setBusy(false)
     setFailure(answer.ok ? null : answer)
@@ -66,7 +68,7 @@ function Add({ path, data, onAdded }: { path: string; data: Pipelines; onAdded: 
             <Input {...control} required value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
           )}
         </Field>
-        <Field label="Environment on GitHub" optional hint="Then the job has to name it, and its rules on GitHub count too.">
+        <Field label={`Environment on ${host}`} optional hint="Then the job has to name it, and its rules there count too.">
           {(control) => <Input {...control} value={place} maxLength={255} onChange={(event) => setPlace(event.target.value)} />}
         </Field>
       </div>
@@ -84,11 +86,13 @@ export function PipelinesPanel({ environment }: { environment: Environment }) {
   const { answer, refresh } = useLoaded(path, PipelinesSchema)
   const again = () => void refresh(new AbortController().signal)
   const manages = may(environment, 'environments')
+  const used = answer?.ok ? answer.data.repositories.map((one) => one.host) : []
+  const hosts: Host[] = used.length ? [...new Set(used)] : ['GITHUB']
 
   return (
     <Panel
       title="Pipelines"
-      description="A job on GitHub Actions can bring its commit here after your tests. GitHub signs who the job is, so there is no key to store. Whether a person approves the plan is decided above."
+      description="A job on GitHub Actions or GitLab CI can bring its commit here after your tests. The host signs who the job is, so there is no key to store. Whether a person approves the plan is decided above."
     >
       {!answer ? <Skeleton className="h-16" /> : null}
       {answer && !answer.ok ? <ErrorState failure={answer} /> : null}
@@ -102,7 +106,7 @@ export function PipelinesPanel({ environment }: { environment: Environment }) {
                     <p className="font-medium break-words">{trust.repository}</p>
                     <p dir="ltr" className="font-mono text-xs break-all">
                       {trust.ref}
-                      {trust.github_environment ? ` (${trust.github_environment})` : ''}
+                      {trust.job_environment ? ` (${trust.job_environment})` : ''}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Allowed by {trust.created_by_name ?? 'somebody who left'};{' '}
@@ -149,22 +153,27 @@ export function PipelinesPanel({ environment }: { environment: Environment }) {
               </div>
             </Disclosure>
           ) : null}
-          <Disclosure title="The job for your workflow">
-            <div className="overflow-hidden rounded-xl border">
-              <div className="flex items-center justify-between border-b bg-muted ps-3.5 pe-1.5 text-xs text-muted-foreground">
-                <span className="font-mono">.github/workflows/…</span>
-                <CopyButton text={workflowStep(answer.data.reference, answer.data.api_url)} what="the job" />
-              </div>
-              <pre
-                tabIndex={0}
-                dir="ltr"
-                aria-label="The job"
-                className="overflow-x-auto p-3.5 font-mono text-[0.8125rem] leading-5"
-              >
-                {workflowStep(answer.data.reference, answer.data.api_url)}
-              </pre>
-            </div>
-          </Disclosure>
+          {hosts.map((host) => {
+            const job = (host === 'GITLAB' ? gitlabJob : workflowStep)(answer.data.reference, answer.data.api_url)
+            return (
+              <Disclosure key={host} title={`The job for ${HOSTS[host].jobs}`}>
+                <div className="overflow-hidden rounded-xl border">
+                  <div className="flex items-center justify-between border-b bg-muted ps-3.5 pe-1.5 text-xs text-muted-foreground">
+                    <span className="font-mono">{host === 'GITLAB' ? '.gitlab-ci.yml' : '.github/workflows/…'}</span>
+                    <CopyButton text={job} what="the job" />
+                  </div>
+                  <pre
+                    tabIndex={0}
+                    dir="ltr"
+                    aria-label={`The job for ${HOSTS[host].jobs}`}
+                    className="overflow-x-auto p-3.5 font-mono text-[0.8125rem] leading-5"
+                  >
+                    {job}
+                  </pre>
+                </div>
+              </Disclosure>
+            )
+          })}
         </>
       ) : null}
     </Panel>

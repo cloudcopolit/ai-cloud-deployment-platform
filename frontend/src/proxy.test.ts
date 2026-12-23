@@ -67,3 +67,51 @@ describe('proxy route protection', () => {
     expect(one).toContain("frame-ancestors 'none'")
   })
 })
+
+describe('proxy and the two languages', () => {
+  const inArabic = (path: string, token?: string) => {
+    const req = request(path, token)
+    req.cookies.set('language', 'ar')
+    return req
+  }
+
+  it('draws an Arabic address with the page behind it', () => {
+    const res = proxy(request('/ar/prices?from=mail'))
+
+    expect(new URL(res.headers.get('x-middleware-rewrite') ?? '').pathname).toBe('/prices')
+    expect(res.headers.get('x-middleware-request-x-language')).toBe('ar')
+    expect(res.headers.get('x-middleware-request-x-page')).toBe('/prices?from=mail')
+    expect(res.cookies.get('language')?.value).toBe('ar')
+    expect(res.headers.get('Content-Security-Policy')).toContain('nonce-')
+  })
+
+  it('says English for every other address, whatever the visitor sends', () => {
+    const req = request('/prices')
+    req.headers.set('x-language', 'ar')
+
+    expect(proxy(req).headers.get('x-middleware-request-x-language')).toBe('en')
+  })
+
+  it.each(['/terms', '/dashboard', '/projects/42'])('has one address for %s', (path) => {
+    expect(redirectTarget(proxy(request(`/ar${path}`, 'token')))?.pathname).toBe(path)
+  })
+
+  it('signs in in the language somebody read last', () => {
+    const target = redirectTarget(proxy(inArabic('/projects/42')))
+
+    expect(target?.pathname).toBe('/ar/login')
+    expect(target?.searchParams.get('next')).toBe('/projects/42')
+    expect(redirectTarget(proxy(inArabic('/invite')))?.pathname).toBe('/ar/invite')
+  })
+
+  it('lets them change to English', () => {
+    const res = proxy(inArabic('/login?language=en'))
+
+    expect(redirectTarget(res)).toBeNull()
+    expect(res.cookies.get('language')?.value).toBe('en')
+  })
+
+  it('sends signed-in users away from the Arabic sign-in too', () => {
+    expect(redirectTarget(proxy(request('/ar/login', 'token')))?.pathname).toBe('/dashboard')
+  })
+})

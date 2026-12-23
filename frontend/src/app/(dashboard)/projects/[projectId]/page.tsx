@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   ArchitectureSchema,
+  CodeAccessSchema,
   GitHubAccessSchema,
   OverviewSchema,
   ProjectSchema,
@@ -21,6 +22,7 @@ import {
 } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { formatUsd } from '@/lib/format'
+import { HOSTS } from '@/lib/hosts'
 import { may } from '@/lib/permissions'
 import { AttentionList, RecentChanges, WaitingPlans } from '../../dashboard/_components/decisions'
 import { ConnectRepositoryForm } from './_components/connect-repository-form'
@@ -44,18 +46,19 @@ export default function ProjectPage({ params }: { params: Promise<{ projectId: s
   )
 }
 
-/** Private repositories need the GitHub App; people learn that here, where they need it. */
-async function PrivateRepositories() {
-  const access = await apiGet('/github/access', GitHubAccessSchema)
-  if (!access.ok || access.data.app_installations || !access.data.app_install_url) return null
+/** The form with what this person can open already. Both answers can take a moment. */
+async function Connecting({ projectId, teamId }: { projectId: string; teamId: string }) {
+  const [github, gitlab] = await Promise.all([
+    apiGet('/github/access', GitHubAccessSchema),
+    apiGet(`/teams/${teamId}/gitlab`, CodeAccessSchema)
+  ])
   return (
-    <p className="text-sm text-muted-foreground">
-      Is it private?{' '}
-      <a href={access.data.app_install_url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-        Install the CloudPilot GitHub App
-      </a>{' '}
-      on it first. GitHub asks you which repositories we may read.
-    </p>
+    <ConnectRepositoryForm
+      projectId={projectId}
+      teamId={teamId}
+      gitlab={gitlab.ok ? gitlab.data : null}
+      installGitHubApp={github.ok && !github.data.app_installations ? github.data.app_install_url : null}
+    />
   )
 }
 
@@ -72,7 +75,7 @@ function Code({ project, repositories }: { project: string; repositories: Reposi
               {r.is_private ? <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Private" /> : null}
             </h3>
             <p className="text-sm text-muted-foreground">
-              Branch <span className="font-mono">{r.deployment_branch ?? r.default_branch}</span>, read{' '}
+              {HOSTS[r.host].name}, branch <span className="font-mono">{r.deployment_branch ?? r.default_branch}</span>, read{' '}
               <Time at={r.last_synced_at} />
             </p>
           </div>
@@ -132,17 +135,35 @@ async function ProjectContent({ params }: { params: Promise<{ projectId: string 
   const code = repositories.ok ? repositories.data : []
   const page = overview.ok ? overview.data : null
   const connecting = (
-    <div className="space-y-3">
-      <ConnectRepositoryForm projectId={p.id} />
-      <Suspense fallback={null}>
-        <PrivateRepositories />
-      </Suspense>
-    </div>
+    <Suspense fallback={<Skeleton className="h-24" />}>
+      <Connecting projectId={p.id} teamId={p.team_id} />
+    </Suspense>
   )
 
   return (
     <>
-      <PageHeader title={p.name} description={p.description ?? undefined} />
+      <PageHeader
+        title={p.name}
+        description={
+          p.client_name || p.description ? (
+            <>
+              {p.client_name ? (
+                <>
+                  For <bdi>{p.client_name}</bdi>.{' '}
+                </>
+              ) : null}
+              {p.description}
+            </>
+          ) : undefined
+        }
+        actions={
+          may(p, 'details') ? (
+            <Button asChild variant="outline">
+              <Link href={`/projects/${p.id}/handover`}>Handover sheet</Link>
+            </Button>
+          ) : null
+        }
+      />
       <ProjectTabs projectId={p.id} />
       {p.status === 'ARCHIVED' ? (
         <Notice title="This project is archived">It keeps its history but accepts no new work.</Notice>

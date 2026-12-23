@@ -36,6 +36,7 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "aws_account_id IS NULL OR server_id IS NULL", name="ck_environments_one_place"
         ),
         UniqueConstraint("server_id", "server_port", name="uq_environments_server_id_server_port"),
+        UniqueConstraint("server_id", "bridge_port", name="uq_environments_server_id_bridge_port"),
         CheckConstraint(
             "power IN ('ON','STOPPING','OFF','STARTING')", name="ck_environments_power"
         ),
@@ -55,6 +56,8 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("servers.id", ondelete="RESTRICT"), index=True
     )
     server_port: Mapped[int | None] = mapped_column(Integer)
+    # and the one where other servers with copies of it call that server (ADR-084)
+    bridge_port: Mapped[int | None] = mapped_column(Integer)
     name: Mapped[str] = mapped_column(String(20))
     size: Mapped[str] = mapped_column(String(16))
     # EnvironmentSettings (sizes, access, database, budget): validated on every write
@@ -65,6 +68,10 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # whoever asks for a deployment may not approve it
     four_eyes: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # approving and destroying take somebody who signed in with a second factor
+    second_factor: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # the assistant may read log lines of this environment, which may hold data of visitors
     assistant_logs: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")

@@ -8,13 +8,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.alerts import state
 from app.deploy import verify
-from app.models import Deployment, Environment, Server, SiteCheck
+from app.models import Deployment, Environment, EnvironmentServer, Server, SiteCheck
 from app.modules.environments.lookup import live_deployment
 from app.servers.names import PublicOnly
 
@@ -108,9 +108,12 @@ def _judge(db: Session, environment_id: uuid.UUID, result: verify.HealthResult) 
 
 def silent_servers(db: Session) -> None:
     """A server that says nothing cannot say that something is wrong."""
+    helps = select(EnvironmentServer.server_id).where(
+        EnvironmentServer.environment_id == Environment.id
+    )
     rows = db.execute(
         select(Environment, Server)
-        .join(Server, Server.id == Environment.server_id)
+        .join(Server, or_(Server.id == Environment.server_id, Server.id.in_(helps)))
         .where(
             Environment.archived_at.is_(None),
             Environment.settings["alerts"]["resources"].as_boolean(),
@@ -122,5 +125,6 @@ def silent_servers(db: Session) -> None:
         if live_deployment(db, environment.id) is None:
             continue
         silent = server.last_seen_at is None or server.last_seen_at < late
-        state.note(db, environment, "SERVER_SILENT", "server", wrong=silent, detail=server.name)
+        subject = "server" if server.id == environment.server_id else f"server {server.name}"
+        state.note(db, environment, "SERVER_SILENT", subject, wrong=silent, detail=server.name)
         db.commit()

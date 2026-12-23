@@ -14,7 +14,7 @@
 | 3 | **Flexible AI/architecture data is `JSONB`**, not a table per AWS service. | AWS design space is open-ended; contracts are validated in Pydantic |
 | 4 | **`VARCHAR` + `CHECK`** instead of native enums. | enums are painful to alter in Alembic |
 | 5 | **`ON DELETE RESTRICT`**; projects are **archived**, never deleted. | prevent accidental history loss |
-| 6 | **Never store**: Prometheus time-series, AWS secrets, source code, GitHub OAuth tokens. | security, size |
+| 6 | **Never store**: Prometheus time-series, AWS secrets, source code, GitHub OAuth tokens. The one exception are the sealed tokens of a connected GitLab account ([ADR-083](12-decisions-adr.md)). | security, size |
 | 7 | **AWS access via customer IAM role + External ID + STS `AssumeRole`.** No IAM users for team members. | no long-lived credentials |
 | 8 | UUID primary keys; `TIMESTAMPTZ`; predictable constraint names (`pk_/fk_/uq_/ix_/ck_`). | reliable migrations |
 | 9 | One Alembic migration **per phase/domain**. | reviewable, reversible |
@@ -69,7 +69,7 @@ flowchart LR
 | Identity | `users`, `teams`, `team_members`, `role_overrides`, `team_invitations`, `api_tokens` | ✅ |
 | Subscription | `plans`, `subscriptions` | ✅ (missing from ERD) |
 | Project | `projects` | ✅ |
-| Source Control | `repositories`, `branches`, `commits` | ✅ |
+| Source Control | `repositories` (`host`, `proven`, `connection_id`, and the fingerprint of the secret with which GitLab tells of pushes), `branches`, `commits`, `code_connections` (a member's account at GitLab for one team; tokens encrypted, emptied when it ends) | ✅ |
 | Analysis | `repository_analyses`, `services` | ✅ |
 | Architecture | `architectures`, `architecture_versions` | ✅ |
 | AWS | `aws_accounts` | ✅ |
@@ -81,13 +81,15 @@ flowchart LR
 | Approvals | `approvals` | ✅ (deployments) |
 | Incident / Healing | `incidents`, `healing_actions` | 📋 |
 | Cost | `cost_estimates`, `cost_records` | 📋 |
-| Customers' servers | `servers`, `server_work`, `server_questions` (unlogged; a row lives for minutes) | ✅ |
+| Customers' servers | `servers` (`trusts_key`: which key of CloudPilot it obeys; `inner_address`), `environment_servers` (servers next to the main one; `environments.bridge_port`), `server_work` (`signatures` by the name of the key; `role`: the main server, another one, or one that leaves), `server_questions` (unlogged; a row lives for minutes), `signing_handovers` (each older key names the next) | ✅ |
+| Rights | role `cloudpilot_person` with a policy `own_teams` on every table of a team, function `cloudpilot_teams()` ([ADR-081](12-decisions-adr.md)) | ✅ |
 | Alerts and messages | `alerts` (one open row for each thing that is wrong), `site_checks`, `notification_channels` (address encrypted), `notifications` (a message and how its sending went; 30 days) | ✅ |
 | Assistant | `assistant_questions` (question, steps in words, answer; 30 days, for the person who asked alone), `assistant_notes` (unlogged: what a look found, until the answer is there) | ✅ |
 | Environments: copies, hours, pipelines | `environments` holds the rule for copies (`previews`), what a copy was made for (`preview_of_id`, `preview`, `expires_at`), its working hours (`hours`) and whether it runs (`power`); `pipeline_trusts`; `api_tokens.environment_id` for a key that a pipeline got | ✅ |
 | Billing | `price_versions`, `subscriptions.price_version_id`, `billing_accounts` (who pays, and the limits a team set), `usage_days` (what was used on a day; invoices are made from it), `invoices` and `invoice_lines` (a trigger keeps them), `credits`, `payments`, `payment_events` (signed messages, once), `refunds`; `ai_calls.analysis_id`; `aws_accounts.reads_costs` | ✅ |
 | Leaving | `environments.detached_at`, `teams.unpaid_since`, `closed_at`, `forgotten_at` | ✅ |
 | Support and status | `support_consents` (an owner allows it until a moment), `support_visits` (who, why, from when to when; the hash of a key), `announcements`, `process_beats` (one row for each kind of process), `audit_seals` (days that were sealed; the file is the proof) | ✅ |
+| Connected apps | `connected_apps` (which app, for whom, in which team, what it may do; hashes of the codes and keys of the moment; gone 100 days after its end), `api_tokens.app_id` for the key of an hour, `teams.apps` | ✅ |
 | Sessions | `user_sessions` (SHA-256 of the key, never the key; gone 30 days after their end) | ✅ |
 | Knowledge | `knowledge_passages` (pgvector) | ✅ |
 | Staff and operations | `staff_users`, `staff_sessions`, `staff_audit_logs`, `staff_changes`, `switches`, `limit_overrides`, `ai_calls` | ✅ |
@@ -136,7 +138,7 @@ The brief describes: *job id → status → intermediate results → final propo
 | One deployment branch per repository ✅ | partial unique index `uq_branches_one_deployment_branch` | repositories service |
 | Valid roles / statuses ✅ | `CHECK` constraints | schemas |
 | A commit is unique per repository ✅ | `UNIQUE(repository_id, sha)` | webhook handler (idempotent insert) |
-| A repo is connected once per project ✅ | `UNIQUE(project_id, github_repository_id)` | repositories service |
+| A repo is connected once per project ✅ | `UNIQUE(project_id, host, host_repository_id)` | repositories service |
 | One approval per healing action | `UNIQUE(healing_action_id)` | incidents service |
 | Approval targets exactly one subject 💡 | `CHECK (num_nonnulls(healing_action_id, deployment_id)=1)` | |
 | Architecture version numbers don't collide 💡 | `UNIQUE(architecture_id, version_number)` | allocate `max+1` in a transaction |

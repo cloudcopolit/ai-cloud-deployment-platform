@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Request
-from sqlalchemy import select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core import audit
@@ -15,8 +15,9 @@ from app.core.errors import Conflict, NotFound, ServiceUnavailable
 from app.core.one_time_secrets import SERVER_JOIN, new_secret
 from app.core.permissions import Permission, require
 from app.core.switches import require_on
-from app.models import Environment, Project, Server, ServerWork, User
-from app.modules.agent.install import can_install
+from app.models import Environment, EnvironmentServer, Project, Server, ServerWork, User
+from app.modules.agent.install import can_install, newer_than
+from app.modules.clients.lookup import client_of, give_place
 from app.modules.servers.schemas import (
     InstallCommand,
     ServerCreate,
@@ -54,28 +55,41 @@ def _problems(server: Server, facts: Facts | None) -> list[str]:
 
 def _read(db: Session, server: Server) -> ServerRead:
     facts = Facts.model_validate(server.facts) if server.facts else None
+    helps = select(EnvironmentServer.environment_id).where(EnvironmentServer.server_id == server.id)
     rows = db.execute(
         select(Environment, Project)
         .join(Project, Project.id == Environment.project_id)
-        .where(Environment.server_id == server.id, Environment.archived_at.is_(None))
+        .where(
+            or_(Environment.server_id == server.id, Environment.id.in_(helps)),
+            Environment.archived_at.is_(None),
+        )
         .order_by(Project.name, Environment.name)
     )
     seen = server.last_seen_at
     return ServerRead(
         id=server.id,
         name=server.name,
+        client_id=server.client_id,
         status=server.status,
         online=server.status == "ACTIVE"
         and seen is not None
         and datetime.now(UTC) - seen < ONLINE_FOR,
         last_seen_at=seen,
         agent_version=server.agent_version,
+        newer_agent=newer_than(server.agent_version),
         address=server.public_address,
         public=is_public(server.public_address),
+        inner_address=server.inner_address,
         facts=facts,
         problems=_problems(server, facts),
         environments=[
-            ServerEnvironment(id=e.id, name=e.name, project_id=p.id, project_name=p.name)
+            ServerEnvironment(
+                id=e.id,
+                name=e.name,
+                project_id=p.id,
+                project_name=p.name,
+                main=e.server_id == server.id,
+            )
             for e, p in rows
         ],
         created_at=server.created_at,
@@ -116,7 +130,7 @@ def _command(db: Session, server: Server) -> InstallCommand:
 
 
 def list_servers(db: Session, team_id: uuid.UUID, user: User) -> list[ServerRead]:
-    require(db, user, team_id)
+    require(db, user, team_id, "team")
     rows = db.scalars(
         select(Server)
         .where(Server.team_id == team_id, Server.status != "REVOKED")
@@ -126,7 +140,7 @@ def list_servers(db: Session, team_id: uuid.UUID, user: User) -> list[ServerRead
 
 
 def get_server(db: Session, server_id: uuid.UUID, user: User) -> ServerRead:
-    return _read(db, _server_for(db, server_id, user, "view"))
+    return _read(db, _server_for(db, server_id, user, "team"))
 
 
 def add_server(
@@ -140,7 +154,14 @@ def add_server(
         )
     if len(list_servers(db, team_id, user)) >= MOST_PER_TEAM:
         raise Conflict(f"A team can have up to {MOST_PER_TEAM} servers.")
-    server = Server(id=uuid.uuid4(), team_id=team_id, name=data.name, created_by=user.id)
+    client = client_of(db, team_id, data.client_id) if data.client_id else None
+    server = Server(
+        id=uuid.uuid4(),
+        team_id=team_id,
+        client_id=client.id if client else None,
+        name=data.name,
+        created_by=user.id,
+    )
     db.add(server)
     db.flush()
     _record(db, server, user, request, "SERVER_ADDED")
@@ -166,7 +187,12 @@ def update_server(
         server.name = data.name
     if "address" in data.model_fields_set:
         server.address = str(data.address) if data.address else None
-    _record(db, server, user, request, "SERVER_CHANGED", fields=sorted(data.model_fields_set))
+    if "inner_address" in data.model_fields_set:
+        server.inner_address = str(data.inner_address) if data.inner_address else None
+    if "client_id" in data.model_fields_set and data.client_id != server.client_id:
+        give_place(db, server, data.client_id, user, request)
+    if fields := sorted(data.model_fields_set - {"client_id"}):
+        _record(db, server, user, request, "SERVER_CHANGED", fields=fields)
     db.commit()
     return _read(db, server)
 
@@ -184,5 +210,7 @@ def revoke_server(
         .where(ServerWork.server_id == server.id, ServerWork.status == "QUEUED")
         .values(status="WITHDRAWN")
     )
+    # environments that ran copies on it go on without them from their next deployment
+    db.execute(delete(EnvironmentServer).where(EnvironmentServer.server_id == server.id))
     _record(db, server, user, request, "SERVER_REMOVED")
     db.commit()

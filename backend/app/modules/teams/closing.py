@@ -16,8 +16,8 @@ from app.core import audit
 from app.core.config import settings
 from app.core.errors import BadRequest, Conflict
 from app.core.permissions import require
+from app.db.tenancy import beyond_own_teams
 from app.models import (
-    ApiToken,
     AssistantQuestion,
     AWSAccount,
     Deployment,
@@ -35,8 +35,10 @@ from app.models import (
 from app.models.deployment import IN_PROGRESS
 from app.modules.billing import clock, invoices, usage
 from app.modules.billing.catalog import IN_FORCE, subscription_of
+from app.modules.code import service as code
 from app.modules.environments.lookup import applied_deployment
 from app.modules.teams.schemas import ClosingRead, StillThere
+from app.modules.tokens import service as tokens
 
 NOBODY_LEFT = "Everybody has left this team."
 CLOSED = "This team was closed."
@@ -113,6 +115,13 @@ def close(
 ) -> uuid.UUID | None:
     """Returns the last invoice if there is one to pay first; then the owner comes back."""
     require(db, user, team_id, "own")
+    with beyond_own_teams(db, "nobody is in the team any more when the last steps come"):
+        return _close(db, team_id, user, name, request)
+
+
+def _close(
+    db: Session, team_id: uuid.UUID, user: User, name: str, request: Request | None
+) -> uuid.UUID | None:
     team = db.get_one(Team, team_id, with_for_update=True, populate_existing=True)
     if name != team.name:
         raise BadRequest("Type the name of the team to close it.")
@@ -138,11 +147,8 @@ def close(
         request=audit.request_info(request),
         details={"team": team.name},
     )
-    db.execute(
-        update(ApiToken)
-        .where(ApiToken.team_id == team.id, ApiToken.revoked_at.is_(None))
-        .values(revoked_at=now)
-    )
+    tokens.end_all(db, team_id=team.id)
+    code.end_all(db, team_id=team.id)
     db.execute(delete(AssistantQuestion).where(AssistantQuestion.team_id == team.id))
     projects = select(Project.id).where(Project.team_id == team.id)
     db.execute(delete(RoleOverride).where(RoleOverride.project_id.in_(projects)))

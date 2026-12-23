@@ -16,11 +16,12 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.integrations.github_app import GitHubClient
 from app.integrations.llm import gateway_for
-from app.jobs.gateway import GitHubRepositoryGateway
+from app.jobs.gateway import HostGateway
 from app.jobs.queue import Finish, finish, heartbeat
 from app.jobs.sink import DbEventSink
 from app.models import Commit, Project, Repository, RepositoryAnalysis
 from app.modules.billing import runs
+from app.modules.repositories.hosts import client_for
 
 logger = logging.getLogger("cloudpilot.worker")
 OUT_OF_RUNS = {
@@ -115,8 +116,11 @@ def execute(
     try:
         outcome = run_analysis(
             request,
-            repository=GitHubRepositoryGateway(
-                github, owner=repo.owner, name=repo.name, sha=request.repository.commit_sha
+            repository=HostGateway(
+                client_for(db, github, repo),
+                owner=repo.owner,
+                name=repo.name,
+                sha=request.repository.commit_sha,
             ),
             sink=DbEventSink(session_factory, analysis_id=job_id, project_id=project.id),
             analysis_agent=analyze_repository,

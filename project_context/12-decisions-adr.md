@@ -84,6 +84,17 @@
 | 075 | CloudPilot's support looks only with an owner's consent | Accepted |
 | 076 | The status page says what processes and switches say | Accepted |
 | 077 | Advice about sizes comes from rules and a week of numbers | Accepted |
+| 078 | Assistants that people already use connect over MCP, and never approve | Accepted |
+| 079 | Keys that sign can be used and not read, and each names the next one | Accepted |
+| 080 | An environment can ask for a second factor | Accepted |
+| 081 | PostgreSQL is a second lock between teams | Accepted |
+| 082 | Whoever connects a repository shows that they may read it | Accepted |
+| 083 | GitLab is read with the account of the member who chose the repository | Accepted |
+| 084 | Several servers of an environment are joined by a small program of our own, and change version together | Accepted |
+| 085 | An image that one registry does not hand out comes from another, by the same digest | Accepted |
+| 086 | Pages in two languages: the English sentence is its own key, and a page is offered in Arabic only when all of it is | Accepted |
+| 087 | Work of all teams takes turns | Accepted |
+| 088 | A team keeps its clients apart, and somebody of one client learns nothing of the others | Accepted |
 
 ---
 
@@ -647,6 +658,132 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - *Read when somebody opens the page*, and kept nowhere, like all numbers (ADR-063).
 **Alternatives.** AWS Compute Optimizer (the customer turns it on for the account, our role would need another right, and it knows nothing of our settings or of servers); a model that reads the numbers (dearer, and another answer every time); a mail every week (possible, once customers miss it).
 **Consequences.** A week without the end of the month misses its peak, so a person still decides. A database's memory cannot be read from what AWS measures; we say so where it matters. Tested with made-up numbers: nobody has seen the advice for a real application yet.
+
+---
+
+## ADR-078 · Assistants that people already use connect over MCP, and never approve — Accepted (2026-12-23)
+**Context.** Developers ask Claude Code, Cursor and others about their applications all day, and these can use tools over the Model Context Protocol. The products we compare ourselves with have such a server. A tool that a model holds is also a new way in: whoever talks the model into something, by a line in a log for example, uses the rights of the person behind it. The revision of 2026-07-28 took the session and the handshake out of the protocol, and most clients still speak an older one.
+**Decision.**
+- *Off for every team* until an admin or owner allows it, as everything that lets data out. Switching it off stops every connection at once.
+- *`POST /mcp` with eleven tools* over the services that the pages use, with the rights of the person of that moment: ten look, one (`make_plan`) saves settings and makes a plan. **No tool approves, destroys, reads a value or ends an approval**, whatever right the key has. Log lines need the same permission of the environment as our own assistant (ADR-067).
+- *Two rights, asked for separately*: `read`, and `propose` only when the app needs it. An app that calls `make_plan` without it gets 403 `insufficient_scope`, and the person decides on a page of ours.
+- *Signing in is OAuth 2.1 with PKCE*, so nobody pastes a key. A key lasts an hour, its successor is used once, and a used one that comes back ends the connection. It opens `/mcp` and no other address. Unused for 30 days, or a year old: over.
+- *We store nothing for an app that only registered.* The identifier that registration gives back describes the app itself (name and return addresses). An app with a page about itself (Client ID Metadata Document) uses that address, which we read through the guard for foreign addresses. The page of consent says which of the two it is, and where the key goes.
+- *Both revisions on one address without state*: every request stands alone, so any copy of the API answers it.
+- *The transport is our own, 200 lines* (`app/modules/mcp/wire.py`), because we answer requests and never send any. The official clients test it: TypeScript in the browser suite, with the newest and an older revision.
+**Alternatives.** The official SDK as the server (brings a second web framework into the process, sessions and streams we do not use, and its own idea of sign-in); a token that people paste (against [24](24-one-click-integrations.md); still possible for programs without a person); a program on the developer's computer that speaks for them (another thing to install and update); letting an app approve with a second question (the model writes the question).
+**Consequences.** What an app reads goes to a company the customer chose, not we; the page of consent and the privacy policy say so. Changes of the protocol are ours to follow: the suite pins the version of the client. Listing in the directories of assistants needs a public address first.
+
+---
+
+## ADR-079 · Keys that sign can be used and not read, and each names the next one — Accepted (2026-12-23)
+**Context.** Every connected server obeys one key (ADR-055). It was text in the runner's environment: whoever reads that once can order containers on every server for ever, and changing it meant joining every server again. The agent itself came with a checksum that CloudPilot and the release share an owner for.
+**Decision.**
+- *The key is in AWS KMS*, made outside of the platform's own code (`bootstrap/keys.tf`). The runner may use it, nobody can read it, and the workflow that releases the platform can neither use it nor change who may. ECDSA on P-384 with SHA-384, because the AWS provider, OpenSSL on every server and Go's standard library all know it, and because the static analysis of our own pipeline asks for more than P-256; before the first server joined, the change cost nothing. Only a fingerprint goes to AWS, so an order can have any length. What is signed says what it is: an order is never a key.
+- *A key names the one that follows it.* While two are configured the runner signs every order with both and writes down, once, that the older one trusts the newer. A server sends which key it obeys with every question, hears of the next one, checks it with the one it has, keeps it, and forgets the old one. The console shows who has not moved. The notes stay, so a server that was off for a year walks from key to key.
+- *A release has one signed list*: its first line is the version, the others are fingerprints. The key for that is a second one, for the workflow in GitHub's environment `programs`. The installer checks the list with `openssl` before it unpacks anything, and refuses an older release that somebody serves in place of the newest. `cloudpilot-agent update` checks with the key that was built into the agent that runs, so it depends on nothing it downloads.
+**Alternatives.** Ed25519 in KMS (exists since the end of 2025; our provider version does not know it, and `openssl` needs other options for it by version); a certificate authority of our own (lists of what was revoked, for one signer); Sigstore for the agent (the customer would have to install its program first; GitHub's statement stays for whoever wants to check it); automatic updates (possible with the same check, off until somebody asks).
+**Consequences.** Two keys cost $1 a month each, and an order one call. Whoever controls the runner can still sign while they do. A development installation keeps its key as text. Neither the keys nor a release exist in AWS yet.
+
+---
+
+## ADR-080 · An environment can ask for a second factor — Accepted (2026-12-23)
+**Context.** Whoever takes over a member's GitHub account can approve for production. We could not even say who has a second factor.
+**Decision.**
+- *GitHub tells us at every sign-in*, with the right we ask for already (`read:user`). We keep yes, no or not known. Google does not say, so it counts as not known.
+- *An option of the environment, off by default*: approving and destroying take a person whose last sign-in had it. Tokens cannot approve there, and a rule in advance counts only while the person who allowed it has one.
+- *Turning it on takes a second factor* (nobody locks themselves out), *turning it off takes an owner with one*.
+- People who manage a team see it in the list of members.
+**Alternatives.** Demanding it for everybody (GitHub does so for many already; a wall for the others); codes or passkeys of our own (a passkey for approvals is the better answer against a stolen session, and planned as an option); trusting only teams' GitHub organizations.
+**Consequences.** It says how somebody signed in, not that they are there now. A stolen session of twelve hours still approves.
+
+---
+
+## ADR-081 · PostgreSQL is a second lock between teams — Accepted (2026-12-23)
+**Context.** Every service asks for the caller's team. Hundreds of queries do, and one that forgets shows a customer the data of another.
+**Decision.**
+- *As soon as a request belongs to a person, its connection takes the role `cloudpilot_person`* (`app/db/tenancy.py`), for each transaction anew. For this role every table of a team has a rule: only rows of the person's teams, for reading and writing. A key narrows it to its team. Tables that no person's request needs are closed.
+- *A child asks its parent* (a step its deployment, a deployment its project), so there is one place that knows members.
+- *Work that nobody in particular asked for does not take the role*: workers, runners, webhooks, agents of servers, signing in. The owner of the tables is not limited, so nothing of that changed.
+- *Four places leave the role by name*, with `beyond_own_teams(db, "why")`: a new team before its first member, accepting an invitation, closing a team, closing an account.
+- *A test fails for a new table* until somebody said whose it is, and compares that with the rules in the database.
+**Alternatives.** A schema or database for each team (migrations times customers); a separate login for people with its own pool (twice the connections); limiting the owner too (a webhook that forgets to say who it is would see nothing, at the worst moment).
+**Consequences.** Measured with 300,000 deployments of 2,000 teams: indexes are used as before, a query takes 0.2 to 0.3 ms longer, a transaction one short statement more. It protects against a forgotten filter, not against somebody who can write SQL. A count over all teams has to leave the role, or it is silently too small. A dump restored into another PostgreSQL needs the role first.
+
+---
+
+## ADR-082 · Whoever connects a repository shows that they may read it — Accepted (2026-12-23)
+**Context.** A repository is connected by its address (ADR-021), and the GitHub App's key opens every repository on which anybody installed the App. Nothing compared the two: somebody who knew the name of a customer's private repository could connect it to a project of their own, read its report, and have its source sent to their own AWS account or server. Found while preparing GitLab; nobody but us had used the platform.
+**Decision.**
+- *GitHub is asked what this person may do there*, with the App's own key, by login and number (names change hands). Without the right to read, a private repository is as unknown as one that does not exist, with the same words.
+- *What they showed is kept* (`repositories.proven`: read or write), and only then the App's key is used. The client that every part of CloudPilot gets has no such key; one file gives it (`app/modules/repositories/hosts.py`), and a test looks for others.
+- *Writing back* (deployments on GitHub's page) needs somebody who may write. A public repository of somebody else is read like by everybody, and nothing is written to it.
+- *A repository that becomes private later* stays closed until somebody shows it. Its pushes reach only projects where somebody did.
+**Alternatives.** A list of repositories to choose from, taken with the person's own GitHub token (needs a token that reads all their code); a link from the installation back to the team (says who installed the App, not who else may use it).
+**Consequences.** Somebody who signed in with Google cannot connect a private repository from GitHub. Who lost the right at GitHub keeps what they connected until the App is taken off or the repository removed.
+
+## ADR-083 · GitLab is read with the account of the member who chose the repository — Accepted (2026-12-23)
+**Context.** Teams whose code is at GitLab could not use CloudPilot. GitLab has nothing like a GitHub App: no identity that is installed on a repository with a few rights. What it has is OAuth, where a program acts as a person, and tokens that somebody makes by hand and pastes. We promised that nothing is pasted ([24](24-one-click-integrations.md)), and rule 6 of the database says that no token of a source host is stored.
+**Decision.**
+- *A member connects their account for one team*, with OAuth and PKCE. CloudPilot reads with it what that person can read, and only the repositories that person chose. It ends when they disconnect, leave the team or close the account; a colleague who may read the project takes it over by reading it again.
+- *Reading comes first* (`read_api`). Showing deployments and hearing of pushes takes `api`, which is everything the person may do, because GitLab has no smaller scope that writes. So it is a question of its own, off by default, with that sentence next to it. Without it CloudPilot looks at the branches every five minutes.
+- *The two tokens are stored, sealed* with `CHANNEL_KEY` for this one row (`app/core/box.py`). This is an exception to the rule, made because the worker reads code when nobody is there. An access token lives for two hours; it is renewed in a transaction of its own, under a lock, because GitLab forgets the old pair at once.
+- *One interface for both hosts* (`app/integrations/code.py`). Everything asks `client_for(repository)`; nothing else knows which host it is. Checks, deployments, merge requests, submodules and archives come in the same shapes.
+- *A push from GitLab* carries a secret that is made for that one repository, of which we keep a fingerprint.
+- *GitLab CI deploys without a key*, like GitHub Actions (ADR-069): each host has its own keys and its own numbers, so number 7 at one is nobody at the other.
+- *Signing in with GitLab* uses the scope `read_user` and keeps no token. An address that GitLab did not confirm is not used.
+- *GitLab on a server of the customer* works by the same code with another `GITLAB_URL`, one for each installation of CloudPilot.
+**Alternatives.** Project or group access tokens (narrower, but made by hand, pasted, and renewed by hand); a user of ours that every project invites (one account that reads every customer); cloning with `git` (runs hooks and filters, and needs the tokens in more places).
+**Consequences.** Rights follow a person: when they lose access at GitLab, so do we. A key that opens GitLab as somebody is in the database, sealed; whoever has the database *and* the process of the API or the worker can use it. Never tried against the real GitLab: the stand-in follows its documentation.
+
+## ADR-084 · Several servers of an environment are joined by a small program of our own, and change version together — Accepted (2026-12-23)
+**Context.** One server is a limit twice: its size, and that a new version, a reboot or a full disk of that machine is everybody's problem. Customers have a second and a third server, often at another provider, behind a firewall, and without a private network. The plan of [26](26-host-scaling-and-ha.md) was a WireGuard mesh set up by the agents.
+**Decision.**
+- *One main server, up to four others.* The main one has the address, the certificates, the database, the cache, the backups and the workers. The others run more copies of what answers visitors. When the main server is off, the application is off, and every page that offers this says so: this is room, and not high availability of the data.
+- *One plan for all.* It names the servers with the public keys they have at CloudPilot; one approval covers it, and each server gets it in a signed order of its own and does its part. The list of changes says what happens on which server, and which port opens for whom.
+- *A bridge instead of a network.* Next to the application on each server runs the agent's own program in a container that sees one folder. The others call the main server on one port, over TLS 1.3 with certificates on both sides. Three things go through it and nothing else: visitors to the copies, connections to this environment's database and cache, and what a new release needs. On the other servers the copies find the database under the name it has on the main one, so an application needs no change.
+- *Who may come* is in the plan. A server's certificate for one environment is signed with its own key, which stays with the agent. Taking a server out of the plan hangs up on it.
+- *Everywhere or nowhere.* The main server builds, migrates and starts the release. Then it offers it: the images, and the values the application gets, with the password of the database, which CloudPilot never sees. The others start it next to the release they have and say whether it works. The main server tries the way to each copy itself. Only then visitors move, on all servers together; if one says no, or nothing, everybody keeps what they had.
+- *A server that is gone is noticed by use*, not only by asking: a visitor who gets no copy within a second is given to another one, and the port that leads there closes. The proxy asks every copy every five seconds as well.
+- *More copies under load* are started by the agent between two numbers a person approved, when the copies of a service use three quarters of their processor for two minutes and the server has memory left. Off by default.
+**Alternatives.** WireGuard (a kernel module and tools on systems we do not choose, a mesh of addresses that has to be managed, and every container could reach every other one; it would carry more than three things); an overlay network of Docker Swarm (a second orchestrator, open ports in every direction, little development); K3s (a cluster to look after; still the answer for many servers, [26](26-host-scaling-and-ha.md)); the application's traffic through CloudPilot (we would be in the way of every visitor); a balancer of the provider (each has another one, and the data would still need a way); moving server after server (two versions at a time after a migration, and a failure in the middle leaves both).
+**Consequences.** The database of the main server is the limit that stays; a copy of it on a second server with a planned change-over is a later step. A visitor whose request was already with a server that dies gets an error, unless it only read something. All servers need the same kind of processor. Tried with two Docker daemons on one machine: a version that changes without a failed request, one that fails on the second server and comes to none, a server that dies without a word. Never tried between two providers.
+
+## ADR-085 · An image that one registry does not hand out comes from another, by the same digest — Accepted (2026-12-23)
+**Context.** The images we did not build (the proxy, databases, base images) come from Amazon ECR Public, because Docker Hub limits anonymous pulls. ECR Public has limits as well: our own pipeline ran into them, and so will a customer's server.
+**Decision.** Where an image has a second home, the agent takes it from there when the first one refuses: official images from Docker Hub, and those of Valkey and nginx from their own names there. The digest is part of every name, so Docker takes the approved bytes or nothing, whoever hands them out. A build that failed because its base image was refused runs once more with the other home in its place; a build that failed because of the code does not.
+**Alternatives.** A registry of our own (a service to run and pay before there are customers; the third home later); asking customers for an account at Docker (something to paste); only trying again (a limit lasts for hours).
+**Consequences.** A plan shows the first home, and the container may name the second. Base images that a customer's own Dockerfile takes from elsewhere are not covered.
+
+## ADR-086 · Pages in two languages: the English sentence is its own key, and a page is offered in Arabic only when all of it is — Accepted (2026-12-23)
+**Context.** The first customers are in Egypt. Texts stood inside the pages, about 2,800 of them. Arabic also turns the page around, has six forms for a number, and mixes with names, amounts and code that go the other way.
+**Decision.**
+- *Two addresses for a page*: `/prices` and `/ar/prices`. The address decides and nothing else, so a link shows everybody the same page and search engines find both (`hreflang`, sitemap). Nobody is sent to a language by the settings of their browser. Only sign-in and invitations, which people do not choose to open, come in the language somebody read last (a cookie that holds `en` or `ar`).
+- *The English sentence is the key* (`frontend/src/lib/text`): `t('You pay for what runs')`. A page stays readable, English needs no dictionary, and a sentence that is not in the Arabic dictionary does not compile. The same goes for the values a sentence takes. The dictionary knows the forms of Arabic numbers. Only Arabic pages load it.
+- *No library.* What we need is about 80 lines; the ones we looked at bring formats, loaders and keys of their own.
+- *Whole pages or none.* Arabic now: the public pages, status, sign-in, invitations, and nine pages of the guide, those that lead from a repository to a running application and to its invoice. A page of the guide without Arabic is shown in English and says so. The signed-in product stays English: its words (plan, release, environment) have to be settled on the public pages first, by people who use them.
+- *The Arabic guide follows the English one.* Each page names the English text it was written after; when that changes, a test fails until somebody has looked at both. Search and the assistant read the English text.
+- *Texts of the API* stay English in the API. The pages translate those they know, and mark the others as English.
+- *Terms and privacy policy* stay English until the lawyer has seen them; a translation of a draft would be a second draft.
+**Alternatives.** next-intl or Lingui (good, and more than we need); keys such as `prices.title` (every page has to be read with a second file open); one build for each language (nothing to call in the pages, but two applications to run and compare); a translation by machine in the browser (wrong words on a page that asks for approval).
+**Consequences.** Whoever changes an English sentence changes its key, and the compiler asks for the Arabic. The signed-in product has about 2,500 texts to go; its shared parts (states, plans, money, moments, roles) speak Arabic already.
+
+## ADR-087 · Work of all teams takes turns — Accepted (2026-12-23)
+**Context.** Analyses, deployments and questions to the assistant wait in one line for all teams (ADR-008), the oldest first. A team that asks for fifty analyses, or an agency that pushes to thirty repositories, made everybody else wait for all of them.
+**Decision.** Next is the job of the team that had least of this line in the last hour; between equals the oldest. Copies for pull requests still come last. Of one team, at most three jobs of a kind are worked on at once (`TEAM_ANALYSES_AT_ONCE`, `TEAM_DEPLOYMENTS_AT_ONCE`, `TEAM_QUESTIONS_AT_ONCE`), so that long deployments of one team cannot take every process. Whoever chooses holds a lock for that moment, otherwise two processes would count the same second. The counting is one query (`app/core/turns.py`) and an index on the start; there is no other state.
+**Alternatives.** A queue for each team, asked in turn (the same order, with a list to keep); weights by plan (somebody who pays more goes first: easy to add to the same query, and a decision about prices, not about fairness); limits on asking alone (we have them, per hour; they do not say who is next).
+**Consequences.** A busy team waits behind a quiet one, and at most about an hour behind a stream of new ones. When the line is always long, the answer is more workers, not another order. Work on customers' own servers is not in this line: it uses their machines.
+
+## ADR-088 · A team keeps its clients apart, and somebody of one client learns nothing of the others — Accepted (2026-12-23)
+**Context.** Our first customers are agencies. They look after the applications of many companies from one team, in accounts and on servers of those companies. What they fear is mixing: an application of one client in the account of another. And their clients want to look, and to approve production themselves, without seeing who else the agency works for.
+**Decision.**
+- *A client is a name inside of a team.* Projects, AWS accounts and servers can belong to one. A place of one client takes only projects of that client; a place that belongs to nobody takes all. The database refuses a client of another team (a foreign key over both columns).
+- *A member can be invited to one client.* They see and do, with the role they got (developer, approver, viewer), what is in projects of that client, and of the team only its name. That is one more condition in the one function that every question about rights goes through, a new permission `team` for lists of the whole team, and the rule of the database for projects, which everything inside of a project follows (ADR-081). A test walks every route with the ids of another client's things and looks for a word of them in the answers.
+- *Nobody becomes a member of the whole team by a click*: that takes a new invitation.
+- *A report of each month* says what runs, what changed and who agreed, how long it was away, and what AWS cost, in English or Arabic, to be printed. It carries the agency's name. What CloudPilot costs is not in it.
+- *A handover sheet* for each project says where the code and every part is, which values it takes (names only), and how to go on with CloudPilot or without it.
+**Alternatives.** A team for each client (works today, and stays right for clients who pay by themselves; but the agency would have thirty teams, thirty invoices and no view over all of them); a link to a report without signing in (a secret that is forwarded; an invitation is as quick); roles for each project (we have them as exceptions; thirty people times thirty projects is no way to keep clients apart).
+**Consequences.** People of a client see the names of members who asked for or approved a deployment in their projects. A client who takes over completely gets the sheet and detaches the environments: moving a project with its history to another team is not built. SSO and SCIM for large customers are not built either.
 
 ---
 

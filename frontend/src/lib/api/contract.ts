@@ -26,7 +26,18 @@ type Nobody<T extends never> = T
 export type Contract = [
   Nobody<Unknown<'TeamSchema', 'TeamRead'>>,
   Nobody<Unknown<'ProjectSchema', 'ProjectRead'>>,
+  Nobody<Unknown<'ClientSchema', 'ClientRead'>>,
+  Nobody<Unknown<'MonthReportSchema', 'ReportRead'>>,
+  Nobody<Unknown<'ReportEnvironmentSchema', 'ReportEnvironment'>>,
+  Nobody<Unknown<'ReportReleaseSchema', 'ReportRelease'>>,
+  Nobody<Unknown<'HandoverSchema', 'HandoverRead'>>,
+  Nobody<Unknown<'HandoverEnvironmentSchema', 'HandoverEnvironment'>>,
   Nobody<Unknown<'RepositorySchema', 'RepositoryRead'>>,
+  Nobody<Unknown<'CodeConnectionSchema', 'ConnectionRead'>>,
+  Nobody<Unknown<'CodeAccessSchema', 'CodeAccess'>>,
+  Nobody<Unknown<'ConnectAddressSchema', 'ConnectAddress'>>,
+  Nobody<Unknown<'RemoteProjectSchema', 'RemoteProject'>>,
+  Nobody<Unknown<'WaysInSchema', 'WaysIn'>>,
   Nobody<Unknown<'AwsAccountSchema', 'AWSAccountRead'>>,
   Nobody<Unknown<'ServerSchema', 'ServerRead'>>,
   Nobody<Unknown<'ServerFactsSchema', 'Facts'>>,
@@ -130,5 +141,10 @@ export type Contract = [
   Nobody<Unknown<'EnteredSchema', 'Entered'>>,
   Nobody<Unknown<'AdviceSchema', 'AdviceRead'>>,
   Nobody<Unknown<'AdviceListSchema', 'AdviceList'>>,
-  Nobody<Unknown<'AdviceUsedSchema', 'AdviceUsed'>>
+  Nobody<Unknown<'AdviceUsedSchema', 'AdviceUsed'>>,
+  Nobody<Unknown<'AppTeamSchema', 'AppTeam'>>,
+  Nobody<Unknown<'WishSchema', 'WishRead'>>,
+  Nobody<Unknown<'AllowedSchema', 'Allowed'>>,
+  Nobody<Unknown<'ConnectedAppSchema', 'AppRead'>>,
+  Nobody<Unknown<'ConnectedAppsSchema', 'AppsRead'>>
 ]

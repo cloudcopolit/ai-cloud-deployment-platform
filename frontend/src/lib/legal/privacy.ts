@@ -18,7 +18,7 @@ What your applications do with the data of your own customers is your responsibi
     {
       anchor: 'account',
       heading: 'Your account',
-      text: `When you sign in with GitHub or Google we receive your identifier there, your name, e-mail address, picture, and GitHub login. We ask for nothing else, and the key we receive for that moment is not stored.
+      text: `When you sign in with GitHub, GitLab or Google we receive your identifier there, your name, e-mail address, picture, and GitHub login. GitHub and GitLab also say whether your account there has a second factor; people who manage your team can see that. We ask for nothing else, and the key we receive for that moment is not stored.
 
 For every sign-in we keep when it was, when it was last used and when it ended, and only a fingerprint of the key in your browser.
 
@@ -29,7 +29,9 @@ If somebody invites you by e-mail address, we keep that address until 30 days af
       heading: 'Your code',
       text: `CloudPilot reads files of the repositories you connect, and never runs them on its own machines. The source is not stored. What stays is the report: technologies, names of files, names of settings without their values, and for each version the commit's id, message and author's name.
 
-To build your application, the source passes through CloudPilot on its way from GitHub to your own AWS account or your own server. We keep no copy.`
+If you connect your GitLab account for a team, we keep its name and number and two keys that GitLab gives us, encrypted. With them CloudPilot reads the projects you choose, as far as you may read them yourself, and writes there only if you allow it. The keys and the name of the account are deleted when you disconnect it, leave the team or close your account.
+
+To build your application, the source passes through CloudPilot on its way from GitHub or GitLab to your own AWS account or your own server. We keep no copy.`
     },
     {
       anchor: 'secrets',
@@ -70,21 +72,25 @@ If an admin of your team turned the assistant on and you ask it something, your 
 
 The model is Claude, by Anthropic. Under its business terms Anthropic does not train models with this data and deletes it within 30 days, unless its rules were broken or a law demands otherwise. CloudPilot does not train models with your data either.
 
+If an admin of your team allowed it, its members can connect assistants of other makers, like Claude or Cursor. Such an app sees what the person who connected it sees, never the values of secrets, and lines of logs only where an admin allowed that. What it reads goes to the company that makes it. You choose that company, and its own policy applies.
+
 A model never decides anything: it cannot change your infrastructure, and a person of your team approves every plan.`
     },
     {
       anchor: 'cookies',
       heading: 'Cookies',
-      text: `One cookie keeps you signed in: until you did nothing for an hour, and twelve hours at most. Another one protects signing in and lives for ten minutes. Your browser also remembers whether you prefer the light or the dark theme. There is no advertising, no tracking, and no analytics by others.`
+      text: `One cookie keeps you signed in: until you did nothing for an hour, and twelve hours at most. Another one protects signing in and lives for ten minutes. A third one remembers whether you read the site in English or Arabic. Your browser also remembers whether you prefer the light or the dark theme. There is no advertising, no tracking, and no analytics by others.`
     },
     {
       anchor: 'others',
       heading: 'Who else receives data',
       text: `- **Amazon Web Services** hosts CloudPilot, in Frankfurt, Germany.
 - **GitHub** tells us who you are and gives us your repositories, within the limits you set there.
+- **GitLab** does the same, if you sign in with it or connect your account.
 - **Google** tells us who you are, if you sign in with it.
 - **Anthropic** receives the excerpts and questions described above, in the United States.
 - **[e-mail provider]** delivers our messages and sees your e-mail address and their text.
+- **The makers of assistants** that members of your team connected receive what these read.
 - **Slack**, or the service behind a webhook, receives the messages your team wants to have there.
 - **[payment provider]** receives what is needed for a payment. We never see the number of your card.
 
@@ -103,6 +109,8 @@ We sell nothing to anybody. We hand data to authorities only when a law obliges 
 - Sign-ins: 30 days after they ended.
 - Messages about your applications: 30 days. Alerts: 180 days after they were over.
 - Tokens of the command line, of which we only have a fingerprint: 90 days after they ended.
+- Connected apps: 100 days after the connection ended.
+- The keys of a connected GitLab account, and its name: until the connection ends.
 - Counters that protect against floods of requests, by address: one day.
 - Technical log of requests: 30 days.
 - Lines of an application's log on its way from your server to the page you opened: five minutes at most. Logs and metrics otherwise stay where the application runs.

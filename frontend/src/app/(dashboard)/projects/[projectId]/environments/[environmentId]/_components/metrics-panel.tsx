@@ -25,7 +25,7 @@ const SPANS = [
   { hours: 168, label: 'Last 7 days' }
 ]
 
-type Shown = { metrics: Metrics; from: number; to: number }
+type Shown = { metrics: Metrics; from: number; to: number; missing: string | null }
 
 export function MetricsPanel({ environment }: { environment: Environment }) {
   const [hours, setHours] = useState(6)
@@ -40,7 +40,9 @@ export function MetricsPanel({ environment }: { environment: Environment }) {
         const result = await look(environment.id, 'metrics', { hours }, signal)
         setFailure(result.ok ? null : result)
         const to = Date.now()
-        if (result.ok && result.data.metrics) setShown({ metrics: result.data.metrics, from: to - hours * 3_600_000, to })
+        if (result.ok && result.data.metrics) {
+          setShown({ metrics: result.data.metrics, from: to - hours * 3_600_000, to, missing: result.data.message })
+        }
         setBusy(false)
       } catch {
         // somebody chose another time before the answer came
@@ -88,6 +90,7 @@ export function MetricsPanel({ environment }: { environment: Environment }) {
       </div>
       {failure ? <ErrorState failure={failure} /> : null}
       {!shown && !failure ? <Skeleton className="h-80 w-full rounded-xl" /> : null}
+      {shown?.missing ? <p className="text-sm text-muted-foreground">{shown.missing}</p> : null}
       {shown && !found.length ? (
         <EmptyState title="Nothing here is measured">A site made of files uses no processor and no memory.</EmptyState>
       ) : null}

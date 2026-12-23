@@ -3,7 +3,9 @@
 Signing in uses the OAuth App in `github.py` (identity only). Reading repositories uses this
 client. Credentials are resolved per repository, most privileged first:
 
-1. GitHub App installation token: private and public repositories the App is installed on.
+1. GitHub App installation token: private and public repositories the App is installed on. Only
+   through ``with_app``: the App opens every repository that somebody installed it on, so whoever
+   asks for one has to show first that they may read it (ADR-082).
 2. ``GITHUB_TOKEN``: a personal/fine-grained token, public repositories, 5000 requests/hour.
 3. Anonymous: public repositories only, 60 requests/hour.
 
@@ -14,16 +16,17 @@ Nothing here executes repository content.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import hmac
 import re
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -32,15 +35,24 @@ import jwt
 from app.core.config import settings
 from app.core.errors import (
     BadRequest,
-    GitHubRateLimited,
-    GitHubUnauthorized,
+    HostRateLimited,
+    HostUnauthorized,
     NotFound,
     RepositoryNotFound,
     RepositoryTooLarge,
     UpstreamError,
 )
-
-AccessMode = Literal["GITHUB_APP", "TOKEN", "ANONYMOUS"]
+from app.integrations.code import (
+    AccessMode,
+    BranchInfo,
+    CheckInfo,
+    CommitInfo,
+    May,
+    PullRequestInfo,
+    RepoInfo,
+    Tree,
+    TreeEntry,
+)
 
 _NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9_])?"
 _OWNER = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?"
@@ -54,66 +66,6 @@ _SHA = re.compile(r"^[0-9a-f]{40}$")
 MAX_BRANCH_PAGES = 3  # 300 branches is plenty for a picker; more are reported as truncated
 NOT_INSTALLED_TTL = 300  # seconds before re-checking whether the App was installed on a repo
 DEFAULT_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
-
-
-@dataclass(frozen=True)
-class RepoInfo:
-    github_id: str
-    owner: str
-    name: str
-    html_url: str
-    default_branch: str
-    private: bool
-    size_kb: int
-    access_mode: AccessMode
-
-
-@dataclass(frozen=True)
-class BranchInfo:
-    name: str
-    head_sha: str
-
-
-@dataclass(frozen=True)
-class CommitInfo:
-    sha: str
-    message: str
-    author_name: str | None
-    committed_at: datetime
-
-
-@dataclass(frozen=True)
-class TreeEntry:
-    path: str
-    size: int
-    sha: str
-
-
-@dataclass(frozen=True)
-class Tree:
-    entries: list[TreeEntry]
-    truncated: bool
-    submodules: dict[str, str] = field(default_factory=dict)  # path -> commit
-
-
-@dataclass(frozen=True)
-class PullRequestInfo:
-    number: int
-    title: str
-    author: str | None
-    branch: str
-    head: str  # its newest commit
-    into: str
-    labels: tuple[str, ...]
-    same_repository: bool  # False: the branch is in somebody's fork
-
-
-@dataclass(frozen=True)
-class CheckInfo:
-    """One of the repository's own checks of a commit: an action, or a status of another tool."""
-
-    name: str
-    state: Literal["pending", "passed", "failed"]
 
 
 @dataclass(frozen=True)
@@ -191,6 +143,7 @@ class GitHubClient:
         )
         self._lock = threading.Lock()
         self._installation_tokens: dict[str, tuple[str, float]] = {}
+        self._may: May | None = None
 
     def close(self) -> None:
         self._http.close()
@@ -205,6 +158,35 @@ class GitHubClient:
         )
 
     # ───────────────────────── credentials ─────────────────────────
+    def with_app(self, may: May | None) -> GitHubClient:
+        """This client for a repository in which somebody showed that they may read, or write.
+        Without that it reads what everybody can read."""
+        client = copy.copy(self)  # the same connections and the same short-lived tokens
+        client._may = may
+        return client
+
+    def permission_of(
+        self, owner: str, name: str, *, login: str | None, github_id: str
+    ) -> May | None:
+        """What a person may do in a repository on which the App is installed. Asked with the App's
+        own key, which is allowed to know. The number has to fit as well: names change hands."""
+        installation = self._installation_token(owner, name)
+        if installation is None or not login:
+            return None
+        response = self._send(
+            "GET",
+            f"/repos/{owner}/{name}/collaborators/{quote(login, safe='')}/permission",
+            headers={"Authorization": f"Bearer {installation}"},
+        )
+        if response.status_code in {403, 404}:
+            return None
+        self._raise_for_status(response, owner, name)
+        data = response.json()
+        if str((data.get("user") or {}).get("id")) != github_id:
+            return None
+        found: dict[str, May] = {"admin": "WRITE", "write": "WRITE", "read": "READ"}
+        return found.get(str(data.get("permission")))
+
     @property
     def app_configured(self) -> bool:
         return bool(self._app_id and self._app_key)
@@ -242,7 +224,7 @@ class GitHubClient:
         return str(data["token"])
 
     def _auth(self, owner: str, name: str) -> tuple[AccessMode, dict[str, str]]:
-        installation = self._installation_token(owner, name)
+        installation = self._installation_token(owner, name) if self._may else None
         if installation:
             return "GITHUB_APP", {"Authorization": f"Bearer {installation}"}
         if self._token:
@@ -300,18 +282,19 @@ class GitHubClient:
                 if reset and reset.isdigit()
                 else None
             )
-            raise GitHubRateLimited(
+            raise HostRateLimited(
                 "GitHub API rate limit reached. Add GITHUB_TOKEN or install the CloudPilot "
                 "GitHub App for a higher limit.",
                 details={"reset_at": reset_at},
             )
         if status == 404:
             raise RepositoryNotFound(
-                f"Repository {owner}/{name} was not found or is not accessible. Private "
-                "repositories require the CloudPilot GitHub App to be installed on them.",
+                f"Repository {owner}/{name} was not found, or you may not read it. For a private "
+                "one, install the CloudPilot GitHub App on it and sign in with a GitHub account "
+                "that can read it.",
             )
         if status in {401, 403}:
-            raise GitHubUnauthorized("GitHub rejected CloudPilot's credentials for this request.")
+            raise HostUnauthorized("GitHub rejected CloudPilot's credentials for this request.")
         if status == 422:  # GitHub's answer for a SHA or ref it does not know
             raise NotFound(f"Commit or branch not found in {owner}/{name}.")
         if status == 409:  # e.g. an empty repository has no commits
@@ -332,7 +315,7 @@ class GitHubClient:
             return mirror.get_repository(owner, name)
         data, mode, _ = self._get_json(owner, name, f"/repos/{owner}/{name}")
         return RepoInfo(
-            github_id=str(data["id"]),
+            host_id=str(data["id"]),
             owner=data["owner"]["login"],
             name=data["name"],
             html_url=data["html_url"],
@@ -534,8 +517,9 @@ class GitHubClient:
 
     def _write(self, owner: str, name: str, path: str, body: dict[str, Any]) -> Any:
         """Answer of a write to the repository, or None when CloudPilot may not do it. Only the
-        App writes: its owner gave it that right, a token for reading did not."""
-        installation = self._installation_token(owner, name)
+        App writes: its owner gave it that right, a token for reading did not. And only where
+        somebody who may write connected the repository."""
+        installation = self._installation_token(owner, name) if self._may == "WRITE" else None
         if installation is None:
             return None
         response = self._send(
@@ -552,6 +536,7 @@ class GitHubClient:
         name: str,
         sha: str,
         *,
+        branch: str,
         environment: str,
         production: bool,
         temporary: bool = False,
@@ -562,6 +547,7 @@ class GitHubClient:
                 owner,
                 name,
                 sha,
+                branch=branch,
                 environment=environment,
                 production=production,
                 temporary=temporary,

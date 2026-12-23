@@ -95,7 +95,7 @@ export function PreviewList({
                   {p.pull_request.title}
                 </span>
                 <ExternalLink className="size-3.5 shrink-0" aria-hidden />
-                <span className="sr-only">on GitHub</span>
+                <span className="sr-only">at its repository</span>
               </a>
             </p>
             {p.reason ? <p className="text-sm text-muted-foreground">{p.reason}</p> : null}

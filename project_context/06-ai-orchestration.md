@@ -147,7 +147,7 @@ Repository, agent, and schema-validation failures populate `fatal_error`; option
 
 | Stage | Timeout | Retries | Retry when | Never retry |
 |---|---|---|---|---|
-| Fetch repository (GitHub) | 60 s | 3, exp. back-off + jitter | 5xx, network, rate limit (honor `Retry-After`) | `GITHUB_UNAUTHORIZED`, `REPOSITORY_NOT_FOUND` |
+| Fetch repository (GitHub) | 60 s | 3, exp. back-off + jitter | 5xx, network, rate limit (honor `Retry-After`) | `HOST_UNAUTHORIZED`, `REPOSITORY_NOT_FOUND` |
 | Analysis Agent | 180 s | 1 | `LLM_TIMEOUT`, `LLM_UNAVAILABLE` | `UNSUPPORTED_STACK` |
 | LLM output invalid | – | **1 repair attempt** (re-prompt with validation error) | `LLM_INVALID_OUTPUT` | second failure → `FAILED` |
 | AWS discovery | 60 s | 2 | throttling | access denied → warning |
@@ -161,8 +161,8 @@ Each retry is logged on the corresponding `agent_tasks` row (attempt number in `
 
 | Failure | `ErrorCode` | Job outcome | User-visible |
 |---|---|---|---|
-| Repo not found / app not installed | `REPOSITORY_NOT_FOUND`, `GITHUB_UNAUTHORIZED` | `FAILED` | "Reconnect GitHub / grant access" |
-| GitHub rate limit | `GITHUB_RATE_LIMITED` | retry → `FAILED` | "Try again later" |
+| Repo not found / app not installed | `REPOSITORY_NOT_FOUND`, `HOST_UNAUTHORIZED` | `FAILED` | "Reconnect GitHub / grant access" |
+| GitHub rate limit | `HOST_RATE_LIMITED` | retry → `FAILED` | "Try again later" |
 | Repo too large | `REPOSITORY_TOO_LARGE` | `FAILED` | "Select a sub-path" |
 | Unsupported technology | `UNSUPPORTED_STACK` | `BLOCKED` | list of unsupported items |
 | Required info missing | `REQUIRED_INFO_MISSING` | `BLOCKED` | questions to answer → re-run |

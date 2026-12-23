@@ -8,10 +8,11 @@ processes. The table is unlogged: it is in no backup, and a row lives for minute
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFound
@@ -21,6 +22,7 @@ ALIVE_FOR = timedelta(minutes=2)  # nobody waits longer
 KEPT_FOR = timedelta(minutes=5)
 INTEREST = timedelta(minutes=2)  # somebody looks at this server: it asks more often
 MOST_AT_ONCE = 5
+WAITS = ("ASKED", "TAKEN")
 
 
 def _now() -> datetime:
@@ -29,23 +31,30 @@ def _now() -> datetime:
 
 def ask(
     db: Session,
-    server: Server,
+    servers: Sequence[Server],
     environment_id: uuid.UUID,
     asked_by: uuid.UUID,
     kind: str,
     question: dict[str, Any],
-) -> ServerQuestion:
+) -> uuid.UUID:
+    """The same question to every server the environment runs on, the main one first. The id is
+    that of all their answers."""
     db.execute(delete(ServerQuestion).where(ServerQuestion.created_at < _now() - KEPT_FOR))
-    row = ServerQuestion(
-        server_id=server.id,
-        environment_id=environment_id,
-        asked_by=asked_by,
-        kind=kind,
-        question=question,
-    )
-    db.add(row)
+    first = uuid.uuid4()
+    for server in servers:
+        db.add(
+            ServerQuestion(
+                id=first if server is servers[0] else uuid.uuid4(),
+                part_of=None if server is servers[0] else first,
+                server_id=server.id,
+                environment_id=environment_id,
+                asked_by=asked_by,
+                kind=kind,
+                question=question,
+            )
+        )
     db.commit()
-    return row
+    return first
 
 
 def take(db: Session, server: Server) -> list[ServerQuestion]:
@@ -99,14 +108,24 @@ def answer(
         raise NotFound("Nobody waits for this answer any more.")
 
 
-def collect(db: Session, question_id: uuid.UUID, asked_by: uuid.UUID) -> ServerQuestion:
-    """The answer, once, and only for whoever asked."""
-    row = db.get(ServerQuestion, question_id)
-    if row is None or row.asked_by != asked_by:
+def collect(db: Session, question_id: uuid.UUID, asked_by: uuid.UUID) -> list[ServerQuestion]:
+    """Every server's part, that of the main one first: once, and only for whoever asked. While
+    one is still to come nothing is taken away."""
+    rows = list(
+        db.scalars(
+            select(ServerQuestion)
+            .where(or_(ServerQuestion.id == question_id, ServerQuestion.part_of == question_id))
+            .order_by(ServerQuestion.part_of.is_not(None), ServerQuestion.created_at)
+        )
+    )
+    if not rows or rows[0].id != question_id or rows[0].asked_by != asked_by:
         raise NotFound("This answer is gone. Ask again.")
-    if row.status in {"DONE", "FAILED"}:
+    for row in rows:
+        if row.status in WAITS and row.created_at < _now() - ALIVE_FOR:
+            row.status, row.message = "FAILED", "The server did not answer. Is it online?"
+    if any(row.status in WAITS for row in rows):
+        return rows
+    for row in rows:
         db.delete(row)
-        db.commit()
-    elif row.created_at < _now() - ALIVE_FOR:
-        row.status, row.message = "FAILED", "The server did not answer. Is it online?"
-    return row
+    db.commit()
+    return rows

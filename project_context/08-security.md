@@ -8,7 +8,7 @@
 1. **Least privilege.** Planning is read-only; deploying uses a *separate*, scoped, short-lived role.
 2. **Human gate.** No LLM ever authorizes an AWS action (`AI brief §5`). Every apply has a recorded `approvals` row.
 3. **Never trust the repository.** Its contents are untrusted *data*: parsed, never executed, never obeyed as instructions.
-4. **Never store what you can't protect.** No source code, no AWS keys, no GitHub OAuth tokens, no Terraform state in PostgreSQL.
+4. **Never store what you can't protect.** No source code, no AWS keys, no GitHub OAuth tokens, no Terraform state in PostgreSQL. Tokens of a connected GitLab account are sealed and there because GitLab has no other way ([ADR-083](12-decisions-adr.md)).
 5. **Defense in depth.** Every important rule is enforced twice (DB constraint **and** app check; Pydantic **and** prompt).
 6. **Everything sensitive is auditable** (`audit_logs` 💡, `approvals`, `deployment_steps`, `agent_runs`).
 
@@ -30,9 +30,10 @@
 
 - `require(db, user, team_id, permission, …)` reads the role and its exceptions **from the DB on every request** (they can change while a session is valid). ADR-052.
 - Which role has which permission: `03` §4. Default deny: an endpoint without an explicit permission is a bug; a test walks through every route with a read-only token.
-- **Restricted environments** hide variables, logs and resource addresses from everyone without a role in them. **Two people**: whoever asked for a deployment cannot approve it, also not through a standing approval. Both are options per environment; the second one and the protection from being destroyed can only be lifted by an owner.
+- **Restricted environments** hide variables, logs and resource addresses from everyone without a role in them. **Two people**: whoever asked for a deployment cannot approve it, also not through a standing approval. **A second factor**: approving and destroying take a person who signed in with one ([ADR-080](12-decisions-adr.md)). All are options per environment; the last two and the protection from being destroyed can only be lifted by an owner.
 - **Invitations and API tokens** (ADR-053) are 256 random bits, stored as a hash, shown once, and end by themselves. The key of an invitation stands behind the `#` of its link and reaches no log.
 - **Tenant isolation:** every query on a team-owned entity must be scoped by the caller's team membership. Use one helper (`get_project_for_user(db, user, project_id, permission)`) so no router builds its own query. Return **404, not 403**, for objects of other teams (no existence leak).
+- **Second lock:** a request of a person runs with the database role `cloudpilot_person`, which PostgreSQL shows only rows of that person's teams (`app/db/tenancy.py`, [ADR-081](12-decisions-adr.md)). It does not replace the check above: it is for the day somebody forgets it.
 - 💡 Test: for each endpoint, a user from team B gets 404 on team A's resource (parametrized "IDOR" test).
 - Plan limits (`plans.limits`) are enforced in services, not routers.
 
@@ -40,7 +41,8 @@
 
 | Question | Answer |
 |---|---|
-| Who can write an order for a server? | Only the deploy runner: it has the only copy of `AGENT_SIGNING_KEY`, and signs after it checked the approval. The API passes orders on |
+| Who can write an order for a server? | Only the deploy runner: `AGENT_SIGNING_KEY` names a key in AWS KMS that only it may use, and it signs after it checked the approval. The API passes orders on |
+| Can that key be changed? | Yes: the old one signs which one follows, and servers move by themselves ([ADR-079](12-decisions-adr.md)) |
 | What can an order ask for? | Containers of images built on that server or pinned by digest, with limits. There is no field for a command of the server, a mount, a port of a service or a privilege, and the agent validates every name again |
 | Can an order be repeated or sent elsewhere? | It names one server, ends after an hour, and the agent notes its id before it starts |
 | How does a server prove itself? | Ed25519 signature over method, address, time and body, five minutes of clock difference; the private key never leaves the server |
@@ -65,6 +67,8 @@
 | Sign in | OAuth App ✅ | identity only; **no repo access** |
 | Repo access | **GitHub App installation** 📋 | `Contents: read`, `Metadata: read`, (`Webhooks`/push event). No write permissions in MVP |
 | Runtime | installation access tokens (≈1 h, minted on demand) 📋 | resolved **inside the Communication Module**; never reach agent prompts or logs |
+| GitLab | A member's account over OAuth with PKCE, `read_api`; `api` only if they want CloudPilot to write | sealed for one row; ends with the membership; ([ADR-083](12-decisions-adr.md)) |
+| Webhooks from GitLab | `POST /webhooks/gitlab` | a secret for each repository, of which we keep a fingerprint; constant-time compare |
 | Webhooks | `POST /webhooks/github` | verify `X-Hub-Signature-256` HMAC with constant-time compare; reject if missing; idempotent on `delivery id` + `(repository_id, sha)` |
 
 The GitHub App private key lives in a secret manager / env, never in the repo or DB.
@@ -125,7 +129,7 @@ One role is used for planning and applying. A separate read-only role (ADR-010) 
 | Customer secrets | the customer's Secrets Manager; PostgreSQL has names, the ARN and the version (ADR-038) |
 | Terraform plan output | store a **summary**; scrub sensitive values (`sensitive = true`) |
 | Logs | JSON; **never** log `Authorization`, cookies, tokens, repo content, env values, full prompts. Use an allow-list logger for `agent_runs` |
-| Personal data | GitHub or Google id, name, email, avatar, login. `DELETE /auth/me` removes them at once and keeps what was done under an id that leads to nobody. What is deleted after which time: `backend/app/jobs/housekeeping.py`; the public promise: `/privacy` |
+| Personal data | GitHub, GitLab or Google id, name, email, avatar, login. `DELETE /auth/me` removes them at once and keeps what was done under an id that leads to nobody. What is deleted after which time: `backend/app/jobs/housekeeping.py`; the public promise: `/privacy` |
 | Backups | encrypted at rest; restore tested (09) |
 
 ## 8. Web/API hardening

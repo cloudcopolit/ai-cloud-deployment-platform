@@ -23,7 +23,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.alerts import aws, box, send, site, state, tell
+from app.alerts import aws, send, site, state, tell
+from app.core import box
 from app.core.config import settings
 from app.deploy.verify import HealthResult
 from app.jobs import watcher
@@ -322,8 +323,7 @@ def says(vps: OnServer, disk: float = 20, memory: float = 30, **web: Any) -> Non
         "server": {"cpu": 5, "memory": memory, "disk": disk, "down": 0},
         "apps": {app_name(environment): app},
     }
-    body = {"version": "0.1.0", "state": state_now}
-    vps.agent.call("POST", "/agent/v1/work", body)
+    vps.agent.ask(state=state_now)
 
 
 def kinds(vps: OnServer) -> set[tuple[str, str]]:

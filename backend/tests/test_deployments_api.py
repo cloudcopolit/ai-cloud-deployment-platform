@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import audit
+from app.core.config import settings
 from app.deploy import jobs, verify
 from app.models import (
     Approval,
@@ -639,6 +640,23 @@ def test_only_the_owner_of_a_job_keeps_it_alive(world: World) -> None:
     assert claimed is not None
     assert jobs.heartbeat(world.db, claimed[0], "me") is True
     assert jobs.heartbeat(world.db, claimed[0], "someone else") is False
+
+
+def test_one_team_has_only_some_of_its_deployments_worked_on_at_once(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = world.deploy()
+    other = make_environment(world.db, world.project, world.account, name="second")
+    second = world.deploy(environment_id=str(other.id))
+    monkeypatch.setattr(settings, "team_deployments_at_once", 1)
+    claimed = jobs.claim(world.db, "me", jobs.WORKER_JOBS)
+    assert claimed is not None
+    assert str(claimed[0]) == first["id"]
+    assert jobs.claim(world.db, "me", jobs.WORKER_JOBS) is None
+    monkeypatch.setattr(settings, "team_deployments_at_once", 2)
+    claimed = jobs.claim(world.db, "me", jobs.WORKER_JOBS)
+    assert claimed is not None
+    assert str(claimed[0]) == second["id"]
 
 
 # ───────────────────────── promotion ─────────────────────────

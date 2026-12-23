@@ -18,6 +18,18 @@ Open **Members and access**, enter an email address or a GitHub login, choose a 
 
 A person can have another role in one project or one environment.
 
+## Clients of an agency
+
+If your team works for others, name them under **Members and access**, **Clients**. Then give each client its projects, and its AWS account or server.
+
+- A place that belongs to one client takes only projects of that client. So nothing of one ends up in the account of another by mistake. A place that belongs to nobody takes all of them.
+- Under **Invite somebody** you can choose a client. That person sees and does only what is in the client's projects, as developer, approver or viewer. They do not learn who else you work for. An approver of the client can approve its releases.
+- **Report** shows a month: what runs, what changed and who approved it, how long something could not be reached, and what AWS cost. It is in English or Arabic, carries the name of your team, and can be printed. What you pay for CloudPilot is not in it.
+
+## Hand a project over
+
+**Handover sheet** on the page of a project lists what somebody needs who looks after it from now on: where the code is, where each environment runs, the names of its variables and secrets, and where every part is. The new people can go on with CloudPilot, or you detach the environments and they go on without it.
+
 ## API tokens
 
 A token lets a program act in your name, with at most your rights and only the ones you tick. It is shown once. It ends on the day you choose, or when you revoke it, or when you leave the team.
@@ -30,7 +42,7 @@ Then our support can see what a viewer sees, for half an hour at a time. They ca
 
 ## Audit log
 
-The audit log says who changed what, when and from where. Entries are chained, so a removed or changed one is found. Admins and owners can read and download it. What CloudPilot's staff did for your team is there too, with the reason.
+Who changed this environment, who approved that deployment, and when? The audit log says who changed what, when and from where. Entries are chained, so a removed or changed one is found. Admins and owners can read and download it. What CloudPilot's staff did for your team is there too, with the reason.
 
 ## Where you are signed in
 

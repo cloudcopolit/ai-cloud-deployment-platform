@@ -143,6 +143,8 @@ def test_an_invitation_is_for_one_person_and_once(office: Office) -> None:
     )
     refused = office.ask(office.dev, "POST", "/invitations/accept", key, 403)
     assert "is for @sami-dev" in refused["error"]["message"]
+    seen = office.ask(office.stranger, "POST", "/invitations/preview", key)
+    assert (seen["team_name"], seen["is_you"]) == (office.team.name, True)
     joined = office.ask(office.stranger, "POST", "/invitations/accept", key)
     assert joined["team_id"] == str(office.team.id)
     assert office.role(office.stranger) == "APPROVER"
@@ -194,7 +196,7 @@ def test_a_token_is_shown_once_and_limited(office: Office) -> None:
     assert token not in (row.token_hash, row.name)
 
     [team] = office.ask(token, "GET", "/teams")
-    assert team["permissions"] == ["deploy", "details", "develop", "view"]
+    assert team["permissions"] == ["deploy", "details", "develop", "team", "view"]
     assert row.last_used_at is not None
     refused = office.ask(token, "PATCH", office.path, {"name": "x"}, 403)
     assert refused["error"]["message"].startswith("This token may not")
@@ -207,7 +209,7 @@ def test_a_token_has_no_more_rights_than_its_owner(office: Office) -> None:
     assert "approve" not in team["permissions"]
     office.ask(office.admin, "PATCH", f"members/{office.dev.id}", {"role": "VIEWER"})
     [team] = office.ask(token, "GET", "/teams")
-    assert team["permissions"] == ["details", "view"]
+    assert team["permissions"] == ["details", "team", "view"]
 
 
 def test_a_token_stays_in_its_team(office: Office) -> None:

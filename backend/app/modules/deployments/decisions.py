@@ -14,7 +14,7 @@ from app.core import audit
 from app.core.actors import Actors
 from app.core.config import settings
 from app.core.errors import BadRequest, Conflict, Forbidden
-from app.core.permissions import access_to
+from app.core.permissions import access_to, needs_second_factor
 from app.core.ratelimit import limit_team
 from app.core.switches import require_on
 from app.deploy.jobs import BEFORE_APPLY, CANCELLABLE, close, revoke_approvals
@@ -98,6 +98,8 @@ def decide_approval(
         raise Forbidden(
             f"{environment.name} needs two people: somebody else has to approve what you asked for."
         )
+    if approved and environment.second_factor:
+        needs_second_factor(user, f"Approving for {environment.name}")
     revoke_approvals(db, deployment.id)
     approval = Approval(
         deployment_id=deployment.id,
@@ -228,6 +230,8 @@ def destroy_environment(
         raise Conflict(
             f"{environment.name} is protected. An owner can lift the protection in its settings."
         )
+    if environment.second_factor:
+        needs_second_factor(user, f"Destroying {environment.name}")
     newest = applied_deployment(db, environment.id)
     if newest is None:
         raise Conflict("Nothing is deployed in this environment.")

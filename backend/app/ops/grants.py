@@ -61,7 +61,9 @@ GRANTS: dict[str, Grant] = {
     "aws_accounts": Grant(
         "id, team_id, aws_account_id, status, default_region, connected_at, last_verified_at"
     ),
-    "servers": Grant("id, team_id, name, status, last_seen_at, agent_version, facts, created_at"),
+    "servers": Grant(
+        "id, team_id, name, status, last_seen_at, agent_version, trusts_key, facts, created_at"
+    ),
     # work
     "repository_analyses": Grant(
         f"{JOB}, repository_id, commit_id, requested_by, branch_name, parent_analysis_id, "

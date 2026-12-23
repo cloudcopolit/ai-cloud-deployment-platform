@@ -1,5 +1,6 @@
 """The worker's part of a delivery (ADR-050): wait for the repository's own checks, analyze the
-new code, and report on GitHub what became of it. It reaches GitHub and has no AWS credentials;
+new code, and show at its host what became of it. It reaches GitHub and GitLab and has no AWS
+credentials;
 starting and applying the deployment is the deploy runner's."""
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from app.modules.delivery import service
 from app.modules.delivery.progress import again, claim, end, is_held, is_too_old, move, now
 from app.modules.delivery.schemas import stored
 from app.modules.environments.lookup import design_source, live_deployment
+from app.modules.repositories.hosts import client_for
 from app.modules.repositories.service import upsert_commits
 
 logger = logging.getLogger("cloudpilot.worker")
@@ -36,8 +38,8 @@ logger = logging.getLogger("cloudpilot.worker")
 NO_CHECKS_AFTER = timedelta(seconds=60)  # a tool needs a moment to register its checks
 LOOK_AT_BRANCH_EVERY = timedelta(minutes=5)
 
-# what GitHub shows for each state of a deployment
-ON_GITHUB = {
+# what the host shows for each state of a deployment, in GitHub's words
+SHOWN = {
     "AWAITING_APPROVAL": ("pending", "Waits for approval in CloudPilot"),
     "SUCCESS": ("success", "Live"),
     "FAILED": ("failure", "The deployment failed"),
@@ -56,7 +58,7 @@ def _check(db: Session, delivery: Delivery, github: GitHubClient) -> None:
         return
     repository = db.get_one(Repository, delivery.repository_id)
     commit = db.get_one(Commit, delivery.commit_id)
-    found = github.checks(repository.owner, repository.name, commit.sha)
+    found = client_for(db, github, repository).checks(repository.owner, repository.name, commit.sha)
     wanted = [c for c in found if not rule.required_checks or c.name in rule.required_checks]
     delivery.checks = [{"name": c.name, "state": c.state} for c in wanted]
     db.commit()
@@ -136,7 +138,7 @@ def _follow(db: Session, delivery: Delivery, github: GitHubClient) -> None:
     environment = db.get_one(Environment, delivery.environment_id)
     deployment = db.get_one(Deployment, delivery.deployment_id, populate_existing=True)
     rule = stored(environment.delivery)
-    if rule.show_on_github:
+    if rule.show_in_repository:
         _show(db, delivery, environment, deployment, github)
     status = deployment.status
     if status == "AWAITING_APPROVAL":
@@ -160,36 +162,37 @@ def _show(
     deployment: Deployment,
     github: GitHubClient,
 ) -> None:
-    """The same state on GitHub's page of the repository. Never a reason to stop a delivery."""
-    state, words = ON_GITHUB.get(deployment.status, ("in_progress", "CloudPilot is deploying"))
-    if delivery.github_state in {state, "refused"}:
+    """The same state on the page of the repository. Never a reason to stop a delivery."""
+    state, words = SHOWN.get(deployment.status, ("in_progress", "CloudPilot is deploying"))
+    if delivery.host_state in {state, "refused"}:
         return
     repository = db.get_one(Repository, delivery.repository_id)
     commit = db.get_one(Commit, delivery.commit_id)
-    address = (repository.owner, repository.name)
+    address, client = (repository.owner, repository.name), client_for(db, github, repository)
     try:
-        if delivery.github_deployment_id is None:
-            delivery.github_deployment_id = github.open_deployment(
+        if delivery.host_deployment_id is None:
+            delivery.host_deployment_id = client.open_deployment(
                 *address,
                 commit.sha,
+                branch=delivery.branch_name,
                 environment=environment.name,
                 production=environment.size == "production",
                 temporary=environment.preview_of_id is not None,
             )
         page = f"{settings.frontend_url}/projects/{deployment.project_id}/deployments"
-        shown = delivery.github_deployment_id is not None and github.set_deployment_state(
+        shown = delivery.host_deployment_id is not None and client.set_deployment_state(
             *address,
-            delivery.github_deployment_id,
+            delivery.host_deployment_id,
             state=state,
             description=words,
             log_url=f"{page}/{deployment.id}",
             url=(deployment.outputs or {}).get("url"),
         )
     except CloudPilotError as exc:
-        logger.info("GitHub did not take a deployment state: %s", exc.code)
+        logger.info("the host did not take a deployment state: %s", exc.code)
         return  # the next look tries again
     # without the right to write, asking once is enough
-    delivery.github_state = state if shown else "refused"
+    delivery.host_state = state if shown else "refused"
     db.commit()
 
 
@@ -206,7 +209,7 @@ def advance(db: Session, github: GitHubClient) -> bool:
         return True
     try:
         STEPS[delivery.status](db, delivery, github)
-    except CloudPilotError as exc:  # GitHub is busy, away, or refuses
+    except CloudPilotError as exc:  # the host is busy, away, or refuses
         db.rollback()
         if is_too_old(delivery):
             end(db, delivery, "FAILED", exc.message)
@@ -217,8 +220,8 @@ def advance(db: Session, github: GitHubClient) -> bool:
 
 # ───────────────────────── repositories without a webhook ─────────────────────────
 def look_at_branches(db: Session, github: GitHubClient) -> int:
-    """Without the GitHub App nobody tells CloudPilot about a push, so it looks at the branches
-    that environments follow. Returns how many it looked at."""
+    """Without the GitHub App nobody tells CloudPilot about a push for sure, so it looks at the
+    branches that environments follow. Returns how many it looked at."""
     due = or_(
         Environment.branch_checked_at.is_(None),
         Environment.branch_checked_at < now() - LOOK_AT_BRANCH_EVERY,
@@ -242,12 +245,14 @@ def look_at_branches(db: Session, github: GitHubClient) -> int:
     looked = 0
     for environment in environments:
         repository = service.live_repository(db, environment.id)
-        if repository is None or service.has_webhook(repository):
+        if repository is None or service.hears_every_push(repository):
             continue
         looked += 1
         name = str(stored(environment.delivery).branch)
         try:
-            head = github.list_commits(repository.owner, repository.name, name, 1)
+            head = client_for(db, github, repository).list_commits(
+                repository.owner, repository.name, name, 1
+            )
         except CloudPilotError as exc:
             logger.info("cannot read a followed branch: %s", exc.code)
             continue

@@ -168,7 +168,7 @@ A subscription points to the `price_versions` row it bought, so a new price neve
 | A2 | 2 | Ops Console core: staff SSO + MFA, Customers, Jobs, AI operations, Flags, staff audit | on-call can diagnose and retry a failed deploy without database access |
 | A3 ✅ | 3 | Billing pages, price versions, Paymob events, credits, two-person actions | an invoice can be reproduced line by line from stored usage |
 | A4 ✅ | 3 | support view, API tokens, budgets | route walk proves every write is refused in support view |
-| A5 | 4 | agency clients, catalogs publishing, abuse tools, SSO/SCIM for enterprise customers | an agency manages several clients from one workspace |
+| A5, in part ✅ | 4 | agency clients ([ADR-088](12-decisions-adr.md)). Not built: catalogs publishing, SSO/SCIM for enterprise customers. Against abuse there are the pause of a team, the switches, limits per hour and turns between teams ([ADR-087](12-decisions-adr.md)) | an agency manages several clients from one workspace |
 
 The permission-set change (A1) comes first: every later page depends on it, and changing it after launch would mean migrating real customers.
 

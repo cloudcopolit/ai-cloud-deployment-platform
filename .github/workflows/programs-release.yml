@@ -1,8 +1,10 @@
 name: Release the programs
 
 # A tag like programs-v0.1.0 builds the cloudpilot command for every system and the agent for
-# Linux servers, and publishes them with checksums and a signed statement of where they were built
-# (`gh attestation verify`). AGENT_DOWNLOAD_URL and AGENT_CHECKSUMS then name this release.
+# Linux servers. The list of their fingerprints is signed with a key in AWS KMS that only the
+# environment "programs" may use (infrastructure/platform/bootstrap/keys.tf); the installer and
+# `cloudpilot-agent update` believe nothing else. GitHub adds a statement of where they were built
+# (`gh attestation verify`). AGENT_DOWNLOAD_URL and AGENT_VERSION then name this release.
 
 on:
   push:
@@ -16,9 +18,10 @@ jobs:
     name: Build and publish
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: programs # with reviewers: customers' servers run what comes out of here
     permissions:
       contents: write # the release
-      id-token: write # the statement is signed with this workflow's identity
+      id-token: write # to sign: the list in AWS, the statement at GitHub
       attestations: write
     steps:
       - name: Check out repository
@@ -35,9 +38,22 @@ jobs:
       - name: Test and build
         env:
           CLOUDPILOT_API_URL: ${{ vars.CLOUDPILOT_API_URL }}
+          PROGRAMS_PUBLIC_KEY: ${{ vars.PROGRAMS_PUBLIC_KEY }}
         run: |
           (cd go && go vet ./... && go test ./...)
           scripts/build-programs.sh "${GITHUB_REF_NAME#programs-v}"
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.PROGRAMS_ROLE }}
+          aws-region: ${{ vars.PLATFORM_REGION }}
+
+      - name: Sign the list, and check it like the installer
+        env:
+          KEY: ${{ vars.PROGRAMS_KEY }}
+          PUBLIC_KEY: ${{ vars.PROGRAMS_PUBLIC_KEY }}
+        run: scripts/sign-programs.sh "$KEY" "$PUBLIC_KEY"
 
       - name: Sign where it was built
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -49,4 +65,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
-            --title "Programs ${GITHUB_REF_NAME#programs-v}" go/dist/*.tar.gz go/dist/checksums.txt
+            --title "Programs ${GITHUB_REF_NAME#programs-v}" go/dist/*.tar.gz go/dist/checksums.txt go/dist/checksums.txt.sig

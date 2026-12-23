@@ -12,7 +12,14 @@ from sqlalchemy.orm import Session
 
 from app.alerts.kinds import Topic
 from app.core.config import settings
-from app.models import Deployment, Environment, Notification, NotificationChannel, Project
+from app.models import (
+    Deployment,
+    Environment,
+    Notification,
+    NotificationChannel,
+    Project,
+    TeamMember,
+)
 
 _TOPIC: dict[str, Topic] = {
     "ALERT_OPENED": "alerts",
@@ -37,9 +44,21 @@ def _tell(
     path: str,
     facts: dict[str, Any] | None = None,
 ) -> None:
+    of_another_client = (
+        select(TeamMember.user_id)
+        .where(
+            TeamMember.team_id == NotificationChannel.team_id,
+            TeamMember.user_id == NotificationChannel.user_id,
+            TeamMember.client_id.is_not(None),
+            TeamMember.client_id.is_distinct_from(project.client_id),
+        )
+        .exists()
+    )
     channels = db.scalars(
         select(NotificationChannel).where(
             NotificationChannel.team_id == project.team_id,
+            # the inbox of somebody who was invited to one client
+            or_(NotificationChannel.kind != "EMAIL", ~of_another_client),
             NotificationChannel.removed_at.is_(None),
             NotificationChannel.topics.contains([_TOPIC[event]]),
             or_(

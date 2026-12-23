@@ -1,6 +1,7 @@
 """GitHub OAuth client, exercised against a mocked GitHub HTTP API (no network)."""
 
 from collections.abc import Callable
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -104,6 +105,23 @@ def test_fetch_profile_uses_public_email(mock_github) -> None:
     )
     assert [r.url.path for r in requests] == ["/user"]
     assert requests[0].headers["Authorization"] == "Bearer gho_test"
+
+
+@pytest.mark.parametrize(
+    ("said", "known"),
+    [
+        ({"two_factor_authentication": True}, True),
+        ({"two_factor_authentication": False}, False),
+        ({}, None),
+        ({"two_factor_authentication": "yes"}, None),
+    ],
+)
+def test_whether_a_second_factor_is_on_is_what_github_says(
+    mock_github: Any, said: dict[str, Any], known: bool | None
+) -> None:
+    profile = {"id": 42, "login": "octocat", "email": "mona@example.com"}
+    mock_github(lambda _: httpx.Response(200, json=profile | said))
+    assert github.fetch_profile("gho_test").second_factor is known
 
 
 def test_fetch_profile_falls_back_to_primary_verified_email_and_login(mock_github) -> None:

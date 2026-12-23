@@ -15,10 +15,10 @@ from tests.factories import headers_for, make_environment, make_user
 from tests.fakes import FakeGitHub
 
 TABLE = {
-    "VIEWER": {"view", "details"},
-    "BILLING": {"view", "billing"},
-    "APPROVER": {"view", "details", "approve"},
-    "DEVELOPER": {"view", "details", "develop", "deploy", "variables"},
+    "VIEWER": {"view", "team", "details"},
+    "BILLING": {"view", "team", "billing"},
+    "APPROVER": {"view", "team", "details", "approve"},
+    "DEVELOPER": {"view", "team", "details", "develop", "deploy", "variables"},
     "ADMIN": set(EVERYTHING) - {"own", "billing"},
     "OWNER": set(EVERYTHING),
 }
@@ -97,6 +97,70 @@ def test_two_people_where_the_environment_asks_for_it(world: World) -> None:
     admin = join(world, "ADMIN")
     assert status(world, admin, "PATCH", path, {"four_eyes": False}) == 403
     assert status(world, admin, "POST", address, decision) == 200
+
+
+def test_an_environment_can_ask_for_a_second_factor(world: World) -> None:
+    path, owner = f"/environments/{world.environment.id}", world.owner
+
+    def turn(on: bool, code: int) -> str:
+        answer = world.client.patch(path, json={"second_factor": on}, headers=world.h)
+        assert answer.status_code == code, answer.text
+        return answer.text
+
+    def signs_in(second_factor: bool | None) -> None:
+        owner.second_factor = second_factor
+        world.db.commit()
+
+    # who has none would lock themselves out
+    assert "Turn on two-factor authentication at GitHub or GitLab" in turn(True, 403)
+    signs_in(True)
+    turn(True, 200)
+
+    created = world.deploy()
+    world.run("source")
+    world.run("plan")
+    address = f"/deployments/{created['id']}"
+    decision = {"decision": "APPROVED", "plan_hash": world.get(address)["plan_hash"]}
+    for unknown in (None, False):
+        signs_in(unknown)
+        assert world.get(address)["your_decision"] == "second_factor"
+        refused = world.post(f"{address}/approve", decision, 403)
+        assert "Approving for dev takes a second factor" in refused["error"]["message"]
+        turn(False, 403)
+    # a token of somebody who has one proves nothing about who holds it
+    signs_in(True)
+    scopes = {"name": "ci", "scopes": ["read", "deploy", "approve"]}
+    key = world.post(f"/teams/{world.team.id}/tokens", scopes, 201)["token"]
+    by_token = {"Authorization": f"Bearer {key}"}
+    answer = world.client.post(f"{address}/approve", json=decision, headers=by_token)
+    assert (answer.status_code, "not a token" in answer.text) == (403, True)
+
+    assert world.get(address)["your_decision"] == "allowed"
+    world.post(f"{address}/approve", decision)
+    signs_in(False)
+    gone = world.post(f"{path}/destroy", {"confirm": world.environment.name}, 403)
+    assert "Destroying dev takes a second factor" in gone["error"]["message"]
+    # an admin with one still cannot switch it off
+    admin = join(world, "ADMIN")
+    admin.second_factor = True
+    world.db.commit()
+    assert status(world, admin, "PATCH", path, {"second_factor": False}) == 403
+    signs_in(True)
+    turn(False, 200)
+
+
+def test_who_manages_a_team_sees_who_has_a_second_factor(world: World) -> None:
+    world.owner.second_factor, viewer = True, join(world, "VIEWER")
+    world.db.commit()
+    path = f"/teams/{world.team.id}/members"
+
+    def seen_by(headers: dict[str, str]) -> dict[str, bool | None]:
+        rows = world.client.get(path, headers=headers).json()
+        return {row["user_id"]: row["second_factor"] for row in rows}
+
+    owner = str(world.owner.id)
+    assert seen_by(world.h) == {owner: True, str(viewer.id): None}
+    assert set(seen_by(headers_for(viewer)).values()) == {None}
 
 
 def test_whoever_asked_may_still_say_no(world: World) -> None:

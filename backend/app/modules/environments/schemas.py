@@ -26,12 +26,16 @@ class EnvironmentCreateRequest(BaseModel):
 class EnvironmentUpdateRequest(BaseModel):
     aws_account_id: UUID | None = None
     server_id: UUID | None = None
+    # all other servers that run copies too; an empty list: only the main one
+    other_server_ids: list[UUID] | None = Field(None, max_length=10)
     settings: dict[str, Any] | None = None
     protected: bool | None = None
     # only admins and people named for it see variables and logs
     restricted: bool | None = None
     # whoever asks for a deployment may not approve it
     four_eyes: bool | None = None
+    # approving and destroying take somebody who signed in with a second factor
+    second_factor: bool | None = None
     # the assistant may read the log lines of this environment
     assistant_logs: bool | None = None
 
@@ -75,6 +79,13 @@ class SizeRead(BaseModel):
     monthly_usd: float
 
 
+class OtherServer(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+
+
 class EnvironmentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -84,12 +95,16 @@ class EnvironmentRead(BaseModel):
     server_id: UUID | None = None
     # where it answers on the server while it has no domain
     server_port: int | None = None
+    # servers next to it that run copies as well, and the port where they call the main one
+    other_servers: list[OtherServer] = []
+    bridge_port: int | None = None
     name: str
     size: Size
     settings: EnvironmentSettings
     protected: bool
     restricted: bool
     four_eyes: bool
+    second_factor: bool
     assistant_logs: bool
     # OFF: outside of its working hours, stopped until they begin
     power: Literal["ON", "STOPPING", "OFF", "STARTING"] = "ON"

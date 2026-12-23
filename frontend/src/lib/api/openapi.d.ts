@@ -41,6 +41,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/v1/program": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Program
+         * @description For `cloudpilot-agent update`, which a person starts on the server.
+         */
+        get: operations["get_program_agent_v1_program_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/v1/questions/{question_id}/answer": {
         parameters: {
             query?: never;
@@ -501,6 +521,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/gitlab/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gitlab Callback */
+        get: operations["gitlab_callback_auth_gitlab_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/gitlab/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gitlab Login */
+        get: operations["gitlab_login_auth_gitlab_login_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/google/callback": {
         parameters: {
             query?: never;
@@ -593,6 +647,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/ways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ways In
+         * @description For the page to sign in on: it offers what is set up here.
+         */
+        get: operations["ways_in_auth_ways_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/aws-accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Aws Account */
+        patch: operations["update_aws_account_aws_accounts__account_id__patch"];
+        trace?: never;
+    };
     "/aws-accounts/{account_id}/costs": {
         parameters: {
             query?: never;
@@ -682,6 +773,42 @@ export interface paths {
          * @description Sends a message a moment later. How it went is in the list of channels.
          */
         post: operations["test_channel_channels__channel_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Client */
+        get: operations["read_client_clients__client_id__get"];
+        put?: never;
+        post?: never;
+        /** Archive Client */
+        delete: operations["archive_client_clients__client_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Client */
+        patch: operations["change_client_clients__client_id__patch"];
+        trace?: never;
+    };
+    "/clients/{client_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Report */
+        get: operations["read_report_clients__client_id__report_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1469,6 +1596,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/oauth/allow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow App
+         * @description Let the app in, for one team. Only a person who is signed in can.
+         */
+        post: operations["allow_app_oauth_allow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register
+         * @description The older way for an app to say who it is (RFC 7591).
+         */
+        post: operations["register_oauth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give Keys
+         * @description A code, or the key for the next hour, becomes a key for /mcp.
+         */
+        post: operations["give_keys_oauth_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/wish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Wish
+         * @description Which app asks, for what, and where the key would go.
+         */
+        post: operations["read_wish_oauth_wish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/overview": {
         parameters: {
             query?: never;
@@ -1703,6 +1910,23 @@ export interface paths {
         put?: never;
         /** Create Environment */
         post: operations["create_environment_projects__project_id__environments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Handover */
+        get: operations["read_handover_projects__project_id__handover_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2005,6 +2229,46 @@ export interface paths {
         patch: operations["update_team_by_id_teams__team_id__patch"];
         trace?: never;
     };
+    "/teams/{team_id}/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Apps
+         * @description Your connected apps; those of everybody for people who manage the team.
+         */
+        get: operations["list_apps_teams__team_id__apps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/apps/{app_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove App
+         * @description End a connection. The app is out at once.
+         */
+        delete: operations["remove_app_teams__team_id__apps__app_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/audit": {
         parameters: {
             query?: never;
@@ -2169,6 +2433,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Clients */
+        get: operations["list_clients_teams__team_id__clients_get"];
+        put?: never;
+        /** Add Client */
+        post: operations["add_client_teams__team_id__clients_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/close": {
         parameters: {
             query?: never;
@@ -2242,6 +2524,64 @@ export interface paths {
         post?: never;
         /** Remove Role Exception */
         delete: operations["remove_role_exception_teams__team_id__exceptions__exception_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/gitlab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Access
+         * @description Your GitLab account in this team; those of everybody for people who manage it.
+         */
+        get: operations["get_access_teams__team_id__gitlab_get"];
+        put?: never;
+        /**
+         * Start
+         * @description Where the browser goes to connect an account, or to allow more or less with it.
+         */
+        post: operations["start_teams__team_id__gitlab_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/gitlab/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Projects */
+        get: operations["list_projects_teams__team_id__gitlab_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/gitlab/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect */
+        delete: operations["disconnect_teams__team_id__gitlab__connection_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2500,6 +2840,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/gitlab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gitlab Webhook
+         * @description Authenticated by the secret that CloudPilot gave GitLab for this one project.
+         */
+        post: operations["gitlab_webhook_webhooks_gitlab_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/payments/{name}": {
         parameters: {
             query?: never;
@@ -2528,6 +2888,8 @@ export interface components {
         AWSAccountConnectRequest: {
             /** Aws Account Id */
             aws_account_id: string;
+            /** Client Id */
+            client_id?: string | null;
             /**
              * Default Region
              * @default us-east-1
@@ -2538,6 +2900,8 @@ export interface components {
         AWSAccountRead: {
             /** Aws Account Id */
             aws_account_id: string;
+            /** Client Id */
+            client_id?: string | null;
             /**
              * Connected At
              * Format: date-time
@@ -2575,6 +2939,26 @@ export interface components {
             verification_message?: string | null;
             /** Verified Identity Arn */
             verified_identity_arn?: string | null;
+        };
+        /** AWSAccountUpdate */
+        AWSAccountUpdate: {
+            /** Client Id */
+            client_id: string | null;
+        };
+        /**
+         * About
+         * @description What a program says about itself. Whatever else it says is of no use to us.
+         */
+        About: {
+            /** Client Id */
+            client_id?: string | null;
+            /**
+             * Client Name
+             * @default An app without a name
+             */
+            client_name: string;
+            /** Redirect Uris */
+            redirect_uris: string[];
         };
         /**
          * ActivityRead
@@ -2828,6 +3212,22 @@ export interface components {
             /** Waits For Deployment */
             waits_for_deployment: boolean;
         };
+        /** Allow */
+        Allow: {
+            /** Scopes */
+            scopes: ("read" | "propose")[];
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            wish: components["schemas"]["Wish"];
+        };
+        /** Allowed */
+        Allowed: {
+            /** Address */
+            address: string;
+        };
         /**
          * AnalysisCreate
          * @description Which code to analyze. Defaults: the deployment branch and its head commit.
@@ -2992,6 +3392,50 @@ export interface components {
                 [key: string]: components["schemas"]["Doing"];
             };
         };
+        /** AppRead */
+        AppRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Goes To */
+            goes_to: string;
+            /** Host */
+            host: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Refreshed At */
+            refreshed_at: string | null;
+            /** Scopes */
+            scopes: ("read" | "propose")[];
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Name */
+            user_name?: string | null;
+        };
+        /** AppTeam */
+        AppTeam: {
+            /** Apps */
+            apps: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** May Allow */
+            may_allow: boolean;
+            /** Name */
+            name: string;
+        };
         /**
          * ApprovalDecisionRequest
          * @description A rejection needs a reason in the person's own words: it is read later, and by others.
@@ -3041,6 +3485,13 @@ export interface components {
             requested_by: string;
             /** Status */
             status: string;
+        };
+        /** AppsRead */
+        AppsRead: {
+            /** Address */
+            address: string;
+            /** Apps */
+            apps: components["schemas"]["AppRead"][];
         };
         /** ArchitectureClarifyRequest */
         ArchitectureClarifyRequest: {
@@ -3524,6 +3975,99 @@ export interface components {
             /** Channels */
             channels: components["schemas"]["ChannelRead"][];
         };
+        /** ClientCreate */
+        ClientCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Report Language
+             * @default en
+             * @enum {string}
+             */
+            report_language: "en" | "ar";
+        };
+        /** ClientName */
+        ClientName: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * ClientPlace
+         * @description An AWS account or a server that only this client's projects may use.
+         */
+        ClientPlace: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "aws" | "server";
+            /** Name */
+            name: string;
+        };
+        /** ClientProject */
+        ClientProject: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** ClientRead */
+        ClientRead: {
+            /** Aws Usd */
+            aws_usd: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Open Alerts */
+            open_alerts: number;
+            /** People */
+            people: number;
+            /** Places */
+            places: components["schemas"]["ClientPlace"][];
+            /** Projects */
+            projects: components["schemas"]["ClientProject"][];
+            /**
+             * Report Language
+             * @enum {string}
+             */
+            report_language: "en" | "ar";
+            /** Running */
+            running: number;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+        };
+        /** ClientUpdate */
+        ClientUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Report Language */
+            report_language?: ("en" | "ar") | null;
+        };
         /** Closed */
         Closed: {
             /** Closed */
@@ -3541,6 +4085,19 @@ export interface components {
             servers: string[];
             /** Still There */
             still_there: components["schemas"]["StillThere"][];
+        };
+        /**
+         * CodeAccess
+         * @description GitLab, as far as this team and this person are concerned.
+         */
+        CodeAccess: {
+            /** Available */
+            available: boolean;
+            mine: components["schemas"]["ConnectionRead"] | null;
+            /** Others */
+            others: components["schemas"]["ConnectionRead"][];
+            /** Url */
+            url: string;
         };
         /** CommitRead */
         CommitRead: {
@@ -3570,6 +4127,47 @@ export interface components {
             repository_id: string;
             /** Sha */
             sha: string;
+        };
+        /** ConnectAddress */
+        ConnectAddress: {
+            /** Url */
+            url: string;
+        };
+        /** ConnectStart */
+        ConnectStart: {
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Writes
+             * @default false
+             */
+            writes: boolean;
+        };
+        /** ConnectionRead */
+        ConnectionRead: {
+            /** Account Name */
+            account_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Repositories */
+            repositories: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Name */
+            user_name: string | null;
+            /** Writes */
+            writes: boolean;
         };
         /** ConsentGive */
         ConsentGive: {
@@ -3653,6 +4251,8 @@ export interface components {
             branches: string[];
             /** Has Webhook */
             has_webhook: boolean;
+            /** Host */
+            host?: ("GITHUB" | "GITLAB") | null;
             /** Recent */
             recent: components["schemas"]["DeliveryRead"][];
             /** Repository */
@@ -3738,10 +4338,10 @@ export interface components {
             /** Required Checks */
             required_checks?: string[];
             /**
-             * Show On Github
+             * Show In Repository
              * @default true
              */
-            show_on_github: boolean;
+            show_in_repository: boolean;
             /**
              * Undo Failed
              * @default false
@@ -3978,7 +4578,7 @@ export interface components {
             /** Url */
             url?: string | null;
             /** Your Decision */
-            your_decision?: ("allowed" | "second_person" | "not_allowed") | null;
+            your_decision?: ("allowed" | "second_person" | "second_factor" | "not_allowed") | null;
         };
         /** DeploymentStepRead */
         DeploymentStepRead: {
@@ -4233,6 +4833,8 @@ export interface components {
             assistant_logs: boolean;
             /** Aws Account Id */
             aws_account_id?: string | null;
+            /** Bridge Port */
+            bridge_port?: number | null;
             /**
              * Created At
              * Format: date-time
@@ -4266,6 +4868,11 @@ export interface components {
              */
             open_alerts: number;
             /**
+             * Other Servers
+             * @default []
+             */
+            other_servers: components["schemas"]["OtherServer"][];
+            /**
              * Pending Settings
              * @default []
              */
@@ -4290,6 +4897,8 @@ export interface components {
             protected: boolean;
             /** Restricted */
             restricted: boolean;
+            /** Second Factor */
+            second_factor: boolean;
             /** Server Id */
             server_id?: string | null;
             /** Server Port */
@@ -4326,6 +4935,11 @@ export interface components {
             /** Egress Ports */
             egress_ports?: number[];
             /**
+             * Grows
+             * @default false
+             */
+            grows: boolean;
+            /**
              * Log Days
              * @enum {integer}
              */
@@ -4351,10 +4965,14 @@ export interface components {
             aws_account_id?: string | null;
             /** Four Eyes */
             four_eyes?: boolean | null;
+            /** Other Server Ids */
+            other_server_ids?: string[] | null;
             /** Protected */
             protected?: boolean | null;
             /** Restricted */
             restricted?: boolean | null;
+            /** Second Factor */
+            second_factor?: boolean | null;
             /** Server Id */
             server_id?: string | null;
             /** Settings */
@@ -4463,6 +5081,8 @@ export interface components {
         Facts: {
             /** Arch */
             arch: string;
+            /** Can */
+            can?: string[];
             /**
              * Compose
              * @default
@@ -4526,6 +5146,8 @@ export interface components {
         Greeting: {
             facts?: components["schemas"]["Facts"] | null;
             state?: components["schemas"]["State"] | null;
+            /** Trusts */
+            trusts: string;
             /** Version */
             version: string;
         };
@@ -4533,6 +5155,94 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * Handover
+         * @description The next key of CloudPilot, signed with the one the server trusts now.
+         */
+        Handover: {
+            /** Public Key */
+            public_key: string;
+            /** Signature */
+            signature: string;
+        };
+        /** HandoverEnvironment */
+        HandoverEnvironment: {
+            /** Architecture Id */
+            architecture_id: string | null;
+            /** Commit Sha */
+            commit_sha: string | null;
+            /** Domain */
+            domain: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kept */
+            kept: string[];
+            /** Monthly Usd */
+            monthly_usd: number | null;
+            /** Name */
+            name: string;
+            place: components["schemas"]["ClientPlace"] | null;
+            /** Region */
+            region: string | null;
+            /** Released At */
+            released_at: string | null;
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "development" | "staging" | "production";
+            /** Url */
+            url: string | null;
+            /** Variables */
+            variables: components["schemas"]["HandoverVariable"][];
+            /** Version Number */
+            version_number: number | null;
+        };
+        /**
+         * HandoverRead
+         * @description What somebody needs who looks after a project from now on.
+         */
+        HandoverRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Client */
+            client: string | null;
+            /** Description */
+            description: string | null;
+            /** Environments */
+            environments: components["schemas"]["HandoverEnvironment"][];
+            /** Project */
+            project: string;
+            /** Repositories */
+            repositories: components["schemas"]["HandoverRepository"][];
+            /** Team */
+            team: string;
+        };
+        /** HandoverRepository */
+        HandoverRepository: {
+            /** Name */
+            name: string;
+            /** Owner */
+            owner: string;
+            /** Url */
+            url: string;
+        };
+        /** HandoverVariable */
+        HandoverVariable: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "plain" | "secret";
+            /** Name */
+            name: string;
         };
         /**
          * Health
@@ -4628,6 +5338,8 @@ export interface components {
          * @description For one person, named by email address or GitHub login.
          */
         InvitationCreate: {
+            /** Client Id */
+            client_id?: string | null;
             /** Email */
             email?: string | null;
             /** Github Login */
@@ -4641,6 +5353,8 @@ export interface components {
         };
         /** InvitationCreated */
         InvitationCreated: {
+            /** Client Id */
+            client_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -4672,6 +5386,8 @@ export interface components {
         };
         /** InvitationPreview */
         InvitationPreview: {
+            /** Client */
+            client?: string | null;
             /** Invited By */
             invited_by?: string | null;
             /** Is You */
@@ -4685,6 +5401,8 @@ export interface components {
         };
         /** InvitationRead */
         InvitationRead: {
+            /** Client Id */
+            client_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -4853,6 +5571,23 @@ export interface components {
              */
             team_id: string;
         };
+        /** Keys */
+        Keys: {
+            /** Access Token */
+            access_token: string;
+            /** Expires In */
+            expires_in: number;
+            /** Refresh Token */
+            refresh_token: string;
+            /** Scope */
+            scope: string;
+            /**
+             * Token Type
+             * @default Bearer
+             * @constant
+             */
+            token_type: "Bearer";
+        };
         /** LeftOut */
         LeftOut: {
             /** Name */
@@ -4993,6 +5728,7 @@ export interface components {
         };
         /** Next */
         Next: {
+            handover?: components["schemas"]["Handover"] | null;
             order?: components["schemas"]["Order"] | null;
             /** Questions */
             questions?: components["schemas"]["Question"][];
@@ -5050,8 +5786,20 @@ export interface components {
         Order: {
             /** Body */
             body: string;
-            /** Signature */
-            signature: string;
+            /** Signatures */
+            signatures: {
+                [key: string]: string;
+            };
+        };
+        /** OtherServer */
+        OtherServer: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** Outcome */
         Outcome: {
@@ -5081,6 +5829,11 @@ export interface components {
         };
         /** PageLink */
         PageLink: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ar";
             /** Slug */
             slug: string;
             /** Summary */
@@ -5090,6 +5843,11 @@ export interface components {
         };
         /** PageRead */
         PageRead: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ar";
             /** Sections */
             sections: components["schemas"]["SectionRead"][];
             /** Slug */
@@ -5169,6 +5927,11 @@ export interface components {
         PipelineRepository: {
             /** Default Branch */
             default_branch: string;
+            /**
+             * Host
+             * @enum {string}
+             */
+            host: "GITHUB" | "GITLAB";
             /**
              * Id
              * Format: uuid
@@ -5372,8 +6135,20 @@ export interface components {
             /** Server */
             server: number;
         };
+        /**
+         * Program
+         * @description The agent that is published now. The agent believes its signature, not this answer.
+         */
+        Program: {
+            /** Folder */
+            folder: string;
+            /** Version */
+            version: string;
+        };
         /** ProjectCreate */
         ProjectCreate: {
+            /** Client Id */
+            client_id?: string | null;
             /** Description */
             description?: string | null;
             /** Name */
@@ -5399,6 +6174,10 @@ export interface components {
         };
         /** ProjectRead */
         ProjectRead: {
+            /** Client Id */
+            client_id?: string | null;
+            /** Client Name */
+            client_name?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -5447,6 +6226,8 @@ export interface components {
         };
         /** ProjectUpdate */
         ProjectUpdate: {
+            /** Client Id */
+            client_id?: string | null;
             /** Description */
             description?: string | null;
             /** Name */
@@ -5624,14 +6405,179 @@ export interface components {
             /** Terminal */
             terminal: boolean;
         };
+        /** Registered */
+        Registered: {
+            /** Client Id */
+            client_id: string;
+            /** Client Name */
+            client_name: string;
+            /**
+             * Grant Types
+             * @default [
+             *       "authorization_code",
+             *       "refresh_token"
+             *     ]
+             */
+            grant_types: string[];
+            /** Redirect Uris */
+            redirect_uris: string[];
+            /**
+             * Response Types
+             * @default [
+             *       "code"
+             *     ]
+             */
+            response_types: string[];
+            /**
+             * Token Endpoint Auth Method
+             * @default none
+             * @constant
+             */
+            token_endpoint_auth_method: "none";
+        };
+        /**
+         * RemoteProject
+         * @description One that the person could connect.
+         */
+        RemoteProject: {
+            /**
+             * Path
+             * @description With its groups, for example shop/backend/api
+             */
+            path: string;
+            /** Private */
+            private: boolean;
+            /** Url */
+            url: string;
+        };
         /** Report */
         Report: {
             /** Steps */
             steps?: components["schemas"]["StepReport"][];
         };
+        /** ReportEnvironment */
+        ReportEnvironment: {
+            /** Answered Percent */
+            answered_percent?: number | null;
+            /**
+             * Aws Counted
+             * @default false
+             */
+            aws_counted: boolean;
+            /** Aws Usd */
+            aws_usd?: number | null;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            health?: components["schemas"]["Health"] | null;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Minutes Down
+             * @default 0
+             */
+            minutes_down: number;
+            /** Name */
+            name: string;
+            /**
+             * Outages
+             * @default 0
+             */
+            outages: number;
+            place?: components["schemas"]["ClientPlace"] | null;
+            /**
+             * Releases
+             * @default []
+             */
+            releases: components["schemas"]["ReportRelease"][];
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "development" | "staging" | "production";
+            /** Url */
+            url?: string | null;
+            /**
+             * Watched
+             * @default false
+             */
+            watched: boolean;
+        };
+        /** ReportProject */
+        ReportProject: {
+            /** Description */
+            description: string | null;
+            /** Environments */
+            environments: components["schemas"]["ReportEnvironment"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * ReportRead
+         * @description A month for the people the team works for. What CloudPilot costs is not in it: that is
+         *     between the team and us.
+         */
+        ReportRead: {
+            /** Aws Usd */
+            aws_usd: number | null;
+            /** Client */
+            client: string;
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ar";
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            /** Projects */
+            projects: components["schemas"]["ReportProject"][];
+            /** Team */
+            team: string;
+        };
+        /** ReportRelease */
+        ReportRelease: {
+            approved_by: components["schemas"]["Actor"] | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Commit Sha */
+            commit_sha: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "release" | "promotion" | "rollback";
+            /** Message */
+            message: string;
+        };
         /**
          * RepositoryConnect
-         * @description Connect by URL. Owner, name, id and default branch are resolved from GitHub, never
+         * @description Connect by URL. Owner, name, id and default branch are resolved at its host, never
          *     taken from the client.
          */
         RepositoryConnect: {
@@ -5647,7 +6593,7 @@ export interface components {
              * Access Mode
              * @enum {string}
              */
-            access_mode: "GITHUB_APP" | "TOKEN" | "ANONYMOUS";
+            access_mode: "GITHUB_APP" | "CONNECTION" | "TOKEN" | "ANONYMOUS";
             /**
              * Branch Count
              * @default 0
@@ -5667,8 +6613,13 @@ export interface components {
             default_branch: string;
             /** Deployment Branch */
             deployment_branch?: string | null;
-            /** Github Repository Id */
-            github_repository_id: string;
+            /**
+             * Host
+             * @enum {string}
+             */
+            host: "GITHUB" | "GITLAB";
+            /** Host Repository Id */
+            host_repository_id: string;
             /**
              * Id
              * Format: uuid
@@ -5810,6 +6761,8 @@ export interface components {
         };
         /** ServerCreate */
         ServerCreate: {
+            /** Client Id */
+            client_id?: string | null;
             /** Name */
             name: string;
         };
@@ -5820,6 +6773,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Main */
+            main: boolean;
             /** Name */
             name: string;
             /**
@@ -5836,6 +6791,8 @@ export interface components {
             address: string | null;
             /** Agent Version */
             agent_version: string | null;
+            /** Client Id */
+            client_id: string | null;
             /**
              * Created At
              * Format: date-time
@@ -5849,10 +6806,14 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Inner Address */
+            inner_address: string | null;
             /** Last Seen At */
             last_seen_at: string | null;
             /** Name */
             name: string;
+            /** Newer Agent */
+            newer_agent: string | null;
             /** Online */
             online: boolean;
             /** Problems */
@@ -5869,6 +6830,10 @@ export interface components {
         ServerUpdate: {
             /** Address */
             address?: string | null;
+            /** Client Id */
+            client_id?: string | null;
+            /** Inner Address */
+            inner_address?: string | null;
             /** Name */
             name?: string | null;
         };
@@ -6043,7 +7008,7 @@ export interface components {
              * Step
              * @enum {string}
              */
-            step: "APPLY" | "BUILD" | "RELEASE" | "ROLLOUT" | "HEALTH_CHECK" | "DESTROY" | "VERIFY_CLEAN";
+            step: "APPLY" | "BUILD" | "RELEASE" | "ROLLOUT" | "SERVERS" | "HEALTH_CHECK" | "DESTROY" | "VERIFY_CLEAN";
         };
         /**
          * StillThere
@@ -6206,6 +7171,8 @@ export interface components {
         TeamMemberRead: {
             /** Avatar Url */
             avatar_url?: string | null;
+            /** Client Id */
+            client_id?: string | null;
             /** Email */
             email?: string | null;
             /**
@@ -6217,6 +7184,8 @@ export interface components {
             name?: string | null;
             /** Role */
             role: string;
+            /** Second Factor */
+            second_factor?: boolean | null;
             /**
              * User Id
              * Format: uuid
@@ -6226,10 +7195,16 @@ export interface components {
         /** TeamRead */
         TeamRead: {
             /**
+             * Apps
+             * @default false
+             */
+            apps: boolean;
+            /**
              * Assistant
              * @default false
              */
             assistant: boolean;
+            client?: components["schemas"]["ClientName"] | null;
             /**
              * Created At
              * Format: date-time
@@ -6274,6 +7249,8 @@ export interface components {
         };
         /** TeamUpdate */
         TeamUpdate: {
+            /** Apps */
+            apps?: boolean | null;
             /** Assistant */
             assistant?: boolean | null;
             /** Name */
@@ -6388,8 +7365,8 @@ export interface components {
          * @description Runs of this repository on this branch or tag may deploy to the environment.
          */
         TrustCreate: {
-            /** Github Environment */
-            github_environment?: string | null;
+            /** Job Environment */
+            job_environment?: string | null;
             /** Ref */
             ref: string;
             /**
@@ -6407,13 +7384,18 @@ export interface components {
             created_at: string;
             /** Created By Name */
             created_by_name?: string | null;
-            /** Github Environment */
-            github_environment?: string | null;
+            /**
+             * Host
+             * @enum {string}
+             */
+            host: "GITHUB" | "GITLAB";
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Job Environment */
+            job_environment?: string | null;
             /** Last Used At */
             last_used_at?: string | null;
             /** Ref */
@@ -6561,7 +7543,80 @@ export interface components {
              * Your Decision
              * @enum {string}
              */
-            your_decision: "allowed" | "second_person" | "not_allowed";
+            your_decision: "allowed" | "second_person" | "second_factor" | "not_allowed";
+        };
+        /**
+         * WaysIn
+         * @description Who can tell this installation who somebody is.
+         */
+        WaysIn: {
+            /**
+             * Github
+             * @default true
+             */
+            github: boolean;
+            /** Gitlab */
+            gitlab: boolean;
+            /** Google */
+            google: boolean;
+        };
+        /**
+         * Wish
+         * @description What an app put into the address it sent the person to (OAuth 2.1).
+         */
+        Wish: {
+            /** Client Id */
+            client_id: string;
+            /**
+             * Code Challenge
+             * @default
+             */
+            code_challenge: string;
+            /**
+             * Code Challenge Method
+             * @default
+             */
+            code_challenge_method: string;
+            /** Redirect Uri */
+            redirect_uri: string;
+            /**
+             * Resource
+             * @default
+             */
+            resource: string;
+            /**
+             * Response Type
+             * @default
+             */
+            response_type: string;
+            /**
+             * Scope
+             * @default
+             */
+            scope: string;
+            /**
+             * State
+             * @default
+             */
+            state: string;
+        };
+        /**
+         * WishRead
+         * @description What the page of consent shows.
+         */
+        WishRead: {
+            /** Goes To */
+            goes_to: string;
+            /** Host */
+            host: string | null;
+            /** Name */
+            name: string;
+            /** Refused */
+            refused: string;
+            /** Scopes */
+            scopes: ("read" | "propose")[];
+            /** Teams */
+            teams: components["schemas"]["AppTeam"][];
         };
         /**
          * WorkingHours
@@ -6688,6 +7743,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Joined"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_program_agent_v1_program_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cloudpilot-server"?: string;
+                "x-cloudpilot-time"?: string;
+                "x-cloudpilot-signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Program"];
                 };
             };
             /** @description Validation Error */
@@ -7565,6 +8653,69 @@ export interface operations {
             };
         };
     };
+    gitlab_callback_auth_gitlab_callback_get: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gitlab_login_auth_gitlab_login_get: {
+        parameters: {
+            query?: {
+                next?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     google_callback_auth_google_callback_get: {
         parameters: {
             query?: {
@@ -7700,6 +8851,61 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ways_in_auth_ways_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaysIn"];
+                };
+            };
+        };
+    };
+    update_aws_account_aws_accounts__account_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AWSAccountUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AWSAccountRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -7882,6 +9088,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_client_clients__client_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_client_clients__client_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_client_clients__client_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_report_clients__client_id__report_get: {
+        parameters: {
+            query?: {
+                /** @description Any day of the month; empty: this one */
+                month?: string | null;
+            };
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportRead"];
                 };
             };
             /** @description Validation Error */
@@ -9263,7 +10598,9 @@ export interface operations {
     };
     list_pages_guide_get: {
         parameters: {
-            query?: never;
+            query?: {
+                language?: "en" | "ar";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -9279,11 +10616,22 @@ export interface operations {
                     "application/json": components["schemas"]["PageLink"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     read_page_guide__slug__get: {
         parameters: {
-            query?: never;
+            query?: {
+                language?: "en" | "ar";
+            };
             header?: never;
             path: {
                 slug: string;
@@ -9529,6 +10877,129 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EgressIpRead"];
+                };
+            };
+        };
+    };
+    allow_app_oauth_allow_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Allow"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Allowed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_oauth_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["About"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Registered"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    give_keys_oauth_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Keys"];
+                };
+            };
+        };
+    };
+    read_wish_oauth_wish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Wish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WishRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -10029,6 +11500,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvironmentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_handover_projects__project_id__handover_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverRead"];
                 };
             };
             /** @description Validation Error */
@@ -10721,6 +12223,67 @@ export interface operations {
             };
         };
     };
+    list_apps_teams__team_id__apps_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_app_teams__team_id__apps__app_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                app_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_audit_log_teams__team_id__audit_get: {
         parameters: {
             query?: {
@@ -11091,6 +12654,72 @@ export interface operations {
             };
         };
     };
+    list_clients_teams__team_id__clients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_client_teams__team_id__clients_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     close_team_teams__team_id__close_post: {
         parameters: {
             query?: never;
@@ -11230,6 +12859,135 @@ export interface operations {
             path: {
                 team_id: string;
                 exception_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_access_teams__team_id__gitlab_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAccess"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_teams__team_id__gitlab_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectAddress"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_projects_teams__team_id__gitlab_projects_get: {
+        parameters: {
+            query?: {
+                search?: string;
+            };
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteProject"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_teams__team_id__gitlab__connection_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                connection_id: string;
             };
             cookie?: never;
         };
@@ -11867,6 +13625,37 @@ export interface operations {
             header?: {
                 "x-github-event"?: string | null;
                 "x-hub-signature-256"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gitlab_webhook_webhooks_gitlab_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-gitlab-token"?: string | null;
             };
             path?: never;
             cookie?: never;

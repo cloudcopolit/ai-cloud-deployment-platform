@@ -61,6 +61,12 @@ export function resultFromResponse<T>(status: number, body: unknown, schema: z.Z
   return { ok: true, data: parsed.data }
 }
 
+/** What came, or null when it failed. Some answers are empty because there is nothing more to say
+ *  (204): those are no failure, and come as an empty object. */
+export function dataOf<T>(answer: ApiResult<T>): T | null {
+  return answer.ok ? (answer.data ?? ({} as T)) : null
+}
+
 export const OFFLINE: ApiFailure = {
   ok: false,
   kind: 'offline',

@@ -3,26 +3,40 @@ side. The agent here is a stand-in that speaks and signs like the one in go/."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import os
+import platform
+import subprocess
+import tarfile
 import time
 import uuid
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.deploy import jobs, verify
+from app.deploy import aws, jobs, verify
 from app.deploy import runner as deploy_runner
-from app.models import AuditLog, Deployment, Environment, EnvironmentVariable, Server, ServerWork
-from app.modules.agent import install
+from app.models import (
+    AuditLog,
+    Deployment,
+    Environment,
+    EnvironmentVariable,
+    Server,
+    ServerWork,
+    SigningHandover,
+)
 from app.servers import checks, names, plan, sealing, signing
 from app.servers.facts import Facts
 from tests.deploy_world import World, build_world
@@ -32,6 +46,7 @@ from tests.server_world import (
     Agent,
     OnServer,
     add_server,
+    check_signature,
     join_server,
     token_in,
     use_keys,
@@ -99,7 +114,8 @@ def test_a_command_ends_and_can_be_made_again(world: World, client: TestClient) 
 
 
 def test_every_request_is_signed_for_its_address_body_and_time(vps: OnServer) -> None:
-    agent, path, body = vps.agent, "/agent/v1/work", {"version": "1"}
+    agent, path = vps.agent, "/agent/v1/work"
+    body = {"version": "1", "trusts": signing.name_of(vps.agent.trusts)}
     agent.call("POST", path, body)
     for wrong in (
         {"signed_path": "/agent/v1/other"},
@@ -149,7 +165,9 @@ def test_from_a_plan_to_an_application_on_the_server(vps: OnServer) -> None:
     assert changes["Address: port 8080"] == "create"
     assert d["cost_estimate"] is None
     assert statuses(d)["SOURCE"] == "SUCCESS"
-    assert agent.ask() == {"order": None, "questions": [], "seconds": 3}  # something is on its way
+    # something is on its way
+    nothing: dict[str, Any] = {"handover": None, "order": None, "questions": []}
+    assert agent.ask() == nothing | {"seconds": 3}
 
     world.approve(d["id"])
     assert world.run("apply") == "SERVER_QUEUED"
@@ -185,7 +203,7 @@ def test_from_a_plan_to_an_application_on_the_server(vps: OnServer) -> None:
     assert live["url"] == "http://8.8.4.4:8080"
     assert live["outputs"]["health_url"] == "http://8.8.4.4:8080/health"
     assert [r["resource_name"] for r in live["resources"]] == ["web"]
-    assert agent.ask() == {"order": None, "questions": [], "seconds": 20}
+    assert agent.ask() == nothing | {"seconds": 20}
     agent.report(order, status=409)  # too late
 
 
@@ -479,20 +497,108 @@ def test_a_check_never_goes_into_our_own_network(monkeypatch: pytest.MonkeyPatch
 
 
 # ───────────────────────── installing ─────────────────────────
-def test_the_install_script_checks_what_it_downloads(
-    world: World, client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    assert client.get("/agent/install.sh").status_code == 503
+@pytest.fixture
+def published(monkeypatch: pytest.MonkeyPatch) -> str:
+    """A release of the agent. Gives the private key it is signed with."""
+    private, public = signing.new_keys()
     monkeypatch.setattr(settings, "agent_download_url", "https://dl.example.com/agent/")
-    monkeypatch.setattr(settings, "agent_checksums", f"amd64:{'a' * 64},arm64:{'b' * 64}")
-    script = client.get("/agent/install.sh").text
+    monkeypatch.setattr(settings, "agent_version", "0.2.0")
+    monkeypatch.setattr(settings, "programs_public_key", public)
+    return private
+
+
+def test_the_agent_of_an_installation(vps: OnServer, published: str) -> None:
+    script = vps.world.client.get("/agent/install.sh").text
     assert "API=https://api.example.com\n" in script
-    assert "a" * 64 in script
-    assert "sha256sum -c" in script
+    # a download that breaks off runs nothing
     assert script.rstrip().splitlines()[-1].startswith('main "$@"')
-    assert install.checksums()["arm64"] == "b" * 64
-    command = add_server(world)["command"]
+    command = add_server(vps.world, "second")["command"]
     assert command.startswith("curl -fsSL https://api.example.com/agent/install.sh | sudo sh -s --")
+    answer = vps.agent.call("GET", "/agent/v1/program").json()
+    assert answer == {"version": "0.2.0", "folder": "https://dl.example.com/agent"}
+    # the page of the server says that there is a newer one
+    read = vps.world.get(f"/servers/{vps.agent.server_id}")
+    assert (read["agent_version"], read["newer_agent"]) == ("0.1.0", "0.2.0")
+
+
+def test_without_a_release_there_is_no_script(vps: OnServer) -> None:
+    assert vps.world.client.get("/agent/install.sh").status_code == 503
+    vps.agent.call("GET", "/agent/v1/program", None, 503)
+    assert vps.world.get(f"/servers/{vps.agent.server_id}")["newer_agent"] is None
+
+
+@pytest.mark.parametrize(
+    ("change", "installs"),
+    [
+        (None, True),
+        ("archive", False),  # exchanged where it is stored
+        ("list", False),  # and the list as well
+        ("signature", False),
+        ("version", False),  # an older release, which is signed too
+        ("openssl", False),
+    ],
+)
+def test_the_script_installs_only_what_cloudpilot_signed(
+    client: TestClient, published: str, tmp_path: Path, change: str | None, installs: bool
+) -> None:
+    """The real script in a real shell. Only the folders and the network are made up."""
+    release, system, tools = (tmp_path / name for name in ("release", "system", "tools"))
+    for folder in (release, system, tools):
+        folder.mkdir()
+    machine = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
+    archive = release / f"cloudpilot-agent_linux_{machine}.tar.gz"
+    program = tmp_path / "cloudpilot-agent"
+    program.write_text(f'#!/bin/sh\necho "$@ $(cat)" >{system}/joined\n')
+    program.chmod(0o755)
+
+    def pack() -> None:
+        with tarfile.open(archive, "w:gz") as files:
+            files.add(program, "cloudpilot-agent")
+
+    def write_list(version: str) -> str:
+        sum_ = hashlib.sha256(archive.read_bytes()).hexdigest()
+        text = f"# CloudPilot programs {version}\n{sum_}  {archive.name}\n"
+        (release / "checksums.txt").write_text(text)
+        return text
+
+    pack()
+    text = write_list("0.1.0" if change == "version" else "0.2.0")
+    digest = hashlib.sha384(text.encode()).digest()
+    mark = signing._signer(published).sign_digest(digest)
+    (release / "checksums.txt.sig").write_bytes(b"0" + mark if change == "signature" else mark)
+    if change in ("archive", "list"):
+        program.write_text("#!/bin/sh\necho stolen\n")
+        pack()
+    if change == "list":
+        write_list("0.2.0")
+
+    # curl -fsSL --proto '=https' --retry 3 -o FILE ADDRESS
+    (tools / "curl").write_text(f'#!/bin/sh\ncp "{release}/${{8##*/}}" "$7"\n')
+    (tools / "id").write_text("#!/bin/sh\necho 0\n")
+    for tool in tools.iterdir():
+        tool.chmod(0o755)
+    script = client.get("/agent/install.sh").text
+    for place in ("/run/systemd/system", "/usr/local/bin"):
+        script = script.replace(place, str(system))
+    if change == "openssl":
+        script = script.replace("command -v openssl", "command -v no-such-openssl")
+    done = subprocess.run(
+        ["/bin/sh", "-s", "--", "cps_key"],
+        input=script,
+        env={"PATH": f"{tools}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (done.returncode == 0) is installs, done.stderr
+    joined = system / "joined"
+    assert joined.exists() is installs
+    if installs:
+        assert joined.read_text() == "join --api https://api.example.com cps_key\n"
+    else:
+        assert (
+            "Install openssl" if change == "openssl" else "nothing was installed"
+        ) in done.stderr
 
 
 def test_without_keys_there_are_no_servers(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -505,6 +611,98 @@ def test_without_keys_there_are_no_servers(world: World, monkeypatch: pytest.Mon
     assert signing.can_sign() is False
     with pytest.raises(RuntimeError, match="AGENT_SIGNING_KEY"):
         signing.sign("x")
+
+
+# ───────────────────────── the key that signs orders ─────────────────────────
+def test_a_server_follows_the_key_from_one_to_the_next(
+    vps: OnServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db, first = vps.world.db, vps.agent.trusts
+    keys = [str(settings.agent_signing_key)]
+
+    def change(*, keep: bool) -> str:
+        private, public = signing.new_keys()
+        keys.insert(0, private)
+        monkeypatch.setattr(settings, "agent_signing_key", ",".join(keys))
+        monkeypatch.setattr(settings, "agent_signing_public_key", public)
+        signing.announce(db)
+        signing.announce(db)  # the next runner does the same and changes nothing
+        if not keep:
+            del keys[1:]
+            monkeypatch.setattr(settings, "agent_signing_key", private)
+        return public
+
+    second = change(keep=True)
+    assert db.query(SigningHandover).count() == 1
+    # both keys sign, so the order is good for a server before and after it has moved
+    _, order = vps.ordered()
+    assert vps.agent.trusts == second
+    kept = db.scalars(select(ServerWork.signatures)).one()
+    assert kept.keys() == {signing.name_of(first), signing.name_of(second)}
+    vps.agent.finish(order, ok=False, code="SERVER_FAILED", message="stopped")
+    vps.agent.ask()
+    assert db.get_one(Server, uuid.UUID(vps.agent.server_id)).trusts_key == signing.name_of(second)
+    assert vps.agent.ask()["handover"] is None
+
+    # switched off while the key changed twice, and the older ones are gone
+    vps.agent.trusts = first
+    third = change(keep=False)
+    assert vps.agent.ask()["handover"]["public_key"] == second
+    assert vps.agent.ask()["handover"]["public_key"] == third
+    assert vps.agent.ask()["handover"] is None
+    assert vps.agent.trusts == third
+
+
+def test_a_key_in_aws_signs_without_leaving_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    arn = "arn:aws:kms:eu-central-1:111122223333:key/1"
+    private, public = signing.new_keys()
+    local = signing._signer(private)
+    asked: list[dict[str, Any]] = []
+
+    class Kms:
+        def get_public_key(self, KeyId: str) -> dict[str, bytes]:
+            assert KeyId == arn
+            return {"PublicKey": base64.b64decode(public)}
+
+        def sign(self, **given: Any) -> dict[str, bytes]:
+            asked.append(given)
+            return {"Signature": local.sign_digest(given["Message"])}
+
+    def client(session: object, service: str, region: str) -> Kms:
+        assert (service, region) == ("kms", "eu-central-1")
+        return Kms()
+
+    monkeypatch.setattr(aws, "client", client)
+    monkeypatch.setattr(aws, "own_session", object)
+    monkeypatch.setattr(settings, "agent_signing_key", arn)
+    # longer than AWS takes at once: only its fingerprint travels
+    signatures = signing.sign("x" * 10_000)
+    check_signature(public, signatures[signing.name_of(public)], "order", "x" * 10_000)
+    assert (len(asked[0]["Message"]), asked[0]["MessageType"]) == (48, "DIGEST")
+    signing._signer.cache_clear()
+
+
+def test_a_runner_with_the_wrong_public_key_does_not_start(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "agent_signing_public_key", signing.new_keys()[1])
+    with pytest.raises(RuntimeError, match="does not belong"):
+        signing.announce(world.db)
+    monkeypatch.setattr(settings, "agent_signing_key", None)
+    signing.announce(world.db)  # a runner for AWS alone
+    other = ed25519_text()
+    monkeypatch.setattr(settings, "agent_signing_key", other)
+    with pytest.raises(ValueError, match="not a key for signing"):
+        signing.sign("x")
+
+
+def ed25519_text() -> str:
+    der = Ed25519PrivateKey.generate().private_bytes(
+        serialization.Encoding.DER,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    return base64.b64encode(der).decode()
 
 
 def test_ports_are_free_ones(world: World, client: TestClient) -> None:

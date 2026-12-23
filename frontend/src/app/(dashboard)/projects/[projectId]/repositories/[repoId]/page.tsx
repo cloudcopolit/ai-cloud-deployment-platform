@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AnalysisJobSchema, BranchSchema, ProjectSchema, RepositorySchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
+import { HOSTS } from '@/lib/hosts'
 import { may } from '@/lib/permissions'
 import { AnalysesTable } from './_components/analyses-table'
 import { SourcePicker } from './_components/source-picker'
@@ -53,14 +54,14 @@ async function RepositoryContent({ params }: { params: Params }) {
               'Public'
             )}
             <span>
-              Read from GitHub <Time at={r.last_synced_at} />
+              Read from {HOSTS[r.host].name} <Time at={r.last_synced_at} />
             </span>
           </span>
         }
         actions={
           <Button asChild variant="outline">
             <a href={r.url} target="_blank" rel="noreferrer">
-              Open on GitHub <ExternalLink aria-hidden />
+              Open on {HOSTS[r.host].name} <ExternalLink aria-hidden />
             </a>
           </Button>
         }
@@ -76,7 +77,13 @@ async function RepositoryContent({ params }: { params: Params }) {
       <Section id="source" title="Which code?">
         {r.branches_truncated ? <p className="text-sm text-muted-foreground">Only the first 300 branches are listed.</p> : null}
         {branches.ok ? (
-          <SourcePicker repoId={r.id} projectId={projectId} branches={branches.data} canAdmin={canAdmin} />
+          <SourcePicker
+            host={HOSTS[r.host].name}
+            repoId={r.id}
+            projectId={projectId}
+            branches={branches.data}
+            canAdmin={canAdmin}
+          />
         ) : (
           <ErrorState failure={branches} />
         )}

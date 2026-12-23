@@ -28,6 +28,11 @@ func main() {
 		http.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, answer(r)) })
 	}
 	say("/health", func(*http.Request) string { return "ok" })
+	say("/who", func(*http.Request) string {
+		time.Sleep(50 * time.Millisecond) // so that visitors who come together are here together
+		name, _ := os.Hostname()
+		return name
+	})
 	say("/version", func(*http.Request) string { return os.Getenv("VERSION") })
 	say("/env/{name}", func(r *http.Request) string { return os.Getenv(r.PathValue("name")) })
 	say("/path/", func(r *http.Request) string { return r.URL.Path })

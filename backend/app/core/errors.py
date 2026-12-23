@@ -83,14 +83,17 @@ class RepositoryNotFound(CloudPilotError):
     code = "REPOSITORY_NOT_FOUND"
 
 
-class GitHubUnauthorized(CloudPilotError):
-    status_code = 401
-    code = "GITHUB_UNAUTHORIZED"
+class HostUnauthorized(CloudPilotError):
+    """GitHub or GitLab refused CloudPilot. Not a 401: that would say that the person who asks is
+    no longer signed in here."""
+
+    status_code = 409
+    code = "HOST_UNAUTHORIZED"
 
 
-class GitHubRateLimited(CloudPilotError):
+class HostRateLimited(CloudPilotError):
     status_code = 429
-    code = "GITHUB_RATE_LIMITED"
+    code = "HOST_RATE_LIMITED"
 
 
 class RepositoryTooLarge(CloudPilotError):

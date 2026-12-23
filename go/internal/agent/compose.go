@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/bridge"
 )
 
 // The names of everything an environment has here follow from its app name, so it can be found
@@ -49,11 +52,11 @@ func harden(service object, labels map[string]string) object {
 	return service
 }
 
-// releaseFile is the Compose file of one release: its services and workers. JSON is valid YAML.
-// It holds the values of secrets, so it is written for root only.
-func releaseFile(p *Plan, environment map[string]string) ([]byte, error) {
+// releaseFile is the Compose file of one release: the services and workers of this server. JSON is
+// valid YAML. It holds the values of secrets, so it is written for root only.
+func releaseFile(p *Plan, here []Service, environment map[string]string) ([]byte, error) {
 	services := object{}
-	for _, s := range p.Services {
+	for _, s := range here {
 		values := maps.Clone(environment)
 		networks := object{"app": object{"aliases": []string{s.Name}}}
 		if s.Port != 0 {
@@ -89,6 +92,44 @@ func releaseFile(p *Plan, environment map[string]string) ([]byte, error) {
 		},
 	}, "", "  ")
 }
+
+// bridgeFile is the Compose file of the program between the servers of an environment. It is this
+// agent's own program, in a container that can reach the environment's network and the proxy, and
+// sees one folder. On the main server the others find it on one port.
+func bridgeFile(p *Plan, own program, folder string, c bridge.Config) ([]byte, error) {
+	networks := object{"app": object{}}
+	service := object{
+		"image":      p.ProxyImage, // any image will do; this one is here already
+		"entrypoint": []string{"/cloudpilot-agent"},
+		"command":    []string{"bridge"},
+		"user":       "0:0",
+		"read_only":  true,
+		"networks":   networks,
+		"mem_limit":  "256m",
+		"volumes":    []string{own.path + ":/cloudpilot-agent:ro,z", folder + ":/bridge:z"},
+	}
+	if c.Main == nil {
+		networks["proxy"] = object{"aliases": []string{bridgeName(p.App)}}
+		service["ports"] = []string{fmt.Sprintf("%d:%d", p.Fleet.Port, bridge.Port)}
+	} else {
+		// here the copies find the data stores under the names they have on the main server
+		networks["app"] = object{"aliases": slices.Sorted(maps.Keys(c.Listen))}
+		networks["proxy"] = object{}
+	}
+	// a new agent brings a new bridge with the next deployment
+	labels := map[string]string{labelApp: p.App, labelService: "bridge", "cloudpilot.program": own.sum}
+	return json.MarshalIndent(object{
+		"name":     bridgeName(p.App),
+		"services": object{"bridge": harden(service, labels)},
+		"networks": object{
+			"app":   object{"external": true, "name": p.App},
+			"proxy": object{"external": true, "name": proxyNetwork},
+		},
+	}, "", "  ")
+}
+
+// program is the file of this agent on the server.
+type program struct{ path, sum string }
 
 // ───────────────────────── data ─────────────────────────
 

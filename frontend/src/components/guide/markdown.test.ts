@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { GUIDE_PAGES } from '@/lib/guide'
+import { GUIDE_IN_ARABIC, GUIDE_PAGES } from '@/lib/guide'
 import { parseInline, parseMarkdown } from './markdown'
 
 const FOLDER = join(__dirname, '../../../../backend/app/knowledge/guide')
@@ -40,9 +40,11 @@ describe('the Markdown of the guide', () => {
   })
 
   it('understands everything the guide uses', () => {
-    const files = readdirSync(FOLDER).map((name) => name.replace('.md', ''))
+    const files = readdirSync(FOLDER)
+      .filter((name) => name.endsWith('.md'))
+      .map((name) => name.replace('.md', ''))
     expect([...GUIDE_PAGES].sort()).toEqual(files.sort())
-    for (const slug of GUIDE_PAGES) {
+    for (const slug of [...GUIDE_PAGES, ...[...GUIDE_IN_ARABIC].map((page) => `ar/${page}`)]) {
       const [, , body] = readFileSync(join(FOLDER, `${slug}.md`), 'utf8').split('---\n')
       for (const section of body.split('\n## ').slice(1)) {
         const text = JSON.stringify(parseMarkdown(section.slice(section.indexOf('\n'))).filter((b) => b.kind !== 'code'))

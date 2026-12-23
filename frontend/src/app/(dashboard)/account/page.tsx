@@ -32,7 +32,7 @@ async function Account() {
   const known = [
     ['Name', user.name],
     ['E-mail address', user.email],
-    ['Number of your GitHub or Google account', user.github_user_id]
+    ['Number of your GitHub, GitLab or Google account', user.github_user_id]
   ]
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -40,7 +40,7 @@ async function Account() {
         title="About you"
         description={
           <>
-            From GitHub or Google, read again each time you sign in. Everything else we keep, and for how long, is in the{' '}
+            From GitHub, GitLab or Google, read again each time you sign in. Everything else we keep, and for how long, is in the{' '}
             <Link href="/privacy" className="text-primary underline underline-offset-4">
               privacy policy
             </Link>

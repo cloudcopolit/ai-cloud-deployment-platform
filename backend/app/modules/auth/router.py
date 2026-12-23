@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse
 
 from app.core.config import settings
 from app.core.dependencies import DbSession
+from app.core.errors import CloudPilotError
 from app.core.security import ACCESS_COOKIE, cookie_secure, set_access_cookie
 from app.integrations import github
 from app.models import User
@@ -20,7 +21,9 @@ from app.modules.auth.schemas import (
     Me,
     SupportGuest,
     TokenResponse,
+    WaysIn,
 )
+from app.modules.code import service as gitlab
 from app.modules.support import service as support
 
 logger = logging.getLogger("cloudpilot.auth")
@@ -56,6 +59,15 @@ def _sign_in(db: DbSession, request: Request, response: Response, user: User) ->
     key = sessions.start(db, user, request.cookies.get(ACCESS_COOKIE))
     set_access_cookie(response, key, settings.session_hours * 3600)
     return key
+
+
+@router.get("/ways", response_model=WaysIn)
+def ways_in() -> WaysIn:
+    """For the page to sign in on: it offers what is set up here."""
+    return WaysIn(
+        gitlab=bool(settings.gitlab_client_id and settings.gitlab_client_secret),
+        google=bool(settings.google_client_id and settings.google_client_secret),
+    )
 
 
 @router.get("/github/login")
@@ -182,6 +194,62 @@ def google_callback(
         name=info.get("name"),
         email=verified_email,
         avatar_url=info.get("picture"),
+    )
+    response = RedirectResponse(f"{settings.frontend_url}{next_page}", status_code=302)
+    response.delete_cookie(STATE_COOKIE)
+    _sign_in(db, request, response, user)
+    return response
+
+
+def _gitlab_callback() -> str:
+    return f"{settings.api_url.rstrip('/')}/auth/gitlab/callback"
+
+
+@router.get("/gitlab/login")
+def gitlab_login(next: str | None = None):
+    if not settings.gitlab_client_id or not settings.gitlab_client_secret:
+        return RedirectResponse(f"{settings.frontend_url}/login?error=gitlab_not_configured")
+    # one random text does both: it belongs to this browser, and what is made of it to the code
+    state = secrets.token_urlsafe(48)
+    url = gitlab.authorize_url(
+        callback=_gitlab_callback(),
+        scope="read_user",
+        state=gitlab.challenge(state),
+        verifier=state,
+    )
+    return _go_and_come_back(url, state, next)
+
+
+@router.get("/gitlab/callback")
+def gitlab_callback(
+    request: Request, db: DbSession, code: str | None = None, state: str | None = None
+):
+    login_failed = RedirectResponse(f"{settings.frontend_url}/login?error=gitlab_failed")
+    verifier = (request.cookies.get(STATE_COOKIE) or "").partition("|")[0]
+    if not code or not state or not secrets.compare_digest(state, gitlab.challenge(verifier)):
+        return login_failed
+    next_page = _expected(request, verifier)
+    if next_page is None:
+        return login_failed
+    try:
+        got = gitlab.exchange(
+            grant_type="authorization_code",
+            code=code,
+            redirect_uri=_gitlab_callback(),
+            code_verifier=verifier,
+        )
+        person = gitlab.client_with(lambda: str(got["access_token"])).me()
+    except (CloudPilotError, KeyError) as exc:
+        logger.warning("gitlab_login_failed", extra={"context": {"reason": type(exc).__name__}})
+        return login_failed
+    twice = person.get("two_factor_enabled")
+    user = service.upsert_external_user(
+        db,
+        external_id=f"gitlab:{person['id']}",
+        name=person.get("name") or person.get("username"),
+        email=person.get("email") if person.get("confirmed_at") else None,
+        avatar_url=person.get("avatar_url"),
+        second_factor=twice if isinstance(twice, bool) else None,
     )
     response = RedirectResponse(f"{settings.frontend_url}{next_page}", status_code=302)
     response.delete_cookie(STATE_COOKIE)

@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.deploy.live import live_deployments
 from app.jobs import watch
 from app.models import (
@@ -29,6 +30,7 @@ from app.models import (
 from app.modules.servers.service import ONLINE_FOR
 from app.ops.permissions import require
 from app.ops.schemas import AiFailure, AiRead, AiUse, Overview, Queue, ServerRow, Step
+from app.servers import signing
 
 
 def _now() -> datetime:
@@ -132,6 +134,7 @@ def servers(db: Session, staff: StaffUser) -> list[ServerRow]:
             Server.status,
             Server.last_seen_at,
             Server.agent_version,
+            Server.trusts_key,
             Server.facts["os_name"].as_string(),
             Team.name,
         )
@@ -140,6 +143,8 @@ def servers(db: Session, staff: StaffUser) -> list[ServerRow]:
         .order_by(Server.last_seen_at.desc().nulls_last(), Server.id)
         .limit(500)
     )
+    public = settings.agent_signing_public_key
+    newest = signing.name_of(public) if public else None
     return [
         ServerRow(
             id=id_,
@@ -150,9 +155,10 @@ def servers(db: Session, staff: StaffUser) -> list[ServerRow]:
             online=status == "ACTIVE" and seen is not None and _now() - seen < ONLINE_FOR,
             seen_at=seen,
             agent_version=version,
+            old_key=key is not None and key != newest,
             system=system,
         )
-        for id_, team_id, name, status, seen, version, system, team in found
+        for id_, team_id, name, status, seen, version, key, system, team in found
     ]
 
 

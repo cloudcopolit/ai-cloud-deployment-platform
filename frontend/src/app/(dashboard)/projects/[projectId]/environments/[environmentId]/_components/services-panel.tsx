@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import type { ServiceEstimate, ServiceSize } from '@/lib/api/schemas'
 import { FARGATE, memoryFor, sizeText } from '@/lib/deployments/sizes'
-import { Field, NumberField } from '@/components/app/field'
+import { Field, NumberField, Option } from '@/components/app/field'
 
 function SizeFields({
   size,
@@ -87,6 +87,9 @@ export function ServicesPanel({
   services,
   own,
   fixed,
+  onServer,
+  grows,
+  onGrows,
   disabled,
   onSize,
   onOwn
@@ -95,6 +98,9 @@ export function ServicesPanel({
   services: ServiceEstimate[]
   own: Record<string, ServiceSize>
   fixed: boolean
+  onServer: boolean
+  grows: boolean
+  onGrows: (grows: boolean) => void
   disabled: boolean
   onSize: (change: Partial<ServiceSize>) => void
   onOwn: (own: Record<string, ServiceSize>) => void
@@ -104,11 +110,20 @@ export function ServicesPanel({
     <Panel
       title="Application"
       description={
-        fixed
+        onServer
           ? 'Each copy gets at most this much of your server.'
           : 'Each copy has its own processor and memory. More copies start by themselves under load and stop when it is over.'
       }
     >
+      {onServer ? (
+        <Option
+          title="Start more copies when they are busy"
+          text="When the copies use most of their processor for two minutes, another one starts, up to the most you allow and only while the server has memory for it. After ten quiet minutes they stop again, one by one."
+          checked={grows}
+          disabled={disabled}
+          onChange={onGrows}
+        />
+      ) : null}
       <SizeFields size={size} fixed={fixed} disabled={disabled} onChange={onSize} />
       {several ? (
         <div className="space-y-2 pt-2">

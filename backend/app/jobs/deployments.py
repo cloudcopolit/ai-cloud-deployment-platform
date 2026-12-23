@@ -65,7 +65,7 @@ def fetch_source(job: DeploymentJob, github: GitHubClient) -> None:
         return
     with tempfile.TemporaryDirectory(prefix="source-") as folder:
         try:
-            made = archive.build(github, repository, commit_sha, recipes, Path(folder))
+            made = archive.build(job.db, github, repository, commit_sha, recipes, Path(folder))
             if url:
                 _put(url, made.path)
         except CloudPilotError as exc:

@@ -25,7 +25,7 @@ from app.modules.support.schemas import SupportRead, VisitRead
 logger = logging.getLogger("cloudpilot.worker")
 VISIT = timedelta(minutes=30)
 # what somebody who may only look sees, and not a value, a log of the application or an invoice
-MAY: frozenset[Permission] = frozenset({"view", "details"})
+MAY: frozenset[Permission] = frozenset({"view", "team", "details"})
 
 
 def _now() -> datetime:

@@ -7,17 +7,17 @@ summary: What each error means and what to do about it.
 
 The [status page](/status) says how each part of CloudPilot is doing, what we are working on and what is planned. While something goes on, a line on top of every page says so. Your applications do not depend on it: they run in your AWS account or on your server, and go on when CloudPilot does not answer.
 
-## REPOSITORY_NOT_FOUND: GitHub does not show the repository
+## REPOSITORY_NOT_FOUND: GitHub or GitLab does not show the repository
 
-It was renamed, deleted, or it is private and CloudPilot has no access. Install the CloudPilot GitHub App on it, or connect it again under its new name.
+It was renamed, deleted, or it is private and CloudPilot has no access. At GitHub, install the CloudPilot GitHub App on it. At GitLab, connect an account that may read it. If it has a new name, connect it again.
 
-## GITHUB_UNAUTHORIZED: GitHub refused CloudPilot
+## HOST_UNAUTHORIZED: GitHub or GitLab refused CloudPilot
 
-The GitHub App was removed or lost a permission. Open the App's settings on GitHub and give the repository back.
+At GitHub, the App was removed or lost a permission. Open its settings there and give the repository back. At GitLab, the connection ended: it was disconnected here or there, or the member who connected it left the team. Whoever may read the project connects GitLab under Members and access, and then reads the repository again on its page.
 
-## GITHUB_RATE_LIMITED: too many requests to GitHub
+## HOST_RATE_LIMITED: too many requests to GitHub or GitLab
 
-Without the GitHub App all public repositories share a small allowance. Try again in an hour, or install the App.
+Both allow only so many requests in a time. At GitHub, all public repositories without our App share a small allowance: try again in an hour, or install the App. At GitLab, wait a few minutes.
 
 ## REPOSITORY_TOO_LARGE: the repository has too many files
 
@@ -53,7 +53,7 @@ Check under **AWS accounts** whether the connection is still active.
 
 ## SOURCE_UNAVAILABLE, SOURCE_FETCH_FAILED: the source could not be fetched
 
-GitHub did not give the commit. The branch was perhaps rewritten or the access ended. Check that the commit still exists, then deploy again.
+GitHub or GitLab did not give the commit. The branch was perhaps rewritten or the access ended. Check that the commit still exists, then deploy again.
 
 ## SOURCE_UPLOAD_FAILED: the source did not reach your account
 
@@ -134,6 +134,10 @@ The order was too old, was done before, or is not what somebody approved. Deploy
 ## PREPARE_FAILED, SERVER_FAILED, SERVER_STEP_FAILED: the server could not finish
 
 The message says what Docker answered. Often the disk is full: `docker system df` shows what uses it.
+
+## OTHER_SERVER_FAILED: one of several servers did not take part
+
+An application on several servers gets a new version everywhere or nowhere. The message names the server and what it said. If it **does not call CloudPilot**, see whether it is on; if it will not come back, take it out under **Size and access**, **More servers**, and deploy again. If it **does not reach the main server**, open the port the page names in the firewall in front of the main server. Visitors stayed with the version before.
 
 ## SECRET_UNREADABLE: the server cannot open a secret
 

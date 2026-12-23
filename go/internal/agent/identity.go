@@ -5,9 +5,15 @@ package agent
 
 import (
 	"crypto/ecdh"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/sha512"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,8 +31,20 @@ type Identity struct {
 	// signs every request (Ed25519), opens what is sealed for this server (X25519)
 	Key     []byte `json:"key"`
 	Sealing []byte `json:"sealing"`
-	// what orders have to be signed with
+	// what orders have to be signed with: a public key as AWS writes it (SubjectPublicKeyInfo)
 	CloudPilot []byte `json:"cloudpilot"`
+}
+
+// What a signature is about stands in what is signed: one for a key is never one for an order.
+const (
+	aboutOrder    = "cloudpilot order 1"
+	aboutHandover = "cloudpilot key 1"
+)
+
+// Handover is the next key of CloudPilot, signed with the one this server trusts now.
+type Handover struct {
+	PublicKey []byte `json:"public_key"`
+	Signature string `json:"signature"`
 }
 
 // NewIdentity makes fresh keys.
@@ -54,6 +72,48 @@ func (id *Identity) publicKeys() (signing, sealing string, err error) {
 	return encode(public), encode(own.PublicKey().Bytes()), nil
 }
 
+// signed says whether CloudPilot wrote this. No order is believed otherwise.
+func (id *Identity) signed(about, text, signature string) bool {
+	key, err := keyOf(id.CloudPilot)
+	if err != nil {
+		return false
+	}
+	mark, err := base64.StdEncoding.DecodeString(signature)
+	sum := sha512.Sum384([]byte(about + "\n" + text))
+	return err == nil && ecdsa.VerifyASN1(key, sum[:], mark)
+}
+
+// trusts is how CloudPilot calls the key this server obeys: the beginning of its fingerprint.
+func (id *Identity) trusts() string {
+	sum := sha256.Sum256(id.CloudPilot)
+	return hex.EncodeToString(sum[:])[:16]
+}
+
+// follow obeys the next key from now on, if the present one says so. The present one is then
+// forgotten: whoever stole it can order nothing here any more.
+func (id *Identity) follow(next Handover) error {
+	if !id.signed(aboutHandover, base64.StdEncoding.EncodeToString(next.PublicKey), next.Signature) {
+		return errors.New("the next key is not signed by CloudPilot")
+	}
+	if _, err := keyOf(next.PublicKey); err != nil {
+		return err
+	}
+	id.CloudPilot = next.PublicKey
+	return nil
+}
+
+func keyOf(raw []byte) (*ecdsa.PublicKey, error) {
+	found, err := x509.ParsePKIXPublicKey(raw)
+	if err != nil {
+		return nil, fmt.Errorf("the key of CloudPilot cannot be read: %w", err)
+	}
+	key, ok := found.(*ecdsa.PublicKey)
+	if !ok || key.Curve != elliptic.P384() {
+		return nil, errors.New("the key of CloudPilot is of another kind; update the agent")
+	}
+	return key, nil
+}
+
 // ErrNotJoined means that nobody connected this server yet.
 var ErrNotJoined = errors.New("this server is not connected to CloudPilot; use the command CloudPilot shows under Servers")
 
@@ -66,7 +126,7 @@ func LoadIdentity(path string) (*Identity, error) {
 		}
 		return nil, err
 	}
-	if len(id.Key) != ed25519.SeedSize || len(id.CloudPilot) != ed25519.PublicKeySize || id.ServerID == "" {
+	if _, err := keyOf(id.CloudPilot); err != nil || len(id.Key) != ed25519.SeedSize || id.ServerID == "" {
 		return nil, fmt.Errorf("%s is damaged; connect the server again", path)
 	}
 	return &id, nil

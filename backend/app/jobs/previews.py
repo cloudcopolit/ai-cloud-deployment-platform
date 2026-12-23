@@ -1,6 +1,6 @@
 """Copies of an environment for pull requests: made for the open ones, brought up to date with
 every push, and removed when they are closed or their time is over (ADR-068). It compares what
-GitHub has with what exists, so a message from GitHub that got lost costs minutes, not a copy that
+the host has with what exists, so a message from there that got lost costs minutes, not a copy that
 stays forever. No AWS here: building and removing is the deploy runner's work."""
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from app.modules.environments.lookup import applied_deployment, in_progress
 from app.modules.environments.service import put_away
 from app.modules.previews.schemas import PullRequest, StoredPreviews, stored
 from app.modules.previews.service import has_ended, now, previews_of, settings_of
+from app.modules.repositories.hosts import client_for
 from app.modules.repositories.service import upsert_commits
 
 logger = logging.getLogger("cloudpilot.worker")
@@ -103,7 +104,9 @@ def _open_ones(
     if is_paused(db, project.team_id) or not is_on(db, "delivery", project.team_id):
         return None
     try:
-        found = github.open_pull_requests(repository.owner, repository.name)
+        found = client_for(db, github, repository).open_pull_requests(
+            repository.owner, repository.name
+        )
     except CloudPilotError as exc:
         logger.info("cannot read the pull requests: %s", exc.code)
         return None
@@ -160,7 +163,8 @@ def _bring(
         branch = Branch(repository_id=repository.id, name=pull.branch)
         db.add(branch)
         db.flush()
-    info = github.get_commit(repository.owner, repository.name, pull.head)
+    code = client_for(db, github, repository)
+    info = code.get_commit(repository.owner, repository.name, pull.head)
     [commit] = upsert_commits(db, repository, branch, [info])
     deliveries.queue(db, environment, repository, commit, pull.branch)
 
@@ -274,31 +278,29 @@ def _may_try_again(newest: Deployment) -> bool:
 
 
 def _say_goodbye(db: Session, github: GitHubClient, environment: Environment) -> None:
-    """GitHub's page of the pull request stops offering an address that is gone."""
+    """The page of the pull request stops offering an address that is gone."""
     shown = db.execute(
         select(Delivery, Repository)
         .join(Repository, Repository.id == Delivery.repository_id)
-        .where(
-            Delivery.environment_id == environment.id, Delivery.github_deployment_id.is_not(None)
-        )
+        .where(Delivery.environment_id == environment.id, Delivery.host_deployment_id.is_not(None))
     ).all()
     for delivery, repository in shown:
-        if delivery.github_state in {"inactive", "refused"}:
+        if delivery.host_state in {"inactive", "refused"}:
             continue
         try:
-            github.set_deployment_state(
+            client_for(db, github, repository).set_deployment_state(
                 repository.owner,
                 repository.name,
-                delivery.github_deployment_id or "",
+                delivery.host_deployment_id or "",
                 state="inactive",
                 description="Removed",
                 log_url=f"{settings.frontend_url}/projects/{environment.project_id}/environments",
                 url=None,
             )
         except CloudPilotError as exc:
-            logger.info("GitHub did not take a deployment state: %s", exc.code)
+            logger.info("the host did not take a deployment state: %s", exc.code)
             return
-        delivery.github_state = "inactive"
+        delivery.host_state = "inactive"
 
 
 def _note(

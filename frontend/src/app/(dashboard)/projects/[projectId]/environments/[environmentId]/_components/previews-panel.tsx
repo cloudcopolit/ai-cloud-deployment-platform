@@ -63,7 +63,7 @@ function RuleForm({
       {rule.on ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Only with this label" optional hint="Somebody sets it on GitHub to ask for a copy.">
+            <Field label="Only with this label" optional hint="Somebody sets it there to ask for a copy.">
               {(control) => (
                 <Input
                   {...control}
@@ -158,7 +158,7 @@ export function PreviewsPanel({ environment }: { environment: Environment }) {
   return (
     <Panel
       title="Copies for pull requests"
-      description={`Each open pull request gets a small ${environment.name} of its own, with an empty database, and an address on GitHub to try it. It goes away when the pull request is closed.`}
+      description={`Each open pull request, or merge request, gets a small ${environment.name} of its own, with an empty database, and an address on GitHub to try it. It goes away when the pull request is closed.`}
     >
       {!answer ? <Skeleton className="h-16" /> : null}
       {answer && !answer.ok ? <ErrorState failure={answer} /> : null}

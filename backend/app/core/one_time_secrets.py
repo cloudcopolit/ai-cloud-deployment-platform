@@ -10,6 +10,8 @@ API_TOKEN = "cpt"  # noqa: S105 - how such a key starts
 INVITATION = "cpi"
 SERVER_JOIN = "cps"
 SESSION = "cpu"
+APP_CODE = "cpo"  # a person said yes; the app exchanges it once, within a minute
+APP_REFRESH = "cpr"  # an app gets its next hour with it
 SUPPORT_DOOR = "cpd"  # from the console into the application, once, within a minute
 SUPPORT_VISIT = "cpv"  # somebody of the staff who looks
 

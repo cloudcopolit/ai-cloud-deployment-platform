@@ -21,6 +21,7 @@ import { LOG_DAYS, serviceChanges } from '@/lib/deployments/sizes'
 import { formatMemory, formatUsd } from '@/lib/format'
 import { placeFields, placeOf, type Places } from '@/lib/places'
 import { CachePanel, DatabasePanel, ServerDatabasePanel } from './data-panels'
+import { ServersPanel } from './servers-panel'
 import { ServicesPanel } from './services-panel'
 import { useEstimate } from './use-estimate'
 
@@ -214,10 +215,22 @@ export function SettingsForm({
             size={s}
             services={estimate?.services ?? []}
             own={s.services}
-            fixed={onServer}
+            fixed={onServer && !s.grows}
+            onServer={onServer}
+            grows={s.grows}
+            onGrows={(grows) => set({ grows })}
             disabled={disabled}
             onSize={set}
             onOwn={(services) => set({ services })}
+          />
+        ) : null}
+
+        {runsCode && onServer && !e.preview ? (
+          <ServersPanel
+            environment={e}
+            servers={places.servers}
+            disabled={disabled}
+            onChange={(other_server_ids) => void patch({ other_server_ids })}
           />
         ) : null}
 
@@ -271,11 +284,13 @@ export function SettingsForm({
             <>
               <p aria-live="polite" className="text-2xl font-semibold tabular-nums">
                 {estimate?.memory_mb ? formatMemory(estimate.memory_mb) : '—'}
-                <span className="text-sm font-normal text-muted-foreground"> of memory at most</span>
+                <span className="text-sm font-normal text-muted-foreground">
+                  {e.other_servers.length ? ` of memory on ${e.other_servers.length + 1} servers` : ' of memory'}
+                </span>
               </p>
               <p className="text-sm text-muted-foreground">
-                You pay nothing to AWS for it. A plan that needs more than the server has is blocked before anybody can approve
-                it.
+                You pay nothing to AWS for it. {s.grows ? 'More copies start only while the server has room for them. ' : ''}A
+                plan that needs more than the server has is blocked before anybody can approve it.
               </p>
             </>
           ) : (
@@ -311,6 +326,13 @@ export function SettingsForm({
               checked={e.four_eyes}
               disabled={busy || (e.four_eyes && !isOwner)}
               onChange={(four_eyes) => void patch({ four_eyes })}
+            />
+            <Option
+              title="A second factor for every approval"
+              text="Approving and destroying take a person who signed in through GitHub or GitLab with two-factor authentication. Tokens cannot approve then. Only an owner can switch this off."
+              checked={e.second_factor}
+              disabled={busy || (e.second_factor && !isOwner)}
+              onChange={(second_factor) => void patch({ second_factor })}
             />
             <Option
               title="Restrict this environment"

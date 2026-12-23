@@ -15,6 +15,7 @@ type Facts struct {
 	Docker      string     `json:"docker"`
 	Compose     string     `json:"compose"`
 	Listeners   []Listener `json:"listeners"`
+	Can         []string   `json:"can"` // what this agent knows beyond the first plans
 }
 
 type Listener struct {

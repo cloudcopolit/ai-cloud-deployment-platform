@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/web"
@@ -31,6 +32,8 @@ type Host struct {
 	run   func(ctx context.Context, in io.Reader, out io.Writer, name string, args ...string) error
 	pause func(context.Context, time.Duration) error
 	now   func() time.Time
+	// a deployment works alone; whoever changes the number of copies has to wait
+	busy sync.Mutex
 }
 
 // NewHost is this machine.

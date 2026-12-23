@@ -37,8 +37,14 @@ def live_repository(db: Session, environment_id: uuid.UUID) -> Repository | None
     return db.get(Repository, live.repository_id) if live else None
 
 
-def has_webhook(repository: Repository) -> bool:
+def hears_every_push(repository: Repository) -> bool:
+    """GitHub repeats what we missed. GitLab stops telling us after some failures, so its branches
+    are looked at as well."""
     return repository.access_mode == "GITHUB_APP" and bool(settings.github_webhook_secret)
+
+
+def has_webhook(repository: Repository) -> bool:
+    return hears_every_push(repository) or repository.hook_id is not None
 
 
 # ───────────────────────── reading ─────────────────────────
@@ -86,6 +92,7 @@ def _overview(db: Session, environment: Environment) -> DeliveryOverview:
         rule=DeliveryRule.model_validate(rule.model_dump(exclude={"approved_by"})),
         approved_by=(approver.name or approver.email or "an admin") if approver else None,
         repository=f"{repository.owner}/{repository.name}" if repository else None,
+        host=repository.host if repository else None,
         branches=list(branches),
         has_webhook=bool(repository and has_webhook(repository)),
         recent=[_read(*row) for row in rows],

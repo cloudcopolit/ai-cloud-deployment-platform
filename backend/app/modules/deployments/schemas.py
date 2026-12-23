@@ -8,7 +8,7 @@ from app.core.actors import Actor
 
 # whether the reader can decide about a plan; "second_person": they asked for it themselves, and
 # this environment wants somebody else
-YourDecision = Literal["allowed", "second_person", "not_allowed"]
+YourDecision = Literal["allowed", "second_person", "second_factor", "not_allowed"]
 IMAGE_DIGEST = r"^[a-z0-9][a-z0-9._/:-]{0,250}@sha256:[0-9a-f]{64}$"
 
 

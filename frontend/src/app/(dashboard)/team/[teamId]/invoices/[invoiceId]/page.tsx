@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 
 import { PageHeader } from '@/components/app/page-header'
+import { PrintButton } from '@/components/app/print-button'
 import { ErrorState, Notice } from '@/components/app/states'
 import { Skeleton } from '@/components/ui/skeleton'
 import { InvoiceSchema, type Invoice } from '@/lib/api/schemas'
@@ -8,7 +9,7 @@ import { apiGet } from '@/lib/api/server'
 import { dayName, formatMoney, monthName } from '@/lib/billing'
 import { InvoiceStatus } from '../../_components/invoice-status'
 import { InvoiceLines } from './_components/invoice-lines'
-import { PayInvoice, PrintButton } from './_components/pay-invoice'
+import { PayInvoice } from './_components/pay-invoice'
 
 export const metadata = { title: 'Invoice' }
 

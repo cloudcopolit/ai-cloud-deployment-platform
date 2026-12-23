@@ -85,12 +85,12 @@ def test_support_sees_the_pages_and_not_the_person(world: World, hire: Hire) -> 
     assert (me["name"], me["email"]) == ("CloudPilot support (salma)", None)
     assert me["support"]["team_id"] == str(world.team.id)
     assert [team["id"] for team in browser.get("/teams").json()] == [str(world.team.id)]
-    assert browser.get("/teams").json()[0]["permissions"] == ["details", "view"]
+    assert browser.get("/teams").json()[0]["permissions"] == ["details", "team", "view"]
     assert browser.get(f"/teams/{other.id}").status_code == 404
     read = browser.get(f"/deployments/{released['id']}").json()
     assert read["status"] == "SUCCESS"
     environment = browser.get(f"/environments/{world.environment.id}").json()
-    assert environment["permissions"] == ["details", "view"]
+    assert environment["permissions"] == ["details", "team", "view"]
     vault = browser.get(f"/environments/{secret_place.id}").json()
     assert vault["permissions"] == ["view"]
     for path in ("audit", "billing", "invitations", "support"):
@@ -123,6 +123,9 @@ WITHOUT_A_PERSON = {
     "/auth/email-login",
     "/auth/logout",
     "/invitations/preview",
+    "/oauth/register",
+    "/webhooks/gitlab",
+    "/oauth/token",
     "/pipelines/sign-in",
     "/support/enter",
     "/support/leave",

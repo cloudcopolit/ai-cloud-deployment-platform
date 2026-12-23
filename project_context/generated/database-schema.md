@@ -2,7 +2,7 @@
 
 # Database schema
 
-62 tables.
+67 tables.
 
 ## agent_runs
 
@@ -119,6 +119,7 @@ A key for the command line or a pipeline: one person, one team, fewer rights tha
 | team_id | UUID | no | teams.id |
 | user_id | UUID | no | users.id |
 | environment_id | UUID | yes | environments.id |
+| app_id | UUID | yes | connected_apps.id |
 | name | VARCHAR(60) | no |  |
 | prefix | VARCHAR(12) | no |  |
 | token_hash | VARCHAR(64) | no |  |
@@ -265,7 +266,8 @@ A day on which the ends of all logs were written to a place where nobody can cha
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
-| team_id | UUID | no | teams.id |
+| team_id | UUID | no | clients.team_id, teams.id |
+| client_id | UUID | yes | clients.id |
 | aws_account_id | VARCHAR(12) | no |  |
 | role_arn | TEXT | yes |  |
 | readonly_role_arn | TEXT | yes |  |
@@ -323,6 +325,45 @@ Who the invoices of a team are for, and the limits the team set itself.
 
 - `uq_branches_one_deployment_branch`: unique on repository_id
 
+## clients
+
+Somebody a team works for (ADR-088). Projects, AWS accounts, servers and people can belong to one, and then they do not mix with those of another.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| name | VARCHAR(120) | no |  |
+| report_language | VARCHAR(2) | no |  |
+| created_by | UUID | no | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| archived_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_clients_report_language`: report_language IN ('en','ar')
+- `uq_clients_team_id_name`: unique on team_id
+
+## code_connections
+
+The account at GitLab that a member connected for one team (ADR-083). CloudPilot reads with it what that person can read, for the repositories that person chose.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| user_id | UUID | no | users.id |
+| host | VARCHAR(8) | no |  |
+| account_id | VARCHAR(50) | no |  |
+| account_name | VARCHAR(255) | no |  |
+| writes | BOOLEAN | no |  |
+| box | TEXT | yes |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| ended_reason | VARCHAR(200) | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_code_connections_host_valid`: host IN ('GITLAB')
+- `uq_code_connections_one_each`: unique on team_id, user_id, host
+
 ## commits
 
 A commit CloudPilot has seen: listed for a branch picker, pushed to the deployment branch (webhook) or analyzed. ``branch_id`` is the branch it was first seen on; a SHA is stored once per repository.
@@ -336,6 +377,31 @@ A commit CloudPilot has seen: listed for a branch picker, pushed to the deployme
 | author_name | VARCHAR(255) | yes |  |
 | committed_at | TIMESTAMP WITH TIME ZONE | no |  |
 | detected_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+## connected_apps
+
+A program of somebody else, an assistant for example, that a person let in for one team (ADR-078). It acts for that person, with fewer rights than they have.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| user_id | UUID | no | users.id |
+| client_id | VARCHAR(2000) | no |  |
+| name | VARCHAR(60) | no |  |
+| host | VARCHAR(255) | yes |  |
+| goes_to | VARCHAR(255) | no |  |
+| scopes | JSONB | no |  |
+| code_hash | VARCHAR(64) | yes |  |
+| code_challenge | VARCHAR(43) | yes |  |
+| code_until | TIMESTAMP WITH TIME ZONE | yes |  |
+| redirect_uri | VARCHAR(2000) | no |  |
+| refresh_hash | VARCHAR(64) | yes |  |
+| refresh_before | VARCHAR(64) | yes |  |
+| refreshed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 
 ## credits
@@ -372,8 +438,8 @@ The way of one commit into one environment: the repository's own checks, the ana
 | checks | JSONB | no |  |
 | analysis_id | UUID | yes | repository_analyses.id |
 | deployment_id | UUID | yes | deployments.id |
-| github_deployment_id | VARCHAR(32) | yes |  |
-| github_state | VARCHAR(16) | yes |  |
+| host_deployment_id | VARCHAR(32) | yes |  |
+| host_state | VARCHAR(16) | yes |  |
 | next_at | TIMESTAMP WITH TIME ZONE | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | completed_at | TIMESTAMP WITH TIME ZONE | yes |  |
@@ -465,6 +531,17 @@ The customer's own address for an environment and its certificate.
 
 - `ck_environment_domains_ck_environment_domains_status`: status IN ('PENDING_VALIDATION','ISSUED','FAILED')
 
+## environment_servers
+
+Another server that runs copies of an environment, next to the main one (ADR-084). It counts with the next deployment.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| environment_id | UUID | no | environments.id |
+| server_id | UUID | no | servers.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
 ## environment_variables
 
 Name and kind of one variable. A secret's value is written to the customer's AWS account and never stored: the constraint makes that impossible, not just unintended. For a server it is kept sealed, and only that server has the key (ADR-056).
@@ -495,11 +572,13 @@ One running copy of a project: where it runs, size, access, variables and domain
 | aws_account_id | UUID | yes | aws_accounts.id |
 | server_id | UUID | yes | servers.id |
 | server_port | INTEGER | yes |  |
+| bridge_port | INTEGER | yes |  |
 | name | VARCHAR(20) | no |  |
 | size | VARCHAR(16) | no |  |
 | settings | JSONB | no |  |
 | restricted | BOOLEAN | no |  |
 | four_eyes | BOOLEAN | no |  |
+| second_factor | BOOLEAN | no |  |
 | assistant_logs | BOOLEAN | no |  |
 | delivery | JSONB | no |  |
 | previews | JSONB | no |  |
@@ -714,20 +793,23 @@ One attempt to pay an invoice, on the page of a payment provider or by bank tran
 
 ## pipeline_trusts
 
-Runs of one repository on GitHub Actions may deploy to one environment, without a key that somebody has to store: GitHub signs who they are (ADR-069). They act for the person who allowed it, for as long as that person may do it.
+Runs of one repository on GitHub Actions or GitLab CI may deploy to one environment, without a key that somebody has to store: the host signs who they are (ADR-069). They act for the person who allowed it, for as long as that person may do it.
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | environment_id | UUID | no | environments.id |
-| github_repository_id | VARCHAR(50) | no |  |
+| host | VARCHAR(8) | no |  |
+| host_repository_id | VARCHAR(50) | no |  |
 | repository | VARCHAR(200) | no |  |
 | ref | VARCHAR(255) | no |  |
-| github_environment | VARCHAR(255) | yes |  |
+| job_environment | VARCHAR(255) | yes |  |
 | created_by | UUID | no | users.id |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | last_used_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | removed_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
+
+- `ck_pipeline_trusts_host_valid`: host IN ('GITHUB','GITLAB')
 
 ## plans
 
@@ -781,7 +863,8 @@ When one of our processes was last there. For the status page; alarms look at me
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
-| team_id | UUID | no | teams.id |
+| team_id | UUID | no | clients.team_id, teams.id |
+| client_id | UUID | yes | clients.id |
 | name | VARCHAR(255) | no |  |
 | description | TEXT | yes |  |
 | status | VARCHAR(20) | no |  |
@@ -824,24 +907,31 @@ Money that goes back. Staff ask for it, above a limit two of them, and a worker 
 
 ## repositories
 
-GitHub repository metadata only. Source code is never stored.
+What we know about a repository at GitHub or GitLab. Source code is never stored.
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | project_id | UUID | no | projects.id |
-| github_repository_id | VARCHAR(50) | no |  |
+| host | VARCHAR(8) | no |  |
+| host_repository_id | VARCHAR(50) | no |  |
 | owner | VARCHAR(255) | no |  |
 | name | VARCHAR(255) | no |  |
 | url | VARCHAR(500) | no |  |
 | default_branch | VARCHAR(255) | no |  |
 | is_private | BOOLEAN | no |  |
 | access_mode | VARCHAR(16) | no |  |
+| proven | VARCHAR(8) | yes |  |
+| connection_id | UUID | yes | code_connections.id |
+| hook_id | VARCHAR(32) | yes |  |
+| hook_secret_hash | VARCHAR(64) | yes |  |
 | last_synced_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | connected_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
 
-- `ck_repositories_access_mode_valid`: access_mode IN ('GITHUB_APP','TOKEN','ANONYMOUS')
+- `ck_repositories_access_mode_valid`: access_mode IN ('GITHUB_APP','CONNECTION','TOKEN','ANONYMOUS')
+- `ck_repositories_host_valid`: host IN ('GITHUB','GITLAB')
+- `ck_repositories_proven_valid`: proven IN ('READ','WRITE')
 
 ## repository_analyses
 
@@ -900,6 +990,7 @@ Something somebody wants to see from a server now. Unlogged: its rows are in no 
 | server_id | UUID | no | servers.id |
 | environment_id | UUID | no | environments.id |
 | asked_by | UUID | no | users.id |
+| part_of | UUID | yes |  |
 | kind | VARCHAR(16) | no |  |
 | question | JSONB | no |  |
 | status | VARCHAR(16) | no |  |
@@ -920,16 +1011,19 @@ One signed order for one server. The deploy runner writes it after it has checke
 | server_id | UUID | no | servers.id |
 | deployment_id | UUID | no | deployments.id |
 | kind | VARCHAR(16) | no |  |
+| role | VARCHAR(8) | no |  |
 | status | VARCHAR(16) | no |  |
 | body | TEXT | no |  |
-| signature | VARCHAR(128) | no |  |
+| signatures | JSONB | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | expires_at | TIMESTAMP WITH TIME ZONE | no |  |
 | taken_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| said | JSONB | yes |  |
 | finished_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 
 - `ck_server_work_ck_server_work_kind`: kind IN ('DEPLOY','DESTROY')
+- `ck_server_work_ck_server_work_role`: role IN ('MAIN','OTHER','LEAVES')
 - `ck_server_work_ck_server_work_status`: status IN ('QUEUED','RUNNING','DONE','FAILED','WITHDRAWN')
 
 ## servers
@@ -938,7 +1032,8 @@ A machine of the customer with CloudPilot's agent on it. It proves who it is wit
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
-| team_id | UUID | no | teams.id |
+| team_id | UUID | no | clients.team_id, teams.id |
+| client_id | UUID | yes | clients.id |
 | name | VARCHAR(60) | no |  |
 | status | VARCHAR(16) | no |  |
 | join_token_hash | VARCHAR(64) | yes |  |
@@ -946,9 +1041,11 @@ A machine of the customer with CloudPilot's agent on it. It proves who it is wit
 | public_key | VARCHAR(64) | yes |  |
 | sealing_key | VARCHAR(64) | yes |  |
 | agent_version | VARCHAR(32) | yes |  |
+| trusts_key | VARCHAR(16) | yes |  |
 | facts | JSONB | yes |  |
 | seen_address | VARCHAR(45) | yes |  |
 | address | VARCHAR(45) | yes |  |
+| inner_address | VARCHAR(45) | yes |  |
 | last_seen_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | created_by | UUID | yes | users.id |
 | revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
@@ -975,6 +1072,18 @@ A machine of the customer with CloudPilot's agent on it. It proves who it is wit
 | **id** | UUID | no |  |
 
 - `ck_services_ck_services_port`: port IS NULL OR (port >= 1 AND port <= 65535)
+
+## signing_handovers
+
+An older key of CloudPilot says which one follows it. Rows stay: a server that was switched off for a year finds its way from key to key.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| from_key | VARCHAR(16) | no |  |
+| public_key | VARCHAR(255) | no |  |
+| signature | VARCHAR(255) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
 
 ## site_checks
 
@@ -1135,10 +1244,11 @@ A link that lets one named person join a team. The link itself is never stored.
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
-| team_id | UUID | no | teams.id |
+| team_id | UUID | no | clients.team_id, teams.id |
 | email | VARCHAR(320) | yes |  |
 | github_login | VARCHAR(39) | yes |  |
 | role | VARCHAR(20) | no |  |
+| client_id | UUID | yes | clients.id |
 | token_hash | VARCHAR(64) | no |  |
 | invited_by | UUID | no | users.id |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
@@ -1150,6 +1260,7 @@ A link that lets one named person join a team. The link itself is never stored.
 
 - `ck_team_invitations_ck_team_invitations_one_person`: (email IS NULL) <> (github_login IS NULL)
 - `ck_team_invitations_ck_team_invitations_role`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER')
+- `ck_team_invitations_one_client`: client_id IS NULL OR role IN ('DEVELOPER','APPROVER','VIEWER')
 
 ## team_members
 
@@ -1157,11 +1268,13 @@ Junction table between users and teams (N:M).
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
-| **team_id** | UUID | no | teams.id |
+| **team_id** | UUID | no | clients.team_id, teams.id |
 | **user_id** | UUID | no | users.id |
 | role | VARCHAR(20) | no |  |
+| client_id | UUID | yes | clients.id |
 | joined_at | TIMESTAMP WITH TIME ZONE | no |  |
 
+- `ck_team_members_one_client`: client_id IS NULL OR role IN ('DEVELOPER','APPROVER','VIEWER')
 - `ck_team_members_role_valid`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER')
 
 ## teams
@@ -1170,6 +1283,7 @@ Junction table between users and teams (N:M).
 |---|---|:-:|---|
 | name | VARCHAR(255) | no |  |
 | assistant | BOOLEAN | no |  |
+| apps | BOOLEAN | no |  |
 | paused_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | paused_reason | VARCHAR(300) | yes |  |
 | unpaid_since | TIMESTAMP WITH TIME ZONE | yes |  |
@@ -1222,6 +1336,7 @@ Somebody who is signed in. Kept here rather than in the cookie, so that a sessio
 | email | VARCHAR(320) | yes |  |
 | avatar_url | VARCHAR(500) | yes |  |
 | github_login | VARCHAR(39) | yes |  |
+| second_factor | BOOLEAN | yes |  |
 | closed_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |

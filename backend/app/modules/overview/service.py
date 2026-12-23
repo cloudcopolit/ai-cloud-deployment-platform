@@ -14,9 +14,19 @@ from sqlalchemy.sql import Select
 
 from app.alerts.site import SILENT_AFTER
 from app.core.actors import Actors
-from app.core.permissions import access_to
+from app.core.permissions import access_to, theirs
 from app.deploy.live import live_deployments
-from app.models import Alert, Commit, Deployment, Environment, Project, Server, SiteCheck, User
+from app.models import (
+    Alert,
+    Commit,
+    Deployment,
+    Environment,
+    EnvironmentServer,
+    Project,
+    Server,
+    SiteCheck,
+    User,
+)
 from app.models.deployment import IN_PROGRESS
 from app.models.team_member import TeamMember
 from app.modules.deployments import queries
@@ -43,7 +53,7 @@ def read(db: Session, user: User, project_id: uuid.UUID | None = None) -> Overvi
     places = _places(db, user, project_id)
     ids = [environment.id for environment, _ in places]
     by_id = {environment.id: (environment, project) for environment, project in places}
-    live = _running(db, ids)
+    live = running_in(db, ids)
     latest = {
         d.environment_id: d
         for d in db.scalars(
@@ -110,6 +120,7 @@ def _places(db: Session, user: User, project_id: uuid.UUID | None) -> Sequence[_
         .join(TeamMember, TeamMember.team_id == Project.team_id)
         .where(
             TeamMember.user_id == user.id,
+            theirs(),
             Project.status == "ACTIVE",
             Environment.archived_at.is_(None),
             Environment.preview_of_id.is_(None),
@@ -124,7 +135,7 @@ def _places(db: Session, user: User, project_id: uuid.UUID | None) -> Sequence[_
     return [(environment, project) for environment, project in db.execute(query)]
 
 
-def _running(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, Deployment]:
+def running_in(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, Deployment]:
     live = live_deployments()
     rows = db.scalars(
         select(Deployment)
@@ -151,7 +162,7 @@ def _label(environment: Environment) -> DeploymentEnvironment:
     )
 
 
-def _health(
+def health_of(
     environment: Environment, live: Deployment | None, alerts: list[Alert], check: SiteCheck | None
 ) -> Health:
     if live is None:
@@ -193,7 +204,7 @@ def _environment(
         project_name=project.name,
         on="server" if environment.server_id else on_aws,
         url=(live.outputs or {}).get("url") if live else None,
-        health=_health(environment, live, alerts, check),
+        health=health_of(environment, live, alerts, check),
         release=release,
         monthly_usd=(live.cost_estimate or {}).get("monthly_total") if live else None,
         open_alerts=len(alerts),
@@ -246,21 +257,18 @@ def _silent(
 ) -> list[Attention]:
     """A server that stopped calling is worth a look, also where nobody turned alerts on."""
     told = {alert.environment_id for alert in alerts if alert.kind == "SERVER_SILENT"}
-    ids = {places[id_][0].server_id for id_ in live if id_ not in told}
+    ids = [id_ for id_ in live if id_ not in told]
     late = datetime.now(UTC) - SILENT_AFTER
-    servers = {
-        server.id: server
-        for server in db.scalars(
-            select(Server).where(
-                Server.id.in_(ids), Server.status == "ACTIVE", Server.last_seen_at < late
-            )
-        )
-    }
+    silent = select(Environment.id, Server).where(
+        Environment.id.in_(ids), Server.status == "ACTIVE", Server.last_seen_at < late
+    )
+    main = silent.join(Server, Server.id == Environment.server_id)
+    others = silent.join(EnvironmentServer, EnvironmentServer.environment_id == Environment.id)
+    others = others.join(Server, Server.id == EnvironmentServer.server_id)
     found = []
-    for id_ in live:
+    for id_, server in [*db.execute(main), *db.execute(others)]:
         environment, project = places[id_]
-        server = servers.get(environment.server_id) if environment.server_id else None
-        if id_ in told or server is None or server.last_seen_at is None:
+        if server.last_seen_at is None:
             continue
         found.append(
             Attention(

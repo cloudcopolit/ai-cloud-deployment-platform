@@ -122,7 +122,7 @@ resource "aws_iam_openid_connect_provider" "github" {
 
 locals {
   github = {
-    for name, environment in { plan = var.plan_environment, apply = var.apply_environment } : name => jsonencode({
+    for name, environment in { plan = var.plan_environment, apply = var.apply_environment, programs = var.programs_environment } : name => jsonencode({
       Version = "2012-10-17"
       Statement = [{
         Effect    = "Allow"
@@ -262,6 +262,11 @@ resource "aws_iam_policy" "boundary" {
         Effect   = "Allow"
         Action   = "s3:PutObject"
         Resource = "${aws_s3_bucket.seals.arn}/seals/*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["kms:GetPublicKey", "kms:Sign"]
+        Resource = [for name in var.server_keys : aws_kms_key.signing["servers-${name}"].arn]
       },
     ]
   })

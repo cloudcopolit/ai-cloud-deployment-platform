@@ -256,7 +256,12 @@ def test_answers_that_fail_or_never_come(vps: OnServer) -> None:
     long_ago = datetime.now(UTC) - timedelta(minutes=3)
     world.db.execute(update(ServerQuestion).values(created_at=long_ago))
     world.db.commit()
-    assert agent.ask() == {"order": None, "questions": [], "seconds": 20}  # nobody waits any more
+    assert agent.ask() == {
+        "handover": None,
+        "order": None,
+        "questions": [],
+        "seconds": 20,
+    }  # nobody waits any more
     late = world.get(f"/readings/{asked['id']}")
     assert (late["state"], "online" in late["message"]) == ("FAILED", True)
 

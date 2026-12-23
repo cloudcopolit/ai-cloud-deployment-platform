@@ -261,6 +261,7 @@ class ServerRow(BaseModel):
     online: bool
     seen_at: datetime | None
     agent_version: str | None
+    old_key: bool  # orders for it are still signed with a key that is on its way out
     system: str | None
 
 

@@ -72,8 +72,8 @@ class Delivery(UUIDPrimaryKeyMixin, Base):
         ForeignKey("deployments.id", ondelete="RESTRICT"), index=True
     )
     # the same delivery on GitHub's page of the repository, when CloudPilot may write there
-    github_deployment_id: Mapped[str | None] = mapped_column(String(32))
-    github_state: Mapped[str | None] = mapped_column(String(16))
+    host_deployment_id: Mapped[str | None] = mapped_column(String(32))
+    host_state: Mapped[str | None] = mapped_column(String(16))
     # when to look again; also the lease of the process that works on it
     next_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

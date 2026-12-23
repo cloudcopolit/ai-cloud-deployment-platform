@@ -12,9 +12,9 @@ from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.alerts import box, send, tell
+from app.alerts import send, tell
 from app.alerts.kinds import TOPICS, Topic
-from app.core import audit
+from app.core import audit, box
 from app.core.config import settings
 from app.core.errors import BadRequest, Forbidden, NotFound, ServiceUnavailable, UpstreamError
 from app.core.permissions import Permission, access_to, require
@@ -77,14 +77,17 @@ def available() -> list[ChannelKind]:
 
 def list_channels(db: Session, team_id: uuid.UUID, user: User) -> ChannelsRead:
     """Everybody sees where news goes, never the address itself."""
-    require(db, user, team_id, "view")
-    rows = db.scalars(
-        select(NotificationChannel)
-        .where(NotificationChannel.team_id == team_id, NotificationChannel.removed_at.is_(None))
-        .order_by(NotificationChannel.created_at)
+    whole = "team" in require(db, user, team_id).permissions
+    query = select(NotificationChannel).where(
+        NotificationChannel.team_id == team_id, NotificationChannel.removed_at.is_(None)
     )
+    if not whole:  # somebody of one client has their own e-mail
+        query = query.where(NotificationChannel.user_id == user.id)
+    rows = db.scalars(query.order_by(NotificationChannel.created_at))
+    possible = available()
     return ChannelsRead(
-        channels=[ChannelRead.model_validate(row) for row in rows], available=available()
+        channels=[ChannelRead.model_validate(row) for row in rows],
+        available=possible if whole else [kind for kind in possible if kind == "EMAIL"],
     )
 
 
@@ -100,6 +103,7 @@ def _allowed_to_add(
         project = db.get(Project, project_id)
         if project is None or project.team_id != team_id or project.status != "ACTIVE":
             raise NotFound("Project not found.")
+        access_to(db, user, team_id, project_id=project.id)
     there = db.scalars(
         select(NotificationChannel).where(
             NotificationChannel.team_id == team_id, NotificationChannel.removed_at.is_(None)

@@ -5,6 +5,9 @@ import { ThemeProvider } from '@/components/app/theme'
 import { Toaster } from '@/components/ui/sonner'
 import { FONTS } from '@/lib/fonts'
 import { SITE, SITE_URL } from '@/lib/site'
+import { ArabicTexts } from '@/lib/text/arabic-texts'
+import { LANGUAGES } from '@/lib/text/language'
+import { getText } from '@/lib/text/server'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -23,11 +26,12 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get('x-nonce') ?? undefined
+  const { language } = await getText()
   return (
-    <html lang="en" suppressHydrationWarning className={FONTS}>
+    <html lang={language} dir={LANGUAGES[language].direction} suppressHydrationWarning className={FONTS}>
       <body className="min-h-screen bg-background antialiased">
         <ThemeProvider nonce={nonce}>
-          {children}
+          {language === 'ar' ? <ArabicTexts>{children}</ArabicTexts> : children}
           <Toaster />
         </ThemeProvider>
       </body>

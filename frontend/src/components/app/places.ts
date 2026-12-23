@@ -16,6 +16,11 @@ export function placesOf(pathname: string, projects: Project[]): Place[] {
   const [area = '', id, part, item, ...rest] = pathname.split('/').filter(Boolean)
   if (area === 'team' && part) {
     const team = { label: PAGES.team, href: `/team/${id}` }
+    if (part === 'clients') {
+      const clients = { label: 'Clients', href: `/team/${id}?tab=clients` }
+      if (!rest.length) return [team, clients, { label: 'Client' }]
+      return [team, clients, { label: 'Client', href: `/team/${id}/clients/${item}` }, { label: 'Report' }]
+    }
     if (part !== 'invoices') return [team, { label: 'Close the team' }]
     return [team, { label: 'Billing', href: `/team/${id}?tab=billing` }, { label: 'Invoice' }]
   }
@@ -36,6 +41,7 @@ export function placesOf(pathname: string, projects: Project[]): Place[] {
     const repository = { label: 'Repository', href: rest.length ? `${home}/repositories/${item}` : undefined }
     return rest.length ? [...start, repository, { label: 'Analysis' }] : [...start, repository]
   }
+  if (part === 'handover') return [...start, { label: 'Handover' }]
   if (part === 'architectures') return [...start, { label: `Design, version ${rest[1] ?? ''}` }]
   return start
 }

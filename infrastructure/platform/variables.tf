@@ -75,7 +75,7 @@ variable "settings" {
   description = "Further settings of the API, the workers and the runners (backend/app/core/config.py). Never a secret."
 
   validation {
-    condition     = alltrue([for name in keys(var.settings) : !can(regex("(SECRET|PASSWORD|_KEY$|TOKEN|DATABASE_URL)", name)) || name == "AGENT_SIGNING_PUBLIC_KEY"])
+    condition     = alltrue([for name in keys(var.settings) : !can(regex("(SECRET|PASSWORD|_KEY$|TOKEN|DATABASE_URL)", name)) || name == "PROGRAMS_PUBLIC_KEY"])
     error_message = "Secrets belong into the secret of the applications, not here."
   }
 }
@@ -118,6 +118,12 @@ variable "permissions_boundary_arn" {
 variable "app_secret_arn" {
   type        = string
   description = "Secret with the keys of other services (output of ./bootstrap). A person fills it; the values never pass through here."
+}
+
+variable "server_keys" {
+  type        = list(string)
+  default     = []
+  description = "ARNs of the keys that sign orders for customers' servers, the newest first (output of ./bootstrap). Without one, servers cannot be connected."
 }
 
 variable "seals_bucket" {

@@ -33,11 +33,21 @@ locals {
         Effect   = "Allow"
         Action   = "s3:PutObject"
         Resource = "arn:aws:s3:::${var.seals_bucket}/seals/*"
+        }], length(var.server_keys) == 0 ? [] : [{
+        # customers' servers obey these keys: only the runner may use them, and nobody can read them
+        Effect   = "Allow"
+        Action   = ["kms:GetPublicKey", "kms:Sign"]
+        Resource = var.server_keys
     }])
   }
 }
 
 data "aws_caller_identity" "this" {}
+
+data "aws_kms_public_key" "servers" {
+  count  = length(var.server_keys) == 0 ? 0 : 1
+  key_id = var.server_keys[0]
+}
 
 # ECS itself: pull images, read the secrets above, write logs. No container can use it.
 resource "aws_iam_role" "execution" {

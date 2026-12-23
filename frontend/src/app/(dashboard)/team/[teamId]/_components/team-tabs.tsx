@@ -10,18 +10,24 @@ import type {
   AuditPage,
   Billing,
   Channels,
+  Client,
+  CodeAccess,
   Invitation,
   Project,
   RoleException,
+  ConnectedApps,
   Support,
   Team,
   TeamMember
 } from '@/lib/api/schemas'
 import { may } from '@/lib/permissions'
+import { AppsPanel } from './apps-panel'
 import { AssistantPanel } from './assistant-panel'
 import { AuditPanel } from './audit-panel'
 import { BillingPanel } from './billing-panel'
+import { ClientsPanel } from './clients-panel'
 import { ExceptionsPanel } from './exceptions-panel'
+import { GitLabPanel } from './gitlab-panel'
 import { InvitationsPanel } from './invitations-panel'
 import { MembersPanel } from './members-panel'
 import { NotificationsPanel } from './notifications-panel'
@@ -32,6 +38,8 @@ export function TeamTabs({
   team,
   myId,
   members,
+  clients,
+  inviteTo,
   tokens,
   invitations,
   exceptions,
@@ -39,6 +47,8 @@ export function TeamTabs({
   channels,
   billing,
   support,
+  connected,
+  gitlab,
   audit,
   actions,
   initialTab
@@ -46,6 +56,10 @@ export function TeamTabs({
   team: Team
   myId: string
   members: TeamMember[]
+  /** null: this person was invited to one of them */
+  clients: Client[] | null
+  /** the client whose page led here to invite somebody */
+  inviteTo: string
   tokens: ApiToken[]
   invitations: Invitation[]
   exceptions: RoleException[]
@@ -53,6 +67,8 @@ export function TeamTabs({
   channels: Channels | null
   billing: Billing | null
   support: Support | null
+  connected: ConnectedApps | null
+  gitlab: CodeAccess | null
   audit: AuditPage | null
   actions: string[]
   initialTab: string
@@ -66,6 +82,7 @@ export function TeamTabs({
     <Tabs defaultValue={initialTab} onValueChange={remember}>
       <TabsList aria-label="Parts of this team">
         <TabsTrigger value="members">Members</TabsTrigger>
+        {clients && (clients.length || may(team, 'environments')) ? <TabsTrigger value="clients">Clients</TabsTrigger> : null}
         <TabsTrigger value="notifications">Notifications</TabsTrigger>
         <TabsTrigger value="tokens">API tokens</TabsTrigger>
         <TabsTrigger value="assistant">Assistant</TabsTrigger>
@@ -73,9 +90,10 @@ export function TeamTabs({
         {audit ? <TabsTrigger value="audit">Audit log</TabsTrigger> : null}
       </TabsList>
       <TabsContent value="members" className="space-y-8">
-        <MembersPanel team={team} myId={myId} members={members} />
-        {manages ? <InvitationsPanel team={team} invitations={invitations} /> : null}
+        <MembersPanel team={team} myId={myId} members={members} clients={clients ?? []} />
+        {manages ? <InvitationsPanel team={team} invitations={invitations} clients={clients ?? []} inviteTo={inviteTo} /> : null}
         {manages ? <ExceptionsPanel teamId={team.id} members={members} projects={projects} exceptions={exceptions} /> : null}
+        {gitlab ? <GitLabPanel team={team} gitlab={gitlab} /> : null}
         {support ? <SupportPanel team={team} support={support} /> : null}
         {may(team, 'own') ? (
           <p className="flex flex-wrap items-center justify-between gap-4 border-t pt-5 text-sm text-muted-foreground">
@@ -86,6 +104,11 @@ export function TeamTabs({
           </p>
         ) : null}
       </TabsContent>
+      {clients ? (
+        <TabsContent value="clients">
+          <ClientsPanel team={team} clients={clients} />
+        </TabsContent>
+      ) : null}
       <TabsContent value="notifications">
         {channels ? (
           <NotificationsPanel team={team} myId={myId} projects={projects} data={channels} />
@@ -96,8 +119,9 @@ export function TeamTabs({
       <TabsContent value="tokens">
         <TokensPanel teamId={team.id} myId={myId} tokens={tokens} />
       </TabsContent>
-      <TabsContent value="assistant">
+      <TabsContent value="assistant" className="space-y-6">
         <AssistantPanel team={team} />
+        {connected ? <AppsPanel team={team} connected={connected} /> : null}
       </TabsContent>
       {billing ? (
         <TabsContent value="billing">

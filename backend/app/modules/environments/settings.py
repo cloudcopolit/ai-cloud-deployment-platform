@@ -113,6 +113,9 @@ class EnvironmentSettings(ServiceSize):
     database: DatabaseSettings
     cache: CacheSettings
     alerts: AlertSettings = Field(default_factory=AlertSettings)
+    # on a server of the team: start more copies of a busy service, up to the most, and stop them
+    # when it is quiet. On AWS that is always so
+    grows: bool = False
 
     @field_validator("allowed_cidrs")
     @classmethod

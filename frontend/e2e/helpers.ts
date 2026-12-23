@@ -61,8 +61,8 @@ export async function openRepository(page: Page, fullName: string) {
 export async function askForRepository(page: Page, fullName: string) {
   const more = page.getByText('Connect another repository')
   if (await more.count()) await more.click()
-  await page.getByLabel('GitHub repository URL').fill(`https://github.com/${fullName}`)
-  await page.getByRole('button', { name: 'Connect' }).click()
+  await page.getByLabel('Repository address').fill(`https://github.com/${fullName}`)
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
 }
 
 /** A form field of the page on screen. Next.js keeps earlier pages in the document, hidden. */

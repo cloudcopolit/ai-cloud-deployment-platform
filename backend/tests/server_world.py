@@ -9,7 +9,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from fastapi.testclient import TestClient
 
@@ -37,12 +39,21 @@ def b64(raw: bytes) -> str:
     return base64.b64encode(raw).decode()
 
 
+def check_signature(public_key: str, signature: str, about: str, text: str) -> None:
+    """Like go/internal/agent/identity.go."""
+    key = serialization.load_der_public_key(base64.b64decode(public_key))
+    assert isinstance(key, ec.EllipticCurvePublicKey)
+    said = f"cloudpilot {about} 1\n{text}".encode()
+    key.verify(base64.b64decode(signature), said, ec.ECDSA(hashes.SHA384()))
+
+
 @dataclass
 class Agent:
     client: TestClient
     identity: Ed25519PrivateKey = field(default_factory=Ed25519PrivateKey.generate)
     sealing: X25519PrivateKey = field(default_factory=X25519PrivateKey.generate)
     server_id: str = ""
+    trusts: str = ""  # the key of CloudPilot
     facts: dict[str, Any] = field(default_factory=lambda: dict(FACTS))
 
     def join(self, token: str, status: int = 200) -> dict[str, Any]:
@@ -57,6 +68,7 @@ class Agent:
         assert answer.status_code == status, answer.text
         if status == 200:
             self.server_id = answer.json()["server_id"]
+            self.trusts = answer.json()["signing_key"]
         return dict(answer.json())
 
     def call(
@@ -79,18 +91,23 @@ class Agent:
         assert answer.status_code == status, answer.text
         return answer
 
-    def ask(self, facts: dict[str, Any] | None = None) -> dict[str, Any]:
-        body = {"version": "0.1.0"} | ({"facts": facts} if facts else {})
-        return dict(self.call("POST", "/agent/v1/work", body).json())
+    def ask(self, **news: Any) -> dict[str, Any]:
+        """Say hello, with new facts or a new state, and hear what there is to do."""
+        body = {"version": "0.1.0", "trusts": signing.name_of(self.trusts)} | news
+        answer = dict(self.call("POST", "/agent/v1/work", body).json())
+        if follows := answer["handover"]:
+            check_signature(self.trusts, follows["signature"], "key", follows["public_key"])
+            self.trusts = follows["public_key"]
+        return answer
 
     def order(self) -> dict[str, Any]:
         """The next order, after checking CloudPilot's signature like the real agent."""
         found = self.ask()["order"]
         assert found is not None
-        public = Ed25519PublicKey.from_public_bytes(
-            base64.b64decode(settings.agent_signing_public_key or "")
+        assert self.trusts
+        check_signature(
+            self.trusts, found["signatures"][signing.name_of(self.trusts)], "order", found["body"]
         )
-        public.verify(base64.b64decode(found["signature"]), found["body"].encode())
         order: dict[str, Any] = json.loads(found["body"])
         assert order["server_id"] == self.server_id
         return order

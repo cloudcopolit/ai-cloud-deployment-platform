@@ -33,7 +33,7 @@ code + Alembic migrations → backend README → ERD → AI brief → this folde
 5. **Never log or prompt secrets** (tokens, cookies, env values, repo content). Env var **names** only.
 6. **LLMs never authorize AWS actions.** Deployment/healing requires a recorded human approval. `ArchitecturePlan.requires_human_approval` stays `Literal[True]`.
 7. **Never store** source code, AWS keys, GitHub OAuth tokens, Terraform state, or time-series metrics in PostgreSQL.
-8. **DB:** UUID PKs, `TIMESTAMPTZ`, `VARCHAR`+`CHECK` (no native enums), every FK `ON DELETE RESTRICT`, archive instead of delete, constraint names `pk_/fk_/uq_/ix_/ck_`, one Alembic revision per domain. Never edit an applied migration.
+8. **DB:** UUID PKs, `TIMESTAMPTZ`, `VARCHAR`+`CHECK` (no native enums), every FK `ON DELETE RESTRICT`, archive instead of delete, constraint names `pk_/fk_/uq_/ix_/ck_`, one Alembic revision per domain. Never edit an applied migration. A new table says whose it is in `app/db/tenancy.py`, and its migration makes the policy `own_teams` (ADR-081); a question about all teams in a request of a person stands inside `beyond_own_teams(db, "why")`.
 9. **Tenant scoping:** every query on team-owned data goes through the scoped getters; other teams' objects → 404.
 10. **Long work = job:** `POST` returns 202 + id; the worker runs it; clients poll `GET`.
 11. **No new infrastructure** (Redis, Celery, S3…) unless a Proposed ADR is accepted.

@@ -93,7 +93,7 @@ async function NewDeployment({ params, searchParams }: { params: Params; searchP
   if (!context.ok) return <ErrorState failure={context} />
   if (!environments.ok) return <ErrorState failure={environments} />
   const plan = ArchitecturePlanSchema.safeParse(version.data.architecture_data)
-  const places = await teamPlaces(context.data.project.team_id)
+  const places = await teamPlaces(context.data.project.team_id, context.data.project.client_id)
 
   return (
     <>

@@ -9,13 +9,14 @@ import { z } from 'zod'
 import { ConfirmAction } from '@/components/app/confirm-action'
 import { Disclosure } from '@/components/app/disclosure'
 import { Field } from '@/components/app/field'
+import { OnlyFor } from '@/components/app/only-for'
 import { ErrorState } from '@/components/app/states'
 import { StatusBadge } from '@/components/app/status-badge'
 import { Time } from '@/components/app/time'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { apiFetch } from '@/lib/api/client'
-import type { ApiFailure } from '@/lib/api/result'
+import { dataOf, type ApiFailure } from '@/lib/api/result'
 import { InstallCommandSchema, ServerSchema, type InstallCommand, type Server } from '@/lib/api/schemas'
 import { usePoll } from '@/lib/use-poll'
 import { CommandToRun } from './command-to-run'
@@ -47,11 +48,12 @@ function Facts({ server }: { server: Server }) {
   )
 }
 
-export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: boolean }) {
+export function ServerCard({ initial, client, canAdmin }: { initial: Server; client: string | null; canAdmin: boolean }) {
   const router = useRouter()
   const [server, setServer] = useState(initial)
   const [command, setCommand] = useState<InstallCommand | null>(null)
   const [address, setAddress] = useState(initial.address ?? '')
+  const [inner, setInner] = useState(initial.inner_address ?? '')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const path = `/servers/${server.id}`
@@ -77,7 +79,7 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
     const result = await apiFetch(to, schema, { method, body })
     setBusy(false)
     if (!result.ok) setFailure(result)
-    return result.ok ? result.data : null
+    return dataOf(result)
   }
 
   return (
@@ -97,7 +99,14 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
           <code className="text-xs">systemctl status cloudpilot-agent</code> says more.
         </p>
       ) : null}
+      <OnlyFor client={client} />
       <Facts server={server} />
+      {server.newer_agent ? (
+        <p className="text-sm">
+          Agent {server.newer_agent} is out; this server runs {server.agent_version}. To update, run{' '}
+          <code className="text-xs">sudo cloudpilot-agent update</code> on it. What runs there goes on running.
+        </p>
+      ) : null}
       {server.problems.length ? (
         <ul className="space-y-1 text-sm">
           {server.problems.map((problem) => (
@@ -116,6 +125,7 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
               <Link href={`/projects/${e.project_id}/environments/${e.id}`} className="underline underline-offset-4">
                 {e.project_name} / {e.name}
               </Link>
+              {e.main ? '' : ' (copies)'}
             </span>
           ))}
         </p>
@@ -129,9 +139,10 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
               className="flex flex-wrap items-end gap-2"
               onSubmit={(event) => {
                 event.preventDefault()
-                void act('PATCH', path, ServerSchema, { address: address.trim() || null }).then(
-                  (changed) => changed && setServer(changed)
-                )
+                void act('PATCH', path, ServerSchema, {
+                  address: address.trim() || null,
+                  inner_address: inner.trim() || null
+                }).then((changed) => changed && setServer(changed))
               }}
             >
               <Field label="Public IP address" className="min-w-48 flex-1">
@@ -142,6 +153,17 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
                     value={address}
                     placeholder="The address its calls come from"
                     onChange={(event) => setAddress(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="Address for your other servers" optional className="min-w-48 flex-1">
+                {(control) => (
+                  <Input
+                    {...control}
+                    className="font-mono"
+                    value={inner}
+                    placeholder="In a private network, 10.0.0.5"
+                    onChange={(event) => setInner(event.target.value)}
                   />
                 )}
               </Field>

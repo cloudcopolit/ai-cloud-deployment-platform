@@ -24,8 +24,9 @@ A new environment is private: only the addresses you list can open it. Choose **
 - **Protected**: it cannot be destroyed until an owner lifts the protection.
 - **Restricted**: only admins, owners and people with a role in this environment see its variables, logs and details.
 - **Two people**: whoever asks for a deployment cannot approve it.
+- **A second factor**: only somebody who signed in through GitHub or GitLab with two-factor authentication can approve or destroy. Tokens cannot. If the page of a plan says that yours is missing, turn it on there, sign out here and sign in again.
 
-Production starts protected. The others are off until somebody turns them on. Only an owner can turn off a protection or the rule of two people.
+Production starts protected. The others are off until somebody turns them on. Only an owner can turn off a protection, the rule of two people or the second factor.
 
 ## Destroy an environment
 

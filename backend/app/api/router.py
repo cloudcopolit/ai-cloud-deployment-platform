@@ -4,17 +4,21 @@ from app.modules.advice.router import router as advice_router
 from app.modules.agent.router import router as agent_router
 from app.modules.alerts.router import router as alerts_router
 from app.modules.analysis.router import router as analysis_router
+from app.modules.apps.router import router as apps_router
 from app.modules.architectures.router import router as architectures_router
 from app.modules.assistant.router import router as assistant_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.aws_accounts.router import router as aws_accounts_router
 from app.modules.billing.router import router as billing_router
+from app.modules.clients.router import router as clients_router
+from app.modules.code.router import router as code_router
 from app.modules.delivery.router import router as delivery_router
 from app.modules.deployments.router import router as deployments_router
 from app.modules.environments.router import router as environments_router
 from app.modules.guide.router import router as guide_router
 from app.modules.hours.router import router as hours_router
+from app.modules.mcp.router import router as mcp_router
 from app.modules.observe.router import router as observe_router
 from app.modules.overview.router import router as overview_router
 from app.modules.pipelines.router import router as pipelines_router
@@ -35,7 +39,9 @@ api_router.include_router(tokens_router)
 api_router.include_router(audit_router)
 api_router.include_router(overview_router)
 api_router.include_router(projects_router)
+api_router.include_router(clients_router)
 api_router.include_router(repositories_router)
+api_router.include_router(code_router)
 api_router.include_router(analysis_router)
 api_router.include_router(architectures_router)
 api_router.include_router(aws_accounts_router)
@@ -49,6 +55,8 @@ api_router.include_router(billing_router)
 api_router.include_router(support_router)
 api_router.include_router(status_router)
 api_router.include_router(advice_router)
+api_router.include_router(apps_router)
+api_router.include_router(mcp_router)
 api_router.include_router(deployments_router)
 api_router.include_router(observe_router)
 api_router.include_router(alerts_router)

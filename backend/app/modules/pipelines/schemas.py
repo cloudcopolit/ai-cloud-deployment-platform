@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.integrations.code import Host
+
 
 class TrustCreate(BaseModel):
     """Runs of this repository on this branch or tag may deploy to the environment."""
@@ -14,15 +16,16 @@ class TrustCreate(BaseModel):
     ref: str = Field(
         max_length=255, pattern=r"^refs/(heads|tags)/[A-Za-z0-9._/\-]*[A-Za-z0-9._\-*]$"
     )
-    # the environment on GitHub that the job has to name
-    github_environment: str | None = Field(None, min_length=1, max_length=255)
+    # the environment there that the job has to name
+    job_environment: str | None = Field(None, min_length=1, max_length=255)
 
 
 class TrustRead(BaseModel):
     id: UUID
+    host: Host
     repository: str
     ref: str
-    github_environment: str | None = None
+    job_environment: str | None = None
     # it acts for this person, as long as they may deploy here
     created_by_name: str | None = None
     created_at: datetime
@@ -31,6 +34,7 @@ class TrustRead(BaseModel):
 
 class PipelineRepository(BaseModel):
     id: UUID
+    host: Host
     name: str
     default_branch: str
 
@@ -46,7 +50,7 @@ class PipelinesRead(BaseModel):
 class PipelineSignIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    token: str = Field(min_length=20, max_length=8000)  # GitHub's, for this address
+    token: str = Field(min_length=20, max_length=8000)  # GitHub's or GitLab's, for this address
     # project/environment, or its id; needed when a run may deploy to more than one
     environment: str | None = Field(None, max_length=200)
 

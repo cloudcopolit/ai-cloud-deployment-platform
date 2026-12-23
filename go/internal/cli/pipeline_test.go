@@ -45,6 +45,18 @@ func TestAJobOnGitHubNeedsNoToken(t *testing.T) {
 	}
 }
 
+func TestAJobOnGitLabBringsWhatGitLabSigned(t *testing.T) {
+	w := newWorld(t)
+	delete(w.env, "CLOUDPILOT_TOKEN")
+	w.env["CLOUDPILOT_ID_TOKEN"] = "signed-by-gitlab"
+	w.answers["POST /pipelines/sign-in"] = []any{m{"token": "cpt_one_hour"}}
+	w.answers["POST /environments/"+staging+"/deliveries"] = []any{m{"id": delivery, "commit_sha": sha, "branch": "main", "commit_message": "Faster"}}
+	w.expect(0, "", "goes to staging", "deploy", "demo-shop/staging", "--no-wait")
+	if got := w.sent("POST /pipelines/sign-in"); len(got) != 1 || !strings.Contains(got[0], "signed-by-gitlab") {
+		t.Error(got)
+	}
+}
+
 func TestAJobThatCannotSayWhoItIs(t *testing.T) {
 	w := newWorld(t)
 	github(t, w, 200, m{})

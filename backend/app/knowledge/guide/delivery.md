@@ -9,7 +9,7 @@ Under **New code** an environment can follow a branch. A new commit is analyzed 
 
 ## Wait for your own tests
 
-CloudPilot does not run your tests; your repository does, with GitHub Actions or another tool that reports to GitHub. The environment can wait for all checks of the commit or for the ones you name. When one fails, nothing is deployed. After two hours of waiting it gives up.
+CloudPilot does not run your tests; your repository does, with GitHub Actions, GitLab CI or another tool that reports there. The environment can wait for all checks of the commit or for the ones you name. When one fails, nothing is deployed. After two hours of waiting it gives up.
 
 ## What may go live without a look
 
@@ -23,13 +23,13 @@ The permission is given by an admin or owner and ends when that person no longer
 
 The environment can go back to the release before by itself. This is a setting as well.
 
-## Status on GitHub
+## Status on GitHub or GitLab
 
-Each delivery appears as a deployment on the repository's page on GitHub, with a link to CloudPilot. The GitHub App needs the right to write deployments for this.
+Each delivery appears as a deployment on the repository's page there, with a link to CloudPilot. The GitHub App needs the right to write deployments for this. At GitLab, the member who connected it has to allow it: **Members and access**, then **Allow more or less, or renew it**.
 
 ## A copy for each pull request
 
-Under **New code**, an admin can turn on copies for pull requests. Each open pull request then gets a small environment of its own, with an empty database, so that people can try the change before it is merged. GitHub shows its address on the pull request.
+Under **New code**, an admin can turn on copies for pull requests, which GitLab calls merge requests. Each open one then gets a small environment of its own, with an empty database, so that people can try the change before it is merged. GitHub and GitLab show its address on it.
 
 - It is made from one environment: the same place, the same design, the same people may open it, the plain variables of today. Its settings and variables are changed there, never in the copy.
 - It is as small as possible and has a budget. On AWS a copy costs one to two dollars a day, and its first release takes a while, because AWS makes a database and a network for it. On your own server it costs nothing and shares the memory.

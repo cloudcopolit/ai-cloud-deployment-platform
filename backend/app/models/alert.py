@@ -104,7 +104,7 @@ class NotificationChannel(UUIDPrimaryKeyMixin, Base):
         ForeignKey("projects.id", ondelete="RESTRICT"), index=True
     )
     topics: Mapped[list[str]] = mapped_column(JSONB)
-    # address and signing key, encrypted (app.alerts.box); never shown again
+    # address and signing key, encrypted (app.core.box); never shown again
     sealed: Mapped[str | None] = mapped_column(Text)
     last_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(String(300))

@@ -28,7 +28,7 @@ from app.modules.environments.service import put_away
 from app.modules.teams.limits import check_environment
 
 
-def _kept(db: Session, environment: Environment) -> list[str]:
+def kept_of(db: Session, environment: Environment) -> list[str]:
     """Where its owner finds what they need to go on alone."""
     if (server := server_of(db, environment)) is not None:
         return [
@@ -61,7 +61,7 @@ def _read(db: Session, environment: Environment) -> DetachedRead:
         id=environment.id,
         name=environment.name,
         detached_at=environment.detached_at,
-        kept=_kept(db, environment),
+        kept=kept_of(db, environment),
     )
 
 

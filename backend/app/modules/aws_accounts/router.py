@@ -8,6 +8,7 @@ from app.modules.aws_accounts import service
 from app.modules.aws_accounts.schemas import (
     AWSAccountConnectRequest,
     AWSAccountRead,
+    AWSAccountUpdate,
     EgressIpRead,
     OnboardingRead,
 )
@@ -33,6 +34,13 @@ def connect_aws_account_to_team(
 @router.get("/teams/{team_id}/aws-accounts", response_model=list[AWSAccountRead])
 def get_team_aws_accounts(team_id: UUID, db: DbSession, user: CurrentUser) -> list[AWSAccountRead]:
     return service.list_team_aws_accounts(db, team_id, user)
+
+
+@router.patch("/aws-accounts/{account_id}", response_model=AWSAccountRead)
+def update_aws_account(
+    account_id: UUID, data: AWSAccountUpdate, db: DbSession, user: CurrentUser, request: Request
+) -> AWSAccountRead:
+    return service.update_aws_account(db, account_id, user, data, request)
 
 
 @router.get("/aws-accounts/{account_id}/onboarding", response_model=OnboardingRead)

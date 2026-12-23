@@ -19,7 +19,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.alerts import box
+from app.core import box
 from app.core.config import settings
 from app.core.errors import CloudPilotError
 from app.core.permissions import access_to

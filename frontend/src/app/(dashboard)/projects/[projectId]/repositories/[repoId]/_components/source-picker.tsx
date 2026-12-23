@@ -16,13 +16,15 @@ import { AnalysisJobSchema, BranchSchema, CommitSchema, RepositorySchema, type B
 import { commitTitle, shortSha } from '@/lib/format'
 
 type Props = {
+  /** what people call the place where it lives */
+  host: string
   repoId: string
   projectId: string
   branches: Branch[]
   canAdmin: boolean
 }
 
-export function SourcePicker({ repoId, projectId, branches: initialBranches, canAdmin }: Props) {
+export function SourcePicker({ host, repoId, projectId, branches: initialBranches, canAdmin }: Props) {
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
@@ -57,7 +59,7 @@ export function SourcePicker({ repoId, projectId, branches: initialBranches, can
     const controller = new AbortController()
     const url = (refresh: boolean) =>
       `/repositories/${repoId}/commits?branch=${encodeURIComponent(branch)}&refresh=${refresh}&limit=20`
-    // Cached commits first; GitHub only when nothing is cached or the user asked to sync.
+    // Cached commits first; the host only when nothing is cached or the user asked to sync.
     // Anonymous GitHub access allows 60 API requests per hour.
     const load = async () => {
       let res = await apiFetch(url(refreshKey > 0), CommitSchema.array(), { signal: controller.signal })
@@ -87,7 +89,7 @@ export function SourcePicker({ repoId, projectId, branches: initialBranches, can
       if (list.ok) setBranches(list.data)
       setCommits(null)
       setRefreshKey((k) => k + 1)
-      setNotice(`Read ${res.data.branch_count} branches and the latest commits from GitHub.`)
+      setNotice(`Read ${res.data.branch_count} branches and the latest commits from ${host}.`)
       router.refresh()
     } else {
       setFailure(res)
@@ -154,7 +156,7 @@ export function SourcePicker({ repoId, projectId, branches: initialBranches, can
         </Field>
         <Button type="button" variant="outline" onClick={() => void sync()} disabled={syncing}>
           <RefreshCw className={`size-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden />
-          {syncing ? 'Reading GitHub…' : 'Read GitHub again'}
+          {syncing ? `Reading ${host}…` : `Read ${host} again`}
         </Button>
         {canAdmin && branch !== deployment ? (
           <Button type="button" variant="outline" onClick={() => void makeDeploymentBranch()}>

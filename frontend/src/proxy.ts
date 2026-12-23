@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { pageOfOurs } from '@/lib/return-to'
+import { asLanguage, hasArabic, inLanguage, LANGUAGE_COOKIE, readAddress, type Language } from '@/lib/text/language'
 
 const PROTECTED = ['/dashboard', '/projects', '/agents', '/aws', '/servers', '/account', '/team']
 const API = new URL(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000').origin
@@ -27,27 +28,47 @@ function policy(nonce: string): string {
 
 const isUnder = (path: string, area: string) => path === area || path.startsWith(`${area}/`)
 
+/** Pages people are sent to without choosing a language: they open in the one they read last. */
+const SENT_TO = ['/login', '/invite']
+
+function remember(response: NextResponse, request: NextRequest, language: Language): NextResponse {
+  if (asLanguage(request.cookies.get(LANGUAGE_COOKIE)?.value) !== language)
+    response.cookies.set(LANGUAGE_COOKIE, language, { path: '/', maxAge: 31_536_000, sameSite: 'lax' })
+  return response
+}
+
 export function proxy(request: NextRequest) {
   const { pathname, search, searchParams } = request.nextUrl
+  const { language, path } = readAddress(pathname)
+  const last = asLanguage(request.cookies.get(LANGUAGE_COOKIE)?.value)
   const hasKey = request.cookies.has('access_token')
 
-  if (!hasKey && PROTECTED.some((area) => isUnder(pathname, area))) {
-    const signIn = new URL('/login', request.url)
-    signIn.searchParams.set('next', pathname + search)
+  // a page without Arabic has one address
+  if (language === 'ar' && !hasArabic(path)) return NextResponse.redirect(new URL(path + search, request.url))
+  if (!hasKey && PROTECTED.some((area) => isUnder(path, area))) {
+    const signIn = new URL(inLanguage(last, '/login'), request.url)
+    signIn.searchParams.set('next', path + search)
     return NextResponse.redirect(signIn)
   }
-  if (hasKey && pathname === '/login') {
+  if (hasKey && path === '/login') {
     return NextResponse.redirect(new URL(pageOfOurs(searchParams.get('next')), request.url))
+  }
+  if (language === 'en' && last === 'ar' && SENT_TO.includes(path) && searchParams.get('language') !== 'en') {
+    return NextResponse.redirect(new URL(inLanguage('ar', path + search), request.url))
   }
 
   const nonce = btoa(crypto.randomUUID())
   const headers = new Headers(request.headers)
   headers.set('x-nonce', nonce)
-  headers.set('x-page', pathname + search)
+  headers.set('x-page', path + search)
+  headers.set('x-language', language)
   headers.set('Content-Security-Policy', policy(nonce))
-  const response = NextResponse.next({ request: { headers } })
+  const response =
+    language === 'ar'
+      ? NextResponse.rewrite(new URL(path + search, request.url), { request: { headers } })
+      : NextResponse.next({ request: { headers } })
   response.headers.set('Content-Security-Policy', policy(nonce))
-  return response
+  return hasArabic(path) ? remember(response, request, language) : response
 }
 
 export const config = {

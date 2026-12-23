@@ -59,6 +59,8 @@ class Greeting(_Strict):
     """Sent with every look for work."""
 
     version: str = Field(max_length=32)
+    # name of the key that orders have to be signed with
+    trusts: str = Field(pattern=r"^[0-9a-f]{16}$")
     # only when they changed, and once an hour
     facts: Facts | None = None
     # once a minute, when the agent has looked long enough
@@ -67,6 +69,15 @@ class Greeting(_Strict):
 
 class Order(BaseModel):
     body: str
+    signatures: dict[str, str]
+
+
+class Handover(BaseModel):
+    """The next key of CloudPilot, signed with the one the server trusts now."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    public_key: str
     signature: str
 
 
@@ -83,13 +94,30 @@ class Asked(BaseModel):
 
 
 class Next(Asked):
+    handover: Handover | None = None  # to be followed before the order is read
     order: Order | None = None
     # when to ask again
     seconds: int
 
 
+class Program(BaseModel):
+    """The agent that is published now. The agent believes its signature, not this answer."""
+
+    version: str
+    folder: str
+
+
 class StepReport(_Strict):
-    step: Literal["APPLY", "BUILD", "RELEASE", "ROLLOUT", "HEALTH_CHECK", "DESTROY", "VERIFY_CLEAN"]
+    step: Literal[
+        "APPLY",
+        "BUILD",
+        "RELEASE",
+        "ROLLOUT",
+        "SERVERS",
+        "HEALTH_CHECK",
+        "DESTROY",
+        "VERIFY_CLEAN",
+    ]
     status: Literal["RUNNING", "SUCCESS", "FAILED", "SKIPPED"]
     message: Line | None = None
     log: list[Line] = Field(default_factory=list, max_length=100)

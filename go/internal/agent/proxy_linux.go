@@ -26,6 +26,9 @@ type siteEntry struct {
 	Release string `json:"release"`
 	// port of every service that has a route
 	Ports map[string]int `json:"ports"`
+	// more copies on other servers: where the bridge leads to them, by service
+	Others map[string][]string `json:"others,omitempty"`
+	Health map[string]question `json:"health,omitempty"`
 }
 
 func entryOf(p *Plan) siteEntry {
@@ -101,11 +104,38 @@ func (s *sites) caddyfile() string {
 			default:
 				fmt.Fprintf(&b, "\t\t@path%d path %s %s/*\n\t\thandle @path%d {\n", i, path, path, i)
 			}
-			fmt.Fprintf(&b, "\t\t\treverse_proxy %s\n\t\t}\n", target)
+			b.WriteString(entry.lead(route.Service, target))
 		}
 		b.WriteString("\t}\n}\n")
 	}
 	return b.String()
+}
+
+// question is how the proxy finds out whether a copy is well.
+type question struct {
+	Path   string `json:"path"`
+	Status string `json:"status"` // what a healthy one answers with: 2xx, or 3xx when it sends people on
+}
+
+// lead is how visitors get to one service. With copies on other servers they go to whoever has the
+// least to do; the proxy asks each of them how it is and leaves out who does not answer.
+func (e *siteEntry) lead(service, here string) string {
+	others := e.Others[service]
+	if len(others) == 0 {
+		return fmt.Sprintf("\t\t\treverse_proxy %s\n\t\t}\n", here)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\t\t\treverse_proxy %s %s {\n", here, strings.Join(others, " "))
+	b.WriteString("\t\t\t\tlb_policy least_conn\n\t\t\t\tlb_try_duration 10s\n\t\t\t\tfail_duration 10s\n")
+	how := e.Health[service]
+	fmt.Fprintf(&b, "\t\t\t\thealth_uri %s\n\t\t\t\thealth_status %s\n\t\t\t\thealth_interval 5s\n\t\t\t\thealth_timeout 4s\n", how.Path, how.Status)
+	// some applications answer to nothing but their own name
+	fmt.Fprintf(&b, "\t\t\t\thealth_headers {\n\t\t\t\t\tHost %s\n\t\t\t\t}\n\t\t\t}\n\t\t}\n", hostIn(e.Site.URL))
+	return b.String()
+}
+
+func hostIn(address string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(address, "https://"), "http://")
 }
 
 func (h *Host) proxyFile(s *sites) ([]byte, error) {

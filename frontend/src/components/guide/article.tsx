@@ -1,6 +1,7 @@
 import Link from 'next/link'
 
 import { Disclosure } from '@/components/app/disclosure'
+import { useText } from '#text'
 import { Prose } from './prose'
 
 export type ArticleSection = { anchor: string; heading: string; text: string; codes?: string[] }
@@ -33,15 +34,16 @@ export function Article({
   back?: { href: string; label: string }
   children?: React.ReactNode
 }) {
+  const t = useText()
   return (
     <div className="grid gap-6 lg:gap-10 lg:grid-cols-[14rem_minmax(0,1fr)]">
-      <nav aria-label="On this page" className="h-fit text-sm lg:sticky lg:top-24">
+      <nav aria-label={t('On this page')} className="h-fit text-sm lg:sticky lg:top-24">
         {back ? (
           <Link href={back.href} className="inline-flex min-h-6 items-center text-muted-foreground hover:text-foreground">
             {back.label}
           </Link>
         ) : null}
-        <Disclosure title="On this page" className="mt-1 lg:hidden">
+        <Disclosure title={t('On this page')} className="mt-1 lg:hidden">
           <Parts sections={sections} className="space-y-1.5 ps-6" />
         </Disclosure>
         <Parts sections={sections} className="mt-3 max-h-[70vh] space-y-1.5 overflow-y-auto border-s ps-3 max-lg:hidden" />

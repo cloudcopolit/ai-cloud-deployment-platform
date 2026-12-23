@@ -81,15 +81,22 @@ func (a *Agent) once(ctx context.Context) (int, error) {
 		a.sent, a.sentAt = *facts, a.host.now()
 	}
 	a.reply(ctx, answer.Questions)
+	if answer.Handover != nil { // before the order, which may be signed with the next key only
+		if err := a.host.follow(a.id, *answer.Handover); err != nil {
+			a.log.Error("the key of CloudPilot was not changed", "error", err)
+		} else {
+			a.log.Info("CloudPilot has a new key", "trusts", a.id.trusts())
+		}
+	}
 	if answer.Order != nil {
-		a.carryOut(ctx, answer.Order.Body, answer.Order.Signature)
+		a.carryOut(ctx, *answer.Order)
 	}
 	return answer.Seconds, nil
 }
 
 // Watch remembers once a minute how everything is doing, for the charts. It needs nobody's order.
 func (a *Agent) Watch(ctx context.Context) {
-	(&watcher{host: a.host}).run(ctx, func(state *State) { a.state.Store(state) })
+	(&watcher{host: a.host, tell: a.log.Info}).run(ctx, func(state *State) { a.state.Store(state) })
 }
 
 // reply answers questions next to everything else: somebody waits for them.
@@ -117,8 +124,8 @@ func (a *Agent) news(ctx context.Context) *Facts {
 }
 
 // carryOut checks an order and does it. Whatever happens, CloudPilot hears how it ended.
-func (a *Agent) carryOut(ctx context.Context, body, signature string) {
-	order, err := readOrder(a.id, body, signature, a.host.now(), a.host.wasDone)
+func (a *Agent) carryOut(ctx context.Context, sent Signed) {
+	order, err := readOrder(a.id, sent, a.host.now(), a.host.wasDone)
 	if err != nil {
 		a.log.Error("an order was refused", "error", err)
 		if order != nil && order.ID != "" { // signed, but not to be done
@@ -133,7 +140,9 @@ func (a *Agent) carryOut(ctx context.Context, body, signature string) {
 	}
 	a.log.Info("order", "kind", order.Kind, "id", order.ID)
 	alive := a.signsOfLife(ctx, order.ID)
+	a.host.busy.Lock()
 	outcome := a.do(ctx, order)
+	a.host.busy.Unlock()
 	alive()
 	a.log.Info("order ended", "id", order.ID, "ok", outcome.OK, "message", outcome.Message)
 	a.tellEnd(ctx, order.ID, outcome)
@@ -150,13 +159,17 @@ func (a *Agent) do(ctx context.Context, order *Order) Outcome {
 	if order.Kind == "DESTROY" {
 		return a.host.destroy(ctx, order.App, order.FinalBackup, tell)
 	}
-	secrets, err := a.id.openAll(order.Plan.Secrets, order.SealContext)
+	secrets := map[string]string{}
+	var err error
+	if order.Plan.isMain(a.id.ServerID) { // another server gets the values from the main one
+		secrets, err = a.id.openAll(order.Plan.Secrets, order.SealContext)
+	}
 	if err != nil {
 		tell(StepReport{Step: "APPLY", Status: "FAILED", Message: err.Error()})
 		return Outcome{Code: "SECRET_UNREADABLE", Message: err.Error()}
 	}
 	d := &deployment{
-		Host: a.host, plan: order.Plan, secrets: secrets, tell: tell,
+		Host: a.host, id: a.id, plan: order.Plan, secrets: secrets, tell: tell,
 		fetch: func(ctx context.Context) (io.ReadCloser, error) { return a.link.source(ctx, order.ID) },
 	}
 	things, err := d.deploy(ctx)

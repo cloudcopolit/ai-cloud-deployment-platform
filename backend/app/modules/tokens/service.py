@@ -5,25 +5,31 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.errors import BadRequest, NotFound
 from app.core.one_time_secrets import API_TOKEN, digest, new_secret
 from app.core.permissions import Permission, require
-from app.models import ApiToken, User
+from app.models import ApiToken, ConnectedApp, User
 from app.models.user import TokenAccess
 from app.modules.tokens.schemas import TokenCreate, TokenCreated, TokenRead
 
 MOST_PER_PERSON = 20
 NOTE_USE_EVERY = timedelta(minutes=5)
 SCOPES: dict[str, frozenset[Permission]] = {
-    "read": frozenset({"view", "details"}),
+    "read": frozenset({"view", "team", "details"}),
     "deploy": frozenset({"develop", "deploy"}),
     "variables": frozenset({"variables"}),
     "approve": frozenset({"approve"}),
+    # only of connected apps: change settings and ask for a plan. No scope of theirs approves one
+    "propose": frozenset({"deploy", "environments"}),
 }
+
+
+# keys of pipelines and of apps live for an hour, and stand on pages of their own
+_OF_PEOPLE = (ApiToken.environment_id.is_(None), ApiToken.app_id.is_(None))
 
 
 def _alive():
@@ -39,7 +45,9 @@ def sign_in(db: Session, key: str) -> User | None:
     if row is None or user is None:
         return None
     permissions = frozenset[str]().union(*(SCOPES.get(scope, frozenset()) for scope in row.scopes))
-    user.token = TokenAccess(row.id, row.team_id, permissions, row.name, row.environment_id)
+    user.token = TokenAccess(
+        row.id, row.team_id, permissions, row.name, row.environment_id, app=row.app_id is not None
+    )
     now = datetime.now(UTC)
     if row.last_used_at is None or now - row.last_used_at > NOTE_USE_EVERY:
         row.last_used_at = now
@@ -59,8 +67,7 @@ def list_tokens(db: Session, team_id: UUID, user: User) -> list[TokenRead]:
         _alive()
         .add_columns(User)
         .join(User, User.id == ApiToken.user_id)
-        # a key of a pipeline lives for an hour, and the audit log knows about it
-        .where(ApiToken.team_id == team_id, ApiToken.environment_id.is_(None))
+        .where(ApiToken.team_id == team_id, *_OF_PEOPLE)
         .order_by(ApiToken.created_at.desc())
     )
     if "members" not in access.permissions:
@@ -76,7 +83,7 @@ def create_token(
         _alive().where(
             ApiToken.team_id == team_id,
             ApiToken.user_id == user.id,
-            ApiToken.environment_id.is_(None),
+            *_OF_PEOPLE,
         )
     ).all()
     if len(mine) >= MOST_PER_PERSON:
@@ -106,6 +113,18 @@ def create_token(
     db.commit()
     db.refresh(row)
     return TokenCreated(**_read(row, user).model_dump(), token=key)
+
+
+def end_all(db: Session, *, team_id: UUID | None = None, user_id: UUID | None = None) -> None:
+    """Everything that acts for a person or in a team without them: tokens and connected apps."""
+    now = datetime.now(UTC)
+    for model in (ApiToken, ConnectedApp):
+        query = update(model).where(model.revoked_at.is_(None))
+        if team_id is not None:
+            query = query.where(model.team_id == team_id)
+        if user_id is not None:
+            query = query.where(model.user_id == user_id)
+        db.execute(query.values(revoked_at=now))
 
 
 def revoke_token(

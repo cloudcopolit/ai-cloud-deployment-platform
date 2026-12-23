@@ -2,6 +2,12 @@
   "name": "frontend",
   "version": "0.1.0",
   "private": true,
+  "imports": {
+    "#text": {
+      "react-server": "./src/lib/text/server.ts",
+      "default": "./src/lib/text/client.tsx"
+    }
+  },
   "scripts": {
     "dev": "next dev",
     "dev:ops": "next dev ops --port 3200",
@@ -36,6 +42,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@playwright/test": "1.64.1",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^20",

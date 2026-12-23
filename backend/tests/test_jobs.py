@@ -79,7 +79,7 @@ def _seed(
         db.flush()
         repo = Repository(
             project_id=project.id,
-            github_repository_id=str(remote.github_id),
+            host_repository_id=str(remote.github_id),
             owner=remote.owner,
             name=remote.name,
             url="https://github.com/x/y",
@@ -135,6 +135,39 @@ def _claim_in_parallel(factory: SessionFactory, workers: int) -> list[uuid.UUID 
     for t in threads:
         t.join(10)
     return results
+
+
+def test_a_team_with_one_job_does_not_wait_for_a_team_with_many(committed, fake_github) -> None:
+    many = _seed(committed, fake_github, FASTAPI_REPO, jobs=4)
+    [one] = _seed(committed, fake_github, FASTAPI_REPO)
+    order = []
+    for _ in range(5):
+        with committed() as db:
+            job_id = queue.claim_next(db, "w")
+            assert job_id is not None
+            order.append(job_id)
+            assert queue.finish(db, job_id, "w", queue.Finish("SUCCESS"))
+    # the oldest is first; then whoever had nothing yet, although three older ones wait
+    assert order[1] == one
+    assert set(order) == {one, *many}
+
+
+def test_one_team_never_has_every_worker(committed, fake_github, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "team_analyses_at_once", 2)
+    many = _seed(committed, fake_github, FASTAPI_REPO, jobs=5)
+    claimed = _claim_in_parallel(committed, 4)
+    assert len([job for job in claimed if job is not None]) == 2
+    [one] = _seed(committed, fake_github, FASTAPI_REPO)
+    with committed() as db:
+        assert queue.claim_next(db, "w") == one
+        assert queue.claim_next(db, "w") is None
+        assert queue.finish(db, one, "w", queue.Finish("SUCCESS"))
+    [mine, *_] = [i for i, job in enumerate(claimed) if job is not None]
+    with committed() as db:
+        done = claimed[mine]
+        assert done is not None
+        assert queue.finish(db, done, f"w{mine}", queue.Finish("FAILED"))
+        assert queue.claim_next(db, "w") in set(many) - set(claimed)
 
 
 def test_two_workers_never_claim_the_same_job(committed, fake_github) -> None:

@@ -8,11 +8,14 @@ from pydantic import BaseModel, ConfigDict, Field
 class ProjectCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     description: str | None = None
+    client_id: UUID | None = None  # whom the team does it for
 
 
 class ProjectUpdate(BaseModel):
     name: str | None = Field(None, min_length=1, max_length=255)
     description: str | None = None
+    # null: it belongs to no client any more
+    client_id: UUID | None = None
 
 
 class ProjectEnvironment(BaseModel):
@@ -31,6 +34,8 @@ class ProjectRead(BaseModel):
     id: UUID
     team_id: UUID
     team_name: str | None = None
+    client_id: UUID | None = None
+    client_name: str | None = None
     name: str
     description: str | None = None
     status: str

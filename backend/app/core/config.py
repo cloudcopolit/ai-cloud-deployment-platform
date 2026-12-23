@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     worker_stale_after_s: int = Field(60, ge=5)  # no heartbeat for this long = worker lost
     job_max_attempts: int = Field(2, ge=1)  # a lost job is re-queued until this many attempts
     max_active_jobs_per_team: int = Field(5, ge=1)
+    # Whose turn it is (ADR-087): of one team, so many are worked on at once
+    team_analyses_at_once: int = Field(3, ge=1)
+    team_deployments_at_once: int = Field(3, ge=1)
+    team_questions_at_once: int = Field(3, ge=1)
 
     # Architecture (ADR-023): priced, deployable patterns.
     architect_automated_archetypes: bool = True
@@ -90,14 +94,18 @@ class Settings(BaseSettings):
     deploy_runner_stale_after_s: int = Field(300, ge=60)
     deploy_job_timeout_s: int = Field(5400, ge=600)  # apply + RDS + health check
 
-    # Customers' own servers (ADR-055). `python -m app.servers.signing` makes the pair. The private
-    # key belongs in the deploy runner only; every process may know the public one.
+    # Customers' own servers (ADR-055, ADR-079). The key that signs orders belongs to the deploy
+    # runner alone: the ARN of a key in AWS KMS, or what `python -m app.servers.signing` prints.
+    # Several, with commas between them, while it is being changed: the newest first. Every
+    # process may know the public half of the newest.
     agent_signing_key: str | None = None
     agent_signing_public_key: str | None = None
     api_url: str = "http://localhost:8000"  # where agents and the command line reach this API
-    # folder with cloudpilot-agent_linux_<processor>.tar.gz, and "amd64:<sha256>,arm64:<sha256>"
+    # One release of the agent: its folder, its version, and the public key it is signed with
+    # (.github/workflows/programs-release.yml)
     agent_download_url: str | None = None
-    agent_checksums: str = ""
+    agent_version: str | None = Field(None, pattern=r"^\d+\.\d+\.\d+$")
+    programs_public_key: str | None = Field(None, pattern=r"^[A-Za-z0-9+/]+=*$")
 
     # Alerts and notifications (ADR-064). Each way to reach somebody is offered when it is set up.
     # 32 random bytes in base64: `openssl rand -base64 32`. For addresses of Slack and webhooks.
@@ -109,6 +117,12 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     mail_from: str | None = None  # "CloudPilot <alerts@example.com>"
     slack_client_id: str | None = None
+    # GitLab as a host of code and to sign in with (ADR-083): an application there with the scopes
+    # read_user, read_api and api, and the addresses /auth/gitlab/callback and /gitlab/callback of
+    # this API. Connecting code needs CHANNEL_KEY as well, for the tokens.
+    gitlab_url: str = "https://gitlab.com"
+    gitlab_client_id: str | None = None
+    gitlab_client_secret: str | None = None
     slack_client_secret: str | None = None
 
     # Billing (ADR-071, ADR-072). Off: no plan can be chosen, no invoice is written, and nobody is

@@ -45,7 +45,7 @@ type scene struct {
 
 func newScene(t *testing.T) *scene {
 	w, _ := examples(t)
-	order, err := readOrder(&Identity{ServerID: "server-1", CloudPilot: w.CloudPilotKey}, w.Order, w.OrderSignature, time.Unix(1767225600, 0), never)
+	order, err := readOrder(&Identity{ServerID: "server-1", CloudPilot: w.CloudPilotKey}, w.order(), time.Unix(1767225600, 0), never)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,6 +102,12 @@ func compile(t *testing.T) []byte {
 // ship deploys a version of the application and returns how it ended.
 func (s *scene) ship(version, dockerfile string) (Outcome, []StepReport) {
 	s.Helper()
+	s.prepare(version, dockerfile)
+	return s.work()
+}
+
+func (s *scene) prepare(version, dockerfile string) {
+	s.Helper()
 	s.release++
 	s.plan.Release = fmt.Sprintf("%08x", s.release)
 	image := fmt.Sprintf("cloudpilot/%s/web:%s", testApp, version)
@@ -113,7 +119,6 @@ func (s *scene) ship(version, dockerfile string) (Outcome, []StepReport) {
 	sum := sha256.Sum256(s.control.source)
 	s.plan.Source = &Source{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(s.control.source))}
 	s.control.deploy(&s.plan)
-	return s.work()
 }
 
 func (s *scene) work() (Outcome, []StepReport) {

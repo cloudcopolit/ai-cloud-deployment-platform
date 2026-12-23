@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { z } from 'zod'
 
 import { apiFetch } from '@/lib/api/client'
-import type { ApiFailure } from '@/lib/api/result'
+import { dataOf, type ApiFailure } from '@/lib/api/result'
 
 /** One change at a time: send it, show why it failed, or read the page again. */
 export function useChange() {
@@ -26,7 +26,7 @@ export function useChange() {
       return null
     }
     router.refresh()
-    return result.data
+    return dataOf(result)
   }
 
   return { busy, failure, change }

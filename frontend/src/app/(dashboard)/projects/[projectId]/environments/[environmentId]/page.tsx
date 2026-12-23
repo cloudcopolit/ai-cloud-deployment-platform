@@ -62,7 +62,7 @@ async function EnvironmentContent({ params, searchParams }: { params: Params; se
   const e = environment.data
   const { project } = context.data
   const [places, live] = await Promise.all([
-    teamPlaces(project.team_id),
+    teamPlaces(project.team_id, project.client_id),
     e.live_deployment_id ? apiGet(`/deployments/${e.live_deployment_id}`, DeploymentSchema) : null
   ])
   const page = overview.ok ? overview.data : null

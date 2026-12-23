@@ -13,15 +13,18 @@ import (
 	"syscall"
 
 	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/agent"
+	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/bridge"
 )
 
-var version = "dev" // set by the release build
+// set by the release build: which version this is, and the key the next one has to be signed with
+var version, releaseKey = "dev", ""
 
 const help = `cloudpilot-agent connects this server to CloudPilot. It calls CloudPilot; nothing connects to it.
 
   status                    what runs here, and when databases were saved
   backup ENVIRONMENT        save the database now
   restore ENVIRONMENT FILE  put a backup back (what is there now is saved first)
+  update                    put the newest agent in place; applications go on running
   uninstall                 take the agent away; applications go on running
   join --api ADDRESS        connect, with the one-time key on standard input
   run                       what the service starts
@@ -47,6 +50,9 @@ func run(ctx context.Context, args []string) error {
 		fmt.Println(version)
 		return nil
 	}
+	if args[0] == "bridge" && len(args) == 1 { // in a container of its own, with one folder
+		return bridge.Run(ctx, "/bridge", slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	}
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("run this as root")
 	}
@@ -64,6 +70,8 @@ func run(ctx context.Context, args []string) error {
 		return a.Run(ctx)
 	case command == "status" && len(rest) == 0:
 		return host.Status(ctx, os.Stdout)
+	case command == "update" && len(rest) == 0:
+		return host.Update(ctx, releaseKey, version, os.Stdout)
 	case command == "uninstall" && len(rest) == 0:
 		return host.Uninstall(ctx, os.Stdout)
 	case command == "backup" && len(rest) == 1:

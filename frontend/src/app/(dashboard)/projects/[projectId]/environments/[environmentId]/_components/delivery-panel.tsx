@@ -24,6 +24,7 @@ import {
 } from '@/lib/api/schemas'
 import { APPROVALS, checkNames, deliveryStatus } from '@/lib/deployments/delivery'
 import { shortSha } from '@/lib/format'
+import { HOSTS } from '@/lib/hosts'
 import { usePoll } from '@/lib/use-poll'
 
 function CommitRow({ delivery: d, projectId }: { delivery: Delivery; projectId: string }) {
@@ -62,7 +63,7 @@ const NAMES: Record<keyof DeliveryRule, string> = {
   required_checks: 'names of the checks',
   approval: 'who approves',
   undo_failed: 'going back by itself',
-  show_on_github: 'showing it on GitHub'
+  show_in_repository: 'showing it at the repository'
 }
 
 function RuleForm({
@@ -81,6 +82,7 @@ function RuleForm({
   const [rule, setRule] = useState(overview.rule)
   const [checks, setChecks] = useState(overview.rule.required_checks.join(', '))
   const set = (change: Partial<DeliveryRule>) => setRule((old) => ({ ...old, ...change }))
+  const host = HOSTS[overview.host ?? 'GITHUB'].name
   const branch = rule.branch ?? overview.branches[0] ?? 'main'
   // a branch that was deleted stays visible until somebody chooses another one
   const branches = overview.branches.includes(branch) ? overview.branches : [branch, ...overview.branches]
@@ -103,8 +105,8 @@ function RuleForm({
         title={`Deploy every push to ${environmentName}`}
         text={
           overview.has_webhook
-            ? 'GitHub tells CloudPilot about a push at once.'
-            : 'CloudPilot looks at the branch every five minutes. With the GitHub App it knows at once.'
+            ? `${host} tells CloudPilot about a push at once.`
+            : `CloudPilot looks at the branch every five minutes. ${overview.host === 'GITLAB' ? 'With more rights for your GitLab account, on the page of the team,' : 'With the GitHub App'} it knows at once.`
         }
         checked={rule.on_push}
         disabled={disabled}
@@ -123,7 +125,7 @@ function RuleForm({
       </Field>
       <Option
         title="Wait for the repository's own checks"
-        text="GitHub Actions and other tools have to pass before anything is built. Your tests stay in your repository."
+        text="GitHub Actions, GitLab CI and other tools have to pass before anything is built. Your tests stay in your repository."
         checked={rule.wait_for_checks}
         disabled={disabled}
         onChange={(wait_for_checks) => set({ wait_for_checks })}
@@ -167,11 +169,15 @@ function RuleForm({
         onChange={(undo_failed) => set({ undo_failed })}
       />
       <Option
-        title="Show deployments on GitHub"
-        text="Needs the GitHub App with the right to write deployments. Without it, nothing is shown there."
-        checked={rule.show_on_github}
+        title={`Show deployments on ${host}`}
+        text={
+          overview.host === 'GITLAB'
+            ? 'Needs a GitLab account that was connected with the right to write. Without it, nothing is shown there.'
+            : 'Needs the GitHub App with the right to write deployments. Without it, nothing is shown there.'
+        }
+        checked={rule.show_in_repository}
         disabled={disabled}
-        onChange={(show_on_github) => set({ show_on_github })}
+        onChange={(show_in_repository) => set({ show_in_repository })}
       />
       {overview.approved_by ? (
         <p className="text-xs text-muted-foreground">

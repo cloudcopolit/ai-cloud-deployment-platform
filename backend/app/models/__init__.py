@@ -1,4 +1,11 @@
-from app.models.access import ApiToken, PipelineTrust, RoleOverride, TeamInvitation  # noqa: F401
+from app.models.access import (  # noqa: F401
+    ApiToken,
+    CodeConnection,
+    ConnectedApp,
+    PipelineTrust,
+    RoleOverride,
+    TeamInvitation,
+)
 from app.models.agent import AgentRun, AgentTask, AiCall  # noqa: F401
 from app.models.alert import (  # noqa: F401
     Alert,
@@ -24,6 +31,7 @@ from app.models.billing import (  # noqa: F401
     UsageDay,
 )
 from app.models.branch import Branch  # noqa: F401
+from app.models.client import Client  # noqa: F401
 from app.models.commit import Commit  # noqa: F401
 from app.models.delivery import Delivery  # noqa: F401
 from app.models.deployment import Deployment, DeploymentStep, InfrastructureResource  # noqa: F401
@@ -37,7 +45,13 @@ from app.models.plan import Plan  # noqa: F401
 from app.models.project import Project  # noqa: F401
 from app.models.repository import Repository  # noqa: F401
 from app.models.seal import AuditSeal  # noqa: F401
-from app.models.server import Server, ServerQuestion, ServerWork  # noqa: F401
+from app.models.server import (  # noqa: F401
+    EnvironmentServer,
+    Server,
+    ServerQuestion,
+    ServerWork,
+    SigningHandover,
+)
 from app.models.staff import (  # noqa: F401
     LimitOverride,
     StaffAuditLog,

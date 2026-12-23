@@ -20,17 +20,18 @@ from app.core.one_time_secrets import SERVER_JOIN, digest_of
 from app.deploy.source import UnsafeArchive
 from app.integrations.github_app import GitHubClient
 from app.jobs import archive
-from app.models import Repository, Server
+from app.models import Repository, Server, SigningHandover
 from app.modules.agent.schemas import (
     Answer,
     Greeting,
+    Handover,
     Joined,
     JoinRequest,
     Next,
     Order,
     Question,
 )
-from app.servers import progress, questions
+from app.servers import progress, questions, signing
 
 SOON_S, LATER_S = 3, 20
 
@@ -57,6 +58,7 @@ def join(db: Session, data: JoinRequest, request: Request) -> Joined:
     server.join_token_hash = server.join_expires_at = None
     server.public_key, server.sealing_key = data.public_key, data.sealing_key
     server.agent_version = data.version
+    server.trusts_key = signing.name_of(settings.agent_signing_public_key)
     server.facts = data.facts.model_dump()
     server.seen_address, server.last_seen_at = origin.ip, datetime.now(UTC)
     audit.record(
@@ -75,19 +77,29 @@ def join(db: Session, data: JoinRequest, request: Request) -> Joined:
 
 
 def next_work(db: Session, server: Server, greeting: Greeting) -> Next:
-    server.agent_version = greeting.version
+    server.agent_version, server.trusts_key = greeting.version, greeting.trusts
     if greeting.facts is not None:
         server.facts = greeting.facts.model_dump()
     if greeting.state is not None:
         reported.take(db, server, greeting.state)
     db.commit()
-    asked = questions_for(db, server)
+    answer = Next(
+        handover=next_key(db, server), questions=questions_for(db, server), seconds=SOON_S
+    )
     work = progress.take(db, server)
     if work is not None:
-        order = Order(body=work.body, signature=work.signature)
-        return Next(order=order, questions=asked, seconds=SOON_S)
-    soon = progress.is_working(db, server) or questions.is_watched(db, server)
-    return Next(questions=asked, seconds=SOON_S if soon else LATER_S)
+        answer.order = Order(body=work.body, signatures=work.signatures)
+    elif not (
+        answer.handover or progress.is_working(db, server) or questions.is_watched(db, server)
+    ):
+        answer.seconds = LATER_S
+    return answer
+
+
+def next_key(db: Session, server: Server) -> Handover | None:
+    """What follows the key this server trusts; nothing follows the newest one."""
+    found = db.scalar(select(SigningHandover).where(SigningHandover.from_key == server.trusts_key))
+    return Handover.model_validate(found) if found else None
 
 
 def questions_for(db: Session, server: Server) -> list[Question]:
@@ -112,7 +124,7 @@ def source_of(
     folder = tempfile.TemporaryDirectory(prefix="source-")
     try:
         made = archive.build(
-            github, repository, deployment.config["commit_sha"], recipes, Path(folder.name)
+            db, github, repository, deployment.config["commit_sha"], recipes, Path(folder.name)
         )
     except UnsafeArchive as exc:
         folder.cleanup()

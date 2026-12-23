@@ -20,10 +20,11 @@ from app.modules.agent.schemas import Answer, Outcome, Question, Report, StepRep
 from app.modules.observe.schemas import LogsRequest
 from app.servers import plan, sealing, signing
 from app.servers.facts import Facts
+from tests.server_world import check_signature
 
 WIRE = Path(__file__).parents[2] / "go/internal/agent/testdata/wire.json"
 ENVIRONMENT = "0b8f7f0e-0000-4000-8000-000000000001"
-SERVER_SEED, SEALING_SEED, CLOUDPILOT_SEED = bytes(range(32)), bytes(range(1, 33)), bytes([7] * 32)
+SERVER_SEED, SEALING_SEED = bytes(range(32)), bytes(range(1, 33))
 IMAGE = "cloudpilot/cp-0b8f7f0e"
 
 
@@ -85,7 +86,9 @@ def full_plan(sealed: str) -> dict[str, Any]:
 
 
 def written(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    monkeypatch.setattr(settings, "agent_signing_key", b64(CLOUDPILOT_SEED))
+    private, public = signing.new_keys()
+    next_private, next_public = signing.new_keys()
+    monkeypatch.setattr(settings, "agent_signing_key", f"{next_private},{private}")
     recipient = X25519PrivateKey.from_private_bytes(SEALING_SEED).public_key().public_bytes_raw()
     context = sealing.context_of(ENVIRONMENT, "API_KEY")
     sealed = sealing.seal(b64(recipient), "s3cret über\nline two", context)
@@ -108,12 +111,14 @@ def written(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return {
         "server_seed": b64(SERVER_SEED),
         "sealing_seed": b64(SEALING_SEED),
-        "signed_by": b64(
-            Ed25519PrivateKey.from_private_bytes(CLOUDPILOT_SEED).public_key().public_bytes_raw()
-        ),
+        "signed_by": public,
+        "followed_by": {
+            "public_key": next_public,
+            "signature": signing._signer(private).sign(signing.HANDOVER, next_public),
+        },
         "secret": "s3cret über\nline two",
         "order": body,
-        "order_signature": signing.sign(body),
+        "order_signatures": signing.sign(body),
         "request_signature": b64(server_key.sign(request)),
         "question": Question(
             id=UUID(ENVIRONMENT),
@@ -150,6 +155,12 @@ def test_the_examples_are_what_this_code_writes(monkeypatch: pytest.MonkeyPatch)
     sealed = json.loads(json.loads(kept["order"])["plan"])["secrets"]["API_KEY"]
     context = f"{ENVIRONMENT}/API_KEY"
     assert sealing.open_sealed(SEALING_SEED, sealed, context) == kept["secret"]
+    # keys and signatures are new every time, so the kept ones are checked, not compared
+    old, new = kept["signed_by"], kept["followed_by"]
+    check_signature(old, new["signature"], "key", new["public_key"])
+    for key in (old, new["public_key"]):
+        signature = kept["order_signatures"][signing.name_of(key)]
+        check_signature(key, signature, "order", kept["order"])
 
 
 def test_what_the_agent_sends_is_understood() -> None:

@@ -13,7 +13,7 @@ import {
   shortId
 } from './helpers'
 import { memoryFor, serviceChanges, sizeText } from './sizes'
-import { DEPLOYMENT_STATUS, deploymentStatus, stepSummary, visibleSteps } from './status'
+import { DEPLOYMENT_STATUS, deploymentStatus, serversOf, stepSummary, visibleSteps } from './status'
 
 function deployment(overrides: Partial<DeploymentSummary> = {}): DeploymentSummary {
   return DeploymentSummarySchema.parse({
@@ -177,4 +177,13 @@ describe('what a step produced', () => {
     expect(stepSummary({ step_type: 'ROLLOUT', status: 'SKIPPED', output_data: null })).toBe('not needed')
     expect(stepSummary({ step_type: 'ROLLOUT', status: 'SUCCESS', output_data: { running: 3 } })).toBe('3 running')
   })
+})
+
+it('shows what each of several servers said', () => {
+  const servers = { 'web-2': { status: 'RUNNING', note: 'Fetches the image of web' }, 'web-3': { status: 'SUCCESS' } }
+  expect(serversOf({ output_data: { servers } })).toEqual([
+    { name: 'web-2', status: 'RUNNING', note: 'Fetches the image of web' },
+    { name: 'web-3', status: 'SUCCESS', note: undefined }
+  ])
+  expect(serversOf({ output_data: null })).toEqual([])
 })

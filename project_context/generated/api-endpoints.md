@@ -15,6 +15,7 @@
 |---|---|---|---|
 | GET | `/agent/install.sh` |  | Installs the agent; the one-time key is its argument. |
 | POST | `/agent/v1/join` | JoinRequest | Join |
+| GET | `/agent/v1/program` |  | For `cloudpilot-agent update`, which a person starts on the server. |
 | POST | `/agent/v1/questions/{question_id}/answer` | Answer | Answer Question |
 | POST | `/agent/v1/work` | Greeting | Says that the server is there, and answers with an order or with when to ask again. |
 | POST | `/agent/v1/work/{work_id}/outcome` | Outcome | Finish Work |
@@ -46,6 +47,17 @@
 | GET | `/projects/{project_id}/analyses` |  | List Project Analyses |
 | POST | `/repositories/{repo_id}/analyses` |  | Queue an analysis (202). The worker runs it; poll GET /analyses/{id}. |
 | GET | `/repositories/{repo_id}/analyses` |  | List Repository Analyses |
+
+## apps
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/oauth/allow` | Allow | Let the app in, for one team. Only a person who is signed in can. |
+| POST | `/oauth/register` | About | The older way for an app to say who it is (RFC 7591). |
+| POST | `/oauth/token` |  | A code, or the key for the next hour, becomes a key for /mcp. |
+| POST | `/oauth/wish` | Wish | Which app asks, for what, and where the key would go. |
+| GET | `/teams/{team_id}/apps` |  | Your connected apps; those of everybody for people who manage the team. |
+| DELETE | `/teams/{team_id}/apps/{app_id}` |  | End a connection. The app is out at once. |
 
 ## architectures
 
@@ -87,17 +99,21 @@
 | POST | `/auth/email-login` | EmailLoginRequest | Sign in or create an account with any email/Gmail address (development/test). |
 | GET | `/auth/github/callback` |  | Github Callback |
 | GET | `/auth/github/login` |  | Github Login |
+| GET | `/auth/gitlab/callback` |  | Gitlab Callback |
+| GET | `/auth/gitlab/login` |  | Gitlab Login |
 | GET | `/auth/google/callback` |  | Google Callback |
 | GET | `/auth/google/login` |  | Google Login |
 | POST | `/auth/logout` |  | Logout |
 | POST | `/auth/logout-everywhere` |  | End every session of this person, on every device, this one too. API tokens go on. |
 | GET | `/auth/me` |  | Read Me |
 | DELETE | `/auth/me` |  | Remove everything that says who this person is. Refused while a team depends on them. |
+| GET | `/auth/ways` |  | For the page to sign in on: it offers what is set up here. |
 
 ## aws accounts
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
+| PATCH | `/aws-accounts/{account_id}` | AWSAccountUpdate | Update Aws Account |
 | GET | `/aws-accounts/{account_id}/onboarding` |  | The CloudFormation template (and how to deploy it) for this account. |
 | POST | `/aws-accounts/{account_id}/verify` |  | Real STS AssumeRole with the External ID; also proves it fails without it. |
 | GET | `/network/egress-ip` |  | Get Egress Ip |
@@ -118,6 +134,27 @@
 | PUT | `/teams/{team_id}/billing/limits` | SpendingLimits | Set Limits |
 | PUT | `/teams/{team_id}/plan` | PlanChoice | From today on. It is refused while more runs than the plan holds: nothing that runs is ever stopped by a plan. |
 | POST | `/webhooks/payments/{name}` |  | What came of a payment. Only a message with the provider's signature counts. |
+
+## clients
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/clients/{client_id}` |  | Read Client |
+| PATCH | `/clients/{client_id}` | ClientUpdate | Change Client |
+| DELETE | `/clients/{client_id}` |  | Archive Client |
+| GET | `/clients/{client_id}/report` |  | Read Report |
+| GET | `/projects/{project_id}/handover` |  | Read Handover |
+| GET | `/teams/{team_id}/clients` |  | List Clients |
+| POST | `/teams/{team_id}/clients` | ClientCreate | Add Client |
+
+## code
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/teams/{team_id}/gitlab` |  | Your GitLab account in this team; those of everybody for people who manage it. |
+| POST | `/teams/{team_id}/gitlab` | ConnectStart | Where the browser goes to connect an account, or to allow more or less with it. |
+| GET | `/teams/{team_id}/gitlab/projects` |  | List Projects |
+| DELETE | `/teams/{team_id}/gitlab/{connection_id}` |  | Disconnect |
 
 ## delivery
 
@@ -298,6 +335,7 @@
 | Method | Path | Body | What it does |
 |---|---|---|---|
 | POST | `/webhooks/github` |  | Authenticated by HMAC signature, not by cookie (exempt from the Origin check). |
+| POST | `/webhooks/gitlab` |  | Authenticated by the secret that CloudPilot gave GitLab for this one project. |
 
 ## working hours
 

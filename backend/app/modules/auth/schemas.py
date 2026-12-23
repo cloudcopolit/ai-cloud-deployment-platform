@@ -4,6 +4,14 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 
+class WaysIn(BaseModel):
+    """Who can tell this installation who somebody is."""
+
+    github: bool = True
+    gitlab: bool
+    google: bool
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"  # noqa: S105 - OAuth token type label, not a secret

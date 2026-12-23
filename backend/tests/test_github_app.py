@@ -12,8 +12,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.core.errors import (
     BadRequest,
-    GitHubRateLimited,
-    GitHubUnauthorized,
+    HostRateLimited,
+    HostUnauthorized,
     RepositoryNotFound,
     RepositoryTooLarge,
     UpstreamError,
@@ -120,6 +120,7 @@ def test_app_installation_token_is_minted_cached_and_used() -> None:
         app_private_key=pem,
         transport=httpx.MockTransport(handler),
     )
+    client = client.with_app("READ")
     first = client.get_repository("acme", "private-app")
     second = client.get_repository("acme", "private-app")
 
@@ -212,11 +213,11 @@ def test_status_codes_map_to_domain_errors() -> None:
 
         return GitHubClient(api_url=API, raw_url=RAW, transport=httpx.MockTransport(handler))
 
-    with pytest.raises(GitHubRateLimited):
+    with pytest.raises(HostRateLimited):
         respond(429).get_repository("o", "r")
-    with pytest.raises(GitHubUnauthorized):
+    with pytest.raises(HostUnauthorized):
         respond(401).get_repository("o", "r")
-    with pytest.raises(GitHubUnauthorized):
+    with pytest.raises(HostUnauthorized):
         respond(403, {"x-ratelimit-remaining": "12"}).get_repository("o", "r")
     with pytest.raises(BadRequest):
         respond(409).list_commits("o", "r", "main")  # empty repository
@@ -231,7 +232,7 @@ def test_tokens_never_appear_in_error_messages() -> None:
     client = GitHubClient(
         api_url=API, raw_url=RAW, token="ghp_SUPERSECRET", transport=httpx.MockTransport(handler)
     )
-    with pytest.raises(GitHubUnauthorized) as exc:
+    with pytest.raises(HostUnauthorized) as exc:
         client.get_repository("o", "r")
     assert "SUPERSECRET" not in json.dumps({"m": exc.value.message, "d": exc.value.details})
 
@@ -240,7 +241,7 @@ def test_not_installed_lookup_is_cached_and_falls_back() -> None:
     pem, _ = _private_key_pem()
     fake = FakeGitHub()
     fake.add_repo("o", "r").add_commit("main", "x")
-    client = fake.client(app_id="42", app_private_key=pem)
+    client = fake.client(app_id="42", app_private_key=pem).with_app("READ")
 
     assert client.get_repository("o", "r").access_mode == "ANONYMOUS"
     client.list_branches("o", "r")

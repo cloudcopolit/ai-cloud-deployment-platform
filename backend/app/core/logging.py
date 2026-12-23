@@ -22,6 +22,8 @@ SENSITIVE_KEYS = {
     "cookie",
     "set-cookie",
     "x-api-key",
+    "x-gitlab-token",
+    "x-hub-signature-256",
     "api_key",
     "token",
     "secret",

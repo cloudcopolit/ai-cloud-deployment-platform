@@ -8,16 +8,18 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
+	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/release"
 	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/web"
 )
 
 const (
-	program  = "usr/local/bin/cloudpilot-agent"
-	identity = "etc/cloudpilot/agent.json"
-	unit     = "etc/systemd/system/cloudpilot-agent.service"
-	service  = "cloudpilot-agent"
+	programFile = "usr/local/bin/cloudpilot-agent"
+	identity    = "etc/cloudpilot/agent.json"
+	unit        = "etc/systemd/system/cloudpilot-agent.service"
+	service     = "cloudpilot-agent"
 )
 
 // The agent needs root for Docker and for installing it. systemd keeps the rest of the system
@@ -29,7 +31,7 @@ Wants=network-online.target
 After=network-online.target docker.service
 
 [Service]
-ExecStart=/` + program + ` run
+ExecStart=/` + programFile + ` run
 Restart=always
 RestartSec=5
 # a release that is on its way ends in order
@@ -53,6 +55,19 @@ func isMissing(err error) bool { return errors.Is(err, fs.ErrNotExist) }
 // Identity reads who this server is.
 func (h *Host) Identity() (*Identity, error) { return LoadIdentity(filepath.Join(h.root, identity)) }
 
+// follow keeps the next key of CloudPilot on the disk before anything signed with it is believed.
+func (h *Host) follow(id *Identity, next Handover) error {
+	changed := *id
+	if err := changed.follow(next); err != nil {
+		return err
+	}
+	if err := writeJSON(filepath.Join(h.root, identity), &changed); err != nil {
+		return err
+	}
+	id.CloudPilot = changed.CloudPilot
+	return nil
+}
+
 // Join connects this server with the one-time key of the install command and starts the service.
 func (h *Host) Join(ctx context.Context, api, token, version string, say io.Writer) error {
 	address, err := web.Address(api)
@@ -67,6 +82,9 @@ func (h *Host) Join(ctx context.Context, api, token, version string, say io.Writ
 		return err
 	}
 	if err := NewLink(id, version).join(ctx, token, h.facts(ctx)); err != nil {
+		return err
+	}
+	if _, err := keyOf(id.CloudPilot); err != nil {
 		return err
 	}
 	if err := writeJSON(filepath.Join(h.root, identity), id); err != nil {
@@ -86,10 +104,40 @@ func (h *Host) Join(ctx context.Context, api, token, version string, say io.Writ
 	return nil
 }
 
+// Update puts the published agent in the place of this one, after it proved to be CloudPilot's and
+// newer. The key for that was built into the agent that runs now.
+func (h *Host) Update(ctx context.Context, key, version string, say io.Writer) error {
+	id, err := h.Identity()
+	if err != nil {
+		return err
+	}
+	published, err := NewLink(id, version).published(ctx)
+	if err != nil {
+		return err
+	}
+	if !release.Newer(published.Version, version) {
+		fmt.Fprintf(say, "Version %s is the newest.\n", version)
+		return nil
+	}
+	archive := "cloudpilot-agent_linux_" + runtime.GOARCH + ".tar.gz"
+	fresh, err := release.Program(ctx, key, published.Folder, published.Version, archive, "cloudpilot-agent")
+	if err != nil {
+		return fmt.Errorf("nothing was changed: %w", err)
+	}
+	if err := writeFile(filepath.Join(h.root, programFile), fresh, 0o755); err != nil {
+		return err
+	}
+	if err := h.run(ctx, nil, nil, "systemctl", "restart", service); err != nil {
+		return fmt.Errorf("the new agent is in place, but its service did not start: %w", err)
+	}
+	fmt.Fprintf(say, "Updated from %s to %s. Applications went on running.\n", version, published.Version)
+	return nil
+}
+
 // Uninstall takes the agent away. The applications go on running; how to remove them is said.
 func (h *Host) Uninstall(ctx context.Context, say io.Writer) error {
 	_ = h.run(ctx, nil, nil, "systemctl", "disable", "--now", service)
-	for _, file := range []string{unit, identity, program} {
+	for _, file := range []string{unit, identity, programFile} {
 		if err := os.Remove(filepath.Join(h.root, file)); err != nil && !isMissing(err) {
 			return err
 		}

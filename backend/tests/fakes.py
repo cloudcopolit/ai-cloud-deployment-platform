@@ -53,6 +53,7 @@ class FakeRepo:
     statuses: dict[str, str] = field(default_factory=dict)
     app_installed: bool = False
     app_may_write: bool = True
+    people: dict[str, tuple[int, str]] = field(default_factory=dict)  # login -> id, permission
     pulls: list[dict] = field(default_factory=list)  # open ones, the newest first
     deployments: list[dict] = field(default_factory=list)
     deployment_states: list[dict] = field(default_factory=list)
@@ -184,6 +185,12 @@ class FakeGitHub:
                     "size": 120,
                 },
             )
+        if asked := re.fullmatch(r"/collaborators/([^/]+)/permission", rest):
+            person = repo.people.get(asked[1])
+            if person is None:
+                return httpx.Response(404, json={"message": "Not Found"})
+            user = {"login": asked[1], "id": person[0]}
+            return httpx.Response(200, json={"permission": person[1], "user": user})
         if rest == "/installation":
             if repo.app_installed:
                 return httpx.Response(200, json={"id": 7})
@@ -284,7 +291,7 @@ def push_payload(repo: FakeRepo, branch: str, shas: list[str]) -> bytes:
         {
             "ref": f"refs/heads/{branch}",
             "after": shas[-1] if shas else "0" * 40,
-            "repository": {"id": repo.github_id},
+            "repository": {"id": repo.github_id, "private": repo.private},
             "commits": commits,
         }
     ).encode()

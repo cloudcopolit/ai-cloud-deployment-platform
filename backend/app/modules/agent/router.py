@@ -9,7 +9,7 @@ from app.core.dependencies import DbSession
 from app.integrations.github_app import GitHubClient, get_github_client
 from app.modules.agent import service
 from app.modules.agent.dependencies import CurrentServer
-from app.modules.agent.install import install_script
+from app.modules.agent.install import install_script, published
 from app.modules.agent.schemas import (
     Answer,
     Asked,
@@ -18,6 +18,7 @@ from app.modules.agent.schemas import (
     JoinRequest,
     Next,
     Outcome,
+    Program,
     Report,
 )
 from app.servers import progress
@@ -34,6 +35,12 @@ def get_install_script() -> str:
 @router.post("/v1/join", response_model=Joined)
 def join(data: JoinRequest, db: DbSession, request: Request) -> Joined:
     return service.join(db, data, request)
+
+
+@router.get("/v1/program", response_model=Program)
+def get_program(server: CurrentServer) -> Program:
+    """For `cloudpilot-agent update`, which a person starts on the server."""
+    return published()
 
 
 @router.post("/v1/work", response_model=Next)

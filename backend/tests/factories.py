@@ -106,7 +106,7 @@ def connected_repository(
     sha = remote.add_commit("main", "init", files or FASTAPI_FILES)
     repo = Repository(
         project_id=project.id,
-        github_repository_id=str(remote.github_id),
+        host_repository_id=str(remote.github_id),
         owner=remote.owner,
         name=remote.name,
         url=f"https://github.com/{remote.owner}/{remote.name}",

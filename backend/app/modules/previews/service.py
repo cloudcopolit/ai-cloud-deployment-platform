@@ -134,6 +134,11 @@ def of_project(db: Session, project_id: uuid.UUID, user: User) -> list[PreviewRe
     return [_preview(db, one, base.name) for base in bases for one in previews_of(db, base.id)]
 
 
+def _address(repository: Repository, number: int) -> str:
+    kind = "-/merge_requests" if repository.host == "GITLAB" else "pull"
+    return f"{repository.url}/{kind}/{number}"
+
+
 def _preview(db: Session, environment: Environment, copy_of: str) -> PreviewRead:
     assert environment.expires_at is not None  # noqa: S101 - set when a copy is made
     latest = db.scalar(
@@ -154,9 +159,7 @@ def _preview(db: Session, environment: Environment, copy_of: str) -> PreviewRead
         name=environment.name,
         copy_of=copy_of,
         pull_request=pull,
-        pull_request_url=f"https://github.com/{repository.owner}/{repository.name}/pull/{pull.number}"
-        if repository
-        else "",
+        pull_request_url=_address(repository, pull.number) if repository else "",
         expires_at=environment.expires_at,
         status=state,
         reason=reason,

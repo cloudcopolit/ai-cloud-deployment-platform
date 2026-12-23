@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 
-import { API, expectAccessible, field, openDemoProject, openRepository, signIn } from './helpers'
+import { API, expectAccessible, field, openRepository, signInAsNew } from './helpers'
 
 /* An environment on a server, with the real agent and a real Docker on this machine. It needs the
  * program (E2E_AGENT, built from go/) and root, so it runs where scripts/e2e.sh provides both. */
@@ -13,7 +13,8 @@ test.setTimeout(600_000)
 test.afterAll(() => running.forEach((agent) => agent.kill('SIGTERM')))
 
 test('from an install command to an application on a server, and away again', async ({ page }) => {
-  await signIn(page, 'owner')
+  // a team of its own: a free one has a single environment, and the walks before this use theirs
+  await signInAsNew(page, 'Samir Adel')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Servers' }).first().click()
   await field(page, 'Name').fill('this machine')
   await page.getByRole('button', { name: 'Add server' }).click()
@@ -32,7 +33,10 @@ test('from an install command to an application on a server, and away again', as
 
   // its code
   await page.goto('/dashboard')
-  await openDemoProject(page)
+  await page.getByRole('button', { name: 'New project' }).click()
+  await page.getByLabel('Project name').fill('Box Shop')
+  await page.getByRole('button', { name: 'Create project' }).click()
+  await expect(page.getByRole('heading', { name: 'Box Shop', level: 1 })).toBeVisible()
   await openRepository(page, 'e2e/hello-server')
   await page.getByRole('button', { name: 'Analyze this commit' }).click()
   await page.getByRole('button', { name: 'Propose a design' }).click({ timeout: 60_000 })
@@ -52,11 +56,11 @@ test('from an install command to an application on a server, and away again', as
   await page.goto('/servers')
   await page
     .getByRole('main')
-    .getByRole('link', { name: /Demo Shop.*box/ })
+    .getByRole('link', { name: /Box Shop.*box/ })
     .click()
   await page.getByRole('tab', { name: 'Size and access' }).click()
   await page.getByLabel('Everyone on the internet').check()
-  await expect(page.getByText(/^\d+ MB of memory at most$/)).toBeVisible()
+  await expect(page.getByText(/^\d+ MB of memory/).first()).toBeVisible()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Saved. The next deployment uses these settings.')).toBeVisible()
   await expectAccessible(page, 'settings of a server')
@@ -86,7 +90,7 @@ test('from an install command to an application on a server, and away again', as
   await page.goto('/servers')
   await page
     .getByRole('main')
-    .getByRole('link', { name: /Demo Shop.*box/ })
+    .getByRole('link', { name: /Box Shop.*box/ })
     .click()
   await page.getByRole('tab', { name: 'Logs' }).click()
   const lines = page.getByRole('region', { name: 'Log lines' })
