@@ -39,7 +39,7 @@ People who work in the dark choose it once; the choice is kept in the browser. *
 
 ### Tokens
 
-The names in `globals.css` stay, the values change (`src/app/(design)/design/tokens.css`). Every component follows.
+The values are in `src/app/globals.css`; the operations console reads the same file.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -63,7 +63,7 @@ Red, amber and green mean a state or a risk and nothing else. Money has no colou
 | Interface | **IBM Plex Sans**, variable, 400 to 600 | 46 KB. `I`, `l` and `1` differ (0.28, 0.16 and 0.50 em wide), digits have one width without a setting |
 | Code, commits, addresses, log lines | **IBM Plex Mono** 400, 500 | 15 KB each |
 | Arabic, later | **IBM Plex Sans Arabic** | about 45 KB for each weight, fetched only where Arabic letters are |
-| Logo and public pages | Rajdhani | 61 KB today on every page; signed-in pages would no longer load it |
+| Logo and public pages | Rajdhani | 61 KB, and only there |
 
 Geist is smaller (29 KB) and also good. It has no Arabic, `I` is a plain bar (0.09 em), and digits need a setting to line up. In this product people compare commits, addresses and prices, and Arabic is planned: that decided for Plex. All three are under the Open Font License 1.1 and are served by us.
 
@@ -93,8 +93,8 @@ Sizes are measured: the parts named, bundled and compressed (gzip), without Reac
 | React Flow 13 | own SVG diagram | real editing on a canvas | reviewing needs no canvas | MIT | 87 KB | L | **No**. If editing designs becomes important, only on that page |
 | Motion 15 | CSS | layout animations | nothing here needs it | MIT | 59 KB | S | **No** |
 | Storybook 11 | none | visual tests per part | a second build to keep alive | MIT | — | M + upkeep | **No**. The page `/design/components` shows all states; pictures of it can be compared in CI |
-| axios | used in the browser | — | `fetch` does the same | MIT | 22 KB | S | **Remove** when `client.ts` is touched |
-| jose | installed, imported nowhere | — | — | MIT | — | S | **Remove** |
+| axios | used in the browser | — | `fetch` does the same | MIT | 22 KB | S | **Removed** |
+| jose | installed, imported nowhere | — | — | MIT | — | S | **Removed** |
 
 [1] [shadcn/ui, July 2026](https://ui.shadcn.com/docs/changelog/2026-07-base-ui-default)
 
@@ -108,7 +108,7 @@ One component for each job. `/design/components` shows every state with invented
 
 | | Rule |
 |---|---|
-| Height of controls | 36 px, small 32, large 40; 44 with a finger (`pointer: coarse`). From tokens (`--control-md`), the same for buttons, inputs and lists. Today they are 32, 32 and 36 |
+| Height of controls | 36 px, small 32, large 40; 44 with a finger (`pointer: coarse`). From tokens (`--control-md`), the same for buttons, inputs and lists. |
 | Focus | 2 px ring in `ring`, visible in both themes |
 | Hover | background `muted`; never the only sign that something can be pressed |
 | Disabled | half opacity, plus a sentence why, where it is not obvious. A choice that is not possible stays in the list with its reason |
@@ -168,9 +168,9 @@ The rules stay with the API: hash, second person, roles, expiry. The panel only 
 
 **Environment.** Health, release, who, price, open plan, alerts in one row; the most important problem below it; then visitors, services, latest errors, history. Destroying moves to the settings.
 
-### What the API has to add
+### What the API had to add
 
-The prototype marks these places ("Show what needs new API").
+All of it is there since ([ADR-066](12-decisions-adr.md)).
 
 | Need | Where |
 |---|---|
