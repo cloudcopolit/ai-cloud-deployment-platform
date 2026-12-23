@@ -14,6 +14,8 @@ export const TeamSchema = z.object({
   id: z.string(),
   name: z.string(),
   role: RoleSchema,
+  /** you were invited to this client only, and see its projects and nothing else of the team */
+  client: z.object({ id: z.string(), name: z.string() }).nullable().default(null),
   permissions: PermissionsSchema,
   created_at: z.string(),
   member_count: z.number(),
@@ -112,6 +114,9 @@ export const ProjectSchema = z.object({
   id: z.string(),
   team_id: z.string(),
   team_name: z.string().nullable().optional(),
+  /** whom the team does it for */
+  client_id: z.string().nullable().default(null),
+  client_name: z.string().nullable().default(null),
   name: z.string(),
   description: z.string().nullable().optional(),
   status: z.enum(['ACTIVE', 'ARCHIVED']),
@@ -559,6 +564,8 @@ export type ArchitectureEditResponse = z.infer<typeof ArchitectureEditResponseSc
 export const AwsAccountSchema = z.object({
   id: z.string(),
   team_id: z.string(),
+  /** only this client's projects may run there */
+  client_id: z.string().nullable().default(null),
   aws_account_id: z.string(),
   role_arn: z.string().nullable(),
   external_id: z.string(),
@@ -587,6 +594,8 @@ export const ServerFactsSchema = z.object({
 export const ServerSchema = z.object({
   id: z.string(),
   name: z.string(),
+  /** only this client's projects may run there */
+  client_id: z.string().nullable().default(null),
   status: z.enum(['PENDING', 'ACTIVE', 'REVOKED']),
   online: z.boolean(),
   last_seen_at: z.string().nullable(),
@@ -1087,6 +1096,8 @@ export const TeamMemberSchema = z.object({
   email: z.string().nullable(),
   avatar_url: z.string().nullable(),
   role: RoleSchema,
+  /** sees only this client's projects */
+  client_id: z.string().nullable().default(null),
   joined_at: z.string(),
   second_factor: z.boolean().nullable()
 })
@@ -1097,6 +1108,7 @@ export const InvitationSchema = z.object({
   email: z.string().nullable(),
   github_login: z.string().nullable(),
   role: RoleSchema,
+  client_id: z.string().nullable().default(null),
   expires_at: z.string()
 })
 export type Invitation = z.infer<typeof InvitationSchema>
@@ -1106,6 +1118,7 @@ export const InvitationPreviewSchema = z.object({
   team_name: z.string(),
   invited_by: z.string().nullable(),
   role: RoleSchema,
+  client: z.string().nullable().default(null),
   person: z.string(),
   is_you: z.boolean()
 })
@@ -1595,3 +1608,93 @@ export const ConnectedAppSchema = z.object({
 export type ConnectedApp = z.infer<typeof ConnectedAppSchema>
 export const ConnectedAppsSchema = z.object({ address: z.string(), apps: z.array(ConnectedAppSchema) })
 export type ConnectedApps = z.infer<typeof ConnectedAppsSchema>
+
+// ───────────── the clients of a team
+export const LanguageSchema = z.enum(['en', 'ar'])
+export const ClientPlaceSchema = z.object({ kind: z.enum(['aws', 'server']), id: z.string(), name: z.string() })
+export type ClientPlace = z.infer<typeof ClientPlaceSchema>
+export const ClientSchema = z.object({
+  id: z.string(),
+  team_id: z.string(),
+  name: z.string(),
+  report_language: LanguageSchema,
+  projects: z.array(z.object({ id: z.string(), name: z.string() })),
+  places: z.array(ClientPlaceSchema),
+  /** invited to this client only */
+  people: z.number(),
+  running: z.number(),
+  open_alerts: z.number(),
+  /** at AWS this month, until now */
+  aws_usd: z.number()
+})
+export type Client = z.infer<typeof ClientSchema>
+
+export const ReportReleaseSchema = z.object({
+  at: z.string(),
+  kind: z.enum(['release', 'promotion', 'rollback']),
+  commit_sha: z.string(),
+  message: z.string(),
+  approved_by: ActorSchema.nullable()
+})
+export const ReportEnvironmentSchema = z.object({
+  ...EnvironmentNameSchema.shape,
+  /** it is there, and you may not see more of it */
+  hidden: z.boolean(),
+  url: z.string().nullable(),
+  place: ClientPlaceSchema.nullable(),
+  /** only in the report of the month that goes on */
+  health: HealthSchema.nullable(),
+  watched: z.boolean(),
+  outages: z.number(),
+  minutes_down: z.number(),
+  answered_percent: z.number().nullable(),
+  releases: z.array(ReportReleaseSchema),
+  failed: z.number(),
+  aws_usd: z.number().nullable(),
+  /** AWS counted every day of it */
+  aws_counted: z.boolean()
+})
+export type ReportEnvironment = z.infer<typeof ReportEnvironmentSchema>
+export const MonthReportSchema = z.object({
+  team: z.string(),
+  client: z.string(),
+  language: LanguageSchema,
+  first: z.string(),
+  last: z.string(),
+  projects: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      description: z.string().nullable(),
+      environments: z.array(ReportEnvironmentSchema)
+    })
+  ),
+  aws_usd: z.number().nullable()
+})
+export type MonthReport = z.infer<typeof MonthReportSchema>
+
+/** What somebody needs who looks after a project from now on. */
+export const HandoverEnvironmentSchema = z.object({
+  ...EnvironmentNameSchema.shape,
+  url: z.string().nullable(),
+  domain: z.string().nullable(),
+  place: ClientPlaceSchema.nullable(),
+  region: z.string().nullable(),
+  commit_sha: z.string().nullable(),
+  released_at: z.string().nullable(),
+  architecture_id: z.string().nullable(),
+  version_number: z.number().nullable(),
+  monthly_usd: z.number().nullable(),
+  variables: z.array(z.object({ name: z.string(), kind: z.enum(['plain', 'secret']) })),
+  kept: z.array(z.string())
+})
+export type HandoverEnvironment = z.infer<typeof HandoverEnvironmentSchema>
+export const HandoverSchema = z.object({
+  team: z.string(),
+  client: z.string().nullable(),
+  project: z.string(),
+  description: z.string().nullable(),
+  at: z.string(),
+  repositories: z.array(z.object({ owner: z.string(), name: z.string(), url: z.string() })),
+  environments: z.array(HandoverEnvironmentSchema)
+})

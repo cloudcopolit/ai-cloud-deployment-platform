@@ -1,5 +1,4 @@
 from datetime import date, datetime
-from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -7,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.actors import Actor
 from app.knowledge.pages import Language
+from app.modules.billing.schemas import Amount
 from app.modules.overview.schemas import Health
 
 
@@ -65,7 +65,7 @@ class ClientRead(BaseModel):
     running: int  # environments with a release
     open_alerts: int
     # what this month came to at AWS until now
-    aws_usd: Decimal
+    aws_usd: Amount
 
 
 # ───────────────────────── the report of a month ─────────────────────────
@@ -94,7 +94,7 @@ class ReportEnvironment(BaseModel):
     answered_percent: float | None = None
     releases: list[ReportRelease] = []
     failed: int = 0  # deployments that did not get there
-    aws_usd: Decimal | None = None  # None: not at AWS
+    aws_usd: Amount | None = None  # None: not at AWS
     # AWS counted every day of it; False: plans estimated some of them
     aws_counted: bool = False
 
@@ -116,7 +116,7 @@ class ReportRead(BaseModel):
     first: date
     last: date  # the last day it knows; earlier than the month's end while the month goes on
     projects: list[ReportProject]
-    aws_usd: Decimal | None
+    aws_usd: Amount | None
 
 
 # ───────────────────────── handing a project over ─────────────────────────

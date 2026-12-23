@@ -9,17 +9,29 @@ import { ErrorState } from '@/components/app/states'
 import { Time } from '@/components/app/time'
 import { RoleSelect } from '@/components/team/role-select'
 import { Button } from '@/components/ui/button'
-import { ROLES, TeamMemberSchema, type Team, type TeamMember } from '@/lib/api/schemas'
-import { may, ROLE_TEXT } from '@/lib/permissions'
+import { ROLES, TeamMemberSchema, type Client, type Team, type TeamMember } from '@/lib/api/schemas'
+import { may, ROLE_TEXT, rolesNotFor } from '@/lib/permissions'
 import { useChange } from './use-change'
 
-export function MembersPanel({ team, myId, members }: { team: Team; myId: string; members: TeamMember[] }) {
+export function MembersPanel({
+  team,
+  myId,
+  members,
+  clients
+}: {
+  team: Team
+  myId: string
+  members: TeamMember[]
+  clients: Client[]
+}) {
   const router = useRouter()
   const { busy, failure, change } = useChange()
   const manages = may(team, 'members')
   const owns = may(team, 'own')
   const pathOf = (m: TeamMember) => `/teams/${team.id}/members/${m.user_id}`
   const nameOf = (m: TeamMember) => m.name ?? m.email ?? 'Somebody without a name'
+  const seesOf = (m: TeamMember) =>
+    m.client_id ? `Only ${clients.find((one) => one.id === m.client_id)?.name ?? 'one client'}` : 'The whole team'
   const changeable = (m: TeamMember) => manages && m.user_id !== myId && (owns || m.role !== 'OWNER')
 
   return (
@@ -56,7 +68,7 @@ export function MembersPanel({ team, myId, members }: { team: Team; myId: string
                   <RoleSelect
                     label={`Role of ${nameOf(m)}`}
                     value={m.role}
-                    without={owns ? [] : ['OWNER']}
+                    without={rolesNotFor(m.client_id !== null, owns)}
                     disabled={busy}
                     onChange={(role) => void change('PATCH', pathOf(m), TeamMemberSchema, { role })}
                   />
@@ -65,6 +77,16 @@ export function MembersPanel({ team, myId, members }: { team: Team; myId: string
                 ROLE_TEXT[m.role].label
               )
           },
+          ...(clients.length
+            ? [
+                {
+                  id: 'sees',
+                  header: 'Sees',
+                  by: seesOf,
+                  cell: seesOf
+                }
+              ]
+            : []),
           ...(manages
             ? [
                 {

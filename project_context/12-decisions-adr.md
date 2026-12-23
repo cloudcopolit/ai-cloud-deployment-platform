@@ -93,6 +93,8 @@
 | 084 | Several servers of an environment are joined by a small program of our own, and change version together | Accepted |
 | 085 | An image that one registry does not hand out comes from another, by the same digest | Accepted |
 | 086 | Pages in two languages: the English sentence is its own key, and a page is offered in Arabic only when all of it is | Accepted |
+| 087 | Work of all teams takes turns | Accepted |
+| 088 | A team keeps its clients apart, and somebody of one client learns nothing of the others | Accepted |
 
 ---
 
@@ -765,6 +767,23 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - *Terms and privacy policy* stay English until the lawyer has seen them; a translation of a draft would be a second draft.
 **Alternatives.** next-intl or Lingui (good, and more than we need); keys such as `prices.title` (every page has to be read with a second file open); one build for each language (nothing to call in the pages, but two applications to run and compare); a translation by machine in the browser (wrong words on a page that asks for approval).
 **Consequences.** Whoever changes an English sentence changes its key, and the compiler asks for the Arabic. The signed-in product has about 2,500 texts to go; its shared parts (states, plans, money, moments, roles) speak Arabic already.
+
+## ADR-087 · Work of all teams takes turns — Accepted (2026-12-23)
+**Context.** Analyses, deployments and questions to the assistant wait in one line for all teams (ADR-008), the oldest first. A team that asks for fifty analyses, or an agency that pushes to thirty repositories, made everybody else wait for all of them.
+**Decision.** Next is the job of the team that had least of this line in the last hour; between equals the oldest. Copies for pull requests still come last. Of one team, at most three jobs of a kind are worked on at once (`TEAM_ANALYSES_AT_ONCE`, `TEAM_DEPLOYMENTS_AT_ONCE`, `TEAM_QUESTIONS_AT_ONCE`), so that long deployments of one team cannot take every process. Whoever chooses holds a lock for that moment, otherwise two processes would count the same second. The counting is one query (`app/core/turns.py`) and an index on the start; there is no other state.
+**Alternatives.** A queue for each team, asked in turn (the same order, with a list to keep); weights by plan (somebody who pays more goes first: easy to add to the same query, and a decision about prices, not about fairness); limits on asking alone (we have them, per hour; they do not say who is next).
+**Consequences.** A busy team waits behind a quiet one, and at most about an hour behind a stream of new ones. When the line is always long, the answer is more workers, not another order. Work on customers' own servers is not in this line: it uses their machines.
+
+## ADR-088 · A team keeps its clients apart, and somebody of one client learns nothing of the others — Accepted (2026-12-23)
+**Context.** Our first customers are agencies. They look after the applications of many companies from one team, in accounts and on servers of those companies. What they fear is mixing: an application of one client in the account of another. And their clients want to look, and to approve production themselves, without seeing who else the agency works for.
+**Decision.**
+- *A client is a name inside of a team.* Projects, AWS accounts and servers can belong to one. A place of one client takes only projects of that client; a place that belongs to nobody takes all. The database refuses a client of another team (a foreign key over both columns).
+- *A member can be invited to one client.* They see and do, with the role they got (developer, approver, viewer), what is in projects of that client, and of the team only its name. That is one more condition in the one function that every question about rights goes through, a new permission `team` for lists of the whole team, and the rule of the database for projects, which everything inside of a project follows (ADR-081). A test walks every route with the ids of another client's things and looks for a word of them in the answers.
+- *Nobody becomes a member of the whole team by a click*: that takes a new invitation.
+- *A report of each month* says what runs, what changed and who agreed, how long it was away, and what AWS cost, in English or Arabic, to be printed. It carries the agency's name. What CloudPilot costs is not in it.
+- *A handover sheet* for each project says where the code and every part is, which values it takes (names only), and how to go on with CloudPilot or without it.
+**Alternatives.** A team for each client (works today, and stays right for clients who pay by themselves; but the agency would have thirty teams, thirty invoices and no view over all of them); a link to a report without signing in (a secret that is forwarded; an invitation is as quick); roles for each project (we have them as exceptions; thirty people times thirty projects is no way to keep clients apart).
+**Consequences.** People of a client see the names of members who asked for or approved a deployment in their projects. A client who takes over completely gets the sheet and detaches the environments: moving a project with its history to another team is not built. SSO and SCIM for large customers are not built either.
 
 ---
 

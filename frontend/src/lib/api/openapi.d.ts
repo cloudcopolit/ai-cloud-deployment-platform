@@ -4027,7 +4027,7 @@ export interface components {
         /** ClientRead */
         ClientRead: {
             /** Aws Usd */
-            aws_usd: string;
+            aws_usd: number;
             /**
              * Created At
              * Format: date-time
@@ -6465,7 +6465,7 @@ export interface components {
              */
             aws_counted: boolean;
             /** Aws Usd */
-            aws_usd?: string | null;
+            aws_usd?: number | null;
             /**
              * Failed
              * @default 0
@@ -6534,7 +6534,7 @@ export interface components {
          */
         ReportRead: {
             /** Aws Usd */
-            aws_usd: string | null;
+            aws_usd: number | null;
             /** Client */
             client: string;
             /**

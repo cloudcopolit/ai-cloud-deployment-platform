@@ -71,10 +71,10 @@ def _window(month: date | None) -> tuple[date, date, datetime, datetime]:
 
 
 def _away(alerts: Iterable[Alert], begin: datetime, end: datetime) -> tuple[int, int]:
-    """How often, and for how many minutes, begun ones counted."""
+    """How often between these moments, and for how many minutes, begun ones counted."""
     times = [(max(a.opened_at, begin), min(a.closed_at or end, end)) for a in alerts]
-    minutes = sum(math.ceil((until - since) / MINUTE) for since, until in times if until > since)
-    return len(times), minutes
+    away = [math.ceil((until - since) / MINUTE) for since, until in times if until > since]
+    return len(away), sum(away)
 
 
 def _percent(minutes_down: int, begin: datetime, end: datetime) -> float | None:

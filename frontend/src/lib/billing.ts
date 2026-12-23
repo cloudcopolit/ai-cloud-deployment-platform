@@ -1,4 +1,5 @@
 import type { Prices, PublicPlan } from '@/lib/api/schemas'
+import type { Language } from '@/lib/text/language'
 import { ENGLISH, type Plain, type Say } from '@/lib/text/say'
 
 /** "$29.00", "EGP 900.00": the same way the invoices write it. */
@@ -81,10 +82,12 @@ export function planParts(
   ]
 }
 
-export function monthName(day: string): string {
-  return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-    new Date(`${day}T00:00:00Z`)
-  )
+export function monthName(day: string, language: Language = 'en'): string {
+  return new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC'
+  }).format(new Date(`${day}T00:00:00Z`))
 }
 
 export function dayName(iso: string): string {

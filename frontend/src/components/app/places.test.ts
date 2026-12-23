@@ -19,6 +19,12 @@ describe('where a page is', () => {
     expect(words('/projects/p1/architectures/a1/versions/3')).toEqual(['Bookshop', 'Design, version 3'])
   })
 
+  it('names the client of a team, and the report below it', () => {
+    expect(words('/team/t1/clients/c1')).toEqual(['Members and access', 'Clients', 'Client'])
+    expect(words('/team/t1/clients/c1/report')).toEqual(['Members and access', 'Clients', 'Client', 'Report'])
+    expect(words('/projects/p1/handover')).toEqual(['Bookshop', 'Handover'])
+  })
+
   it('leads up, and the last place is no link', () => {
     const places = placesOf('/projects/p1/repositories/r1/analyses/a1', [shop])
     expect(places.map((place) => place.href)).toEqual(['/projects/p1', '/projects/p1/repositories/r1', undefined])

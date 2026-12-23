@@ -142,7 +142,28 @@ async function ProjectContent({ params }: { params: Promise<{ projectId: string 
 
   return (
     <>
-      <PageHeader title={p.name} description={p.description ?? undefined} />
+      <PageHeader
+        title={p.name}
+        description={
+          p.client_name || p.description ? (
+            <>
+              {p.client_name ? (
+                <>
+                  For <bdi>{p.client_name}</bdi>.{' '}
+                </>
+              ) : null}
+              {p.description}
+            </>
+          ) : undefined
+        }
+        actions={
+          may(p, 'details') ? (
+            <Button asChild variant="outline">
+              <Link href={`/projects/${p.id}/handover`}>Handover sheet</Link>
+            </Button>
+          ) : null
+        }
+      />
       <ProjectTabs projectId={p.id} />
       {p.status === 'ARCHIVED' ? (
         <Notice title="This project is archived">It keeps its history but accepts no new work.</Notice>

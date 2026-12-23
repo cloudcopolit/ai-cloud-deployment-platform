@@ -3,6 +3,7 @@ import { FROM_THE_API } from './from-the-api'
 import { PEOPLE } from './people'
 import { PRICES } from './prices'
 import { PUBLIC } from './public'
+import { REPORT } from './report'
 import { SHARED } from './shared'
 
 /**
@@ -11,4 +12,4 @@ import { SHARED } from './shared'
  * server الخادم, service الخدمة, container الحاوية. Names on buttons of the product stay English
  * for as long as the product does.
  */
-export const ARABIC = { ...SHARED, ...PUBLIC, ...PRICES, ...PEOPLE, ...FROM_THE_API } as const satisfies Dictionary
+export const ARABIC = { ...SHARED, ...PUBLIC, ...PRICES, ...PEOPLE, ...REPORT, ...FROM_THE_API } as const satisfies Dictionary

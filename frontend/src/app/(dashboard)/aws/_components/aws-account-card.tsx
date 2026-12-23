@@ -6,6 +6,7 @@ import { Check, Download, ExternalLink, Loader2, X } from 'lucide-react'
 
 import { CopyButton } from '@/components/app/copy-button'
 import { Disclosure } from '@/components/app/disclosure'
+import { OnlyFor } from '@/components/app/only-for'
 import { ErrorState, Notice } from '@/components/app/states'
 import { StatusBadge } from '@/components/app/status-badge'
 import { Time } from '@/components/app/time'
@@ -54,7 +55,15 @@ function Evidence({ ok, children }: { ok: boolean | null; children: React.ReactN
 }
 
 /** One connected AWS account: onboarding template, then a real STS verification. */
-export function AwsAccountCard({ account: initial, canAdmin }: { account: AwsAccount; canAdmin: boolean }) {
+export function AwsAccountCard({
+  account: initial,
+  client,
+  canAdmin
+}: {
+  account: AwsAccount
+  client: string | null
+  canAdmin: boolean
+}) {
   const router = useRouter()
   const [account, setAccount] = useState(initial)
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null)
@@ -141,6 +150,7 @@ export function AwsAccountCard({ account: initial, canAdmin }: { account: AwsAcc
               </>
             ) : null}
           </p>
+          <OnlyFor client={client} />
         </div>
         <StatusBadge label={status.label} tone={status.tone} />
       </div>

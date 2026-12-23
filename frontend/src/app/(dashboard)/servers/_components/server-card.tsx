@@ -9,13 +9,14 @@ import { z } from 'zod'
 import { ConfirmAction } from '@/components/app/confirm-action'
 import { Disclosure } from '@/components/app/disclosure'
 import { Field } from '@/components/app/field'
+import { OnlyFor } from '@/components/app/only-for'
 import { ErrorState } from '@/components/app/states'
 import { StatusBadge } from '@/components/app/status-badge'
 import { Time } from '@/components/app/time'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { apiFetch } from '@/lib/api/client'
-import type { ApiFailure } from '@/lib/api/result'
+import { dataOf, type ApiFailure } from '@/lib/api/result'
 import { InstallCommandSchema, ServerSchema, type InstallCommand, type Server } from '@/lib/api/schemas'
 import { usePoll } from '@/lib/use-poll'
 import { CommandToRun } from './command-to-run'
@@ -47,7 +48,7 @@ function Facts({ server }: { server: Server }) {
   )
 }
 
-export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: boolean }) {
+export function ServerCard({ initial, client, canAdmin }: { initial: Server; client: string | null; canAdmin: boolean }) {
   const router = useRouter()
   const [server, setServer] = useState(initial)
   const [command, setCommand] = useState<InstallCommand | null>(null)
@@ -78,7 +79,7 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
     const result = await apiFetch(to, schema, { method, body })
     setBusy(false)
     if (!result.ok) setFailure(result)
-    return result.ok ? result.data : null
+    return dataOf(result)
   }
 
   return (
@@ -98,6 +99,7 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
           <code className="text-xs">systemctl status cloudpilot-agent</code> says more.
         </p>
       ) : null}
+      <OnlyFor client={client} />
       <Facts server={server} />
       {server.newer_agent ? (
         <p className="text-sm">

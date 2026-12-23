@@ -251,3 +251,8 @@
     }
   }
 }
+
+/* Invoices, reports and handover sheets are printed. */
+@page {
+  margin: 14mm 8mm;
+}

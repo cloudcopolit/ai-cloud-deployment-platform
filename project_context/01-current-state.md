@@ -44,6 +44,7 @@
 | Seals of the activity logs, support with an owner's consent, status page, public prices, advice about sizes | Works | API and browser tests. The bucket of the seals was never made |
 | MCP server: assistants of other makers look and suggest plans, with sign-in by OAuth | Works; **off by default** for each team | API tests, the official clients in TypeScript (browser suite) and Python. Not yet tried from Claude or Cursor on a public address |
 | Arabic, right to left: public pages, status, sign-in, invitations, nine pages of the guide | Works | Unit tests of the texts and addresses, a browser walk that looks for English left over, accessibility. Not yet read by a second person who speaks Arabic |
+| Clients of an agency: projects, places and people kept apart, a report for each month in English or Arabic, a handover sheet | Works | API tests, among them a walk through every route with the ids of another client; a browser walk |
 | Closing an account, retention, threat model, drafts of terms and privacy policy | Works; the texts wait for a lawyer | API tests, browser tests |
 
 ## 3. Not built

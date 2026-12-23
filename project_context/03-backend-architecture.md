@@ -89,6 +89,7 @@ Services ask for a permission, never for a role (`core/permissions.py`, ADR-052)
 | Permission | Viewer | Billing | Approver | Developer | Admin | Owner |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | `view`: projects, designs, plans, prices, states | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `team`: members, servers, accounts and clients of the team | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `details`: logs, names of variables, resource addresses | ✔ | – | ✔ | ✔ | ✔ | ✔ |
 | `develop`: analyze, design | – | – | – | ✔ | ✔ | ✔ |
 | `deploy`: ask for a plan, promote, go back | – | – | – | ✔ | ✔ | ✔ |
@@ -98,7 +99,7 @@ Services ask for a permission, never for a role (`core/permissions.py`, ADR-052)
 | `billing` | – | ✔ | – | – | – | ✔ |
 | `own`: owners, lifting a protection or the two-person rule | – | – | – | – | – | ✔ |
 
-A person can have another role in one project or environment. A restricted environment shows only `view` to everyone else. An API token has at most the rights of its scopes and of its owner.
+A person can have another role in one project or environment. Somebody who was invited to one client has their role in that client's projects, never `team`, and of the team as a whole only `view`: its name (ADR-088). A restricted environment shows only `view` to everyone else. An API token has at most the rights of its scopes and of its owner.
 
 The key says who somebody is and nothing else. Roles are read with each request, so a change counts at once.
 

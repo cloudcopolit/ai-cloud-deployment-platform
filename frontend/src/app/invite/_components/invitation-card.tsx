@@ -106,6 +106,11 @@ export function InvitationCard({ signedIn }: { signedIn: boolean }) {
         })}{' '}
         <span className="text-muted-foreground">{t(ROLE_TEXT[i.role].text)}</span>
       </p>
+      {i.client ? (
+        <p className="text-sm">
+          {t.rich('You will see the projects of {client} and nothing else of the team.', { client: <bdi>{i.client}</bdi> })}
+        </p>
+      ) : null}
       {i.is_you ? (
         <Button type="button" size="lg" disabled={busy} onClick={() => void accept(key)}>
           {busy ? t('Joining…') : t('Join the team')}

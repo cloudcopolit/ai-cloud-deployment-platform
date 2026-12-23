@@ -26,6 +26,12 @@ type Nobody<T extends never> = T
 export type Contract = [
   Nobody<Unknown<'TeamSchema', 'TeamRead'>>,
   Nobody<Unknown<'ProjectSchema', 'ProjectRead'>>,
+  Nobody<Unknown<'ClientSchema', 'ClientRead'>>,
+  Nobody<Unknown<'MonthReportSchema', 'ReportRead'>>,
+  Nobody<Unknown<'ReportEnvironmentSchema', 'ReportEnvironment'>>,
+  Nobody<Unknown<'ReportReleaseSchema', 'ReportRelease'>>,
+  Nobody<Unknown<'HandoverSchema', 'HandoverRead'>>,
+  Nobody<Unknown<'HandoverEnvironmentSchema', 'HandoverEnvironment'>>,
   Nobody<Unknown<'RepositorySchema', 'RepositoryRead'>>,
   Nobody<Unknown<'CodeConnectionSchema', 'ConnectionRead'>>,
   Nobody<Unknown<'CodeAccessSchema', 'CodeAccess'>>,

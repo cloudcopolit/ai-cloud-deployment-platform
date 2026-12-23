@@ -12,7 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import type { Project, Team } from '@/lib/api/schemas'
-import { ROLE_TEXT } from '@/lib/permissions'
+import { may, ROLE_TEXT } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import type { User } from '@/lib/validations/auth'
 import { LogoutButton } from './logout-button'
@@ -116,18 +116,29 @@ function Pages({ teams, projects }: Pick<NavigationData, 'teams' | 'projects'>) 
             .map((project) => (
               <ProjectLinks key={project.id} project={project} />
             ))}
+          {team.client ? (
+            <NavLink
+              href={`/team/${team.id}/clients/${team.client.id}/report`}
+              icon="ui-book-open"
+              active={pathname === `/team/${team.id}/clients/${team.client.id}/report`}
+            >
+              Monthly report
+            </NavLink>
+          ) : null}
           <NavLink href={`/team/${team.id}`} icon="ui-user" active={pathname === `/team/${team.id}`}>
             Members and access
           </NavLink>
         </Group>
       ))}
-      <Group label="Where applications run">
-        {CONNECTIONS.map(({ href, icon, label }) => (
-          <NavLink key={href} href={href} icon={icon} active={pathname === href}>
-            {label}
-          </NavLink>
-        ))}
-      </Group>
+      {teams.length === 0 || teams.some((team) => may(team, 'team')) ? (
+        <Group label="Where applications run">
+          {CONNECTIONS.map(({ href, icon, label }) => (
+            <NavLink key={href} href={href} icon={icon} active={pathname === href}>
+              {label}
+            </NavLink>
+          ))}
+        </Group>
+      ) : null}
       <Group label="To read">
         {HELP.map(({ href, icon, label }) => (
           <NavLink key={href} href={href} icon={icon} active={pathname === href}>

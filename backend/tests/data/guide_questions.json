@@ -63,6 +63,10 @@
   {"ask": "merge request preview", "answer": ["delivery#a-copy-for-each-pull-request", "delivery#pull-requests-secrets-and-strangers"]},
   {"ask": "run my application on two servers", "answer": ["servers#one-application-on-several-servers"]},
   {"ask": "start more copies automatically on my server", "answer": ["servers#more-copies-when-it-is-busy"]},
+  {"ask": "we are an agency, keep our clients apart", "answer": ["team#clients-of-an-agency"]},
+  {"ask": "invite a customer who sees only their own projects", "answer": ["team#clients-of-an-agency", "team#invite-somebody"]},
+  {"ask": "monthly report for a client", "answer": ["team#clients-of-an-agency"]},
+  {"ask": "hand the project over to another company", "answer": ["team#hand-a-project-over"]},
   {"ask": "what is the weather in Cairo tomorrow", "answer": []},
   {"ask": "recommend a good restaurant", "answer": []}
 ]

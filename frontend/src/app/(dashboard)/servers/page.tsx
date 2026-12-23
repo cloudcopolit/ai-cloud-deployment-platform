@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ServerSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { getTeams } from '@/lib/session'
+import { clientNames } from '@/lib/clients'
 import { may } from '@/lib/permissions'
 import { AddServer } from './_components/add-server'
 import { ServerCard } from './_components/server-card'
@@ -31,21 +32,32 @@ async function Servers() {
   const teams = await getTeams()
   if (!teams.ok) return <ErrorState failure={teams} />
   const lists = await Promise.all(
-    teams.data.map(async (team) => ({ team, servers: await apiGet(`/teams/${team.id}/servers`, ServerSchema.array()) }))
+    // somebody of one client has no part in where the team's applications run
+    teams.data
+      .filter((team) => may(team, 'team'))
+      .map(async (team) => {
+        const servers = await apiGet(`/teams/${team.id}/servers`, ServerSchema.array())
+        return { team, servers, clients: await clientNames(team.id, servers.ok ? servers.data : []) }
+      })
   )
   const adminTeams = teams.data.filter((team) => may(team, 'connections'))
 
   return (
     <div className="space-y-8">
       {adminTeams.length ? <AddServer teams={adminTeams} /> : null}
-      {lists.map(({ team, servers }) => (
+      {lists.map(({ team, servers, clients }) => (
         <Section key={team.id} id={`servers-${team.id}`} title={lists.length > 1 ? `Servers of ${team.name}` : 'Connected'}>
           {!servers.ok ? (
             <ErrorState failure={servers} />
           ) : servers.data.length ? (
             <ul className="grid gap-4 wide:grid-cols-2">
               {servers.data.map((server) => (
-                <ServerCard key={server.id} initial={server} canAdmin={may(team, 'connections')} />
+                <ServerCard
+                  key={server.id}
+                  initial={server}
+                  client={(server.client_id && clients.get(server.client_id)) || null}
+                  canAdmin={may(team, 'connections')}
+                />
               ))}
             </ul>
           ) : (

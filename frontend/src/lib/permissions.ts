@@ -1,9 +1,10 @@
-import type { Role } from '@/lib/api/schemas'
+import { ROLES, type Role } from '@/lib/api/schemas'
 import type { Plain } from '@/lib/text/say'
 
 /** Names the API uses (backend/app/core/permissions.py). */
 export type Permission =
   | 'view'
+  | 'team'
   | 'details'
   | 'develop'
   | 'deploy'
@@ -19,6 +20,16 @@ export type Permission =
 /** Hides what the API would refuse. The API decides; this only saves a click that fails. */
 export function may(subject: { permissions: string[] | null }, permission: Permission): boolean {
   return subject.permissions?.includes(permission) ?? false
+}
+
+/** For somebody who was invited to one client; the others are about the whole team. */
+export const CLIENT_ROLES: readonly Role[] = ['DEVELOPER', 'APPROVER', 'VIEWER']
+
+/** Roles that cannot be given here: about a whole team to somebody of one client, or an owner by
+ *  somebody who is none. */
+export function rolesNotFor(oneClient: boolean, owns: boolean): Role[] {
+  if (oneClient) return ROLES.filter((role) => !CLIENT_ROLES.includes(role))
+  return owns ? [] : ['OWNER']
 }
 
 export const ROLE_TEXT: Record<Role, { label: Plain; text: Plain }> = {

@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { Printer } from 'lucide-react'
 
 import { ErrorState, Notice } from '@/components/app/states'
 import { Button } from '@/components/ui/button'
@@ -9,14 +8,6 @@ import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { PaymentPageSchema, type Invoice } from '@/lib/api/schemas'
 import { dayName, formatMoney } from '@/lib/billing'
-
-export function PrintButton() {
-  return (
-    <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
-      <Printer aria-hidden /> Print or save as PDF
-    </Button>
-  )
-}
 
 /** The ways to pay an open invoice. The payment page belongs to somebody else: we never see a card. */
 export function PayInvoice({ invoice: i }: { invoice: Invoice }) {

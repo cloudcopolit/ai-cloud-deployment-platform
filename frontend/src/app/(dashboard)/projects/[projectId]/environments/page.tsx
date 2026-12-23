@@ -31,7 +31,7 @@ async function EnvironmentsContent({ params }: { params: Promise<{ projectId: st
   const [overview, previews, places, detached] = await Promise.all([
     apiGet(`/overview?project_id=${projectId}`, OverviewSchema),
     apiGet(`/projects/${projectId}/previews`, PreviewSchema.array()),
-    teamPlaces(project.team_id),
+    teamPlaces(project.team_id, project.client_id),
     canAdmin ? apiGet(`/projects/${projectId}/detached`, DetachedSchema.array()) : null
   ])
   const rows = overview.ok ? overview.data.environments : []

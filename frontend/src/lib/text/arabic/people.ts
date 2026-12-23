@@ -38,6 +38,7 @@ export const PEOPLE = {
   'Sign in as the person who was invited to see it.': 'سجّل الدخول بحساب الشخص المدعو لترى الدعوة.',
   'Join {team}': 'انضم إلى {team}',
   '{inviter} invites {person} as {role}.': 'يدعو {inviter} {person} بدور {role}.',
+  'You will see the projects of {client} and nothing else of the team.': 'سترى مشاريع {client}، ولا شيء غيرها من الفريق.',
   Somebody: 'أحد الأعضاء',
   'Join the team': 'انضم إلى الفريق',
   'Joining…': 'جارٍ الانضمام…',

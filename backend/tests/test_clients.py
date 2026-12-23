@@ -384,12 +384,12 @@ def test_a_month_in_numbers(world: World, middle_of_december: datetime) -> None:
 
     report = world.get(f"/clients/{books}/report")
     assert (report["first"], report["last"]) == ("2026-12-01", "2026-12-16")
-    assert Decimal(report["aws_usd"]) == Decimal("40.00")
+    assert report["aws_usd"] == 40.0
     [environment] = report["projects"][0]["environments"]
     assert environment["health"]["state"] == "healthy"
     assert environment["place"]["name"] == world.account.aws_account_id
     # the one from November ended as December began: it counts there
-    assert (environment["outages"], environment["minutes_down"]) == (2, 31)
+    assert (environment["outages"], environment["minutes_down"]) == (1, 31)
     assert environment["answered_percent"] == 99.86
     assert environment["aws_counted"] is False
     assert environment["releases"] == []
