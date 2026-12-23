@@ -62,6 +62,10 @@ x-backend-environment: &backend-environment
   MAIL_FROM: ${MAIL_FROM:-}
   SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
   SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET:-}
+  # Repositories and sign-in at GitLab (ADR-083); needs CHANNEL_KEY too
+  GITLAB_URL: ${GITLAB_URL:-https://gitlab.com}
+  GITLAB_CLIENT_ID: ${GITLAB_CLIENT_ID:-}
+  GITLAB_CLIENT_SECRET: ${GITLAB_CLIENT_SECRET:-}
   # Billing (ADR-071, ADR-072). Off: nobody can choose a plan and no invoice is written
   BILLING_ENABLED: ${BILLING_ENABLED:-false}
   BILLING_SELLER: ${BILLING_SELLER:-}
@@ -252,6 +256,7 @@ services:
       CHANNEL_KEY: ""
       SMTP_PASSWORD: ""
       SLACK_CLIENT_SECRET: ""
+      GITLAB_CLIENT_SECRET: ""
       PAYMOB_SECRET_KEY: ""
       PAYMOB_HMAC_SECRET: ""
       AWS_ENDPOINT_URL: ""

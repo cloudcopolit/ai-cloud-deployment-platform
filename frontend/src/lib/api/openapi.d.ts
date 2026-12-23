@@ -647,6 +647,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/ways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ways In
+         * @description For the page to sign in on: it offers what is set up here.
+         */
+        get: operations["ways_in_auth_ways_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/aws-accounts/{account_id}/costs": {
         parameters: {
             query?: never;
@@ -4041,6 +4061,8 @@ export interface components {
             branches: string[];
             /** Has Webhook */
             has_webhook: boolean;
+            /** Host */
+            host?: ("GITHUB" | "GITLAB") | null;
             /** Recent */
             recent: components["schemas"]["DeliveryRead"][];
             /** Repository */
@@ -7069,6 +7091,21 @@ export interface components {
             your_decision: "allowed" | "second_person" | "second_factor" | "not_allowed";
         };
         /**
+         * WaysIn
+         * @description Who can tell this installation who somebody is.
+         */
+        WaysIn: {
+            /**
+             * Github
+             * @default true
+             */
+            github: boolean;
+            /** Gitlab */
+            gitlab: boolean;
+            /** Google */
+            google: boolean;
+        };
+        /**
          * Wish
          * @description What an app put into the address it sent the person to (OAuth 2.1).
          */
@@ -8359,6 +8396,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ways_in_auth_ways_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaysIn"];
+                };
             };
         };
     };

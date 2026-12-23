@@ -112,7 +112,7 @@ def test_an_environment_can_ask_for_a_second_factor(world: World) -> None:
         world.db.commit()
 
     # who has none would lock themselves out
-    assert "Turn on two-factor authentication at GitHub" in turn(True, 403)
+    assert "Turn on two-factor authentication at GitHub or GitLab" in turn(True, 403)
     signs_in(True)
     turn(True, 200)
 

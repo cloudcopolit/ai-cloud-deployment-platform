@@ -115,8 +115,8 @@ Put the contracts in **one shared package** imported by both the backend and the
 | Code | Stage (typical) | Retryable | Result |
 |---|---|:-:|---|
 | `REPOSITORY_NOT_FOUND` | FETCH_REPOSITORY | no | FAILED |
-| `GITHUB_UNAUTHORIZED` | FETCH_REPOSITORY | no | FAILED |
-| `GITHUB_RATE_LIMITED` | FETCH_REPOSITORY | yes | retry → FAILED |
+| `HOST_UNAUTHORIZED` | FETCH_REPOSITORY | no | FAILED |
+| `HOST_RATE_LIMITED` | FETCH_REPOSITORY | yes | retry → FAILED |
 | `REPOSITORY_TOO_LARGE` | FETCH_REPOSITORY | no | FAILED |
 | `UNSUPPORTED_STACK` | EVALUATE | no | **BLOCKED** |
 | `REQUIRED_INFO_MISSING` | EVALUATE | no | **BLOCKED** |

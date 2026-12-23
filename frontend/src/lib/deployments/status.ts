@@ -5,8 +5,8 @@ export type Tone = 'info' | 'ok' | 'warn' | 'bad' | 'muted'
 
 /** What a deployment status means, in one sentence a customer understands. */
 export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string; tone: Tone }> = {
-  SOURCE_QUEUED: { label: 'Starting', sentence: 'Waiting to fetch the source from GitHub.', tone: 'info' },
-  FETCHING_SOURCE: { label: 'Fetching source', sentence: 'Fetching this commit from GitHub.', tone: 'info' },
+  SOURCE_QUEUED: { label: 'Starting', sentence: 'Waiting to fetch the source.', tone: 'info' },
+  FETCHING_SOURCE: { label: 'Fetching source', sentence: 'Fetching this commit from its repository.', tone: 'info' },
   QUEUED: { label: 'Queued', sentence: 'Waiting for the deploy runner.', tone: 'info' },
   BUILDING: { label: 'Building', sentence: 'Building this commit where it will run.', tone: 'info' },
   PLANNING: { label: 'Planning', sentence: 'Working out exactly what will change.', tone: 'info' },

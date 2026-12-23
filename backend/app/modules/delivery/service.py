@@ -92,6 +92,7 @@ def _overview(db: Session, environment: Environment) -> DeliveryOverview:
         rule=DeliveryRule.model_validate(rule.model_dump(exclude={"approved_by"})),
         approved_by=(approver.name or approver.email or "an admin") if approver else None,
         repository=f"{repository.owner}/{repository.name}" if repository else None,
+        host=repository.host if repository else None,
         branches=list(branches),
         has_webhook=bool(repository and has_webhook(repository)),
         recent=[_read(*row) for row in rows],

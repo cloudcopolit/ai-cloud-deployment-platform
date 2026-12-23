@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.integrations import ci_runs
-from app.models import ApiToken, AuditLog, Delivery, Environment, TeamMember
+from app.models import ApiToken, AuditLog, Delivery, Environment, Repository, TeamMember
 from app.modules.delivery.progress import now
 from tests.deploy_world import FakeWorkspace, World, build_world
 from tests.factories import headers_for, make_user
@@ -161,6 +161,51 @@ def test_only_githubs_signature_for_this_address_counts(
 ) -> None:
     trust(world)
     assert says in sign_in(world, 401, signed(world, **more))["error"]["message"]
+
+
+def of_gitlab(world: World, **claims: Any) -> str:
+    """What GitLab CI puts into the variable that a job names under id_tokens."""
+    at = int(time.time())
+    number = str(remote(world).github_id)
+    said = {
+        "iss": settings.gitlab_url,
+        "aud": settings.api_url,
+        "iat": at,
+        "nbf": at - 5,
+        "exp": at + 300,
+        "project_id": number,
+        "project_path": "acme/shop/backend",
+        "ref": "main",
+        "ref_type": "branch",
+        "ref_path": "refs/heads/main",
+        "sha": "a" * 40,
+        "pipeline_id": "88",
+        "user_login": "omar",
+    } | claims
+    return jwt.encode(said, KEY, algorithm="RS256", headers={"kid": "k1"})
+
+
+def test_a_job_on_gitlab_is_one_of_gitlab(world: World, asked: list[str]) -> None:
+    trust(world)
+    # the same number at the other host is another repository
+    refused = sign_in(world, 403, of_gitlab(world))["error"]["message"]
+    assert "Nobody allowed acme/shop/backend" in refused
+    assert asked == [f"{settings.gitlab_url}/oauth/discovery/keys"]
+
+    world.db.execute(update(Repository).values(host="GITLAB"))
+    world.db.commit()
+    assert trust(world)["host"] == "GITLAB"
+    assert sign_in(world, 200, of_gitlab(world))["token"]
+    note = world.db.scalar(select(AuditLog).where(AuditLog.action == "PIPELINE_SIGNED_IN"))
+    assert note is not None
+    assert (note.details["run"], note.details["started_by"]) == ("88", "omar")
+
+    request = of_gitlab(world, ref="fix", ref_path="refs/merge-requests/4/head")
+    assert "from refs/merge-requests/4/head" in sign_in(world, 403, request)["error"]["message"]
+    sign_in(world, 401, of_gitlab(world, project_id=None))
+    sign_in(world, 401, of_gitlab(world, aud="https://somebody.example.com"))
+    # GitHub's name on it does not make GitLab's key count
+    sign_in(world, 401, of_gitlab(world, iss="https://gitlab.example.com"))
 
 
 def test_an_algorithm_the_token_chooses_itself_is_refused(world: World) -> None:

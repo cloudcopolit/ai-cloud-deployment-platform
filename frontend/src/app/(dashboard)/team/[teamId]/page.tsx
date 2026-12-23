@@ -9,6 +9,7 @@ import {
   AuditPageSchema,
   BillingSchema,
   ChannelsSchema,
+  CodeAccessSchema,
   InvitationSchema,
   ProjectSchema,
   RoleExceptionSchema,
@@ -45,7 +46,7 @@ async function TeamContent({ params, searchParams }: { params: Params; searchPar
   const reads = may(team.data, 'audit')
   // admins see what the team pays; owners and the billing role change it
   const pays = may(team.data, 'billing') || team.data.role === 'ADMIN'
-  const [members, tokens, channels, projects, billing, invitations, exceptions, support, connected, audit, actions] =
+  const [members, tokens, channels, projects, billing, invitations, exceptions, support, connected, gitlab, audit, actions] =
     await Promise.all([
       apiGet(`${path}/members`, TeamMemberSchema.array()),
       apiGet(`${path}/tokens`, ApiTokenSchema.array()),
@@ -56,6 +57,7 @@ async function TeamContent({ params, searchParams }: { params: Params; searchPar
       manages ? apiGet(`${path}/exceptions`, RoleExceptionSchema.array()) : null,
       may(team.data, 'own') ? apiGet(`${path}/support`, SupportSchema) : null,
       apiGet(`${path}/apps`, ConnectedAppsSchema),
+      apiGet(`${path}/gitlab`, CodeAccessSchema),
       reads ? apiGet(`${path}/audit`, AuditPageSchema) : null,
       reads ? apiGet(`${path}/audit/actions`, AuditActionsSchema) : null
     ])
@@ -77,6 +79,7 @@ async function TeamContent({ params, searchParams }: { params: Params; searchPar
         billing={billing?.ok ? billing.data : null}
         support={support?.ok ? support.data : null}
         connected={connected.ok ? connected.data : null}
+        gitlab={gitlab.ok ? gitlab.data : null}
         audit={audit?.ok ? audit.data : null}
         actions={actions?.ok ? actions.data.actions : []}
         initialTab={(TEAM_TABS as readonly string[]).includes(tab) ? tab : 'members'}

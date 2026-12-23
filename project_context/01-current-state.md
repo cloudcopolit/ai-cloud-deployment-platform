@@ -30,6 +30,7 @@
 | Environments, sizes, variables, secrets, domains | Works | API tests on an in-memory AWS that enforces the real IAM policies |
 | Build, plan, policy, approval, apply, release, rollout, promote, rollback, destroy on AWS | Works against the in-memory AWS; the stack passes `tofu test` | **Not yet run on a real AWS account** since the rewrite |
 | Delivery on push: rules, waiting for CI, approval in advance, going back, GitHub deployment states | Works | API tests against a fake GitHub |
+| GitLab: sign-in, connecting a project with a member's account, pushes, checks, merge requests, deployments on their page, GitLab CI without a key | Works against a stand-in | API and browser tests. **Never tried against the real GitLab** |
 | Customers' own servers: join, facts, plan, signed orders, releases, HTTPS, database, backups, restore | Works | Go tests with real Docker, a browser journey with a real agent, both on GitHub Actions. **Not yet installed on a real VPS with systemd** |
 | `cloudpilot` command | Works | Go tests against an outline of the API |
 | Operations console | Works | API tests under its own database role, browser tests |

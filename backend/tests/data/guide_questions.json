@@ -58,6 +58,9 @@
   {"ask": "disconnect an app that somebody connected", "answer": ["apps#end-a-connection"]},
   {"ask": "update the agent on my server", "answer": ["servers#update-the-agent"]},
   {"ask": "require two-factor authentication for production", "answer": ["environments#protected-and-restricted-environments"]},
+  {"ask": "connect a private GitLab project", "answer": ["start#connect-gitlab"]},
+  {"ask": "deploy from GitLab CI", "answer": ["cli#gitlab-ci-without-a-key"]},
+  {"ask": "merge request preview", "answer": ["delivery#a-copy-for-each-pull-request", "delivery#pull-requests-secrets-and-strangers"]},
   {"ask": "what is the weather in Cairo tomorrow", "answer": []},
   {"ask": "recommend a good restaurant", "answer": []}
 ]

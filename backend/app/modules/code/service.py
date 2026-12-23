@@ -204,7 +204,8 @@ def _note(
         target_id=row.id,
         actor_user_id=user.id,
         request=audit.request_info(request),
-        details={"host": "GitLab", "account": row.account_name, "writes": row.writes},
+        # not whose account: this log is never cleared
+        details={"host": "GitLab", "writes": row.writes},
     )
 
 
@@ -368,7 +369,9 @@ def disconnect(
 
 
 def _close(row: CodeConnection, why: str) -> None:
+    """The row stays, because repositories name it. Who it was at GitLab does not."""
     row.ended_at, row.ended_reason, row.box = _now(), why, None
+    row.account_id = row.account_name = ""
 
 
 def _forget_at_gitlab(db: Session, row: CodeConnection) -> None:

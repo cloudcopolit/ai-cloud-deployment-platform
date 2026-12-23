@@ -10,6 +10,7 @@ import type {
   AuditPage,
   Billing,
   Channels,
+  CodeAccess,
   Invitation,
   Project,
   RoleException,
@@ -24,6 +25,7 @@ import { AssistantPanel } from './assistant-panel'
 import { AuditPanel } from './audit-panel'
 import { BillingPanel } from './billing-panel'
 import { ExceptionsPanel } from './exceptions-panel'
+import { GitLabPanel } from './gitlab-panel'
 import { InvitationsPanel } from './invitations-panel'
 import { MembersPanel } from './members-panel'
 import { NotificationsPanel } from './notifications-panel'
@@ -42,6 +44,7 @@ export function TeamTabs({
   billing,
   support,
   connected,
+  gitlab,
   audit,
   actions,
   initialTab
@@ -57,6 +60,7 @@ export function TeamTabs({
   billing: Billing | null
   support: Support | null
   connected: ConnectedApps | null
+  gitlab: CodeAccess | null
   audit: AuditPage | null
   actions: string[]
   initialTab: string
@@ -80,6 +84,7 @@ export function TeamTabs({
         <MembersPanel team={team} myId={myId} members={members} />
         {manages ? <InvitationsPanel team={team} invitations={invitations} /> : null}
         {manages ? <ExceptionsPanel teamId={team.id} members={members} projects={projects} exceptions={exceptions} /> : null}
+        {gitlab ? <GitLabPanel team={team} gitlab={gitlab} /> : null}
         {support ? <SupportPanel team={team} support={support} /> : null}
         {may(team, 'own') ? (
           <p className="flex flex-wrap items-center justify-between gap-4 border-t pt-5 text-sm text-muted-foreground">

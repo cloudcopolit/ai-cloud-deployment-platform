@@ -14,7 +14,7 @@
 | 3 | **Flexible AI/architecture data is `JSONB`**, not a table per AWS service. | AWS design space is open-ended; contracts are validated in Pydantic |
 | 4 | **`VARCHAR` + `CHECK`** instead of native enums. | enums are painful to alter in Alembic |
 | 5 | **`ON DELETE RESTRICT`**; projects are **archived**, never deleted. | prevent accidental history loss |
-| 6 | **Never store**: Prometheus time-series, AWS secrets, source code, GitHub OAuth tokens. | security, size |
+| 6 | **Never store**: Prometheus time-series, AWS secrets, source code, GitHub OAuth tokens. The one exception are the sealed tokens of a connected GitLab account ([ADR-083](12-decisions-adr.md)). | security, size |
 | 7 | **AWS access via customer IAM role + External ID + STS `AssumeRole`.** No IAM users for team members. | no long-lived credentials |
 | 8 | UUID primary keys; `TIMESTAMPTZ`; predictable constraint names (`pk_/fk_/uq_/ix_/ck_`). | reliable migrations |
 | 9 | One Alembic migration **per phase/domain**. | reviewable, reversible |
@@ -69,7 +69,7 @@ flowchart LR
 | Identity | `users`, `teams`, `team_members`, `role_overrides`, `team_invitations`, `api_tokens` | ✅ |
 | Subscription | `plans`, `subscriptions` | ✅ (missing from ERD) |
 | Project | `projects` | ✅ |
-| Source Control | `repositories`, `branches`, `commits` | ✅ |
+| Source Control | `repositories` (`host`, `proven`, `connection_id`, and the fingerprint of the secret with which GitLab tells of pushes), `branches`, `commits`, `code_connections` (a member's account at GitLab for one team; tokens encrypted, emptied when it ends) | ✅ |
 | Analysis | `repository_analyses`, `services` | ✅ |
 | Architecture | `architectures`, `architecture_versions` | ✅ |
 | AWS | `aws_accounts` | ✅ |
@@ -138,7 +138,7 @@ The brief describes: *job id → status → intermediate results → final propo
 | One deployment branch per repository ✅ | partial unique index `uq_branches_one_deployment_branch` | repositories service |
 | Valid roles / statuses ✅ | `CHECK` constraints | schemas |
 | A commit is unique per repository ✅ | `UNIQUE(repository_id, sha)` | webhook handler (idempotent insert) |
-| A repo is connected once per project ✅ | `UNIQUE(project_id, github_repository_id)` | repositories service |
+| A repo is connected once per project ✅ | `UNIQUE(project_id, host, host_repository_id)` | repositories service |
 | One approval per healing action | `UNIQUE(healing_action_id)` | incidents service |
 | Approval targets exactly one subject 💡 | `CHECK (num_nonnulls(healing_action_id, deployment_id)=1)` | |
 | Architecture version numbers don't collide 💡 | `UNIQUE(architecture_id, version_number)` | allocate `max+1` in a transaction |

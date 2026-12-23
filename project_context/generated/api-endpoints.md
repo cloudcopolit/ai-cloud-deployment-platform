@@ -107,6 +107,7 @@
 | POST | `/auth/logout-everywhere` |  | End every session of this person, on every device, this one too. API tokens go on. |
 | GET | `/auth/me` |  | Read Me |
 | DELETE | `/auth/me` |  | Remove everything that says who this person is. Refused while a team depends on them. |
+| GET | `/auth/ways` |  | For the page to sign in on: it offers what is set up here. |
 
 ## aws accounts
 

@@ -66,7 +66,7 @@ flowchart LR
 | A member approves what they asked for | Two people as an option of the environment, checked in the service | It is an option, off by default |
 | Script in a page | React escapes everything, the guide's Markdown knows no HTML, no framing by others. The site and the console run only scripts with a nonce that is new for every page (ADR-065); a planted script is part of the browser tests | Styles are allowed inline |
 | Floods, huge requests | Firewall per address, limits per address and team, 2 MB for a request, no more requests than database connections | A distributed flood costs money: budget alarm |
-| Somebody else signs in as a person | GitHub or Google decide who it is; the development sign-ins do not exist in production (tests) | We depend on the customer's GitHub account. Its second factor is shown to who manages the team, and an environment can demand it for approving ([ADR-080](12-decisions-adr.md)): an option, off by default |
+| Somebody else signs in as a person | GitHub, GitLab or Google decide who it is; the development sign-ins do not exist in production (tests) | We depend on the customer's GitHub account. Its second factor is shown to who manages the team, and an environment can demand it for approving ([ADR-080](12-decisions-adr.md)): an option, off by default |
 
 ### B2 · Staff
 
@@ -76,7 +76,7 @@ flowchart LR
 | Somebody of the staff looks at a customer's pages | Only while an owner of the team allows it, half an hour at a time; the console's database role cannot write a consent. The address opens once within a minute and its key reaches no log. Nothing but `GET` is answered, in one place, and a test walks every route. Values, log lines, invoices and restricted environments stay closed. The owner gets a mail with name and reason ([ADR-075](12-decisions-adr.md)) | An owner who leaves it open for three days |
 | Staff look at what is not their business | The database role of the console cannot read secrets, reports, plans or build output, and cannot write an approval; every look is in the customer's own log | The administrator of the AWS account can read the database |
 
-### B3 · Repositories and GitHub
+### B3 · Repositories, GitHub and GitLab
 
 | Threat | What stops it | What is left |
 |---|---|---|
@@ -85,6 +85,8 @@ flowchart LR
 | A file tells the model what to answer | Facts come from rules first; the model has no tools, answers in a fixed form, and what it says is checked against the files | A wrong recommendation that a person approves |
 | Somebody connects a private repository of somebody else, by its name | GitHub is asked whether this person may read it; without that the App's key is not used, and the answer is the one for a repository that does not exist ([ADR-082](12-decisions-adr.md)) | Who lost the right at GitHub keeps what they connected |
 | A forged push | Signature of GitHub over the body, constant-time comparison, only registered branches | — |
+| Somebody makes another person connect their GitLab account to a team that is not theirs | What travels through GitLab is sealed, names the person who started, and lives for ten minutes; PKCE binds the code to it | — |
+| The database leaks | Tokens of GitLab accounts are sealed with a key that only the API and the worker have, each for its own row | With both, they open what those people can read, and for those who allowed it, write |
 | Our GitHub App's key leaks | Only the API and the worker receive it; it opens contents to read, nothing to write | It would open the source of every connected repository until rotated |
 
 ### B4 · Language models
@@ -160,7 +162,7 @@ flowchart LR
 | A stranger opens a pull request to run code in a customer's account | A fork never gets a copy, whatever the rule says | Somebody who may push to the repository can run code in a copy |
 | Code in a copy reads secrets of a real environment | A copy gets no secret values unless an admin allows it, and the page says what that means | Where it was allowed, whoever may push to a branch can read them |
 | Copies fill the account or the bill | So many at a time, a budget for each, an end some days after the last push, and a comparison that finds what an event missed | An account whose role was removed keeps its copies until it is connected again |
-| Somebody forges the token of a pipeline, or uses one that was made for another service | GitHub's keys, one algorithm, our own address as the audience, minutes to live | A stolen token of a job, for its few minutes, for one environment |
+| Somebody forges the token of a pipeline, or uses one that was made for another service | The keys of GitHub or GitLab, each for its own tokens, one algorithm, our own address as the audience, minutes to live | A stolen token of a job, for its few minutes, for one environment |
 | A new repository takes over the name of a trusted one | GitHub's number of the repository counts, not its name | — |
 | A pipeline does more than deploy | Its key sees and deploys in one environment, for an hour, with the rights of the person who allowed it, and stops with the trust | A plan that the rule lets through without a person |
 

@@ -98,7 +98,7 @@ def test_rate_limit_is_reported_honestly(
         headers=headers_for(owner),
     )
     assert res.status_code == 429
-    assert res.json()["error"]["code"] == "GITHUB_RATE_LIMITED"
+    assert res.json()["error"]["code"] == "HOST_RATE_LIMITED"
     assert res.json()["error"]["details"]["reset_at"].startswith("2030-01-01")
 
 

@@ -179,7 +179,7 @@ class CodeConnection(UUIDPrimaryKeyMixin, Base):
     account_name: Mapped[str] = mapped_column(String(255))
     # the person let CloudPilot write back: show deployments, and be told about pushes
     writes: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    # both tokens, encrypted (app/core/box.py); empty once it ended
+    # both tokens, encrypted (app/core/box.py); empty once it ended, like the account
     box: Mapped[str | None] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # of the first token
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

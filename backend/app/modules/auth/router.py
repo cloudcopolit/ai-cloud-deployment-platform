@@ -21,6 +21,7 @@ from app.modules.auth.schemas import (
     Me,
     SupportGuest,
     TokenResponse,
+    WaysIn,
 )
 from app.modules.code import service as gitlab
 from app.modules.support import service as support
@@ -58,6 +59,15 @@ def _sign_in(db: DbSession, request: Request, response: Response, user: User) ->
     key = sessions.start(db, user, request.cookies.get(ACCESS_COOKIE))
     set_access_cookie(response, key, settings.session_hours * 3600)
     return key
+
+
+@router.get("/ways", response_model=WaysIn)
+def ways_in() -> WaysIn:
+    """For the page to sign in on: it offers what is set up here."""
+    return WaysIn(
+        gitlab=bool(settings.gitlab_client_id and settings.gitlab_client_secret),
+        google=bool(settings.google_client_id and settings.google_client_secret),
+    )
 
 
 @router.get("/github/login")

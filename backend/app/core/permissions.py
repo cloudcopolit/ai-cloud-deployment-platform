@@ -146,13 +146,13 @@ def require(
 
 
 def needs_second_factor(user: User, what: str) -> None:
-    """For environments that ask for one. GitHub is the only sign-in that tells us."""
+    """For environments that ask for one. GitHub and GitLab tell us, Google does not."""
     if user.token is not None:
         raise Forbidden(f"{what} takes a person who signed in with a second factor, not a token.")
     if not user.has_second_factor:
         raise Forbidden(
-            f"{what} takes a second factor. Turn on two-factor authentication at GitHub, then "
-            "sign in here with GitHub again."
+            f"{what} takes a second factor. Turn on two-factor authentication at GitHub or GitLab, "
+            "then sign in here with it again."
         )
 
 

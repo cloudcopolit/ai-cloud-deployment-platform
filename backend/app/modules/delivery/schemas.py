@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.integrations.code import Host
+
 # always:       a person approves every plan (the default)
 # new_versions: a plan that only replaces the code of what runs already needs nobody
 # within_rules: also other changes, as long as they pass every rule and the budget, remove
@@ -91,6 +93,7 @@ class DeliveryOverview(BaseModel):
     approved_by: str | None = None
     # the repository and branches the live deployment came from; empty before the first one
     repository: str | None = None
+    host: Host | None = None
     branches: list[str] = []
     # the host tells CloudPilot about pushes; otherwise CloudPilot looks every few minutes
     has_webhook: bool

@@ -147,7 +147,7 @@ export function DecisionPanel({
           <p className="flex gap-2 border-t pt-4 text-sm">
             <LockKeyhole className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             {d.environment.name} takes approvals only from people who signed in with a second factor. Turn on two-factor
-            authentication at GitHub, then sign out here and in again.
+            authentication at GitHub or GitLab, then sign out here and in again.
           </p>
         ) : d.your_decision !== 'allowed' ? (
           <p className="flex gap-2 border-t pt-4 text-sm">

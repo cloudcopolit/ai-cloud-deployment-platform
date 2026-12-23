@@ -21,8 +21,8 @@ from app.core.errors import (
 from app.integrations.code import CodeClient
 
 _CODES: list[tuple[type[CloudPilotError], ErrorCode, bool]] = [
-    (HostRateLimited, ErrorCode.GITHUB_RATE_LIMITED, True),
-    (HostUnauthorized, ErrorCode.GITHUB_UNAUTHORIZED, False),
+    (HostRateLimited, ErrorCode.HOST_RATE_LIMITED, True),
+    (HostUnauthorized, ErrorCode.HOST_UNAUTHORIZED, False),
     (RepositoryNotFound, ErrorCode.REPOSITORY_NOT_FOUND, False),
     (NotFound, ErrorCode.REPOSITORY_NOT_FOUND, False),
     (RepositoryTooLarge, ErrorCode.REPOSITORY_TOO_LARGE, False),

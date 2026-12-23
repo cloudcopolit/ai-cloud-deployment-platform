@@ -118,12 +118,16 @@ export const ProjectSchema = z.object({
 })
 export type Project = z.infer<typeof ProjectSchema>
 
-export const AccessModeSchema = z.enum(['GITHUB_APP', 'TOKEN', 'ANONYMOUS'])
+export const AccessModeSchema = z.enum(['GITHUB_APP', 'CONNECTION', 'TOKEN', 'ANONYMOUS'])
 export type AccessMode = z.infer<typeof AccessModeSchema>
+
+export const HostSchema = z.enum(['GITHUB', 'GITLAB'])
+export type Host = z.infer<typeof HostSchema>
 
 export const RepositorySchema = z.object({
   id: z.string(),
   project_id: z.string(),
+  host: HostSchema,
   host_repository_id: z.string(),
   owner: z.string(),
   name: z.string(),
@@ -172,6 +176,29 @@ export const GitHubAccessSchema = z.object({
   webhook_enabled: z.boolean()
 })
 export type GitHubAccess = z.infer<typeof GitHubAccessSchema>
+
+/* ───────────── an account at GitLab (ADR-083) ───────────── */
+export const CodeConnectionSchema = z.object({
+  id: z.string(),
+  account_name: z.string(),
+  user_id: z.string(),
+  user_name: z.string().nullable(),
+  /** shows deployments at GitLab, and is told about pushes at once */
+  writes: z.boolean(),
+  repositories: z.number(),
+  created_at: z.string()
+})
+export type CodeConnection = z.infer<typeof CodeConnectionSchema>
+export const CodeAccessSchema = z.object({
+  available: z.boolean(),
+  url: z.string(),
+  mine: CodeConnectionSchema.nullable(),
+  others: z.array(CodeConnectionSchema)
+})
+export type CodeAccess = z.infer<typeof CodeAccessSchema>
+export const ConnectAddressSchema = z.object({ url: z.string() })
+export const RemoteProjectSchema = z.object({ path: z.string(), url: z.string(), private: z.boolean() })
+export const WaysInSchema = z.object({ github: z.boolean(), gitlab: z.boolean(), google: z.boolean() })
 
 export const ErrorEnvelopeSchema = z.object({
   error: z.object({
@@ -1024,6 +1051,7 @@ export const DeliveryOverviewSchema = z.object({
   approved_by: z.string().nullable(),
   /** where the live release came from; null before the first one */
   repository: z.string().nullable(),
+  host: HostSchema.nullable(),
   branches: z.array(z.string()),
   has_webhook: z.boolean(),
   recent: z.array(DeliverySchema)
@@ -1239,6 +1267,7 @@ export type Hours = z.infer<typeof HoursSchema>
 // ───────────────────────── pipelines ─────────────────────────
 export const PipelineTrustSchema = z.object({
   id: z.string(),
+  host: HostSchema,
   repository: z.string(),
   ref: z.string(),
   job_environment: z.string().nullable().optional(),
@@ -1249,7 +1278,7 @@ export const PipelineTrustSchema = z.object({
 export type PipelineTrust = z.infer<typeof PipelineTrustSchema>
 export const PipelinesSchema = z.object({
   trusts: z.array(PipelineTrustSchema),
-  repositories: z.array(z.object({ id: z.string(), name: z.string(), default_branch: z.string() })),
+  repositories: z.array(z.object({ id: z.string(), host: HostSchema, name: z.string(), default_branch: z.string() })),
   api_url: z.string(),
   reference: z.string()
 })

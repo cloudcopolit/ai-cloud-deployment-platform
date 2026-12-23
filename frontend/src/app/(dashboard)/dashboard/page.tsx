@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 
 import { PageHeader } from '@/components/app/page-header'
-import { EmptyState, ErrorState } from '@/components/app/states'
+import { EmptyState, ErrorState, Notice } from '@/components/app/states'
 import { Skeleton } from '@/components/ui/skeleton'
 import { OverviewSchema, ProjectSchema, type Overview } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
@@ -14,11 +14,22 @@ import { ProjectsWithoutEnvironment } from './_components/projects-to-set-up'
 
 export const metadata = { title: 'Overview' }
 
-export default function DashboardPage() {
+export default function DashboardPage({ searchParams }: { searchParams: Promise<{ gitlab?: string }> }) {
   return (
     <Suspense fallback={<Loading />}>
+      <FromGitLab searchParams={searchParams} />
       <Everything />
     </Suspense>
+  )
+}
+
+/** Whoever comes back from GitLab without a connection learns it here. */
+async function FromGitLab({ searchParams }: { searchParams: Promise<{ gitlab?: string }> }) {
+  if ((await searchParams).gitlab !== 'failed') return null
+  return (
+    <Notice tone="warning" title="GitLab was not connected">
+      Nothing changed. Start again from the project or the page of your team, and allow CloudPilot when GitLab asks.
+    </Notice>
   )
 }
 

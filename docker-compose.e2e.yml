@@ -30,6 +30,23 @@ services:
       interval: 3s
       retries: 20
 
+  # The stand-in of the backend's tests, in the backend's image
+  fake-gitlab:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    entrypoint: ["python", "/e2e/fake_gitlab.py", "http://fake-gitlab:8080", "8080", "/e2e/fake_github/repos.json"]
+    environment:
+      PYTHONPATH: /app:/with-tests
+    volumes:
+      - ./e2e:/e2e:ro
+      - ./backend/tests:/with-tests/tests:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v4/projects', timeout=3)"]
+      interval: 3s
+      retries: 20
+
   backend:
     container_name: !reset null
     ports: !override
@@ -43,10 +60,15 @@ services:
       GITHUB_TOKEN: ""
       GITHUB_APP_ID: ""
       GITHUB_WEBHOOK_SECRET: e2e-webhook-secret
+      GITLAB_URL: http://fake-gitlab:8080
+      GITLAB_CLIENT_ID: gitlab-app
+      GITLAB_CLIENT_SECRET: gitlab-secret
       API_URL: http://localhost:8100
       BILLING_ENABLED: "true"
     depends_on:
       fake-github:
+        condition: service_healthy
+      fake-gitlab:
         condition: service_healthy
 
   worker:

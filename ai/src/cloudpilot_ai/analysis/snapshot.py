@@ -140,7 +140,7 @@ def take_snapshot(
         try:
             return path, repository.read_file(path, MAX_FILE_BYTES)
         except AgentError as exc:
-            if exc.info.code in {ErrorCode.GITHUB_RATE_LIMITED, ErrorCode.GITHUB_UNAUTHORIZED}:
+            if exc.info.code in {ErrorCode.HOST_RATE_LIMITED, ErrorCode.HOST_UNAUTHORIZED}:
                 raise
             return path, None
         except Exception:  # one unreadable file must not sink the analysis

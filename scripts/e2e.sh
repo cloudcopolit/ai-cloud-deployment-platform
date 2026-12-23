@@ -1,5 +1,5 @@
 #!/bin/sh
-# End-to-end suite: builds and starts an isolated stack (fake GitHub, throwaway database,
+# End-to-end suite: builds and starts an isolated stack (fake GitHub and GitLab, throwaway database,
 # ports 3100/8100), runs Playwright against it, and always tears it down.
 #
 #   scripts/e2e.sh            run every spec
@@ -26,14 +26,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "==> starting the e2e stack (fake GitHub, isolated database)"
+echo "==> starting the e2e stack (fake GitHub and GitLab, isolated database)"
 $E2E build backend
 # throwaway keys: the runner signs orders for the server journey with them
 eval "$($E2E run --rm --no-deps --entrypoint python backend -m app.servers.signing | sed 's/^/export /')"
 # and this one seals the addresses of channels
 CHANNEL_KEY=$(openssl rand -base64 32)
 export CHANNEL_KEY
-$E2E up -d --build --wait db fake-github backend worker deploy-runner frontend ops
+$E2E up -d --build --wait db fake-github fake-gitlab backend worker deploy-runner frontend ops
 # the first staff are added on the server
 for person in mona hubot; do $E2E exec -T ops-api python -m app.ops.staff add $person SUPERADMIN; done
 

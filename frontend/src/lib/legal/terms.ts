@@ -19,7 +19,7 @@ CloudPilot does not host your applications. They keep running when CloudPilot do
     {
       anchor: 'account',
       heading: 'Your account and your team',
-      text: `Keep access to your GitHub or Google account safe: whoever can sign in there can sign in here. An owner decides who is in the team and what each member may do, and is responsible for what they do.`
+      text: `Keep access to your GitHub, GitLab or Google account safe: whoever can sign in there can sign in here. An owner decides who is in the team and what each member may do, and is responsible for what they do.`
     },
     {
       anchor: 'approval',
@@ -43,7 +43,7 @@ You are responsible for the backups, the laws and the contracts that apply to yo
     {
       anchor: 'rules',
       heading: 'What is not allowed',
-      text: `- Breaking a law, or the rules of AWS, GitHub or another service you connect.
+      text: `- Breaking a law, or the rules of AWS, GitHub, GitLab or another service you connect.
 - Running malware, phishing, attacks on others, mining of cryptocurrencies with accounts that are not yours, or content that harms children.
 - Connecting repositories, accounts or servers you have no right to.
 - Trying to reach the data of other customers, or testing the security of CloudPilot without our consent. Reports of weaknesses are welcome.

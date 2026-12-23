@@ -35,7 +35,7 @@ CloudPilot UI: "Connect AWS account" → choose region(s) → (shows exactly wha
 | Integration | One-click method | Notes |
 |---|---|---|
 | GitHub | GitHub App install (exists) | repo selection on GitHub's page |
-| GitLab | OAuth app (gitlab.com + self-managed base URL) | webhooks created by CloudPilot through the API |
+| GitLab | OAuth of the member ([ADR-083](12-decisions-adr.md)); one address of GitLab for each installation | reads by default; webhooks and deployments when the member allows more |
 | Bitbucket | OAuth consumer | later |
 | AWS | CloudFormation quick-create + callback; CLI; CODA later | see §1 |
 | Own server (VPS / on-prem) | One install command with a one-time token (copy button), or cloud-init when CloudPilot creates the VPS through a provider that offers OAuth/API | a server cannot be reached without running something once; keep it to one command, no keys typed |
@@ -56,4 +56,4 @@ CloudPilot UI: "Connect AWS account" → choose region(s) → (shows exactly wha
 
 ## 4. Phases
 
-C1 (batch 1, with WS3 onboarding template v2): quick-create link + callback custom resource + self-test + Connections page for GitHub and AWS. C2: CLI `cloudpilot connect aws` (aws login), template update links, Slack. C3: GitLab, DNS providers, StackSets. C4: CODA (after AWS Partner enrollment), AWS Sign-In OAuth for read-only assistance if useful.
+C1 (batch 1, with WS3 onboarding template v2): quick-create link + callback custom resource + self-test + Connections page for GitHub and AWS. C2: CLI `cloudpilot connect aws` (aws login), template update links, Slack. C3: GitLab (built in batch 4), DNS providers, StackSets. C4: CODA (after AWS Partner enrollment), AWS Sign-In OAuth for read-only assistance if useful.

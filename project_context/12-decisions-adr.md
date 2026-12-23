@@ -89,6 +89,7 @@
 | 080 | An environment can ask for a second factor | Accepted |
 | 081 | PostgreSQL is a second lock between teams | Accepted |
 | 082 | Whoever connects a repository shows that they may read it | Accepted |
+| 083 | GitLab is read with the account of the member who chose the repository | Accepted |
 
 ---
 
@@ -715,6 +716,20 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - *A repository that becomes private later* stays closed until somebody shows it. Its pushes reach only projects where somebody did.
 **Alternatives.** A list of repositories to choose from, taken with the person's own GitHub token (needs a token that reads all their code); a link from the installation back to the team (says who installed the App, not who else may use it).
 **Consequences.** Somebody who signed in with Google cannot connect a private repository from GitHub. Who lost the right at GitHub keeps what they connected until the App is taken off or the repository removed.
+
+## ADR-083 · GitLab is read with the account of the member who chose the repository — Accepted (2026-12-23)
+**Context.** Teams whose code is at GitLab could not use CloudPilot. GitLab has nothing like a GitHub App: no identity that is installed on a repository with a few rights. What it has is OAuth, where a program acts as a person, and tokens that somebody makes by hand and pastes. We promised that nothing is pasted ([24](24-one-click-integrations.md)), and rule 6 of the database says that no token of a source host is stored.
+**Decision.**
+- *A member connects their account for one team*, with OAuth and PKCE. CloudPilot reads with it what that person can read, and only the repositories that person chose. It ends when they disconnect, leave the team or close the account; a colleague who may read the project takes it over by reading it again.
+- *Reading comes first* (`read_api`). Showing deployments and hearing of pushes takes `api`, which is everything the person may do, because GitLab has no smaller scope that writes. So it is a question of its own, off by default, with that sentence next to it. Without it CloudPilot looks at the branches every five minutes.
+- *The two tokens are stored, sealed* with `CHANNEL_KEY` for this one row (`app/core/box.py`). This is an exception to the rule, made because the worker reads code when nobody is there. An access token lives for two hours; it is renewed in a transaction of its own, under a lock, because GitLab forgets the old pair at once.
+- *One interface for both hosts* (`app/integrations/code.py`). Everything asks `client_for(repository)`; nothing else knows which host it is. Checks, deployments, merge requests, submodules and archives come in the same shapes.
+- *A push from GitLab* carries a secret that is made for that one repository, of which we keep a fingerprint.
+- *GitLab CI deploys without a key*, like GitHub Actions (ADR-069): each host has its own keys and its own numbers, so number 7 at one is nobody at the other.
+- *Signing in with GitLab* uses the scope `read_user` and keeps no token. An address that GitLab did not confirm is not used.
+- *GitLab on a server of the customer* works by the same code with another `GITLAB_URL`, one for each installation of CloudPilot.
+**Alternatives.** Project or group access tokens (narrower, but made by hand, pasted, and renewed by hand); a user of ours that every project invites (one account that reads every customer); cloning with `git` (runs hooks and filters, and needs the tokens in more places).
+**Consequences.** Rights follow a person: when they lose access at GitLab, so do we. A key that opens GitLab as somebody is in the database, sealed; whoever has the database *and* the process of the API or the worker can use it. Never tried against the real GitLab: the stand-in follows its documentation.
 
 ---
 

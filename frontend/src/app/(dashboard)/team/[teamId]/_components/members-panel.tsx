@@ -127,7 +127,7 @@ export function MembersPanel({ team, myId, members }: { team: Team; myId: string
         </p>
         {manages ? (
           <p className="mt-2 text-sm text-muted-foreground">
-            Whether somebody has a second factor is what GitHub said when they last signed in. Google does not say.
+            Whether somebody has a second factor is what GitHub or GitLab said when they last signed in. Google does not say.
           </p>
         ) : null}
       </Disclosure>

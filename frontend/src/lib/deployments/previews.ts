@@ -52,6 +52,28 @@ export function workflowStep(reference: string, apiUrl: string): string {
 `
 }
 
+/** The same for GitLab. It writes what it signed into the variable, and the program finds it there. */
+export function gitlabJob(reference: string, apiUrl: string): string {
+  return `deploy:
+  needs: [test]
+  image: alpine:3.22
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  id_tokens:
+    CLOUDPILOT_ID_TOKEN: # GitLab signs who this job is; no key is stored
+      aud: ${apiUrl}
+  variables:
+    CLOUDPILOT_API_URL: ${apiUrl}
+    PROGRAM: https://github.com/cloudcopolit/ai-cloud-deployment-platform/releases/download/programs-v<version>/cloudpilot_<version>_linux_amd64.tar.gz
+    SHA256: <its line in checksums.txt of that release>
+  script:
+    - wget -qO cloudpilot.tar.gz "$PROGRAM"
+    - echo "$SHA256  cloudpilot.tar.gz" | sha256sum -c -
+    - tar -xzf cloudpilot.tar.gz cloudpilot
+    - ./cloudpilot deploy ${reference} --commit "$CI_COMMIT_SHA"
+`
+}
+
 const DAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 export const WEEK = [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, name: DAYS[day] ?? '' }))
 

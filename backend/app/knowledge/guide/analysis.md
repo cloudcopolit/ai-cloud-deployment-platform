@@ -17,4 +17,4 @@ CloudPilot writes a Dockerfile by fixed rules for Node.js, Python, Go, Java, Rub
 
 ## Private dependencies and submodules
 
-Submodules on GitHub are fetched when they are public. Files in Git LFS are not fetched; the build gets the small pointer files instead, and the analysis warns about it.
+Submodules on GitHub or GitLab are fetched when they are public. Files in Git LFS are not fetched; the build gets the small pointer files instead, and the analysis warns about it.

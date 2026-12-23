@@ -251,7 +251,7 @@ def test_an_account_ends_and_a_colleague_takes_over(
     assert (row.box, row.ended_reason) == (None, "Disconnected")
     assert token not in gitlab.refresh  # GitLab forgot it as well
     nour.ask("DELETE", f"/teams/{nour.team.id}/gitlab/{row.id}", 404)
-    refused = nour.ask("POST", f"/repositories/{made['id']}/sync", 401)
+    refused = nour.ask("POST", f"/repositories/{made['id']}/sync", 409)
     assert "Connect GitLab again" in refused["error"]["message"]
 
     # a colleague with an account of their own that can read it
@@ -306,7 +306,7 @@ def test_a_key_that_gitlab_took_back_ends_the_connection(nour: Desk, shop: FakeP
     nour.db.execute(update(CodeConnection).values(expires_at=now()))
     nour.db.commit()
     nour.db.refresh(row)
-    refused = nour.ask("POST", f"/repositories/{made['id']}/sync", 401)
+    refused = nour.ask("POST", f"/repositories/{made['id']}/sync", 409)
     assert "Connect GitLab again" in refused["error"]["message"]
     assert row.ended_reason == "GitLab no longer accepts it"
     with pytest.raises(HostUnauthorized):

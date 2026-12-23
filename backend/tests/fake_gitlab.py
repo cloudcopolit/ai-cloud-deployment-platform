@@ -72,10 +72,11 @@ class FakeProject:
 
 
 class FakeGitLab:
-    def __init__(self) -> None:
+    def __init__(self, site: str = SITE) -> None:
+        self.site = site
         self.people: dict[str, dict[str, Any]] = {}
         self.projects: dict[str, FakeProject] = {}
-        self.codes: dict[str, dict[str, str]] = {}
+        self.used: set[str] = set()
         self.access: dict[str, tuple[str, str]] = {}  # token -> person, scope
         self.refresh: dict[str, tuple[str, str]] = {}
         self.requests: list[httpx.Request] = []
@@ -102,12 +103,13 @@ class FakeGitLab:
     def allow(self, address: str, person: str) -> dict[str, str]:
         """The person presses "Authorize" on GitLab's page. What the browser brings back."""
         url = urlsplit(address)
-        assert f"{url.scheme}://{url.netloc}{url.path}" == f"{SITE}/oauth/authorize"
+        assert f"{url.scheme}://{url.netloc}{url.path}" == f"{self.site}/oauth/authorize"
         asked = {key: values[0] for key, values in parse_qs(url.query).items()}
         assert asked["response_type"] == "code"
         assert asked["code_challenge_method"] == "S256"
-        code = f"code-{len(self.codes)}"
-        self.codes[code] = asked | {"person": person}
+        # the code says it all, so that a browser test can play the page as well
+        known = {key: asked[key] for key in ("redirect_uri", "scope", "code_challenge")}
+        code = base64.urlsafe_b64encode(json.dumps(known | {"person": person}).encode()).decode()
         return {"code": code, "state": asked["state"]}
 
     # ───────────────────────── answering ─────────────────────────
@@ -116,7 +118,7 @@ class FakeGitLab:
         if self.answer_with:
             return httpx.Response(self.answer_with, json={"message": "no"})
         url = urlsplit(str(request.url))
-        assert f"{url.scheme}://{url.netloc}" == SITE
+        assert f"{url.scheme}://{url.netloc}" == self.site
         if url.path == "/oauth/token":
             return self._token(dict(parse_qsl(request)))
         if url.path == "/oauth/revoke":
@@ -165,8 +167,11 @@ class FakeGitLab:
             self.renewed += 1
             self.access = {k: v for k, v in self.access.items() if v[0] != who[0]}
             return self._give(*who)
-        code = self.codes.pop(asked["code"], None)
-        if code is None or code["redirect_uri"] != asked["redirect_uri"]:
+        if asked["code"] in self.used or not asked["code"].startswith("ey"):
+            return refused
+        self.used.add(asked["code"])
+        code = json.loads(base64.urlsafe_b64decode(asked["code"]))
+        if code["redirect_uri"] != asked["redirect_uri"]:
             return refused
         digest = hashlib.sha256(asked["code_verifier"].encode()).digest()
         if base64.urlsafe_b64encode(digest).decode().rstrip("=") != code["code_challenge"]:
@@ -186,7 +191,7 @@ class FakeGitLab:
         return {
             "id": project.number,
             "path_with_namespace": project.path,
-            "web_url": f"{SITE}/{project.path}",
+            "web_url": f"{self.site}/{project.path}",
             "default_branch": project.default_branch,
             "visibility": project.visibility,
             "permissions": rights | {"group_access": None},
