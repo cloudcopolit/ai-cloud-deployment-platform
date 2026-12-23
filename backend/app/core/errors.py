@@ -83,12 +83,12 @@ class RepositoryNotFound(CloudPilotError):
     code = "REPOSITORY_NOT_FOUND"
 
 
-class GitHubUnauthorized(CloudPilotError):
+class HostUnauthorized(CloudPilotError):
     status_code = 401
     code = "GITHUB_UNAUTHORIZED"
 
 
-class GitHubRateLimited(CloudPilotError):
+class HostRateLimited(CloudPilotError):
     status_code = 429
     code = "GITHUB_RATE_LIMITED"
 

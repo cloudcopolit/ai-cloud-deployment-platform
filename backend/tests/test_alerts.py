@@ -23,7 +23,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.alerts import aws, box, send, site, state, tell
+from app.alerts import aws, send, site, state, tell
+from app.core import box
 from app.core.config import settings
 from app.deploy.verify import HealthResult
 from app.jobs import watcher

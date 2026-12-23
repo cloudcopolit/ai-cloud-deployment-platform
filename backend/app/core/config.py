@@ -113,6 +113,12 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     mail_from: str | None = None  # "CloudPilot <alerts@example.com>"
     slack_client_id: str | None = None
+    # GitLab as a host of code and to sign in with (ADR-083): an application there with the scopes
+    # read_user, read_api and api, and the addresses /auth/gitlab/callback and /gitlab/callback of
+    # this API. Connecting code needs CHANNEL_KEY as well, for the tokens.
+    gitlab_url: str = "https://gitlab.com"
+    gitlab_client_id: str | None = None
+    gitlab_client_secret: str | None = None
     slack_client_secret: str | None = None
 
     # Billing (ADR-071, ADR-072). Off: no plan can be chosen, no invoice is written, and nobody is

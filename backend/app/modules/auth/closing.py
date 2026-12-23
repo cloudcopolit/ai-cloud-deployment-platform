@@ -26,6 +26,7 @@ from app.models import (
 from app.models.deployment import IN_PROGRESS
 from app.modules.assistant import service as assistant
 from app.modules.auth import sessions
+from app.modules.code import service as code
 from app.modules.teams import closing
 from app.modules.tokens import service as tokens
 
@@ -67,6 +68,7 @@ def _close(db: Session, user: User, request: Request | None) -> None:
         if team.id in alone:
             closing.close_down(db, team, now)
     tokens.end_all(db, user_id=user.id)
+    code.end_all(db, user_id=user.id)
     sessions.end_all(db, user)
     tell.stop_telling(db, user_id=user.id)
     assistant.forget(db, user)

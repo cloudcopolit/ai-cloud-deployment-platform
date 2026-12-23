@@ -521,6 +521,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/gitlab/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gitlab Callback */
+        get: operations["gitlab_callback_auth_gitlab_callback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/gitlab/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gitlab Login */
+        get: operations["gitlab_login_auth_gitlab_login_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/google/callback": {
         parameters: {
             query?: never;
@@ -2387,6 +2421,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/gitlab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Access
+         * @description Your GitLab account in this team; those of everybody for people who manage it.
+         */
+        get: operations["get_access_teams__team_id__gitlab_get"];
+        put?: never;
+        /**
+         * Start
+         * @description Where the browser goes to connect an account, or to allow more or less with it.
+         */
+        post: operations["start_teams__team_id__gitlab_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/gitlab/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Projects */
+        get: operations["list_projects_teams__team_id__gitlab_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/gitlab/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect */
+        delete: operations["disconnect_teams__team_id__gitlab__connection_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/invitations": {
         parameters: {
             query?: never;
@@ -2634,6 +2726,26 @@ export interface paths {
          * @description Authenticated by HMAC signature, not by cookie (exempt from the Origin check).
          */
         post: operations["github_webhook_webhooks_github_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/gitlab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gitlab Webhook
+         * @description Authenticated by the secret that CloudPilot gave GitLab for this one project.
+         */
+        post: operations["gitlab_webhook_webhooks_gitlab_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3764,6 +3876,19 @@ export interface components {
             /** Still There */
             still_there: components["schemas"]["StillThere"][];
         };
+        /**
+         * CodeAccess
+         * @description GitLab, as far as this team and this person are concerned.
+         */
+        CodeAccess: {
+            /** Available */
+            available: boolean;
+            mine: components["schemas"]["ConnectionRead"] | null;
+            /** Others */
+            others: components["schemas"]["ConnectionRead"][];
+            /** Url */
+            url: string;
+        };
         /** CommitRead */
         CommitRead: {
             /** Author Name */
@@ -3792,6 +3917,47 @@ export interface components {
             repository_id: string;
             /** Sha */
             sha: string;
+        };
+        /** ConnectAddress */
+        ConnectAddress: {
+            /** Url */
+            url: string;
+        };
+        /** ConnectStart */
+        ConnectStart: {
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Writes
+             * @default false
+             */
+            writes: boolean;
+        };
+        /** ConnectionRead */
+        ConnectionRead: {
+            /** Account Name */
+            account_name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Repositories */
+            repositories: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** User Name */
+            user_name: string | null;
+            /** Writes */
+            writes: boolean;
         };
         /** ConsentGive */
         ConsentGive: {
@@ -3960,10 +4126,10 @@ export interface components {
             /** Required Checks */
             required_checks?: string[];
             /**
-             * Show On Github
+             * Show In Repository
              * @default true
              */
-            show_on_github: boolean;
+            show_in_repository: boolean;
             /**
              * Undo Failed
              * @default false
@@ -5428,6 +5594,11 @@ export interface components {
             /** Default Branch */
             default_branch: string;
             /**
+             * Host
+             * @enum {string}
+             */
+            host: "GITHUB" | "GITLAB";
+            /**
              * Id
              * Format: uuid
              */
@@ -5922,6 +6093,21 @@ export interface components {
              */
             token_endpoint_auth_method: "none";
         };
+        /**
+         * RemoteProject
+         * @description One that the person could connect.
+         */
+        RemoteProject: {
+            /**
+             * Path
+             * @description With its groups, for example shop/backend/api
+             */
+            path: string;
+            /** Private */
+            private: boolean;
+            /** Url */
+            url: string;
+        };
         /** Report */
         Report: {
             /** Steps */
@@ -5929,7 +6115,7 @@ export interface components {
         };
         /**
          * RepositoryConnect
-         * @description Connect by URL. Owner, name, id and default branch are resolved from GitHub, never
+         * @description Connect by URL. Owner, name, id and default branch are resolved at its host, never
          *     taken from the client.
          */
         RepositoryConnect: {
@@ -5945,7 +6131,7 @@ export interface components {
              * Access Mode
              * @enum {string}
              */
-            access_mode: "GITHUB_APP" | "TOKEN" | "ANONYMOUS";
+            access_mode: "GITHUB_APP" | "CONNECTION" | "TOKEN" | "ANONYMOUS";
             /**
              * Branch Count
              * @default 0
@@ -5965,8 +6151,13 @@ export interface components {
             default_branch: string;
             /** Deployment Branch */
             deployment_branch?: string | null;
-            /** Github Repository Id */
-            github_repository_id: string;
+            /**
+             * Host
+             * @enum {string}
+             */
+            host: "GITHUB" | "GITLAB";
+            /** Host Repository Id */
+            host_repository_id: string;
             /**
              * Id
              * Format: uuid
@@ -6697,8 +6888,8 @@ export interface components {
          * @description Runs of this repository on this branch or tag may deploy to the environment.
          */
         TrustCreate: {
-            /** Github Environment */
-            github_environment?: string | null;
+            /** Job Environment */
+            job_environment?: string | null;
             /** Ref */
             ref: string;
             /**
@@ -6716,13 +6907,18 @@ export interface components {
             created_at: string;
             /** Created By Name */
             created_by_name?: string | null;
-            /** Github Environment */
-            github_environment?: string | null;
+            /**
+             * Host
+             * @enum {string}
+             */
+            host: "GITHUB" | "GITLAB";
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Job Environment */
+            job_environment?: string | null;
             /** Last Used At */
             last_used_at?: string | null;
             /** Ref */
@@ -7935,6 +8131,69 @@ export interface operations {
         };
     };
     github_login_auth_github_login_get: {
+        parameters: {
+            query?: {
+                next?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gitlab_callback_auth_gitlab_callback_get: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gitlab_login_auth_gitlab_login_get: {
         parameters: {
             query?: {
                 next?: string | null;
@@ -11837,6 +12096,135 @@ export interface operations {
             };
         };
     };
+    get_access_teams__team_id__gitlab_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAccess"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_teams__team_id__gitlab_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectAddress"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_projects_teams__team_id__gitlab_projects_get: {
+        parameters: {
+            query?: {
+                search?: string;
+            };
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteProject"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_teams__team_id__gitlab__connection_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_open_invitations_teams__team_id__invitations_get: {
         parameters: {
             query?: never;
@@ -12451,6 +12839,37 @@ export interface operations {
             header?: {
                 "x-github-event"?: string | null;
                 "x-hub-signature-256"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gitlab_webhook_webhooks_gitlab_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-gitlab-token"?: string | null;
             };
             path?: never;
             cookie?: never;

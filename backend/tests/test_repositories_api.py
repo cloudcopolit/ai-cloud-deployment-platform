@@ -40,7 +40,7 @@ def test_connect_by_url_resolves_everything_from_github(
     body = res.json()
     # canonical names and the numeric id come from GitHub, not from the request
     assert (body["owner"], body["name"]) == ("Delivery-Plus0", "delivery-plus")
-    assert body["github_repository_id"] == str(fake_repo.github_id)
+    assert body["host_repository_id"] == str(fake_repo.github_id)
     assert body["default_branch"] == "main"
     assert body["deployment_branch"] == "main"
     assert body["access_mode"] == "ANONYMOUS"
@@ -57,7 +57,7 @@ def test_client_supplied_ids_are_rejected(
     owner, _, _, project, _, _ = _world(db_session, fake_github)
     res = client.post(
         f"/projects/{project.id}/repositories",
-        json={"url": "https://github.com/a/b", "github_repository_id": "1", "owner": "x"},
+        json={"url": "https://github.com/a/b", "host_repository_id": "1", "owner": "x"},
         headers=headers_for(owner),
     )
     assert res.status_code == 422
@@ -80,7 +80,7 @@ def test_unknown_or_private_repository_is_a_clear_404(
 
 def test_invalid_url_is_400(client: TestClient, db_session: Session, fake_github) -> None:
     owner, _, _, project, _, _ = _world(db_session, fake_github)
-    for url in ("https://gitlab.com/a/b", "not a url", "https://github.com/a/../b"):
+    for url in ("not a url", "https://github.com/a/../b"):
         res = client.post(
             f"/projects/{project.id}/repositories", json={"url": url}, headers=headers_for(owner)
         )

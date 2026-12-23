@@ -78,7 +78,7 @@ def _project(team: uuid.UUID, account: uuid.UUID, number: int) -> Rows:
             {
                 "id": repository,
                 "project_id": project,
-                "github_repository_id": str(number + 1),
+                "host_repository_id": str(number + 1),
                 "owner": "load",
                 "url": f"https://github.com/load/repo-{number}",
                 "name": f"repo-{number}",

@@ -12,9 +12,9 @@ from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.alerts import box, send, tell
+from app.alerts import send, tell
 from app.alerts.kinds import TOPICS, Topic
-from app.core import audit
+from app.core import audit, box
 from app.core.config import settings
 from app.core.errors import BadRequest, Forbidden, NotFound, ServiceUnavailable, UpstreamError
 from app.core.permissions import Permission, access_to, require

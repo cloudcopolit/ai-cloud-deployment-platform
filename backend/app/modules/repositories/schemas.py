@@ -4,9 +4,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.integrations.code import AccessMode, Host
+
 
 class RepositoryConnect(BaseModel):
-    """Connect by URL. Owner, name, id and default branch are resolved from GitHub, never
+    """Connect by URL. Owner, name, id and default branch are resolved at its host, never
     taken from the client."""
 
     model_config = ConfigDict(extra="forbid")
@@ -19,14 +21,15 @@ class RepositoryRead(BaseModel):
 
     id: UUID
     project_id: UUID
-    github_repository_id: str
+    host: Host
+    host_repository_id: str
     owner: str
     name: str
     url: str
     default_branch: str
     deployment_branch: str | None = None
     is_private: bool
-    access_mode: Literal["GITHUB_APP", "TOKEN", "ANONYMOUS"]
+    access_mode: AccessMode
     branch_count: int = 0
     branches_truncated: bool = False
     connected_at: datetime

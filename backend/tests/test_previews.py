@@ -211,7 +211,8 @@ def test_a_message_from_github_makes_it_look_at_once(world: World) -> None:
     look(world)
     assert world.environment.previews_checked_at is not None
     assert previews.look(world.db, world.github.client()) == 0  # a minute ago
-    body = json.dumps({"action": "opened", "repository": {"id": remote(world).github_id}}).encode()
+    about = {"id": remote(world).github_id, "private": False}
+    body = json.dumps({"action": "opened", "repository": about}).encode()
     signature = "sha256=" + hmac.new(SECRET.encode(), body, hashlib.sha256).hexdigest()
     headers = {"X-GitHub-Event": "pull_request", "X-Hub-Signature-256": signature}
     assert world.client.post("/webhooks/github", content=body, headers=headers).status_code == 202

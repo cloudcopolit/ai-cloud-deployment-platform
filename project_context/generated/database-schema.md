@@ -2,7 +2,7 @@
 
 # Database schema
 
-64 tables.
+65 tables.
 
 ## agent_runs
 
@@ -324,6 +324,28 @@ Who the invoices of a team are for, and the limits the team set itself.
 
 - `uq_branches_one_deployment_branch`: unique on repository_id
 
+## code_connections
+
+The account at GitLab that a member connected for one team (ADR-083). CloudPilot reads with it what that person can read, for the repositories that person chose.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| user_id | UUID | no | users.id |
+| host | VARCHAR(8) | no |  |
+| account_id | VARCHAR(50) | no |  |
+| account_name | VARCHAR(255) | no |  |
+| writes | BOOLEAN | no |  |
+| box | TEXT | yes |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| ended_reason | VARCHAR(200) | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_code_connections_host_valid`: host IN ('GITLAB')
+- `uq_code_connections_one_each`: unique on team_id, user_id, host
+
 ## commits
 
 A commit CloudPilot has seen: listed for a branch picker, pushed to the deployment branch (webhook) or analyzed. ``branch_id`` is the branch it was first seen on; a SHA is stored once per repository.
@@ -398,8 +420,8 @@ The way of one commit into one environment: the repository's own checks, the ana
 | checks | JSONB | no |  |
 | analysis_id | UUID | yes | repository_analyses.id |
 | deployment_id | UUID | yes | deployments.id |
-| github_deployment_id | VARCHAR(32) | yes |  |
-| github_state | VARCHAR(16) | yes |  |
+| host_deployment_id | VARCHAR(32) | yes |  |
+| host_state | VARCHAR(16) | yes |  |
 | next_at | TIMESTAMP WITH TIME ZONE | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | completed_at | TIMESTAMP WITH TIME ZONE | yes |  |
@@ -741,20 +763,23 @@ One attempt to pay an invoice, on the page of a payment provider or by bank tran
 
 ## pipeline_trusts
 
-Runs of one repository on GitHub Actions may deploy to one environment, without a key that somebody has to store: GitHub signs who they are (ADR-069). They act for the person who allowed it, for as long as that person may do it.
+Runs of one repository on GitHub Actions or GitLab CI may deploy to one environment, without a key that somebody has to store: the host signs who they are (ADR-069). They act for the person who allowed it, for as long as that person may do it.
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | environment_id | UUID | no | environments.id |
-| github_repository_id | VARCHAR(50) | no |  |
+| host | VARCHAR(8) | no |  |
+| host_repository_id | VARCHAR(50) | no |  |
 | repository | VARCHAR(200) | no |  |
 | ref | VARCHAR(255) | no |  |
-| github_environment | VARCHAR(255) | yes |  |
+| job_environment | VARCHAR(255) | yes |  |
 | created_by | UUID | no | users.id |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | last_used_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | removed_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
+
+- `ck_pipeline_trusts_host_valid`: host IN ('GITHUB','GITLAB')
 
 ## plans
 
@@ -851,12 +876,13 @@ Money that goes back. Staff ask for it, above a limit two of them, and a worker 
 
 ## repositories
 
-GitHub repository metadata only. Source code is never stored.
+What we know about a repository at GitHub or GitLab. Source code is never stored.
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | project_id | UUID | no | projects.id |
-| github_repository_id | VARCHAR(50) | no |  |
+| host | VARCHAR(8) | no |  |
+| host_repository_id | VARCHAR(50) | no |  |
 | owner | VARCHAR(255) | no |  |
 | name | VARCHAR(255) | no |  |
 | url | VARCHAR(500) | no |  |
@@ -864,12 +890,16 @@ GitHub repository metadata only. Source code is never stored.
 | is_private | BOOLEAN | no |  |
 | access_mode | VARCHAR(16) | no |  |
 | proven | VARCHAR(8) | yes |  |
+| connection_id | UUID | yes | code_connections.id |
+| hook_id | VARCHAR(32) | yes |  |
+| hook_secret_hash | VARCHAR(64) | yes |  |
 | last_synced_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | connected_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
 
-- `ck_repositories_access_mode_valid`: access_mode IN ('GITHUB_APP','TOKEN','ANONYMOUS')
+- `ck_repositories_access_mode_valid`: access_mode IN ('GITHUB_APP','CONNECTION','TOKEN','ANONYMOUS')
+- `ck_repositories_host_valid`: host IN ('GITHUB','GITLAB')
 - `ck_repositories_proven_valid`: proven IN ('READ','WRITE')
 
 ## repository_analyses

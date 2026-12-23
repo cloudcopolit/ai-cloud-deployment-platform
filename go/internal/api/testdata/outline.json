@@ -10,6 +10,7 @@
   "DELETE /servers/{server_id}",
   "DELETE /teams/{team_id}/apps/{app_id}",
   "DELETE /teams/{team_id}/exceptions/{exception_id}",
+  "DELETE /teams/{team_id}/gitlab/{connection_id}",
   "DELETE /teams/{team_id}/invitations/{invitation_id}",
   "DELETE /teams/{team_id}/members/{user_id}",
   "DELETE /teams/{team_id}/support",
@@ -27,6 +28,8 @@
   "GET /assistant/questions/{question_id}/thread",
   "GET /auth/github/callback",
   "GET /auth/github/login",
+  "GET /auth/gitlab/callback",
+  "GET /auth/gitlab/login",
   "GET /auth/google/callback",
   "GET /auth/google/login",
   "GET /auth/me",
@@ -83,6 +86,8 @@
   "GET /teams/{team_id}/channels",
   "GET /teams/{team_id}/closing",
   "GET /teams/{team_id}/exceptions",
+  "GET /teams/{team_id}/gitlab",
+  "GET /teams/{team_id}/gitlab/projects",
   "GET /teams/{team_id}/invitations",
   "GET /teams/{team_id}/members",
   "GET /teams/{team_id}/projects",
@@ -156,6 +161,7 @@
   "POST /teams/{team_id}/channels",
   "POST /teams/{team_id}/close",
   "POST /teams/{team_id}/exceptions",
+  "POST /teams/{team_id}/gitlab",
   "POST /teams/{team_id}/invitations",
   "POST /teams/{team_id}/projects",
   "POST /teams/{team_id}/servers",
@@ -163,6 +169,7 @@
   "POST /teams/{team_id}/tokens",
   "POST /webhooks/aws-alarms",
   "POST /webhooks/github",
+  "POST /webhooks/gitlab",
   "POST /webhooks/payments/{name}",
   "PUT /aws-accounts/{account_id}/costs",
   "PUT /environments/{environment_id}/delivery",
@@ -607,6 +614,12 @@
    "servers": false,
    "still_there": false
   },
+  "CodeAccess": {
+   "available": false,
+   "mine": true,
+   "others": false,
+   "url": false
+  },
   "CommitRead": {
    "author_name": true,
    "branch_id": false,
@@ -615,6 +628,22 @@
    "message": false,
    "repository_id": false,
    "sha": false
+  },
+  "ConnectAddress": {
+   "url": false
+  },
+  "ConnectStart": {
+   "project_id": true,
+   "writes": false
+  },
+  "ConnectionRead": {
+   "account_name": false,
+   "created_at": false,
+   "id": false,
+   "repositories": false,
+   "user_id": false,
+   "user_name": true,
+   "writes": false
   },
   "ConsentGive": {
    "hours": false
@@ -679,7 +708,7 @@
    "branch": true,
    "on_push": false,
    "required_checks": false,
-   "show_on_github": false,
+   "show_in_repository": false,
    "undo_failed": false,
    "wait_for_checks": false
   },
@@ -1266,6 +1295,7 @@
   },
   "PipelineRepository": {
    "default_branch": false,
+   "host": false,
    "id": false,
    "name": false
   },
@@ -1456,6 +1486,11 @@
    "response_types": false,
    "token_endpoint_auth_method": false
   },
+  "RemoteProject": {
+   "path": false,
+   "private": false,
+   "url": false
+  },
   "Report": {
    "steps": false
   },
@@ -1469,7 +1504,8 @@
    "connected_at": false,
    "default_branch": false,
    "deployment_branch": true,
-   "github_repository_id": false,
+   "host": false,
+   "host_repository_id": false,
    "id": false,
    "is_private": false,
    "last_synced_at": true,
@@ -1744,15 +1780,16 @@
    "token_type": false
   },
   "TrustCreate": {
-   "github_environment": true,
+   "job_environment": true,
    "ref": false,
    "repository_id": false
   },
   "TrustRead": {
    "created_at": false,
    "created_by_name": true,
-   "github_environment": true,
+   "host": false,
    "id": false,
+   "job_environment": true,
    "last_used_at": true,
    "ref": false,
    "repository": false

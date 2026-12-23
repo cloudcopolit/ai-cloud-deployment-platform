@@ -124,7 +124,7 @@ def source_of(
     folder = tempfile.TemporaryDirectory(prefix="source-")
     try:
         made = archive.build(
-            github, repository, deployment.config["commit_sha"], recipes, Path(folder.name)
+            db, github, repository, deployment.config["commit_sha"], recipes, Path(folder.name)
         )
     except UnsafeArchive as exc:
         folder.cleanup()

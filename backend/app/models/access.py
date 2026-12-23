@@ -1,7 +1,17 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -141,22 +151,60 @@ class ConnectedApp(UUIDPrimaryKeyMixin, Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class CodeConnection(UUIDPrimaryKeyMixin, Base):
+    """The account at GitLab that a member connected for one team (ADR-083). CloudPilot reads with
+    it what that person can read, for the repositories that person chose."""
+
+    __tablename__ = "code_connections"
+    __table_args__ = (
+        CheckConstraint("host IN ('GITLAB')", name="host_valid"),
+        Index(
+            "uq_code_connections_one_each",
+            "team_id",
+            "user_id",
+            "host",
+            unique=True,
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+    )
+
+    team_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("teams.id", ondelete="RESTRICT"), index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    host: Mapped[str] = mapped_column(String(8))
+    account_id: Mapped[str] = mapped_column(String(50))  # its number there
+    account_name: Mapped[str] = mapped_column(String(255))
+    # the person let CloudPilot write back: show deployments, and be told about pushes
+    writes: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # both tokens, encrypted (app/core/box.py); empty once it ended
+    box: Mapped[str | None] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # of the first token
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_reason: Mapped[str | None] = mapped_column(String(200))
+
+
 class PipelineTrust(UUIDPrimaryKeyMixin, Base):
-    """Runs of one repository on GitHub Actions may deploy to one environment, without a key that
-    somebody has to store: GitHub signs who they are (ADR-069). They act for the person who
-    allowed it, for as long as that person may do it."""
+    """Runs of one repository on GitHub Actions or GitLab CI may deploy to one environment, without
+    a key that somebody has to store: the host signs who they are (ADR-069). They act for the
+    person who allowed it, for as long as that person may do it."""
 
     __tablename__ = "pipeline_trusts"
+    __table_args__ = (CheckConstraint("host IN ('GITHUB','GITLAB')", name="host_valid"),)
 
     environment_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("environments.id", ondelete="RESTRICT"), index=True
     )
-    # GitHub's number of the repository; a new repository under an old name has another one
-    github_repository_id: Mapped[str] = mapped_column(String(50), index=True)
+    host: Mapped[str] = mapped_column(String(8), default="GITHUB", server_default=text("'GITHUB'"))
+    # its number there; a new repository under an old name has another one
+    host_repository_id: Mapped[str] = mapped_column(String(50), index=True)
     repository: Mapped[str] = mapped_column(String(200))  # owner/name, as it was then
     ref: Mapped[str] = mapped_column(String(255))  # refs/heads/main, refs/tags/v*
-    # the environment on GitHub, whose own rules a run has passed; None: any
-    github_environment: Mapped[str | None] = mapped_column(String(255))
+    # the environment of the job, whose own rules a run has passed there; None: any
+    job_environment: Mapped[str | None] = mapped_column(String(255))
     created_by: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )

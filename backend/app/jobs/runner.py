@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.integrations.github_app import GitHubClient
 from app.integrations.llm import gateway_for
-from app.jobs.gateway import GitHubRepositoryGateway
+from app.jobs.gateway import HostGateway
 from app.jobs.queue import Finish, finish, heartbeat
 from app.jobs.sink import DbEventSink
 from app.models import Commit, Project, Repository, RepositoryAnalysis
@@ -116,7 +116,7 @@ def execute(
     try:
         outcome = run_analysis(
             request,
-            repository=GitHubRepositoryGateway(
+            repository=HostGateway(
                 client_for(db, github, repo),
                 owner=repo.owner,
                 name=repo.name,

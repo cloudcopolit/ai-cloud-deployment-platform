@@ -1,5 +1,6 @@
-"""Keeps the address of a channel, which is a key to somebody's Slack or service: encrypted, bound
-to its channel, readable by the processes that hold CHANNEL_KEY."""
+"""Keeps what is a key to something of a customer's and has to be used again: the address of a Slack
+channel, the tokens of a GitLab account. Encrypted, bound to the row it belongs to, readable by the
+processes that hold CHANNEL_KEY."""
 
 from __future__ import annotations
 
@@ -27,20 +28,22 @@ def _cipher() -> AESGCM:
         return AESGCM(base64.b64decode(settings.channel_key or "", validate=True))
     except (ValueError, binascii.Error):
         raise ServiceUnavailable(
-            "This installation of CloudPilot cannot keep addresses of channels yet."
+            "This installation of CloudPilot cannot keep connections to other services yet."
         ) from None
 
 
-def close(channel_id: uuid.UUID, content: dict[str, str]) -> str:
+def close(owner_id: uuid.UUID, content: dict[str, str]) -> str:
     nonce = os.urandom(12)
-    sealed = _cipher().encrypt(nonce, json.dumps(content).encode(), channel_id.bytes)
+    sealed = _cipher().encrypt(nonce, json.dumps(content).encode(), owner_id.bytes)
     return f"{_VERSION}.{base64.b64encode(nonce + sealed).decode()}"
 
 
-def open_box(channel_id: uuid.UUID, box: str) -> dict[str, str]:
+def open_box(owner_id: uuid.UUID, box: str) -> dict[str, str]:
     raw = base64.b64decode(box.removeprefix(f"{_VERSION}."), validate=True)
     try:
-        content = _cipher().decrypt(raw[:12], raw[12:], channel_id.bytes)
+        content = _cipher().decrypt(raw[:12], raw[12:], owner_id.bytes)
     except InvalidTag:
-        raise ServiceUnavailable("The address of this channel cannot be read any more.") from None
+        raise ServiceUnavailable(
+            "This connection cannot be read any more. Connect it again."
+        ) from None
     return dict(json.loads(content))

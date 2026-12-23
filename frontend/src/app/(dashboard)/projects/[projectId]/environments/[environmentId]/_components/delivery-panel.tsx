@@ -62,7 +62,7 @@ const NAMES: Record<keyof DeliveryRule, string> = {
   required_checks: 'names of the checks',
   approval: 'who approves',
   undo_failed: 'going back by itself',
-  show_on_github: 'showing it on GitHub'
+  show_in_repository: 'showing it on GitHub'
 }
 
 function RuleForm({
@@ -169,9 +169,9 @@ function RuleForm({
       <Option
         title="Show deployments on GitHub"
         text="Needs the GitHub App with the right to write deployments. Without it, nothing is shown there."
-        checked={rule.show_on_github}
+        checked={rule.show_in_repository}
         disabled={disabled}
-        onChange={(show_on_github) => set({ show_on_github })}
+        onChange={(show_in_repository) => set({ show_in_repository })}
       />
       {overview.approved_by ? (
         <p className="text-xs text-muted-foreground">

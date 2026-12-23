@@ -23,10 +23,10 @@ import re
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -35,16 +35,24 @@ import jwt
 from app.core.config import settings
 from app.core.errors import (
     BadRequest,
-    GitHubRateLimited,
-    GitHubUnauthorized,
+    HostRateLimited,
+    HostUnauthorized,
     NotFound,
     RepositoryNotFound,
     RepositoryTooLarge,
     UpstreamError,
 )
-
-AccessMode = Literal["GITHUB_APP", "TOKEN", "ANONYMOUS"]
-May = Literal["READ", "WRITE"]  # what a person may do in a repository, as its host says
+from app.integrations.code import (
+    AccessMode,
+    BranchInfo,
+    CheckInfo,
+    CommitInfo,
+    May,
+    PullRequestInfo,
+    RepoInfo,
+    Tree,
+    TreeEntry,
+)
 
 _NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9_])?"
 _OWNER = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?"
@@ -58,66 +66,6 @@ _SHA = re.compile(r"^[0-9a-f]{40}$")
 MAX_BRANCH_PAGES = 3  # 300 branches is plenty for a picker; more are reported as truncated
 NOT_INSTALLED_TTL = 300  # seconds before re-checking whether the App was installed on a repo
 DEFAULT_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
-
-
-@dataclass(frozen=True)
-class RepoInfo:
-    github_id: str
-    owner: str
-    name: str
-    html_url: str
-    default_branch: str
-    private: bool
-    size_kb: int
-    access_mode: AccessMode
-
-
-@dataclass(frozen=True)
-class BranchInfo:
-    name: str
-    head_sha: str
-
-
-@dataclass(frozen=True)
-class CommitInfo:
-    sha: str
-    message: str
-    author_name: str | None
-    committed_at: datetime
-
-
-@dataclass(frozen=True)
-class TreeEntry:
-    path: str
-    size: int
-    sha: str
-
-
-@dataclass(frozen=True)
-class Tree:
-    entries: list[TreeEntry]
-    truncated: bool
-    submodules: dict[str, str] = field(default_factory=dict)  # path -> commit
-
-
-@dataclass(frozen=True)
-class PullRequestInfo:
-    number: int
-    title: str
-    author: str | None
-    branch: str
-    head: str  # its newest commit
-    into: str
-    labels: tuple[str, ...]
-    same_repository: bool  # False: the branch is in somebody's fork
-
-
-@dataclass(frozen=True)
-class CheckInfo:
-    """One of the repository's own checks of a commit: an action, or a status of another tool."""
-
-    name: str
-    state: Literal["pending", "passed", "failed"]
 
 
 @dataclass(frozen=True)
@@ -334,7 +282,7 @@ class GitHubClient:
                 if reset and reset.isdigit()
                 else None
             )
-            raise GitHubRateLimited(
+            raise HostRateLimited(
                 "GitHub API rate limit reached. Add GITHUB_TOKEN or install the CloudPilot "
                 "GitHub App for a higher limit.",
                 details={"reset_at": reset_at},
@@ -346,7 +294,7 @@ class GitHubClient:
                 "that can read it.",
             )
         if status in {401, 403}:
-            raise GitHubUnauthorized("GitHub rejected CloudPilot's credentials for this request.")
+            raise HostUnauthorized("GitHub rejected CloudPilot's credentials for this request.")
         if status == 422:  # GitHub's answer for a SHA or ref it does not know
             raise NotFound(f"Commit or branch not found in {owner}/{name}.")
         if status == 409:  # e.g. an empty repository has no commits
@@ -367,7 +315,7 @@ class GitHubClient:
             return mirror.get_repository(owner, name)
         data, mode, _ = self._get_json(owner, name, f"/repos/{owner}/{name}")
         return RepoInfo(
-            github_id=str(data["id"]),
+            host_id=str(data["id"]),
             owner=data["owner"]["login"],
             name=data["name"],
             html_url=data["html_url"],
@@ -588,6 +536,7 @@ class GitHubClient:
         name: str,
         sha: str,
         *,
+        branch: str,
         environment: str,
         production: bool,
         temporary: bool = False,
@@ -598,6 +547,7 @@ class GitHubClient:
                 owner,
                 name,
                 sha,
+                branch=branch,
                 environment=environment,
                 production=production,
                 temporary=temporary,

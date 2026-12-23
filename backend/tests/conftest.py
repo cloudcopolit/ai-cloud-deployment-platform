@@ -10,6 +10,7 @@ import os
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from sqlalchemy.engine import make_url
 
@@ -68,6 +69,7 @@ from app.db.session import engine, get_db  # noqa: E402
 from app.db.tenancy import act_for_nobody  # noqa: E402
 from app.integrations.github_app import get_github_client  # noqa: E402
 from app.main import app  # noqa: E402
+from app.modules.code import service as code  # noqa: E402
 from tests.fakes import FakeGitHub  # noqa: E402
 from tests.ops_world import hire, ops  # noqa: E402, F401 - fixtures
 
@@ -116,6 +118,16 @@ def client(db_session: Session) -> Iterator[TestClient]:
             yield test_client
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_gitlab(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests that need GitLab bring their own (tests/fake_gitlab.py). None reaches the real one."""
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"a test asked the real GitLab for {request.url}")
+
+    monkeypatch.setattr(code, "transport", httpx.MockTransport(refuse))
 
 
 @pytest.fixture(autouse=True)

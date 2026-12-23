@@ -17,7 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.integrations import github_actions
+from app.integrations import ci_runs
 from app.models import ApiToken, AuditLog, Delivery, Environment, TeamMember
 from app.modules.delivery.progress import now
 from tests.deploy_world import FakeWorkspace, World, build_world
@@ -39,7 +39,9 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         seen.append(str(request.url))
         return httpx.Response(200, json={"keys": [{**public, "use": "sig", "alg": "RS256"}]})
 
-    monkeypatch.setattr(github_actions, "keys", github_actions.Keys(httpx.MockTransport(answer)))
+    transport = httpx.MockTransport(answer)
+    fresh = {host: ci_runs.Keys(kept._url, transport) for host, kept in ci_runs.keys.items()}
+    monkeypatch.setattr(ci_runs, "keys", fresh)
     return seen
 
 
@@ -136,7 +138,7 @@ def test_other_runs_get_nothing(world: World, claims: dict[str, Any], says: str)
 
 
 def test_tags_and_environments_on_github(world: World) -> None:
-    trust(world, ref="refs/tags/v*", github_environment="production")
+    trust(world, ref="refs/tags/v*", job_environment="production")
     sign_in(world, 403, signed(world, ref="refs/tags/v2"))
     sign_in(world, 403, signed(world, ref="refs/tags/x2", environment="production"))
     sign_in(world, 200, signed(world, ref="refs/tags/v2", environment="production"))
@@ -151,7 +153,7 @@ def test_tags_and_environments_on_github(world: World) -> None:
         ({"exp": 1}, "has expired"),
         ({"nbf": int(time.time()) + 900}, "not a token of GitHub"),
         ({"repository_id": None}, "not a token of GitHub"),
-        ({"kid": "k9"}, "does not know the key"),
+        ({"kid": "k9"}, "Nobody knows the key"),
     ],
 )
 def test_only_githubs_signature_for_this_address_counts(
@@ -163,7 +165,7 @@ def test_only_githubs_signature_for_this_address_counts(
 
 def test_an_algorithm_the_token_chooses_itself_is_refused(world: World) -> None:
     trust(world)
-    body = {"iss": github_actions.ISSUER, "aud": settings.api_url, "repository_id": "1"}
+    body = {"iss": ci_runs.ISSUER, "aud": settings.api_url, "repository_id": "1"}
     for forged in (
         jwt.encode(body, "", algorithm="none", headers={"kid": "k1"}),
         jwt.encode(body, "public" * 8, algorithm="HS256", headers={"kid": "k1"}),
@@ -178,17 +180,18 @@ def test_githubs_keys_are_kept_and_asked_for_again(
     trust(world)
     sign_in(world)
     sign_in(world)
-    assert asked == [f"{github_actions.ISSUER}/.well-known/jwks"]
+    assert asked == [f"{ci_runs.ISSUER}/.well-known/jwks"]
     sign_in(world, 401, signed(world, kid="k9"))
     assert len(asked) == 1  # a stranger does not make us ask every time
-    monkeypatch.setattr(github_actions, "ASK_AGAIN_S", -1.0)
+    monkeypatch.setattr(ci_runs, "ASK_AGAIN_S", -1.0)
     sign_in(world, 401, signed(world, kid="k9"))
     assert len(asked) == 2
 
     def away(_: httpx.Request) -> httpx.Response:
         return httpx.Response(500)
 
-    monkeypatch.setattr(github_actions, "keys", github_actions.Keys(httpx.MockTransport(away)))
+    silent = ci_runs.Keys("https://keys.test", httpx.MockTransport(away))
+    monkeypatch.setattr(ci_runs, "keys", {"GITHUB": silent})
     assert "Try again" in sign_in(world, 502)["error"]["message"]
 
 

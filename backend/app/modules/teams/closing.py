@@ -35,6 +35,7 @@ from app.models import (
 from app.models.deployment import IN_PROGRESS
 from app.modules.billing import clock, invoices, usage
 from app.modules.billing.catalog import IN_FORCE, subscription_of
+from app.modules.code import service as code
 from app.modules.environments.lookup import applied_deployment
 from app.modules.teams.schemas import ClosingRead, StillThere
 from app.modules.tokens import service as tokens
@@ -147,6 +148,7 @@ def _close(
         details={"team": team.name},
     )
     tokens.end_all(db, team_id=team.id)
+    code.end_all(db, team_id=team.id)
     db.execute(delete(AssistantQuestion).where(AssistantQuestion.team_id == team.id))
     projects = select(Project.id).where(Project.team_id == team.id)
     db.execute(delete(RoleOverride).where(RoleOverride.project_id.in_(projects)))

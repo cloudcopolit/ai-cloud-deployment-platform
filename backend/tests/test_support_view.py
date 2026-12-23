@@ -124,6 +124,7 @@ WITHOUT_A_PERSON = {
     "/auth/logout",
     "/invitations/preview",
     "/oauth/register",
+    "/webhooks/gitlab",
     "/oauth/token",
     "/pipelines/sign-in",
     "/support/enter",

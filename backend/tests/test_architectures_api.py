@@ -51,7 +51,7 @@ def _setup_analyzed_repo(
 
     repo = Repository(
         project_id=project.id,
-        github_repository_id="88801",
+        host_repository_id="88801",
         owner="cloudpilot-test",
         name="cloudpilot-fastapi-service",
         url="https://github.com/cloudpilot-test/cloudpilot-fastapi-service",

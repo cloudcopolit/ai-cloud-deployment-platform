@@ -245,7 +245,7 @@ def test_project_list_counts_repositories_and_deployments(
         db_session.add(
             Repository(
                 project_id=busy.id,
-                github_repository_id=f"77{n}",
+                host_repository_id=f"77{n}",
                 owner="acme",
                 name=f"app-{n}",
                 url=f"https://github.com/acme/app-{n}",

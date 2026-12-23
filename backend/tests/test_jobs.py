@@ -79,7 +79,7 @@ def _seed(
         db.flush()
         repo = Repository(
             project_id=project.id,
-            github_repository_id=str(remote.github_id),
+            host_repository_id=str(remote.github_id),
             owner=remote.owner,
             name=remote.name,
             url="https://github.com/x/y",

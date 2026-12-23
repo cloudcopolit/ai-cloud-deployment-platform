@@ -32,7 +32,7 @@ function Add({ path, data, onAdded }: { path: string; data: Pipelines; onAdded: 
     setBusy(true)
     const answer = await apiFetch(path, PipelineTrustSchema, {
       method: 'POST',
-      body: { repository_id: repository, ref: `refs/${kind}/${name.trim()}`, github_environment: place.trim() || null }
+      body: { repository_id: repository, ref: `refs/${kind}/${name.trim()}`, job_environment: place.trim() || null }
     })
     setBusy(false)
     setFailure(answer.ok ? null : answer)
@@ -102,7 +102,7 @@ export function PipelinesPanel({ environment }: { environment: Environment }) {
                     <p className="font-medium break-words">{trust.repository}</p>
                     <p dir="ltr" className="font-mono text-xs break-all">
                       {trust.ref}
-                      {trust.github_environment ? ` (${trust.github_environment})` : ''}
+                      {trust.job_environment ? ` (${trust.job_environment})` : ''}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Allowed by {trust.created_by_name ?? 'somebody who left'};{' '}

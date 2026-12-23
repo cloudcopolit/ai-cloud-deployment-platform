@@ -11,6 +11,7 @@ from app.core import audit
 from app.core.errors import BadRequest, Conflict, Forbidden, NotFound
 from app.core.permissions import require
 from app.models import Environment, Project, RoleOverride, TeamMember, User
+from app.modules.code import service as code
 from app.modules.teams.schemas import (
     ExceptionCreate,
     ExceptionRead,
@@ -108,6 +109,7 @@ def remove_member(
         raise Forbidden("Only an owner can remove an owner.")
     _keep_an_owner(db, team_id, member)
     tokens.end_all(db, team_id=team_id, user_id=user_id)
+    code.end_all(db, team_id=team_id, user_id=user_id)
     db.execute(
         delete(RoleOverride).where(RoleOverride.team_id == team_id, RoleOverride.user_id == user_id)
     )

@@ -124,7 +124,7 @@ export type AccessMode = z.infer<typeof AccessModeSchema>
 export const RepositorySchema = z.object({
   id: z.string(),
   project_id: z.string(),
-  github_repository_id: z.string(),
+  host_repository_id: z.string(),
   owner: z.string(),
   name: z.string(),
   url: z.string(),
@@ -997,7 +997,7 @@ export const DeliveryRuleSchema = z.object({
   required_checks: z.array(z.string()),
   approval: z.enum(DELIVERY_APPROVALS),
   undo_failed: z.boolean(),
-  show_on_github: z.boolean()
+  show_in_repository: z.boolean()
 })
 export type DeliveryRule = z.infer<typeof DeliveryRuleSchema>
 
@@ -1241,7 +1241,7 @@ export const PipelineTrustSchema = z.object({
   id: z.string(),
   repository: z.string(),
   ref: z.string(),
-  github_environment: z.string().nullable().optional(),
+  job_environment: z.string().nullable().optional(),
   created_by_name: z.string().nullable().optional(),
   created_at: z.string(),
   last_used_at: z.string().nullable().optional()

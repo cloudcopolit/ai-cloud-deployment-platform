@@ -1,5 +1,6 @@
 from app.models.access import (  # noqa: F401
     ApiToken,
+    CodeConnection,
     ConnectedApp,
     PipelineTrust,
     RoleOverride,

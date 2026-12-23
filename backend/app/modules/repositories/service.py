@@ -1,5 +1,5 @@
-"""Repositories, branches and commits, read from GitHub (ADR-021). Metadata only: source code
-is never stored. Every SHA in the database came from GitHub."""
+"""Repositories, branches and commits, read from GitHub and GitLab (ADR-021, ADR-083). Metadata
+only: source code is never stored. Every SHA in the database came from there."""
 
 from datetime import UTC, datetime
 from uuid import UUID
@@ -10,9 +10,12 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.errors import BadRequest, Conflict, NotFound
 from app.core.permissions import get_project_for_user, get_repository_for_user
-from app.integrations.github_app import CommitInfo, GitHubClient, parse_repository_url
-from app.models import Branch, Commit, Project, Repository, User
-from app.modules.repositories.hosts import client_for, not_found, open_for
+from app.integrations.code import CodeClient, CommitInfo
+from app.integrations.github_app import GitHubClient
+from app.integrations.gitlab import GitLabClient
+from app.models import Branch, CodeConnection, Commit, Project, Repository, User
+from app.modules.code import service as code
+from app.modules.repositories.hosts import address_of, client_for, not_found, open_for
 from app.modules.repositories.schemas import (
     BranchRead,
     CommitRead,
@@ -37,7 +40,8 @@ def _to_repo_read(db: Session, repo: Repository, *, truncated: bool = False) -> 
     return RepositoryRead(
         id=repo.id,
         project_id=repo.project_id,
-        github_repository_id=repo.github_repository_id,
+        host=repo.host,
+        host_repository_id=repo.host_repository_id,
         owner=repo.owner,
         name=repo.name,
         url=repo.url,
@@ -58,9 +62,9 @@ def _ensure_active(project: Project) -> None:
         raise Conflict("The project is archived; it accepts no new work.")
 
 
-def _sync_branches(db: Session, github: GitHubClient, repo: Repository) -> bool:
-    """Mirror GitHub's branch list (adds new, removes vanished non-deployment branches)."""
-    branches, truncated = github.list_branches(repo.owner, repo.name)
+def _sync_branches(db: Session, client: CodeClient, repo: Repository) -> bool:
+    """Mirror the host's list of branches (adds new, removes vanished non-deployment branches)."""
+    branches, truncated = client.list_branches(repo.owner, repo.name)
     remote = {b.name for b in branches}
     if truncated and repo.default_branch:
         # GitHub lists branches alphabetically and truncates at 300; ensure the default branch
@@ -141,14 +145,15 @@ def connect_repository(
 ) -> RepositoryRead:
     project = get_project_for_user(db, user, project_id, "connections")
     _ensure_active(project)
-    owner, name = parse_repository_url(data.url)
-    info, may = open_for(github, user, owner, name)
-    github = github.with_app(may)
+    host, owner, name = address_of(data.url)
+    opened = open_for(db, github, user, project.team_id, host, owner, name)
+    client, info = opened.client, opened.info
 
     duplicate = db.scalar(
         select(Repository.id).where(
             Repository.project_id == project_id,
-            Repository.github_repository_id == info.github_id,
+            Repository.host == host,
+            Repository.host_repository_id == info.host_id,
         )
     )
     if duplicate:
@@ -156,61 +161,87 @@ def connect_repository(
 
     repo = Repository(
         project_id=project_id,
-        github_repository_id=info.github_id,
+        host=host,
+        host_repository_id=info.host_id,
         owner=info.owner,
         name=info.name,
         url=info.html_url,
         default_branch=info.default_branch,
         is_private=info.private,
         access_mode=info.access_mode,
-        proven=may,
+        proven=opened.may,
+        connection_id=opened.connection_id,
     )
     db.add(repo)
     db.flush()
 
-    truncated = _sync_branches(db, github, repo)
+    truncated = _sync_branches(db, client, repo)
     default = db.scalar(
         select(Branch).where(Branch.repository_id == repo.id, Branch.name == info.default_branch)
     )
     if default is None:  # pragma: no cover - GitHub always lists the default branch
-        raise BadRequest("GitHub did not return the repository's default branch.")
+        raise BadRequest("The repository's default branch was not found. Has it any commits?")
     default.is_deployment_branch = True
     db.flush()
     upsert_commits(
         db,
         repo,
         default,
-        github.list_commits(repo.owner, repo.name, default.name, COMMITS_PER_SYNC),
+        client.list_commits(repo.owner, repo.name, default.name, COMMITS_PER_SYNC),
     )
+    _listen(client, repo)
     repo.last_synced_at = datetime.now(UTC)
     db.commit()
     db.refresh(repo)
     return _to_repo_read(db, repo, truncated=truncated)
 
 
-def sync_repository(db: Session, github: GitHubClient, repo_id: UUID, user: User) -> RepositoryRead:
-    """Refresh metadata, branches and the deployment branch's latest commits from GitHub."""
-    repo, project = get_repository_for_user(db, user, repo_id)
-    _ensure_active(project)
-    # whoever presses the button can show it, too: the App may be there only since yesterday
+def _listen(client: CodeClient, repo: Repository) -> None:
+    if isinstance(client, GitLabClient):  # the GitHub App hears of every push already
+        code.listen(client, repo)
+
+
+def _shown_by(
+    db: Session, github: GitHubClient, repo: Repository, project: Project, user: User
+) -> CodeClient:
+    """Whoever presses the button can show that they may read it, too: the GitHub App may be there
+    only since yesterday, or the person whose GitLab account it was read with has left."""
+    if repo.host == "GITLAB":
+        connection = db.get(CodeConnection, repo.connection_id) if repo.connection_id else None
+        if connection is None or connection.ended_at is not None:
+            own = code.mine(db, project.team_id, user)
+            may = code.client_of(own).permission_of(repo.owner, repo.name) if own else None
+            if own is not None and may is not None:
+                repo.connection_id, repo.proven = own.id, may
+                repo.hook_id = repo.hook_secret_hash = None
+        client = client_for(db, github, repo)
+        _listen(client, repo)
+        return client
     may = github.permission_of(
         repo.owner, repo.name, login=user.github_login, github_id=user.github_user_id
     )
     if may == "WRITE" or repo.proven is None:
         repo.proven = may
-    github = client_for(db, github, repo)
-    info = github.get_repository(repo.owner, repo.name)
+    return client_for(db, github, repo)
+
+
+def sync_repository(db: Session, github: GitHubClient, repo_id: UUID, user: User) -> RepositoryRead:
+    """Refresh metadata, branches and the deployment branch's latest commits from GitHub."""
+    repo, project = get_repository_for_user(db, user, repo_id)
+    _ensure_active(project)
+    client = _shown_by(db, github, repo, project, user)
+    info = client.get_repository(repo.owner, repo.name)
     if info.private and repo.proven is None:
-        raise not_found(repo.owner, repo.name)
-    if info.github_id != repo.github_repository_id:
-        raise Conflict("The GitHub repository at this name is a different repository now.")
+        raise not_found(repo.host, repo.owner, repo.name)
+    if info.host_id != repo.host_repository_id:
+        raise Conflict("The repository at this address is a different one now.")
     repo.owner, repo.name, repo.url = info.owner, info.name, info.html_url
     repo.default_branch, repo.is_private, repo.access_mode = (
         info.default_branch,
         info.private,
         info.access_mode,
     )
-    truncated = _sync_branches(db, github, repo)
+    truncated = _sync_branches(db, client, repo)
     deployment = db.scalar(
         select(Branch).where(Branch.repository_id == repo.id, Branch.is_deployment_branch.is_(True))
     )
@@ -219,7 +250,7 @@ def sync_repository(db: Session, github: GitHubClient, repo_id: UUID, user: User
             db,
             repo,
             deployment,
-            github.list_commits(repo.owner, repo.name, deployment.name, COMMITS_PER_SYNC),
+            client.list_commits(repo.owner, repo.name, deployment.name, COMMITS_PER_SYNC),
         )
     repo.last_synced_at = datetime.now(UTC)
     db.commit()
@@ -280,12 +311,12 @@ def list_repository_commits(
         branch = _branch_by_name(db, repo, branch_name)
 
     if refresh:
-        github = client_for(db, github, repo)
+        client = client_for(db, github, repo)
         fetched = upsert_commits(
             db,
             repo,
             branch,
-            github.list_commits(repo.owner, repo.name, branch.name, limit + offset),
+            client.list_commits(repo.owner, repo.name, branch.name, limit + offset),
         )
         db.commit()
         return [CommitRead.model_validate(c) for c in fetched[offset : offset + limit]]
@@ -312,16 +343,16 @@ def resolve_commit(
     if branch_name is None:
         raise BadRequest("Choose a branch first.")
     branch = _branch_by_name(db, repo, branch_name)
-    github = client_for(db, github, repo)
+    client = client_for(db, github, repo)
     if sha:
         known = db.scalar(select(Commit).where(Commit.repository_id == repo.id, Commit.sha == sha))
         if known is not None:
             return known
-        info = github.get_commit(repo.owner, repo.name, sha)
-        if not github.on_branch(repo.owner, repo.name, branch.name, sha):
+        info = client.get_commit(repo.owner, repo.name, sha)
+        if not client.on_branch(repo.owner, repo.name, branch.name, sha):
             raise BadRequest(f"Commit {sha[:7]} is not on the branch '{branch.name}'.")
         return upsert_commits(db, repo, branch, [info])[0]
-    head = github.list_commits(repo.owner, repo.name, branch.name, 1)
+    head = client.list_commits(repo.owner, repo.name, branch.name, 1)
     if not head:
         raise BadRequest(f"Branch '{branch.name}' has no commits.")
     return upsert_commits(db, repo, branch, head)[0]

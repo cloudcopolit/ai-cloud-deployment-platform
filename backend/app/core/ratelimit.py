@@ -23,7 +23,7 @@ from app.core.errors import RateLimited
 
 MUTATING = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # signed by GitHub and Amazon; a wrong signature is refused before anything else happens
-EXEMPT_PATHS = ("/webhooks/github", "/webhooks/aws-alarms")
+EXEMPT_PATHS = ("/webhooks/github", "/webhooks/gitlab", "/webhooks/aws-alarms")
 
 # per team, (limit, window seconds)
 TEAM_LIMITS: dict[str, tuple[int, int]] = {

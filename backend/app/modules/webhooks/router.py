@@ -1,5 +1,5 @@
 import json
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Request, Response, status
 from starlette.concurrency import run_in_threadpool
@@ -38,11 +38,30 @@ async def github_webhook(
     )
     if handle is None:
         return Response(status_code=status.HTTP_202_ACCEPTED)
+    await run_in_threadpool(handle, db, _object(body))
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+def _object(body: bytes) -> dict[str, Any]:
     try:
         payload = json.loads(body)
     except ValueError as exc:
         raise BadRequest("Webhook payload is not JSON.") from exc
     if not isinstance(payload, dict):
         raise BadRequest("Webhook payload is not a JSON object.")
-    await run_in_threadpool(handle, db, payload)
+    return payload
+
+
+@router.post("/webhooks/gitlab", status_code=status.HTTP_202_ACCEPTED)
+async def gitlab_webhook(
+    request: Request, db: DbSession, x_gitlab_token: Annotated[str | None, Header()] = None
+) -> Response:
+    """Authenticated by the secret that CloudPilot gave GitLab for this one project."""
+    body = await request.body()
+    if len(body) > MAX_BODY_BYTES:
+        raise BadRequest("Webhook payload too large.")
+    if not x_gitlab_token or len(x_gitlab_token) > 200:
+        raise Unauthorized("Invalid webhook secret.")
+    if not await run_in_threadpool(service.handle_gitlab, db, _object(body), x_gitlab_token):
+        raise Unauthorized("Invalid webhook secret.")
     return Response(status_code=status.HTTP_202_ACCEPTED)

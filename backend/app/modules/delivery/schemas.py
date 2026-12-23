@@ -26,7 +26,7 @@ class DeliveryRule(BaseModel):
     approval: Approval = "always"
     # a release that does not answer its health check goes back to the one before
     undo_failed: bool = False
-    show_on_github: bool = True
+    show_in_repository: bool = True
 
     @field_validator("required_checks")
     @classmethod
@@ -92,7 +92,7 @@ class DeliveryOverview(BaseModel):
     # the repository and branches the live deployment came from; empty before the first one
     repository: str | None = None
     branches: list[str] = []
-    # GitHub tells CloudPilot about pushes; otherwise CloudPilot looks every few minutes
+    # the host tells CloudPilot about pushes; otherwise CloudPilot looks every few minutes
     has_webhook: bool
     recent: list[DeliveryRead]
 

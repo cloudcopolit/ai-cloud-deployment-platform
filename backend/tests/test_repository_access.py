@@ -100,7 +100,7 @@ def test_whoever_may_read_it_can_connect_it(
     sha = secret.commits["main"][0]["sha"]
     assert code.read_file("victim", "secret", sha, "Dockerfile", 100) == b"FROM scratch\n"
     # reading is not writing: nothing appears on their page of the repository
-    shown = {"environment": "dev", "production": False}
+    shown = {"branch": "main", "environment": "dev", "production": False}
     assert code.open_deployment("victim", "secret", sha, **shown) is None  # type: ignore[arg-type]
     repository.proven = "WRITE"
     code = client_for(db_session, github, repository)
@@ -117,7 +117,7 @@ def test_a_public_repository_of_somebody_else_is_read_like_by_everybody(
     repository = db_session.scalars(select(Repository)).one()
     sha = secret.commits["main"][0]["sha"]
     code = client_for(db_session, github, repository)
-    shown = {"environment": "dev", "production": False}
+    shown = {"branch": "main", "environment": "dev", "production": False}
     assert code.open_deployment("victim", "secret", sha, **shown) is None  # type: ignore[arg-type]
 
     # it becomes private later: what the App can still read is not theirs
@@ -174,4 +174,4 @@ def test_no_reader_of_code_goes_around_it() -> None:
         for path in folder.rglob("*.py")
         if ".with_app(" in path.read_text(encoding="utf-8")
     }
-    assert named == {"modules/repositories/hosts.py", "modules/repositories/service.py"}
+    assert named == {"modules/repositories/hosts.py"}

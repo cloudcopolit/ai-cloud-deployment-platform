@@ -1,6 +1,6 @@
 """Copies of an environment for pull requests: made for the open ones, brought up to date with
 every push, and removed when they are closed or their time is over (ADR-068). It compares what
-GitHub has with what exists, so a message from GitHub that got lost costs minutes, not a copy that
+the host has with what exists, so a message from there that got lost costs minutes, not a copy that
 stays forever. No AWS here: building and removing is the deploy runner's work."""
 
 from __future__ import annotations
@@ -278,31 +278,29 @@ def _may_try_again(newest: Deployment) -> bool:
 
 
 def _say_goodbye(db: Session, github: GitHubClient, environment: Environment) -> None:
-    """GitHub's page of the pull request stops offering an address that is gone."""
+    """The page of the pull request stops offering an address that is gone."""
     shown = db.execute(
         select(Delivery, Repository)
         .join(Repository, Repository.id == Delivery.repository_id)
-        .where(
-            Delivery.environment_id == environment.id, Delivery.github_deployment_id.is_not(None)
-        )
+        .where(Delivery.environment_id == environment.id, Delivery.host_deployment_id.is_not(None))
     ).all()
     for delivery, repository in shown:
-        if delivery.github_state in {"inactive", "refused"}:
+        if delivery.host_state in {"inactive", "refused"}:
             continue
         try:
             client_for(db, github, repository).set_deployment_state(
                 repository.owner,
                 repository.name,
-                delivery.github_deployment_id or "",
+                delivery.host_deployment_id or "",
                 state="inactive",
                 description="Removed",
                 log_url=f"{settings.frontend_url}/projects/{environment.project_id}/environments",
                 url=None,
             )
         except CloudPilotError as exc:
-            logger.info("GitHub did not take a deployment state: %s", exc.code)
+            logger.info("the host did not take a deployment state: %s", exc.code)
             return
-        delivery.github_state = "inactive"
+        delivery.host_state = "inactive"
 
 
 def _note(

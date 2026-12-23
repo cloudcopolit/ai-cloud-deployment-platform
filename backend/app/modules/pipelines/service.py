@@ -1,7 +1,7 @@
 """Pipelines that deploy without a stored key (ADR-069): an admin says which repository, on which
-branch, may deploy to an environment, and GitHub says who a run is. The run gets a key for this one
-environment and one hour. It may ask for a deployment; whether that needs a person's approval is
-the environment's rule, as for a push."""
+branch, may deploy to an environment, and GitHub or GitLab says who a run is. The run gets a key
+for this one environment and one hour. It may ask for a deployment; whether that needs a person's
+approval is the environment's rule, as for a push."""
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ from app.core.config import settings
 from app.core.errors import BadRequest, CloudPilotError, Forbidden, NotFound
 from app.core.one_time_secrets import API_TOKEN, new_secret
 from app.core.permissions import require
-from app.integrations import github_actions
-from app.integrations.github_actions import Run
+from app.integrations import ci_runs
+from app.integrations.ci_runs import Run
 from app.models import ApiToken, Environment, PipelineTrust, Project, Repository, User
 from app.modules.environments.lookup import environment_for, not_a_copy
 from app.modules.pipelines.schemas import (
@@ -58,7 +58,9 @@ def read(db: Session, environment_id: uuid.UUID, user: User) -> PipelinesRead:
     return PipelinesRead(
         trusts=[_read(row, person) for row, person in rows],
         repositories=[
-            PipelineRepository(id=r.id, name=f"{r.owner}/{r.name}", default_branch=r.default_branch)
+            PipelineRepository(
+                id=r.id, host=r.host, name=f"{r.owner}/{r.name}", default_branch=r.default_branch
+            )
             for r in repositories
         ],
         api_url=settings.api_url,
@@ -69,9 +71,10 @@ def read(db: Session, environment_id: uuid.UUID, user: User) -> PipelinesRead:
 def _read(row: PipelineTrust, person: User | None) -> TrustRead:
     return TrustRead(
         id=row.id,
+        host=row.host,
         repository=row.repository,
         ref=row.ref,
-        github_environment=row.github_environment,
+        job_environment=row.job_environment,
         created_by_name=person.name if person else None,
         created_at=row.created_at,
         last_used_at=row.last_used_at,
@@ -95,10 +98,11 @@ def add(
         raise BadRequest(f"{environment.name} trusts {len(there)} pipelines; remove one first.")
     row = PipelineTrust(
         environment_id=environment.id,
-        github_repository_id=repository.github_repository_id,
+        host=repository.host,
+        host_repository_id=repository.host_repository_id,
         repository=f"{repository.owner}/{repository.name}",
         ref=data.ref,
-        github_environment=data.github_environment,
+        job_environment=data.job_environment,
         created_by=user.id,
     )
     db.add(row)
@@ -163,7 +167,7 @@ def _note(
 # ───────────────────────── a run signs in ─────────────────────────
 def _fits(row: PipelineTrust, run: Run) -> bool:
     ref = run.ref.startswith(row.ref[:-1]) if row.ref.endswith("*") else run.ref == row.ref
-    return ref and row.github_environment in {None, run.environment}
+    return ref and row.job_environment in {None, run.environment}
 
 
 def _wanted(reference: str, project: Project, environment: Environment) -> bool:
@@ -172,13 +176,14 @@ def _wanted(reference: str, project: Project, environment: Environment) -> bool:
 
 
 def sign_in(db: Session, data: PipelineSignIn, request: Request | None = None) -> PipelineSignedIn:
-    run = github_actions.who(data.token)
+    run = ci_runs.who(data.token)
     rows = db.execute(
         select(PipelineTrust, Environment, Project)
         .join(Environment, Environment.id == PipelineTrust.environment_id)
         .join(Project, Project.id == Environment.project_id)
         .where(
-            PipelineTrust.github_repository_id == run.repository_id,
+            PipelineTrust.host == run.host,
+            PipelineTrust.host_repository_id == run.repository_id,
             PipelineTrust.removed_at.is_(None),
             Environment.archived_at.is_(None),
             Project.status == "ACTIVE",

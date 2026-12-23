@@ -16,6 +16,7 @@ CSRF_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # Server-to-server endpoints authenticated by a signature instead of a cookie.
 ORIGIN_EXEMPT_PATHS = {
     "/webhooks/github",
+    "/webhooks/gitlab",
     "/webhooks/aws-alarms",
     "/pipelines/sign-in",
     # for programs; none of them looks at a cookie

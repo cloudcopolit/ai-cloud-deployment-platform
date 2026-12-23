@@ -99,6 +99,8 @@
 | POST | `/auth/email-login` | EmailLoginRequest | Sign in or create an account with any email/Gmail address (development/test). |
 | GET | `/auth/github/callback` |  | Github Callback |
 | GET | `/auth/github/login` |  | Github Login |
+| GET | `/auth/gitlab/callback` |  | Gitlab Callback |
+| GET | `/auth/gitlab/login` |  | Gitlab Login |
 | GET | `/auth/google/callback` |  | Google Callback |
 | GET | `/auth/google/login` |  | Google Login |
 | POST | `/auth/logout` |  | Logout |
@@ -130,6 +132,15 @@
 | PUT | `/teams/{team_id}/billing/limits` | SpendingLimits | Set Limits |
 | PUT | `/teams/{team_id}/plan` | PlanChoice | From today on. It is refused while more runs than the plan holds: nothing that runs is ever stopped by a plan. |
 | POST | `/webhooks/payments/{name}` |  | What came of a payment. Only a message with the provider's signature counts. |
+
+## code
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/teams/{team_id}/gitlab` |  | Your GitLab account in this team; those of everybody for people who manage it. |
+| POST | `/teams/{team_id}/gitlab` | ConnectStart | Where the browser goes to connect an account, or to allow more or less with it. |
+| GET | `/teams/{team_id}/gitlab/projects` |  | List Projects |
+| DELETE | `/teams/{team_id}/gitlab/{connection_id}` |  | Disconnect |
 
 ## delivery
 
@@ -310,6 +321,7 @@
 | Method | Path | Body | What it does |
 |---|---|---|---|
 | POST | `/webhooks/github` |  | Authenticated by HMAC signature, not by cookie (exempt from the Origin check). |
+| POST | `/webhooks/gitlab` |  | Authenticated by the secret that CloudPilot gave GitLab for this one project. |
 
 ## working hours
 
