@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -392,7 +393,10 @@ func TestSomebodyLooksAtAnApplication(t *testing.T) {
 	if said == nil || len(said.Lines) != 2 || said.More {
 		t.Fatalf("%+v", said)
 	}
-	if line := said.Lines[0]; line.Service != "web" || line.Text != "out hello" || said.Lines[1].Text != "err hello" {
+	// the two streams are two pipes: which of them Docker reads first is chance
+	texts := []string{said.Lines[0].Text, said.Lines[1].Text}
+	slices.Sort(texts)
+	if said.Lines[0].Service != "web" || !slices.Equal(texts, []string{"err hello", "out hello"}) {
 		t.Errorf("%+v", said.Lines)
 	}
 	q.Ask.Service = "worker"
