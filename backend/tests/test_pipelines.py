@@ -31,13 +31,15 @@ OTHER = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 @pytest.fixture
 def asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """GitHub's keys, and every time somebody asked for them."""
+    """The keys of GitHub and GitLab, and every time somebody asked for them."""
     seen: list[str] = []
-    public = {**jwt.algorithms.RSAAlgorithm.to_jwk(KEY.public_key(), as_dict=True), "kid": "k1"}
+    public = jwt.algorithms.RSAAlgorithm.to_jwk(KEY.public_key(), as_dict=True)
 
     def answer(request: httpx.Request) -> httpx.Response:
         seen.append(str(request.url))
-        return httpx.Response(200, json={"keys": [{**public, "use": "sig", "alg": "RS256"}]})
+        kid = "k1" if str(request.url).startswith(ci_runs.ISSUER) else "g1"
+        named = {**public, "kid": kid, "use": "sig", "alg": "RS256"}
+        return httpx.Response(200, json={"keys": [named]})
 
     transport = httpx.MockTransport(answer)
     fresh = {host: ci_runs.Keys(kept._url, transport) for host, kept in ci_runs.keys.items()}
@@ -182,7 +184,7 @@ def of_gitlab(world: World, **claims: Any) -> str:
         "pipeline_id": "88",
         "user_login": "omar",
     } | claims
-    return jwt.encode(said, KEY, algorithm="RS256", headers={"kid": "k1"})
+    return jwt.encode(said, KEY, algorithm="RS256", headers={"kid": "g1"})
 
 
 def test_a_job_on_gitlab_is_one_of_gitlab(world: World, asked: list[str]) -> None:
@@ -190,7 +192,7 @@ def test_a_job_on_gitlab_is_one_of_gitlab(world: World, asked: list[str]) -> Non
     # the same number at the other host is another repository
     refused = sign_in(world, 403, of_gitlab(world))["error"]["message"]
     assert "Nobody allowed acme/shop/backend" in refused
-    assert asked == [f"{settings.gitlab_url}/oauth/discovery/keys"]
+    assert asked[-1] == f"{settings.gitlab_url}/oauth/discovery/keys"
 
     world.db.execute(update(Repository).values(host="GITLAB"))
     world.db.commit()
@@ -205,6 +207,8 @@ def test_a_job_on_gitlab_is_one_of_gitlab(world: World, asked: list[str]) -> Non
     sign_in(world, 401, of_gitlab(world, project_id=None))
     sign_in(world, 401, of_gitlab(world, aud="https://somebody.example.com"))
     # GitHub's name on it does not make GitLab's key count
+    sign_in(world, 401, of_gitlab(world, iss=ci_runs.ISSUER))
+    sign_in(world, 401, signed(world, iss=settings.gitlab_url))
     sign_in(world, 401, of_gitlab(world, iss="https://gitlab.example.com"))
 
 
@@ -225,19 +229,24 @@ def test_githubs_keys_are_kept_and_asked_for_again(
     trust(world)
     sign_in(world)
     sign_in(world)
-    assert asked == [f"{ci_runs.ISSUER}/.well-known/jwks"]
-    sign_in(world, 401, signed(world, kid="k9"))
-    assert len(asked) == 1  # a stranger does not make us ask every time
+    github = f"{ci_runs.ISSUER}/.well-known/jwks"
+    assert asked == [github]
+    for _ in range(2):  # a stranger does not make us ask every time
+        sign_in(world, 401, signed(world, kid="k9"))
+    assert asked.count(github) == 1
     monkeypatch.setattr(ci_runs, "ASK_AGAIN_S", -1.0)
     sign_in(world, 401, signed(world, kid="k9"))
-    assert len(asked) == 2
+    assert asked.count(github) == 2
 
     def away(_: httpx.Request) -> httpx.Response:
         return httpx.Response(500)
 
     silent = ci_runs.Keys("https://keys.test", httpx.MockTransport(away))
-    monkeypatch.setattr(ci_runs, "keys", {"GITHUB": silent})
+    gitlab = ci_runs.keys["GITLAB"]
+    monkeypatch.setattr(ci_runs, "keys", {"GITHUB": silent, "GITLAB": gitlab})
     assert "Try again" in sign_in(world, 502)["error"]["message"]
+    # one host that is away does not stop the pipelines of the other
+    sign_in(world, 403, of_gitlab(world))
 
 
 # ───────────────────────── what the key can do ─────────────────────────

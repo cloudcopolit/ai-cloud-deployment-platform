@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -44,7 +45,7 @@ type control struct {
 }
 
 func newControl(t *testing.T) *control {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +57,7 @@ func newControl(t *testing.T) *control {
 }
 
 func (c *control) sign(about, text string) string {
-	sum := sha256.Sum256([]byte(about + "\n" + text))
+	sum := sha512.Sum384([]byte(about + "\n" + text))
 	mark, err := ecdsa.SignASN1(rand.Reader, c.key, sum[:])
 	if err != nil {
 		c.t.Fatal(err)

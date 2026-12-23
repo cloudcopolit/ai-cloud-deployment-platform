@@ -51,6 +51,12 @@ class Keys:
         self._found = {key.key_id: key for key in jwt.PyJWKSet.from_dict(answer).keys if key.key_id}
         self._at = time.monotonic()
 
+    def known(self, key_id: str) -> jwt.PyJWK | None:
+        """Without asking the host."""
+        with self._lock:
+            fresh = time.monotonic() - self._at <= KEEP_KEYS_S
+            return self._found.get(key_id) if fresh else None
+
     def get(self, key_id: str) -> jwt.PyJWK | None:
         with self._lock:
             age = time.monotonic() - self._at
@@ -65,13 +71,27 @@ keys: dict[Host, Keys] = {
 }
 
 
-def _host_of(token: str) -> tuple[Host, str]:
-    """Which of the two a token says it is from. Its signature is checked against that one."""
-    issuer = jwt.decode(token, options={"verify_signature": False}).get("iss")
+def _signer_of(token: str) -> tuple[Host, jwt.PyJWK]:
+    """Whose key it is signed with decides which host it is from, not what it says of itself."""
+    key_id = str(jwt.get_unverified_header(token).get("kid"))
+    for host, kept in keys.items():
+        if key := kept.known(key_id):
+            return host, key
+    silent: UpstreamError | None = None
+    for host, kept in keys.items():
+        try:
+            key = kept.get(key_id)
+        except UpstreamError as exc:  # the other one may know it
+            silent = exc
+            continue
+        if key:
+            return host, key
+    raise silent or Unauthorized("Nobody knows the key this token is signed with.")
+
+
+def _issuers(host: Host) -> list[str]:
     gitlab = settings.gitlab_url.rstrip("/")
-    if issuer in {gitlab, gitlab.removeprefix("https://")}:
-        return "GITLAB", str(issuer)
-    return "GITHUB", ISSUER
+    return [ISSUER] if host == "GITHUB" else [gitlab, gitlab.removeprefix("https://")]
 
 
 def _run(host: Host, claims: dict[str, Any]) -> Run:
@@ -111,16 +131,13 @@ NEEDED: dict[Host, list[str]] = {
 def who(token: str) -> Run:
     """Raises Unauthorized unless GitHub or GitLab signed it for this installation, now."""
     try:
-        host, issuer = _host_of(token)
-        key = keys[host].get(str(jwt.get_unverified_header(token).get("kid")))
-        if key is None:
-            raise Unauthorized("Nobody knows the key this token is signed with.")
+        host, key = _signer_of(token)
         claims: dict[str, Any] = jwt.decode(
             token,
             key.key,
             algorithms=["RS256"],  # never what the token itself asks for
             audience=settings.api_url.rstrip("/"),
-            issuer=issuer,
+            issuer=_issuers(host),
             leeway=30,
             options={"require": NEEDED[host]},
         )

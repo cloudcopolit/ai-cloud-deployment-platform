@@ -65,7 +65,7 @@ class Signer:
         return name_of(self.public_key)
 
     def sign(self, about: str, text: str) -> str:
-        digest = hashlib.sha256(f"{about}\n{text}".encode()).digest()
+        digest = hashlib.sha384(f"{about}\n{text}".encode()).digest()
         return base64.b64encode(self.sign_digest(digest)).decode()
 
 
@@ -78,7 +78,7 @@ def _signer(key: str) -> Signer:
         raise ValueError("AGENT_SIGNING_KEY is not a key for signing orders.")
     return Signer(
         _written(own.public_key()),
-        lambda digest: own.sign(digest, ec.ECDSA(utils.Prehashed(hashes.SHA256()))),
+        lambda digest: own.sign(digest, ec.ECDSA(utils.Prehashed(hashes.SHA384()))),
     )
 
 
@@ -90,7 +90,7 @@ def _in_kms(arn: str) -> Signer:
 
     def sign_digest(digest: bytes) -> bytes:
         answer = kms.sign(
-            KeyId=arn, Message=digest, MessageType="DIGEST", SigningAlgorithm="ECDSA_SHA_256"
+            KeyId=arn, Message=digest, MessageType="DIGEST", SigningAlgorithm="ECDSA_SHA_384"
         )
         return bytes(answer["Signature"])
 
@@ -146,7 +146,7 @@ def _written(key: ec.EllipticCurvePublicKey) -> str:
 
 def new_keys() -> tuple[str, str]:
     """(private, public) for AGENT_SIGNING_KEY and AGENT_SIGNING_PUBLIC_KEY without AWS."""
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     private = key.private_bytes(
         serialization.Encoding.DER,
         serialization.PrivateFormat.PKCS8,

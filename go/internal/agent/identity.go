@@ -10,6 +10,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -78,7 +79,7 @@ func (id *Identity) signed(about, text, signature string) bool {
 		return false
 	}
 	mark, err := base64.StdEncoding.DecodeString(signature)
-	sum := sha256.Sum256([]byte(about + "\n" + text))
+	sum := sha512.Sum384([]byte(about + "\n" + text))
 	return err == nil && ecdsa.VerifyASN1(key, sum[:], mark)
 }
 
@@ -107,7 +108,7 @@ func keyOf(raw []byte) (*ecdsa.PublicKey, error) {
 		return nil, fmt.Errorf("the key of CloudPilot cannot be read: %w", err)
 	}
 	key, ok := found.(*ecdsa.PublicKey)
-	if !ok || key.Curve != elliptic.P256() {
+	if !ok || key.Curve != elliptic.P384() {
 		return nil, errors.New("the key of CloudPilot is of another kind; update the agent")
 	}
 	return key, nil

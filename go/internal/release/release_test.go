@@ -9,6 +9,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -35,13 +36,13 @@ func packed(t *testing.T, name, content string) []byte {
 // published serves a release and gives the key it is signed with.
 func published(t *testing.T, version string, files map[string][]byte) (folder, key string) {
 	t.Helper()
-	signer, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	signer, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(files[archive])
 	list := []byte(firstLine + version + "\n" + hex.EncodeToString(sum[:]) + "  " + archive + "\n")
-	whole := sha256.Sum256(list)
+	whole := sha512.Sum384(list)
 	mark, err := ecdsa.SignASN1(rand.Reader, signer, whole[:])
 	if err != nil {
 		t.Fatal(err)

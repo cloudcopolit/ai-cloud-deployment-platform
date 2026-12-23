@@ -22,8 +22,12 @@ KEY="{key}"
 
 # the list of the release is signed, is of this version, and has the fingerprint of the file
 is_published() {{
-    printf '%s\n' "-----BEGIN PUBLIC KEY-----" "$KEY" "-----END PUBLIC KEY-----" >key.pem
-    openssl dgst -sha256 -verify key.pem -signature checksums.txt.sig checksums.txt \\
+    {{
+        echo "-----BEGIN PUBLIC KEY-----"
+        printf '%s\n' "$KEY" | fold -w 64
+        echo "-----END PUBLIC KEY-----"
+    }} >key.pem
+    openssl dgst -sha384 -verify key.pem -signature checksums.txt.sig checksums.txt \\
         >/dev/null 2>&1 &&
         [ "$(head -n 1 checksums.txt)" = "# CloudPilot programs $VERSION" ] &&
         grep "  $1\\$" checksums.txt | sha256sum -c - >/dev/null 2>&1

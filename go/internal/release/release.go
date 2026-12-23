@@ -11,6 +11,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -93,8 +94,8 @@ func fingerprint(key string, list, mark []byte, version, archive string) (string
 		return "", err
 	}
 	public, ok := found.(*ecdsa.PublicKey)
-	sum := sha256.Sum256(list)
-	if !ok || public.Curve != elliptic.P256() || !ecdsa.VerifyASN1(public, sum[:], mark) {
+	sum := sha512.Sum384(list)
+	if !ok || public.Curve != elliptic.P384() || !ecdsa.VerifyASN1(public, sum[:], mark) {
 		return "", errors.New("the release is not signed by CloudPilot")
 	}
 	first, rest, _ := strings.Cut(string(list), "\n")

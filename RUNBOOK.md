@@ -103,6 +103,7 @@ docker push $REPO:v1
 | `FAILED` · `SERVER_DID_NOT_ANSWER` | The server did not fetch its order within an hour. Start the agent and deploy again. |
 | A database on a server has to go back | On the server: `cloudpilot-agent status` for the name, then `cloudpilot-agent restore <name> /var/backups/cloudpilot/<name>/<file>`. What is there now is saved first. |
 | Deployment stuck in PLANNING/APPLYING | `docker compose logs deploy-runner`. A runner silent for `DEPLOY_RUNNER_STALE_AFTER_S` (300 s) is swept to `TIMED_OUT`; destroy is then offered. |
+| A team says its analyses or deployments wait although others get through | Whoever had least in the last hour goes first, and of one team at most three of a kind are worked on at once. If all lines are long, add workers or runners; `TEAM_ANALYSES_AT_ONCE`, `TEAM_DEPLOYMENTS_AT_ONCE` and `TEAM_QUESTIONS_AT_ONCE` change the three. |
 | `FAILED` · `APPLY_FAILED` | The page lists resources that exist; fix the cause, then **Destroy** (never re-apply blindly). |
 | `FAILED` · `HEALTH_CHECK_FAILED` | Infrastructure is still running. Check the log group `/cloudpilot/<deployment-id>`; destroy or fix the image. |
 | `DESTROY_FAILED` | Retry destroy. If tagged resources remain, list them: `scripts/aws.sh resourcegroupstaggingapi get-resources --tag-filters Key=cloudpilot:deployment-id,Values=<id>`. |

@@ -1,6 +1,6 @@
 # 32 · Threat model
 
-> Who could want to hurt CloudPilot or its customers, how, what stops them, and what is left. Reviewed on 2026-12-23 against the code of batch 3. The rules that follow from it are in [08](08-security.md).
+> Who could want to hurt CloudPilot or its customers, how, what stops them, and what is left. Reviewed on 2026-12-23 against the code of batch 4. The rules that follow from it are in [08](08-security.md).
 
 ## 1. What is worth protecting, most valuable first
 
@@ -191,6 +191,16 @@ flowchart LR
 | We are sent to an address in our own network, by an app that has a page about itself | The guard of B9: public addresses only, checked at the connection, no detours, small and quick answers | — |
 | Data goes to a company we do not know | Off until an admin allows it; log lines only where an admin allowed a model to read them; what looks like a secret is removed | The customer chooses that company |
 | Somebody leaves the team | Every connection of theirs ends with the membership, the account or the team | — |
+
+### B14 · Clients inside one team
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| Somebody of one client looks at another client of the same agency | One function decides about every right and knows the client; PostgreSQL has the same rule for projects and all that is in them. A test walks every route with the ids of another client and looks for a word of them in the answers | A place that belongs to no client, for example a server of the agency, shows its name to the project that runs on it |
+| An application of one client lands in the account of another | A place of a client takes only projects of that client; the database refuses a client of another team | A project that was given to the wrong client by hand |
+| A person of a client gets the whole team | No click does that, only a new invitation, and it is in the audit log | — |
+| A report that was printed goes around | It holds names and web addresses of environments, what changed, who approved, and what AWS cost. No values, nothing of other clients | Paper cannot be taken back |
+| One team keeps everybody else waiting | Turns: whoever had least goes first, three at a time ([ADR-087](12-decisions-adr.md)) | Many new teams at once; signing up needs an account at a code host |
 
 ## 5. Three bad days
 

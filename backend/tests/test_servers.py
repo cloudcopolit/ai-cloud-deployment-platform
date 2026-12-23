@@ -563,7 +563,7 @@ def test_the_script_installs_only_what_cloudpilot_signed(
 
     pack()
     text = write_list("0.1.0" if change == "version" else "0.2.0")
-    digest = hashlib.sha256(text.encode()).digest()
+    digest = hashlib.sha384(text.encode()).digest()
     mark = signing._signer(published).sign_digest(digest)
     (release / "checksums.txt.sig").write_bytes(b"0" + mark if change == "signature" else mark)
     if change in ("archive", "list"):
@@ -678,7 +678,7 @@ def test_a_key_in_aws_signs_without_leaving_it(monkeypatch: pytest.MonkeyPatch) 
     # longer than AWS takes at once: only its fingerprint travels
     signatures = signing.sign("x" * 10_000)
     check_signature(public, signatures[signing.name_of(public)], "order", "x" * 10_000)
-    assert (len(asked[0]["Message"]), asked[0]["MessageType"]) == (32, "DIGEST")
+    assert (len(asked[0]["Message"]), asked[0]["MessageType"]) == (48, "DIGEST")
     signing._signer.cache_clear()
 
 

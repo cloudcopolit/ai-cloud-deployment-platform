@@ -8,6 +8,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -736,7 +737,7 @@ func TestTheAgentIsReplacedOnlyByANewerOneOfCloudPilot(t *testing.T) {
 	archive := "cloudpilot-agent_linux_" + runtime.GOARCH + ".tar.gz"
 	sum := sha256.Sum256(packed.Bytes())
 	list := "# CloudPilot programs 0.2.0\n" + hex.EncodeToString(sum[:]) + "  " + archive + "\n"
-	whole := sha256.Sum256([]byte(list))
+	whole := sha512.Sum384([]byte(list))
 	mark, err := ecdsa.SignASN1(rand.Reader, c.key, whole[:])
 	if err != nil {
 		t.Fatal(err)

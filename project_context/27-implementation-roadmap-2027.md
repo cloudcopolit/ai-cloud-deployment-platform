@@ -43,6 +43,8 @@ Admin (`27`): A3 billing pages and price versions · A4 support view, API tokens
 
 GitLab (E4) · host H3–H4 (replicas, local autoscaler, fleet, elastic hosts) · MCP server (read/compute/propose) · per-tenant fairness and quotas (T2) · external pen test · AWS Partner Network application (unlocks CODA) · Arabic/RTL UI.
 
+Done in code, except elastic hosts and catalogue publishing; the pen test and the partner application need the owner: [report](batch-reports/batch-4.md).
+
 ## Critical path and risks
 
 | Risk | Mitigation |

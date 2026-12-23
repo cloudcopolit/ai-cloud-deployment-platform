@@ -1,13 +1,13 @@
 # 01 · Current State
 
-> What the code does at the end of batch 3 (branch `feat/batch-3-part-2`). When this page and the code disagree, the code is right: fix this page in the same change.
+> What the code does at the end of batch 4 (branch `feat/batch-4`). When this page and the code disagree, the code is right: fix this page in the same change.
 > Lists that change with every commit are generated: [endpoints](generated/api-endpoints.md), [tables](generated/database-schema.md). Coverage of the whole product: [21](21-coverage-map.md).
 
 ## 1. The parts
 
 | Part | What it is |
 |---|---|
-| `backend/app/modules` | HTTP routes and their services: auth, teams, projects, repositories, analysis, architectures, environments, aws_accounts, servers, agent, delivery, deployments, observe, alerts, assistant, previews, hours, pipelines, advice, billing, support, status, overview, audit, tokens, guide, webhooks |
+| `backend/app/modules` | HTTP routes and their services: auth, teams, projects, repositories, analysis, architectures, environments, aws_accounts, servers, agent, delivery, deployments, observe, alerts, assistant, previews, hours, pipelines, advice, billing, support, status, overview, audit, tokens, guide, webhooks, code (accounts at GitLab), mcp, apps, clients |
 | `backend/app/jobs` | The worker: analyses, following branches, fetching source, checking finished deployments, vectors, housekeeping, numbers about itself. Internet, no AWS identity |
 | `backend/app/deploy` | The deploy runner: builds, plans, policy, apply, releases, destroy, and orders for servers. An AWS role per job, no internet beyond AWS |
 | `backend/app/servers` | Plans, rules, sealed secrets and signed orders for customers' own servers |
@@ -49,7 +49,7 @@
 
 ## 3. Not built
 
-Bitbucket · a second copy of the database on another server · servers that come and go with the load · schedules, queues and buckets for customers' applications · the signed-in product in Arabic · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
+Bitbucket · a second copy of the database on another server · servers that come and go with the load · schedules, queues and buckets for customers' applications · the signed-in product in Arabic · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas · moving a project to another team · SSO and SCIM. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
 
 ## 4. Known problems
 
@@ -60,4 +60,4 @@ Bitbucket · a second copy of the database on another server · servers that com
 | Five VPCs per region by default, one per environment | The sixth environment in a region needs a larger quota | CloudPilot checks the quota before the plan and says so |
 | The onboarding template needs a public HTTPS address to offer one-click connection | Without `ONBOARDING_TEMPLATE_URL` the customer runs one command | A bucket in CloudPilot's account |
 | Git LFS files are not part of a build | A warning names them | Building in the customer's CI is the way around |
-| What is left of the threat model | See [32](32-threat-model.md), section 6 | Batch 4 |
+| What is left of the threat model | See [32](32-threat-model.md), section 6 | A restore, a passkey for approvals, a test by outsiders |

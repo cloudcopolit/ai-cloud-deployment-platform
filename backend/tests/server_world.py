@@ -44,7 +44,7 @@ def check_signature(public_key: str, signature: str, about: str, text: str) -> N
     key = serialization.load_der_public_key(base64.b64decode(public_key))
     assert isinstance(key, ec.EllipticCurvePublicKey)
     said = f"cloudpilot {about} 1\n{text}".encode()
-    key.verify(base64.b64decode(signature), said, ec.ECDSA(hashes.SHA256()))
+    key.verify(base64.b64decode(signature), said, ec.ECDSA(hashes.SHA384()))
 
 
 @dataclass

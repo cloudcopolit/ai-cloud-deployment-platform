@@ -24,7 +24,7 @@ resource "aws_kms_key" "signing" {
   for_each                 = local.signing_keys
   description              = each.value.about
   key_usage                = "SIGN_VERIFY"
-  customer_master_key_spec = "ECC_NIST_P256"
+  customer_master_key_spec = "ECC_NIST_P384"
   deletion_window_in_days  = 30
 
   policy = jsonencode({
@@ -49,7 +49,7 @@ resource "aws_kms_key" "signing" {
         Resource  = "*"
         Condition = {
           ArnLike      = { "aws:PrincipalArn" = each.value.signer }
-          StringEquals = { "kms:SigningAlgorithm" = "ECDSA_SHA_256" }
+          StringEquals = { "kms:SigningAlgorithm" = "ECDSA_SHA_384" }
         }
       },
       {
