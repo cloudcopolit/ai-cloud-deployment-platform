@@ -47,6 +47,16 @@
 | Where are secrets? | Sealed with the server's key (ADR-056); in clear text only in memory of the API while they arrive and in files of root on the server |
 | Can a customer's address lead CloudPilot into its own network? | Health checks of servers resolve the name once, refuse everything that is not a public address, and connect to that address |
 
+## 3b. CloudPilot's staff ✅
+
+| Question | Answer |
+|---|---|
+| Who is staff? | An active member of our GitHub organization with two-factor authentication who is also on our own list, with a role |
+| What can staff never do? | Read a secret, a customer's source, report or build output; approve a plan; change an environment; use a customer's AWS account. The database role of the console has no right to |
+| What can they do? | See teams and their work, stop what has not changed anything, have it planned again (the customer approves), pause a team, turn a part of CloudPilot off, change a limit for a while |
+| Who sees that? | Everybody of the staff with the right to, and the customer, in the customer's own audit log |
+| What if somebody leaves? | Removing them from either list is enough; from ours it ends their session at once |
+
 ## 4. GitHub access model
 
 | Stage | Mechanism | Scope |

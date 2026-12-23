@@ -136,6 +136,59 @@ services:
       retries: 6
       start_period: 15s
 
+  # The operations console (ADR-057), for staff: `docker compose --profile ops up`. Its API is not
+  # published; the console's web server passes requests on.
+  ops-api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    command: ["uvicorn", "app.ops.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      # in production a database role of its own: `python -m app.ops.grants <role>`
+      DATABASE_URL: ${OPS_DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-cloudpilot}:${POSTGRES_PASSWORD:-cloudpilot}@db:5432/${POSTGRES_DB:-cloudpilot}}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      RUN_MIGRATIONS: "false"
+      SEED_DEV_DATA: "false"
+      # the domain's settings ask for these; the console neither signs nor sends anything with them
+      JWT_SECRET_KEY: not-used-by-the-operations-console-api
+      GITHUB_CLIENT_ID: not-used
+      GITHUB_CLIENT_SECRET: not-used
+      GITHUB_API_URL: ${GITHUB_API_URL:-https://api.github.com}
+      OPS_URL: ${OPS_URL:-http://localhost:3200}
+      OPS_GITHUB_ORG: ${OPS_GITHUB_ORG:-}
+      OPS_GITHUB_CLIENT_ID: ${OPS_GITHUB_CLIENT_ID:-}
+      OPS_GITHUB_CLIENT_SECRET: ${OPS_GITHUB_CLIENT_SECRET:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/db', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    profiles: [ops]
+
+  ops:
+    build:
+      context: frontend
+      target: ops
+    environment:
+      OPS_API_INTERNAL_URL: http://ops-api:8000
+    depends_on:
+      ops-api:
+        condition: service_healthy
+    ports:
+      - "${OPS_PORT:-3200}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    profiles: [ops]
+
   # Runs analysis jobs and the parts of a deployment that need the internet (ADR-008/040): it
   # fetches the source from GitHub and opens the finished application. It has no AWS identity.
   worker:

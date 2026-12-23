@@ -81,6 +81,7 @@ flowchart LR
 | Incident / Healing | `incidents`, `healing_actions` | 📋 |
 | Cost | `cost_estimates`, `cost_records` | 📋 |
 | Customers' servers | `servers`, `server_work` | ✅ |
+| Staff and operations | `staff_users`, `staff_sessions`, `staff_audit_logs`, `staff_changes`, `switches`, `limit_overrides`, `ai_calls` | ✅ |
 | Audit and limits | `audit_logs`, `rate_limit_buckets` | ✅ |
 
 ## 3. The traceability spine

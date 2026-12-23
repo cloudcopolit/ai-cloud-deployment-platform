@@ -18,7 +18,8 @@ export const TeamSchema = z.object({
   created_at: z.string(),
   member_count: z.number(),
   project_count: z.number(),
-  plan_code: z.string()
+  plan_code: z.string(),
+  paused_reason: z.string().nullable().optional()
 })
 export type Team = z.infer<typeof TeamSchema>
 

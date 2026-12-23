@@ -101,6 +101,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _person(self, path: str) -> None:
+        """Whoever the token names; "outsider" is not a member of any organization."""
+        login = self.headers.get("Authorization", "").removeprefix("Bearer gho_")
+        if path != "/user":
+            member = login != "outsider"
+            return self._json(200 if member else 404, {"state": "active"} if member else {})
+        id_ = int(_sha(login)[:8], 16)
+        self._json(
+            200,
+            {"id": id_, "login": login, "name": login.title(), "two_factor_authentication": True},
+        )
+
+    def do_POST(self) -> None:  # noqa: N802 - http.server API
+        """Signing in: the code is the login of the person, so a test says who it is."""
+        body = parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+        if self.path != "/login/oauth/access_token" or "code" not in body:
+            return self._json(404, {"message": "Not Found"})
+        self._json(200, {"access_token": f"gho_{body['code'][0]}"})
+
     def do_GET(self) -> None:  # noqa: N802 - http.server API
         url = urlsplit(self.path)
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -109,6 +128,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"resources": {"core": {"limit": 5000, "remaining": 4999}}})
         if path == "/app/installations":
             return self._json(200, [])
+        if path == "/user" or path.startswith("/user/memberships/orgs/"):
+            return self._person(path)
         raw = re.match(r"^/raw/([^/]+)/([^/]+)/([0-9a-f]{40})/(.+)$", path)
         if raw:
             repo = REPOS.get(f"{raw.group(1)}/{raw.group(2)}".lower())

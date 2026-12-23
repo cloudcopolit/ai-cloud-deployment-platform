@@ -6,8 +6,9 @@ import { ThemeToggle } from '@/components/app/theme'
 import { Logo } from '@/components/brand/logo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiGet } from '@/lib/api/server'
-import { GitHubAccessSchema, ProjectSchema, TeamSchema } from '@/lib/api/schemas'
-import { getCurrentUser } from '@/lib/session'
+import { Notice } from '@/components/app/states'
+import { GitHubAccessSchema, ProjectSchema } from '@/lib/api/schemas'
+import { getCurrentUser, getTeams } from '@/lib/session'
 import { PendingInvitation } from './_components/pending-invitation'
 import { DashboardSidebar } from './_components/dashboard-sidebar'
 
@@ -33,6 +34,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
         <main id="main" className="mx-auto w-full max-w-7xl flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
           <PendingInvitation />
+          <Suspense fallback={null}>
+            <PausedTeams />
+          </Suspense>
           {children}
         </main>
       </div>
@@ -40,12 +44,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   )
 }
 
+/** CloudPilot's staff stopped new work of a team: its members learn that, and why, on every page. */
+async function PausedTeams() {
+  const teams = await getTeams()
+  if (!teams.ok) return null
+  return teams.data
+    .filter((team) => team.paused_reason)
+    .map((team) => (
+      <Notice key={team.id} tone="warning" title={`CloudPilot paused new work of ${team.name}`}>
+        {team.paused_reason} What runs keeps running, and you can still remove it.
+      </Notice>
+    ))
+}
+
 async function Sidebar() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
   // Both requests start together (no waterfall).
   const [teams, projects] = await Promise.all([
-    apiGet('/teams', TeamSchema.array()),
+    getTeams(),
     apiGet('/projects', ProjectSchema.array())
   ])
   return (

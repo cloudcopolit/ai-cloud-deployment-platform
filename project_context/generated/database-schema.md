@@ -2,7 +2,7 @@
 
 # Database schema
 
-31 tables.
+38 tables.
 
 ## agent_runs
 
@@ -51,6 +51,24 @@ An ordered step inside an agent run (fetch tree, detect, validate, …).
 
 - `ck_agent_tasks_status_valid`: status IN ('QUEUED','RUNNING','SUCCESS','FAILED','SKIPPED')
 - `ck_agent_tasks_step_order_positive`: step_order > 0
+
+## ai_calls
+
+One call to a language model, for costs, limits and the health of providers. No prompt, no answer.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | yes | teams.id |
+| task | VARCHAR(48) | no |  |
+| provider | VARCHAR(24) | no |  |
+| model | VARCHAR(128) | yes |  |
+| outcome | VARCHAR(24) | no |  |
+| input_tokens | INTEGER | no |  |
+| output_tokens | INTEGER | no |  |
+| cost_usd | NUMERIC(12, 6) | yes |  |
+| latency_ms | INTEGER | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
 
 ## api_tokens
 
@@ -275,6 +293,7 @@ The way of one commit into one environment: the repository's own checks, the ana
 | error_code | VARCHAR(64) | yes |  |
 | error_message | TEXT | yes |  |
 | created_by | UUID | yes | users.id |
+| replan_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 
 - `ck_deployments_ck_deployments_one_place`: (aws_account_id IS NULL) <> (server_id IS NULL)
@@ -365,6 +384,25 @@ One running copy of a project: where it runs, size, access, variables and domain
 | **id** | UUID | no |  |
 
 - `ck_infrastructure_resources_ck_infrastructure_resources_status`: status IN ('CREATING','ACTIVE','FAILED','DESTROYED')
+
+## limit_overrides
+
+Another limit than the plan's, for one team and until a day.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| limit_key | VARCHAR(48) | no |  |
+| value | INTEGER | no |  |
+| until | TIMESTAMP WITH TIME ZONE | no |  |
+| reason | TEXT | no |  |
+| made_by | UUID | no | staff_users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_limit_overrides_ck_limit_overrides_value`: value >= 0
+- `uq_limit_overrides_team_id_limit_key`: unique on team_id, limit_key
 
 ## plans
 
@@ -542,6 +580,78 @@ A machine of the customer with CloudPilot's agent on it. It proves who it is wit
 
 - `ck_services_ck_services_port`: port IS NULL OR (port >= 1 AND port <= 65535)
 
+## staff_audit_logs
+
+Everything staff did and every customer they looked at. Append-only (a trigger rejects UPDATE and DELETE) and one hash chain.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| staff_id | UUID | yes | staff_users.id |
+| action | VARCHAR(48) | no |  |
+| target_type | VARCHAR(32) | no |  |
+| target_id | VARCHAR(64) | yes |  |
+| team_id | UUID | yes | teams.id |
+| reason | TEXT | yes |  |
+| details | JSONB | no |  |
+| ip | VARCHAR(64) | yes |  |
+| prev_hash | VARCHAR(64) | yes |  |
+| entry_hash | VARCHAR(64) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+## staff_changes
+
+Something one person of the staff asked for and a second one has to agree to.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| kind | VARCHAR(32) | no |  |
+| payload | JSONB | no |  |
+| reason | TEXT | no |  |
+| status | VARCHAR(16) | no |  |
+| asked_by | UUID | no | staff_users.id |
+| decided_by | UUID | yes | staff_users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| decided_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_staff_changes_ck_staff_changes_kind`: kind IN ('MAKE_SUPERADMIN','PAUSE_PAYING_TEAM')
+- `ck_staff_changes_ck_staff_changes_status`: status IN ('WAITING','DONE','REFUSED','EXPIRED')
+- `ck_staff_changes_ck_staff_changes_two_people`: status <> 'DONE' OR (decided_by IS NOT NULL AND decided_by <> asked_by)
+
+## staff_sessions
+
+Kept here rather than in the cookie, so that removing somebody ends it at once.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| staff_id | UUID | no | staff_users.id |
+| key_hash | VARCHAR(64) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| used_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| ip | VARCHAR(64) | yes |  |
+| **id** | UUID | no |  |
+
+## staff_users
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| github_login | VARCHAR(39) | no |  |
+| github_user_id | VARCHAR(50) | yes |  |
+| name | VARCHAR(255) | yes |  |
+| role | VARCHAR(16) | no |  |
+| added_by | UUID | yes | staff_users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| signed_in_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| removed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_staff_users_ck_staff_users_login`: github_login = lower(github_login)
+- `ck_staff_users_ck_staff_users_role`: role IN ('SUPPORT','BILLING','ENGINEER','SUPERADMIN')
+
 ## subscriptions
 
 A team's plan history. One row per plan period.
@@ -562,6 +672,19 @@ A team's plan history. One row per plan period.
 
 - `ck_subscriptions_status_valid`: status IN ('ACTIVE','TRIALING','PAST_DUE','CANCELLED','EXPIRED')
 - `uq_subscriptions_one_active_per_team`: unique on team_id
+
+## switches
+
+A part of CloudPilot that staff turned off, or off for some teams. ``app.core.switches`` says which parts there are; one without a row here is on.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| **key** | VARCHAR(32) | no |  |
+| on | BOOLEAN | no |  |
+| except_teams | JSONB | no |  |
+| note | VARCHAR(300) | yes |  |
+| changed_by | UUID | no | staff_users.id |
+| changed_at | TIMESTAMP WITH TIME ZONE | no |  |
 
 ## team_invitations
 
@@ -603,6 +726,8 @@ Junction table between users and teams (N:M).
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | name | VARCHAR(255) | no |  |
+| paused_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| paused_reason | VARCHAR(300) | yes |  |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |

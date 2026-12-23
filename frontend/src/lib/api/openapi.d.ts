@@ -3515,6 +3515,8 @@ export interface components {
             member_count: number;
             /** Name */
             name: string;
+            /** Paused Reason */
+            paused_reason?: string | null;
             /**
              * Permissions
              * @default []

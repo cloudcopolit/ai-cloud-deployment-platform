@@ -16,7 +16,7 @@ if [ "${1:-}" = "--keep" ]; then
     shift
 fi
 
-E2E="docker compose -p cloudpilot-e2e -f docker-compose.yml -f docker-compose.e2e.yml --env-file .env.example"
+E2E="docker compose -p cloudpilot-e2e --profile ops -f docker-compose.yml -f docker-compose.e2e.yml --env-file .env.example"
 
 cleanup() {
     if [ "$KEEP" = false ]; then
@@ -30,7 +30,9 @@ echo "==> starting the e2e stack (fake GitHub, isolated database)"
 $E2E build backend
 # throwaway keys: the runner signs orders for the server journey with them
 eval "$($E2E run --rm --no-deps --entrypoint python backend -m app.servers.signing | sed 's/^/export /')"
-$E2E up -d --build --wait db fake-github backend worker deploy-runner frontend
+$E2E up -d --build --wait db fake-github backend worker deploy-runner frontend ops
+# the first staff are added on the server
+for person in mona hubot; do $E2E exec -T ops-api python -m app.ops.staff add $person SUPERADMIN; done
 
 if command -v go >/dev/null; then
     echo "==> the cloudpilot command against the same API"
@@ -44,4 +46,5 @@ fi
 
 echo "==> running Playwright"
 cd frontend
-E2E_BASE_URL=http://localhost:3100 E2E_API_URL=http://localhost:8100 pnpm exec playwright test "$@"
+E2E_BASE_URL=http://localhost:3100 E2E_API_URL=http://localhost:8100 \
+    E2E_OPS_URL=http://localhost:3210 pnpm exec playwright test "$@"

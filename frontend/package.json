@@ -4,10 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:ops": "next dev ops --port 3200",
     "build": "next build",
+    "build:ops": "next build ops",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit && next typegen ops && tsc --noEmit -p ops",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },

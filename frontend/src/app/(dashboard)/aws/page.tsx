@@ -4,7 +4,8 @@ import { PageHeader } from '@/components/app/page-header'
 import { CapabilityBadge, EmptyState, ErrorState } from '@/components/app/states'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiGet } from '@/lib/api/server'
-import { AwsAccountSchema, TeamSchema } from '@/lib/api/schemas'
+import { getTeams } from '@/lib/session'
+import { AwsAccountSchema } from '@/lib/api/schemas'
 import { may, ROLE_TEXT } from '@/lib/permissions'
 import { AwsAccountCard } from './_components/aws-account-card'
 import { ConnectAwsForm } from './_components/connect-aws-form'
@@ -32,7 +33,7 @@ export default function AwsAccountsPage() {
 }
 
 async function Accounts() {
-  const teams = await apiGet('/teams', TeamSchema.array())
+  const teams = await getTeams()
   if (!teams.ok) return <ErrorState failure={teams} />
   const lists = await Promise.all(
     teams.data.map(async (t) => ({ team: t, accounts: await apiGet(`/teams/${t.id}/aws-accounts`, AwsAccountSchema.array()) }))

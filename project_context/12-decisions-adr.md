@@ -354,6 +354,21 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** Sealing in the browser (the value would never reach the API; but the page comes from CloudPilot too, so it moves the trust rather than removing it, and the command line would need its own code: possible later without a change to the format); a key of CloudPilot's (then CloudPilot could read every secret); asking the customer to edit a file on the server (no history, no going back).
 **Consequences.** A secret cannot be shown again or moved to another server; it has to be entered again, and the plan says which. The format has a version, `cps1`.
 
+## ADR-057 · The operations console is another program with other rights — Accepted (2026-12-23)
+**Context.** Staff need to see why something failed at a customer, stop it, turn a part of CloudPilot off during an incident, and give a team another limit, without a database client. A console like this is the most valuable target the company has.
+**Decision.**
+- *Separate everything that can be separated.* `app.ops.main` is a process of its own with its own routes (`/ops/v1`); the customers' API does not have them. `frontend/ops` is an application and an image of its own that shares components and dependencies with the customers' one. The browser talks to the console's web server only, which passes requests on; the API behind it is not published.
+- *Two lists decide who gets in.* GitHub says who somebody is: an active member of our organization with two-factor authentication. Our own list (`staff_users`) says whether that person is staff, and as what. The first one is added on the server's command line. Sessions are rows in the database, so removing somebody ends theirs with the next click; they end by themselves after an hour without use and after eight hours.
+- *A database role of its own.* It reads the columns the console shows and no others: not variables, keys, tokens, reports on code, the settings of a release, or the output of a build. It can write "please stop" and "please plan again" on a deployment, and has no right to write an approval or a state. Whoever takes over the console still cannot deploy anything.
+- *Trying again only plans.* Staff may have a deployment that failed before it changed anything planned again, within a week. The deploy runner makes that plan, no standing approval covers it, and the customer approves it like any other.
+- *Every change says why.* It is in the staff's own log, append-only and chained by hashes; what touches a team is in that team's log too, with the same reason. Opening a customer is noted once an hour per person.
+- *Two people* for a new superadmin and for pausing a team that pays (and, with billing, for refunds above $100). The database refuses a change that one person asked for and agreed to.
+- *A paused team* cannot analyze, deploy or connect. What runs goes on, and the team can still remove it, change its people and read everything: pausing must not cost a customer money.
+- *Switches* stop one part of CloudPilot for new work, for everybody or for some teams. Removing an environment is behind no switch.
+- *Calls to language models are counted* one by one (`ai_calls`: team, task, provider, tokens, cost, outcome; no prompt, no answer). The same numbers will be billed.
+**Alternatives.** Admin pages inside the customers' application behind a role (one missing check away from every customer; cross-site scripting there would carry staff rights); Retool, Appsmith or Forest (quick, but customer data goes through another company, and rights and the log would be theirs); direct database access with a bastion (no reason, no second person, full rights); Google Workspace or an identity provider such as Okta (nothing against it later; GitHub is what the team has, and the organization already decides who is in it); a signed token instead of a stored session (cannot be ended early).
+**Consequences.** Two more processes to run. Grants have to be applied after a migration that adds a column the console shows; the tests run every page's request with that role, so a forgotten one is found before. Signing in as a customer (support view) is batch 3 and will need the customer's permission.
+
 ---
 
 ## Template

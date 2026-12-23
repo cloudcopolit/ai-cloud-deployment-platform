@@ -95,6 +95,9 @@ docker push $REPO:v1
 
 | Symptom | What to do |
 |---|---|
+| Somebody of the staff cannot sign in to the console | The page says why. "Not on the list": a superadmin adds them, or on the server `python -m app.ops.staff add <login> <role>`. "Has not allowed this application": an owner of the GitHub organization approves the OAuth app. |
+| The console answers "permission denied for table" | A migration ran and the console's role did not get its rights: see section 8. |
+| Something is broken for everybody | Console, Switches: turn the part off, with a sentence for customers. Then look for the cause. |
 | Servers page says servers are disabled | Make a key pair (`python -m app.servers.signing`), set `AGENT_SIGNING_PUBLIC_KEY` for every process and `AGENT_SIGNING_KEY` for the deploy runner only. |
 | A server is "Not heard of" | On the server: `systemctl status cloudpilot-agent`, `journalctl -u cloudpilot-agent`. Applications go on running without it. |
 | `FAILED` · `SERVER_DID_NOT_ANSWER` | The server did not fetch its order within an hour. Start the agent and deploy again. |
@@ -117,3 +120,21 @@ docker push $REPO:v1
 - Onboarding: `scripts/aws.sh cloudformation delete-stack --stack-name <stack>`; the state bucket is
   retained by design (delete its objects and the bucket manually if wanted).
 - Test image: `scripts/aws.sh ecr delete-repository --repository-name cloudpilot-examples/reference-app --force`.
+
+## 8. The operations console
+
+For staff; design and reasons in [ADR-057](project_context/12-decisions-adr.md).
+
+1. Create an OAuth app for the GitHub organization with `<console>/api/auth/callback` as its callback address. Require two-factor authentication in the organization.
+2. Set `OPS_URL`, `OPS_GITHUB_ORG`, `OPS_GITHUB_CLIENT_ID` and `OPS_GITHUB_CLIENT_SECRET` for `ops-api`, and `OPS_API_INTERNAL_URL` for `ops`.
+3. In production give it a database role of its own. Create the role once, then run this after every migration, as the owner of the tables:
+
+   ```sh
+   python -m app.ops.grants cloudpilot_ops | psql "$DATABASE_URL"
+   ```
+
+   and set `OPS_DATABASE_URL` (Compose) or `DATABASE_URL` of `ops-api` to that role.
+4. Add the first two superadmins: `python -m app.ops.staff add <github login> SUPERADMIN`. Two, because the console asks for a second person when somebody becomes one.
+5. Locally: `docker compose --profile ops up`, then http://localhost:3200.
+
+Do not publish `ops-api`. Put the console behind the VPN or an identity-aware proxy as well.

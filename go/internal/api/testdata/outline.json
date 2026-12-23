@@ -855,6 +855,7 @@
    "id": false,
    "member_count": false,
    "name": false,
+   "paused_reason": true,
    "permissions": false,
    "plan_code": false,
    "project_count": false,

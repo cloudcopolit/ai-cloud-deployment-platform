@@ -1,7 +1,7 @@
 # Keep secrets and local artifacts out of the build context.
 .env*
 node_modules/
-.next/
+**/.next/
 out/
 build/
 coverage/

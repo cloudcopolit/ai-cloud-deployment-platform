@@ -1,4 +1,8 @@
 import { cookies } from 'next/headers'
+import { cache } from 'react'
+
+import { TeamSchema } from '@/lib/api/schemas'
+import { apiGet } from '@/lib/api/server'
 import { UserSchema, type User } from '@/lib/validations/auth'
 
 /* Server-side calls may need a different address than the browser (e.g. http://backend:8000 in Docker). */
@@ -27,3 +31,6 @@ export async function getCurrentUser(): Promise<User | null> {
   const parsed = UserSchema.safeParse(json)
   return parsed.success ? parsed.data : null
 }
+
+/** The teams of whoever is signed in. The layout and the pages ask; one request answers all. */
+export const getTeams = cache(() => apiGet('/teams', TeamSchema.array()))

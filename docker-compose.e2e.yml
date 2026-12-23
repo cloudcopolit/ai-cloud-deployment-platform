@@ -82,6 +82,20 @@ services:
       NEXT_PUBLIC_API_URL: http://localhost:8100
       DEV_LOGIN_ENABLED: "true"
 
+  # Staff sign in at the fake GitHub; the test plays its page.
+  ops-api:
+    environment:
+      OPS_URL: http://localhost:3210
+      GITHUB_API_URL: http://fake-github:8080
+      OPS_GITHUB_WEB_URL: http://fake-github:8080
+      OPS_GITHUB_ORG: cloudpilot-staff
+      OPS_GITHUB_CLIENT_ID: e2e
+      OPS_GITHUB_CLIENT_SECRET: e2e
+
+  ops:
+    ports: !override
+      - "3210:3000"
+
   migrate:
     container_name: !reset null
   backend-tests:

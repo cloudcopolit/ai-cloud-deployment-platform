@@ -3,8 +3,9 @@ import { Suspense } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { EmptyState, ErrorState } from '@/components/app/states'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ServerSchema, TeamSchema } from '@/lib/api/schemas'
+import { ServerSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
+import { getTeams } from '@/lib/session'
 import { may, ROLE_TEXT } from '@/lib/permissions'
 import { AddServer } from './_components/add-server'
 import { ServerCard } from './_components/server-card'
@@ -26,7 +27,7 @@ export default function ServersPage() {
 }
 
 async function Servers() {
-  const teams = await apiGet('/teams', TeamSchema.array())
+  const teams = await getTeams()
   if (!teams.ok) return <ErrorState failure={teams} />
   const lists = await Promise.all(
     teams.data.map(async (team) => ({ team, servers: await apiGet(`/teams/${team.id}/servers`, ServerSchema.array()) }))

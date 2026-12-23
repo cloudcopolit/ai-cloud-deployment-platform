@@ -10,8 +10,9 @@ import { PageHeader } from '@/components/app/page-header'
 import { EmptyState, ErrorState, Notice } from '@/components/app/states'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiGet } from '@/lib/api/server'
+import { getTeams } from '@/lib/session'
 import { ROLE_TEXT } from '@/lib/permissions'
-import { GitHubAccessSchema, ProjectSchema, TeamSchema } from '@/lib/api/schemas'
+import { GitHubAccessSchema, ProjectSchema } from '@/lib/api/schemas'
 import { CreateProjectForm } from './_components/create-project-form'
 
 export const metadata = { title: 'Overview' }
@@ -60,7 +61,7 @@ async function AccessNotice() {
 
 async function Projects() {
   const [teams, projects] = await Promise.all([
-    apiGet('/teams', TeamSchema.array()),
+    getTeams(),
     apiGet('/projects', ProjectSchema.array())
   ])
   if (!teams.ok) return <ErrorState failure={teams} />
