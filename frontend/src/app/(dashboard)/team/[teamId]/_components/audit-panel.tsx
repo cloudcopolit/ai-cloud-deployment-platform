@@ -112,7 +112,9 @@ export function AuditPanel({
   actions: string[]
   initial: AuditPage
 }) {
-  const [page, setPage] = useState(initial)
+  // until somebody asks for others, the newest: a change on this page brings them after it opened
+  const [asked, setPage] = useState<AuditPage | null>(null)
+  const page = asked ?? initial
   const [actor, setActor] = useState('')
   const [action, setAction] = useState('')
   const [busy, setBusy] = useState(false)
@@ -131,7 +133,7 @@ export function AuditPanel({
     const result = await apiFetch(`/teams/${teamId}/audit?${query(who, what, before)}`, AuditPageSchema)
     setBusy(false)
     if (!result.ok) return setFailure(result)
-    setPage((old) => (before ? { ...result.data, entries: [...old.entries, ...result.data.entries] } : result.data))
+    setPage(before ? { ...result.data, entries: [...page.entries, ...result.data.entries] } : result.data)
   }
 
   return (

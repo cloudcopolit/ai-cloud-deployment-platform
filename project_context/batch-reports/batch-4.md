@@ -6,7 +6,7 @@ Base: end of batch 3 (`a8c6805`) → head: the commit that adds this file · Bra
 
 Batch 4 opens CloudPilot to people it could not serve before. Whoever works with Claude Code or Cursor asks about an application there and gets a plan, which a person still approves on our page. Teams at GitLab can use everything that teams at GitHub can. An application that outgrows one server runs on up to five, and a new version reaches all of them or none. Visitors read about us, sign in and learn the first steps in Arabic. An agency keeps thirty clients apart in one team, lets a client look and approve, and prints a report each month. Below that, the points of the threat model that waited for this batch are done, and a hole with private repositories, found on the way, is closed.
 
-**Gates:** all checks pass except the audit of dependencies (`orjson`, waits for the owner since batch 1). **As in every batch so far, nothing here has met the real thing:** no real GitLab, no two real servers, no assistant from outside, no AWS account. Section 3 says what stood in.
+**Gates:** all checks pass except two that wait for the owner: the audit of dependencies (`orjson`, since batch 1), and one finding of the static analysis that AWS makes impossible to satisfy (section 9, point 4). **As in every batch so far, nothing here has met the real thing:** no real GitLab, no two real servers, no assistant from outside, no AWS account. Section 3 says what stood in.
 
 ## 2. Before → after
 
@@ -27,7 +27,9 @@ Batch 4 opens CloudPilot to people it could not serve before. Whoever works with
 | What an agency shows its client | – | A report for each month and a handover sheet for each project, English or Arabic, to be printed | |
 | Waiting | The oldest first: fifty analyses of one team held up everybody | Whoever had least goes first, three of a kind at once for a team | |
 
-**Repaired on the way, found by using it:** invited people from outside the team got "This invitation is not valid any more" (since the rule in PostgreSQL) · "Leave the team" worked and said that it had not · a refusal by GitHub or GitLab looked like the end of the person's own session · support's link to a customer's pages led to the wrong address when both ran in Compose · settings for the turns were not passed on by Compose.
+**Repaired on the way, found by using it:** invited people from outside the team got "This invitation is not valid any more" (since the rule in PostgreSQL) · "Leave the team" worked and said that it had not · a refusal by GitHub or GitLab looked like the end of the person's own session · support's link to a customer's pages led to the wrong address when both ran in Compose · the audit log, opened right after a change, did not show that change until the page was loaded again · settings for the turns were not passed on by Compose.
+
+**Repaired because the pipeline said so:** the static analysis of our own code had three findings. A token of a pipeline was read before it was checked, only to see which host it names; now the key that signed it decides, and GitHub being away no longer stops the pipelines of GitLab. The keys for servers and programs were P-256 and are P-384, which cost nothing because nothing has been signed for a customer yet. The third is in section 9.
 
 ## 3. Current state
 
@@ -66,7 +68,7 @@ What was real in the tests, and what was not:
 | Clients of agencies | **PASS**; sharing designs between teams **NOT BUILT** |
 | Threat model R2, R3, R7, R8, R12 | **PASS** |
 | Penetration test, AWS Partner Network | Owner |
-| All checks green | **FAIL**: `orjson` |
+| All checks green | **FAIL**: `orjson`, and one finding about keys in KMS |
 
 ## 4. Decisions
 
@@ -79,7 +81,7 @@ The full text of each is its ADR in [12](../12-decisions-adr.md). Numbers in bra
 
 ### D4.2, D4.3 The key for servers is in KMS and names the next one; releases are signed (ADR-079)
 - **+** A stolen backup or a look into the runner is no longer a way onto every customer's server. **−** Two keys, $1 a month each. The first installation still trusts the address that shows the command.
-- **Alternatives:** Ed25519; an authority for certificates; Sigstore's program on the customer's server; updates without asking. **Market:** not compared product by product. **Reversible:** costly once servers are joined. **[J]** Invisible until a customer's security person asks; then it is the answer.
+- **Alternatives:** P-256 (first choice, changed after the static analysis); Ed25519; an authority for certificates; Sigstore's program on the customer's server; updates without asking. **Market:** not compared product by product. **Reversible:** costly once servers are joined. **[J]** Invisible until a customer's security person asks; then it is the answer.
 
 ### D4.4 A second factor, where an environment asks for it (ADR-080)
 - **+** Fits the owner's rule: critical things are optional. **−** It says how somebody signed in, not that they are there now; a passkey for approvals would. **[J]** Parity.
@@ -174,7 +176,7 @@ Sources, read 23 December 2026: [1] vercel.com/docs/agent-resources/vercel-mcp/t
 
 **Decide**
 
-4. `orjson`: accept it until there is a fixed release, or remove LangGraph. And the exception for invented values in old commits (`5dec85d`, `eb2571c`, `f9769e7`).
+4. Three exceptions that I did not make myself. `orjson`: accept it until there is a fixed release, or remove LangGraph. The invented values in old commits (`5dec85d`, `eb2571c`, `f9769e7`). And Semgrep's rule that every key in KMS renews itself (`infrastructure/platform/bootstrap/keys.tf`): AWS does that for keys that encrypt, not for keys that sign, and ours are changed by naming the next one (ADR-079). It needs one comment `nosemgrep` with that reason, like the five that are in the repository already.
 5. From batch 3, still open: the limit of $300 for our share of one environment's AWS costs, $0.50 for each further analysis, paying after the month, onboarding e-mails.
 6. Whether clients of an agency should see the agency's name instead of ours, and in which plan.
 7. Whether to go on with the product in Arabic after point 3.

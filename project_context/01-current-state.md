@@ -56,6 +56,7 @@ Bitbucket · a second copy of the database on another server · servers that com
 | Problem | Effect | Plan |
 |---|---|---|
 | `orjson` 3.13.0 has four published advisories and no fixed release. It arrives with LangGraph; our code reaches neither | The dependency audit fails | The owner decides: a reviewed exception until a fix, or removing LangGraph (ADR-014) |
+| Semgrep wants every key in KMS to renew itself. AWS offers that only for keys that encrypt; the two that sign are changed by naming the next one (ADR-079) | The static analysis fails with this one finding | The owner allows the exception, one comment in `bootstrap/keys.tf` |
 | Seven false positives of the secret scanner in the history of the branch (test values) | The scan of commits fails; the scan of the files passes | The owner allows an exception for those three commits |
 | Five VPCs per region by default, one per environment | The sixth environment in a region needs a larger quota | CloudPilot checks the quota before the plan and says so |
 | The onboarding template needs a public HTTPS address to offer one-click connection | Without `ONBOARDING_TEMPLATE_URL` the customer runs one command | A bucket in CloudPilot's account |
