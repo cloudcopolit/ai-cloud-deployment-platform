@@ -7,7 +7,7 @@
 
 | Part | What it is |
 |---|---|
-| `backend/app/modules` | HTTP routes and their services: auth, teams, projects, repositories, analysis, architectures, environments, aws_accounts, servers, agent, delivery, deployments, observe, alerts, channels, assistant, previews, hours, pipelines, advice, billing, support, status, overview, audit, tokens, guide, webhooks |
+| `backend/app/modules` | HTTP routes and their services: auth, teams, projects, repositories, analysis, architectures, environments, aws_accounts, servers, agent, delivery, deployments, observe, alerts, assistant, previews, hours, pipelines, advice, billing, support, status, overview, audit, tokens, guide, webhooks |
 | `backend/app/jobs` | The worker: analyses, following branches, fetching source, checking finished deployments, vectors, housekeeping, numbers about itself. Internet, no AWS identity |
 | `backend/app/deploy` | The deploy runner: builds, plans, policy, apply, releases, destroy, and orders for servers. An AWS role per job, no internet beyond AWS |
 | `backend/app/servers` | Plans, rules, sealed secrets and signed orders for customers' own servers |

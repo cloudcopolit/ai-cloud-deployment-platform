@@ -1,6 +1,6 @@
 # 32 · Threat model
 
-> Who could want to hurt CloudPilot or its customers, how, what stops them, and what is left. Reviewed on 2026-12-23 against the code of batch 2. The rules that follow from it are in [08](08-security.md).
+> Who could want to hurt CloudPilot or its customers, how, what stops them, and what is left. Reviewed on 2026-12-23 against the code of batch 3. The rules that follow from it are in [08](08-security.md).
 
 ## 1. What is worth protecting, most valuable first
 

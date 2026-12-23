@@ -1,6 +1,6 @@
 # Admin consoles: Customer Admin and Ops Console (design v0.1, Dec 22, 2026)
 
-Status: **A1 and A2 are built** (batch 2, 2026-12-23): [ADR-052, 053 and 057](12-decisions-adr.md) say how, and count where they differ from this page. A3 to A5 are designed. Two separate products:
+Status: **A1 to A4 are built** (batches 2 and 3, 2026-12-23): [ADR-052, 053, 057, 071 and 075](12-decisions-adr.md) say how, and count where they differ from this page. A5 is designed. Two separate products:
 
 - **Customer Admin**: a customer manages their own team, access, environments, money and audit. Lives in the main app under Settings.
 - **Ops Console**: the CloudPilot team runs the platform and the business. A separate app on its own host, for staff only.
