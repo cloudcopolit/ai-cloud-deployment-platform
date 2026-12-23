@@ -37,7 +37,7 @@ Batch 4 opens CloudPilot to people it could not serve before. Whoever works with
 |---|---|---|
 | Backend | 769 tests, 96.2% | **991 tests, 96%**, 386 files type-checked |
 | AI | 459 tests | 459 tests, 87% |
-| Frontend | 156 unit, 52 browser tests | **201 unit, 60 browser tests, all 60 in one run** |
+| Frontend | 156 unit, 52 browser tests | **201 unit, 60 browser tests, all 60 in one run** (on GitHub 52; the other 8 need the page that shows the components, which is not in the product) |
 | Agent and command line (Go) | 23 test functions | **32**, among them two Docker daemons on one machine and the race detector |
 | Infrastructure | 23 `tofu test` runs | 24 |
 | Decisions written down | ADR-077 | **ADR-088** |
@@ -49,12 +49,12 @@ What was real in the tests, and what was not:
 | Part | Tried with | Not tried |
 |---|---|---|
 | MCP | The official clients in TypeScript (in the browser suite, with two versions of the protocol) and in Python | **Claude, Cursor or ChatGPT**: they need a public address |
-| Keys and signed releases | Signing and changing keys with keys of the same kind; the installer in a container | The two keys in KMS, a first release |
+| Keys and signed releases | Signing and changing keys with keys of the same kind; the real installer in a real shell, with folders and downloads that the test made up | The two keys in KMS, a first release |
 | Rules in PostgreSQL | A test that asks each table as another team; 300,000 deployments of 2,000 teams for the speed (0.2 to 0.3 ms more for a query) | Customers |
 | GitLab | A stand-in written after its documentation, in API and browser tests | **The real GitLab** |
 | Several servers | Two real Docker daemons: a change of version without a failed request, a version that fails on the second server, a server that dies | **Two real providers**: their firewalls, their latency, their clocks |
-| Copies that follow the load | A container under real load | A real application on a busy day |
-| Arabic | Every page in both languages, light and dark, on a phone and a desktop; a search for English that was left over | **A second person who reads it** |
+| Copies that follow the load | Real containers that start and stop on a real Docker, with a load that the test made up | An application that is really busy |
+| Arabic | Every public page in both languages, light and dark, on a phone and a desktop; a search for English that was left over | **A second person who reads it** |
 | Clients | A walk through every route with the ids of another client; a browser walk of an agency and its client | An agency |
 
 | Gate from the roadmap | Result |
