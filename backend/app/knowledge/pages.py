@@ -20,6 +20,8 @@ ORDER = (
     "delivery",
     "watching",
     "alerts",
+    "assistant",
+    "billing",
     "domains",
     "team",
     "cli",

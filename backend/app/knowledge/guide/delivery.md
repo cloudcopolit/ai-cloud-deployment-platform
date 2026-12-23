@@ -26,3 +26,17 @@ The environment can go back to the release before by itself. This is a setting a
 ## Status on GitHub
 
 Each delivery appears as a deployment on the repository's page on GitHub, with a link to CloudPilot. The GitHub App needs the right to write deployments for this.
+
+## A copy for each pull request
+
+Under **New code**, an admin can turn on copies for pull requests. Each open pull request then gets a small environment of its own, with an empty database, so that people can try the change before it is merged. GitHub shows its address on the pull request.
+
+- It is made from one environment: the same place, the same design, the same people may open it, the plain variables of today. Its settings and variables are changed there, never in the copy.
+- It is as small as possible and has a budget. On AWS a copy costs one to two dollars a day, and its first release takes a while, because AWS makes a database and a network for it. On your own server it costs nothing and shares the memory.
+- A push brings it up to date. It goes away, with everything in it, when the pull request is closed, or some days after the last push. **Keep it longer** gives it those days again.
+
+Whoever turns this on approves the plans of the copies in advance, as long as they keep the rules and the budget. That ends when this person is no longer an admin.
+
+## Pull requests, secrets and strangers
+
+A pull request from a fork never gets a copy: its code is a stranger's. A copy gets no secret values unless an admin allows it, because everybody who can push to a branch could read them with code. To decide for each pull request, name a label: only pull requests with it get a copy.

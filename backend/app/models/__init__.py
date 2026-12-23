@@ -1,4 +1,4 @@
-from app.models.access import ApiToken, RoleOverride, TeamInvitation  # noqa: F401
+from app.models.access import ApiToken, PipelineTrust, RoleOverride, TeamInvitation  # noqa: F401
 from app.models.agent import AgentRun, AgentTask, AiCall  # noqa: F401
 from app.models.alert import (  # noqa: F401
     Alert,
@@ -9,8 +9,20 @@ from app.models.alert import (  # noqa: F401
 from app.models.analysis import RepositoryAnalysis, Service  # noqa: F401
 from app.models.approval import Approval  # noqa: F401
 from app.models.architecture import Architecture, ArchitectureVersion  # noqa: F401
+from app.models.assistant import AssistantNote, AssistantQuestion  # noqa: F401
 from app.models.audit import AuditLog, RateLimitBucket  # noqa: F401
 from app.models.aws_account import AWSAccount  # noqa: F401
+from app.models.billing import (  # noqa: F401
+    BillingAccount,
+    Credit,
+    Invoice,
+    InvoiceLine,
+    Payment,
+    PaymentEvent,
+    PriceVersion,
+    Refund,
+    UsageDay,
+)
 from app.models.branch import Branch  # noqa: F401
 from app.models.commit import Commit  # noqa: F401
 from app.models.delivery import Delivery  # noqa: F401
@@ -24,6 +36,7 @@ from app.models.knowledge import KnowledgePassage  # noqa: F401
 from app.models.plan import Plan  # noqa: F401
 from app.models.project import Project  # noqa: F401
 from app.models.repository import Repository  # noqa: F401
+from app.models.seal import AuditSeal  # noqa: F401
 from app.models.server import Server, ServerQuestion, ServerWork  # noqa: F401
 from app.models.staff import (  # noqa: F401
     LimitOverride,
@@ -34,6 +47,12 @@ from app.models.staff import (  # noqa: F401
     Switch,
 )
 from app.models.subscription import Subscription  # noqa: F401
+from app.models.support import (  # noqa: F401
+    Announcement,
+    ProcessBeat,
+    SupportConsent,
+    SupportVisit,
+)
 from app.models.team import Team  # noqa: F401
 from app.models.team_member import TeamMember  # noqa: F401
 from app.models.user import User  # noqa: F401

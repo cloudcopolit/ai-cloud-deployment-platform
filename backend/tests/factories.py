@@ -42,7 +42,7 @@ def make_team(
         code=f"TEST_{next(_ids)}",
         name="Test plan",
         monthly_price=Decimal("0.00"),
-        limits={"max_projects": max_projects, "max_team_members": 10},
+        limits={"max_projects": max_projects},
     )
     db.add(plan)
     db.flush()

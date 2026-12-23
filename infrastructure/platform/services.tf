@@ -83,7 +83,7 @@ locals {
         HTTPS_PROXY = local.internal["proxy"]
         HTTP_PROXY  = local.internal["proxy"]
         NO_PROXY    = "169.254.170.2,localhost,127.0.0.1" # the task's own identity
-      })
+      }, var.seals_bucket == null ? {} : { SEALS_BUCKET = var.seals_bucket })
       secrets = merge(local.database_secret, local.app_secret["runner"])
     }
     ops = {

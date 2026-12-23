@@ -40,7 +40,9 @@ const HEALTH: Record<Health['state'], { label: string; tone: Tone }> = {
   failing: { label: 'Does not answer', tone: 'bad' },
   // never green when nobody looks
   unwatched: { label: 'Not watched', tone: 'muted' },
-  nothing_runs: { label: 'Nothing runs', tone: 'muted' }
+  nothing_runs: { label: 'Nothing runs', tone: 'muted' },
+  // outside of the hours somebody chose
+  asleep: { label: 'Sleeps', tone: 'muted' }
 }
 
 export function HealthBadge({ health }: { health: Health }) {

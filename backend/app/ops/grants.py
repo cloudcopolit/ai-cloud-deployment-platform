@@ -36,15 +36,27 @@ STEP = "id, step_order, status, created_at, started_at, completed_at, error_code
 
 GRANTS: dict[str, Grant] = {
     # customers
-    "teams": Grant(ALL, update="paused_at, paused_reason, updated_at"),
+    "teams": Grant(ALL, update="paused_at, paused_reason, unpaid_since, updated_at"),
     "team_members": Grant(ALL),
     "users": Grant("id, name, email, github_login"),
-    "plans": Grant(ALL),
+    "plans": Grant(ALL, update="monthly_price"),
     "subscriptions": Grant(ALL),
+    # money: an invoice is never changed (a trigger keeps it), only paid, taken back or due later
+    "price_versions": Grant(ALL, insert=ALL, update="status, published_at, retired_at"),
+    "billing_accounts": Grant(ALL),
+    "usage_days": Grant(ALL),
+    "invoices": Grant(ALL, update="status, due_at, reminded_at, paid_at, voided_at, void_reason"),
+    "invoice_lines": Grant(ALL),
+    "credits": Grant(ALL, insert=ALL),
+    "payments": Grant(ALL, insert=ALL, update="status, settled_at"),
+    "payment_events": Grant(ALL),
+    "refunds": Grant(ALL, insert=ALL),
     "projects": Grant(ALL),
     "repositories": Grant("id, project_id, owner, name, access_mode"),
     "commits": Grant("id, sha"),
-    "environments": Grant("id, project_id, name, aws_account_id, server_id, archived_at"),
+    "environments": Grant(
+        "id, project_id, name, aws_account_id, server_id, archived_at, preview_of_id"
+    ),
     "architectures": Grant("id, project_id"),
     "aws_accounts": Grant(
         "id, team_id, aws_account_id, status, default_region, connected_at, last_verified_at"
@@ -82,6 +94,16 @@ GRANTS: dict[str, Grant] = {
     "staff_audit_logs": Grant(ALL, insert=ALL),
     "staff_changes": Grant(ALL, insert=ALL, update="status, decided_by, decided_at"),
     "switches": Grant(ALL, insert=ALL, update=ALL),
+    "support_consents": Grant(ALL),
+    # never the key of a visit, and no way to give oneself a consent
+    "support_visits": Grant(
+        "id, consent_id, team_id, staff_id, staff_login, reason, created_at, opened_at, "
+        "expires_at, ended_at",
+        insert=ALL,
+    ),
+    "announcements": Grant(ALL, insert=ALL, update="title, parts, said, starts_at, ends_at"),
+    "process_beats": Grant(ALL),
+    "audit_seals": Grant(ALL),
     "limit_overrides": Grant(ALL, insert=ALL, update="ended_at"),
     "rate_limit_buckets": Grant(ALL, insert=ALL, update="count"),
 }

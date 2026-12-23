@@ -69,6 +69,10 @@ class AiCall(UUIDPrimaryKeyMixin, Base):
     )
 
     team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("teams.id", ondelete="RESTRICT"))
+    # the analysis it belongs to: one with a call is one run with AI, however many calls it takes
+    analysis_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("repository_analyses.id", ondelete="RESTRICT")
+    )
     task: Mapped[str] = mapped_column(String(48))
     provider: Mapped[str] = mapped_column(String(24))
     model: Mapped[str | None] = mapped_column(String(128))

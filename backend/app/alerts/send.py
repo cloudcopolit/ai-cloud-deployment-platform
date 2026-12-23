@@ -32,6 +32,9 @@ TIMEOUT_S = 10
 WAITS = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10), timedelta(minutes=30))
 
 
+_TURNED_ON = "You get this because you turned it on in CloudPilot, under Members and access."
+
+
 class NotSentError(Exception):
     """Why, in words for the team. ``final``: trying again cannot help."""
 
@@ -86,7 +89,7 @@ def send_next(db: Session) -> bool:
 
 def _send(db: Session, channel: NotificationChannel, row: Notification) -> None:
     if channel.kind == "EMAIL":
-        _email(_reader(db, channel, row), row.message)
+        mail(_reader(db, channel, row), row.message, _TURNED_ON)
         return
     try:
         target = box.open_box(channel.id, channel.sealed or "")
@@ -119,26 +122,24 @@ def _reader(db: Session, channel: NotificationChannel, row: Notification) -> str
     return user.email
 
 
-def _email(address: str, message: Mapping[str, Any]) -> None:
+def mail(address: str, message: Mapping[str, Any], why: str) -> None:
+    """``why``: the reason this person gets it, for the last line."""
     if not settings.smtp_host or not settings.mail_from:
         raise NotSentError("This installation of CloudPilot sends no e-mail yet.", final=True)
-    mail = EmailMessage()
+    letter = EmailMessage()
     # a name of a project may hold a line break: a header must not
-    mail["Subject"] = " ".join(str(message["title"]).split())
-    mail["From"], mail["To"] = settings.mail_from, address
-    mail["Auto-Submitted"] = "auto-generated"
+    letter["Subject"] = " ".join(str(message["title"]).split())
+    letter["From"], letter["To"] = settings.mail_from, address
+    letter["Auto-Submitted"] = "auto-generated"
     where = f"{settings.frontend_url}/team"
-    mail.set_content(
-        f"{message['text']}\n\n{message['url']}\n\n"
-        f"You get this because you turned it on in CloudPilot, under Members and access. {where}"
-    )
+    letter.set_content(f"{message['text']}\n\n{message['url']}\n\n{why} {where}")
     try:
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=TIMEOUT_S) as server:
             if settings.smtp_starttls:
                 server.starttls(context=ssl.create_default_context())
             if settings.smtp_username:
                 server.login(settings.smtp_username, settings.smtp_password or "")
-            server.send_message(mail)
+            server.send_message(letter)
     except smtplib.SMTPRecipientsRefused as exc:
         raise NotSentError("The mail server refused this address.", final=True) from exc
     except (OSError, smtplib.SMTPException) as exc:

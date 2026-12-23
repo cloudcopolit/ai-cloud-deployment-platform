@@ -11,6 +11,7 @@ StaffPermission = Literal[
     "customers",  # teams, their people, plans and connections
     "limits",  # another limit than the plan's, for a while
     "pause",  # stop new work of a team
+    "billing",  # prices, invoices, credit, refunds
     "work",  # analyses, deployments, deliveries, servers
     "work.act",  # stop one, or have it tried again
     "platform",  # numbers, use of language models
@@ -20,13 +21,14 @@ StaffPermission = Literal[
 
 ROLES: dict[str, frozenset[StaffPermission]] = {
     "SUPPORT": frozenset({"customers", "work", "work.act", "platform"}),
-    "BILLING": frozenset({"customers", "limits", "platform"}),
+    "BILLING": frozenset({"customers", "limits", "billing", "platform"}),
     "ENGINEER": frozenset({"customers", "work", "work.act", "platform", "switches"}),
     "SUPERADMIN": frozenset(
         {
             "customers",
             "limits",
             "pause",
+            "billing",
             "work",
             "work.act",
             "platform",

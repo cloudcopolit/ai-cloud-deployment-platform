@@ -30,3 +30,13 @@ Production starts protected. The others are off until somebody turns them on. On
 ## Destroy an environment
 
 **Destroy** deletes everything the environment has, completely, and proves that nothing is left. Production keeps a last snapshot of the database if its settings say so. Destroying needs the name of the environment typed out.
+
+## Working hours
+
+An environment on AWS that nobody needs at night or on free days can sleep then. Under **Size and access**, choose the days and times. Outside of them its copies and, if you want, its database are stopped. The data stays, and nobody can open the application. This counts at once, without a deployment, and is off until an admin turns it on.
+
+You save what AWS takes by the hour: the copies, their addresses and the machine of the database. The load balancer, storage and a cache cost the same all the time. The page shows what a month costs less.
+
+In the morning the database starts first, which takes several minutes. Whoever works late presses **Start it for 3 hours**. A deployment starts a sleeping environment by itself and keeps it on for two hours. Alerts are quiet while it sleeps.
+
+An environment on your own server does not sleep: the server costs the same anyway.

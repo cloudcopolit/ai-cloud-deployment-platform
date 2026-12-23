@@ -1,14 +1,31 @@
 'use client'
 
+import Link from 'next/link'
+
 import { EmptyState } from '@/components/app/states'
+import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import type { ApiToken, AuditPage, Channels, Invitation, Project, RoleException, Team, TeamMember } from '@/lib/api/schemas'
+import type {
+  ApiToken,
+  AuditPage,
+  Billing,
+  Channels,
+  Invitation,
+  Project,
+  RoleException,
+  Support,
+  Team,
+  TeamMember
+} from '@/lib/api/schemas'
 import { may } from '@/lib/permissions'
+import { AssistantPanel } from './assistant-panel'
 import { AuditPanel } from './audit-panel'
+import { BillingPanel } from './billing-panel'
 import { ExceptionsPanel } from './exceptions-panel'
 import { InvitationsPanel } from './invitations-panel'
 import { MembersPanel } from './members-panel'
 import { NotificationsPanel } from './notifications-panel'
+import { SupportPanel } from './support-panel'
 import { TokensPanel } from './tokens-panel'
 
 export function TeamTabs({
@@ -20,6 +37,8 @@ export function TeamTabs({
   exceptions,
   projects,
   channels,
+  billing,
+  support,
   audit,
   actions,
   initialTab
@@ -32,6 +51,8 @@ export function TeamTabs({
   exceptions: RoleException[]
   projects: Project[]
   channels: Channels | null
+  billing: Billing | null
+  support: Support | null
   audit: AuditPage | null
   actions: string[]
   initialTab: string
@@ -47,12 +68,23 @@ export function TeamTabs({
         <TabsTrigger value="members">Members</TabsTrigger>
         <TabsTrigger value="notifications">Notifications</TabsTrigger>
         <TabsTrigger value="tokens">API tokens</TabsTrigger>
+        <TabsTrigger value="assistant">Assistant</TabsTrigger>
+        {billing ? <TabsTrigger value="billing">Billing</TabsTrigger> : null}
         {audit ? <TabsTrigger value="audit">Audit log</TabsTrigger> : null}
       </TabsList>
       <TabsContent value="members" className="space-y-8">
         <MembersPanel team={team} myId={myId} members={members} />
         {manages ? <InvitationsPanel team={team} invitations={invitations} /> : null}
         {manages ? <ExceptionsPanel teamId={team.id} members={members} projects={projects} exceptions={exceptions} /> : null}
+        {support ? <SupportPanel team={team} support={support} /> : null}
+        {may(team, 'own') ? (
+          <p className="flex flex-wrap items-center justify-between gap-4 border-t pt-5 text-sm text-muted-foreground">
+            You do not need this team any more? What runs can go on without CloudPilot.
+            <Button asChild variant="outline">
+              <Link href={`/team/${team.id}/close`}>Close the team…</Link>
+            </Button>
+          </p>
+        ) : null}
       </TabsContent>
       <TabsContent value="notifications">
         {channels ? (
@@ -64,6 +96,14 @@ export function TeamTabs({
       <TabsContent value="tokens">
         <TokensPanel teamId={team.id} myId={myId} tokens={tokens} />
       </TabsContent>
+      <TabsContent value="assistant">
+        <AssistantPanel team={team} />
+      </TabsContent>
+      {billing ? (
+        <TabsContent value="billing">
+          <BillingPanel team={team} billing={billing} />
+        </TabsContent>
+      ) : null}
       {audit ? (
         <TabsContent value="audit">
           <AuditPanel teamId={team.id} myId={myId} members={members} actions={actions} initial={audit} />

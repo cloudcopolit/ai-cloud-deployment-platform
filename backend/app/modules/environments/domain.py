@@ -21,6 +21,7 @@ from app.modules.environments.lookup import (
     environment_for,
     environment_tags,
     live_deployment,
+    not_a_copy,
     record,
     server_of,
 )
@@ -90,6 +91,7 @@ def set_domain(
     request: Request | None = None,
 ) -> DomainRead:
     environment, project = environment_for(db, environment_id, user, "environments")
+    not_a_copy(environment)
     if domain_of(db, environment.id) is not None:
         raise Conflict("Remove the current domain first.")
     limit_team(db, project.team_id, "domain")

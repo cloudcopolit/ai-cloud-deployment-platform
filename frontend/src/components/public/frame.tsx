@@ -11,6 +11,7 @@ const LINKS = [
   { href: '/#how-it-works', label: 'How it works' },
   { href: '/#places', label: 'AWS or your server' },
   { href: '/#control', label: 'Control' },
+  { href: '/prices', label: 'Prices' },
   { href: '/guide', label: 'Guide' }
 ]
 

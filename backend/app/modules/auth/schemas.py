@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -16,6 +17,18 @@ class UserRead(BaseModel):
     name: str | None
     email: str | None
     avatar_url: str | None
+
+
+class SupportGuest(BaseModel):
+    """Somebody of CloudPilot's staff who looks at one team's pages."""
+
+    name: str
+    team_id: uuid.UUID
+    until: datetime
+
+
+class Me(UserRead):
+    support: SupportGuest | None = None
 
 
 class DevLoginRequest(BaseModel):

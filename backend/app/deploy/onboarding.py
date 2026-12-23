@@ -20,8 +20,9 @@ from textwrap import indent
 from typing import Any
 from urllib.parse import quote, urlencode
 
-VERSION = 3
+VERSION = 4
 ALARMS_SINCE = 3  # the version that lets deployments make topics for alarms
+COSTS_SINCE = 4  # the version that lets us read costs, where the team turned that on
 # Roles of the applications live here; deployments create, change and delete them.
 APP_ROLE_PATH = "/cloudpilot/"
 # The onboarding stack's own roles live elsewhere, so the deploy role can never touch its own trust
@@ -99,6 +100,7 @@ def _only_what_cloudpilot_created() -> dict[str, Any]:
         "Action": [
             "rds:ModifyDBInstance",
             "rds:DeleteDBInstance",
+            "rds:StopDBInstance",
             "elasticache:ModifyReplicationGroup",
             "elasticache:DeleteReplicationGroup",
             "ecs:UpdateService",
@@ -187,6 +189,7 @@ def _deploy_permissions() -> list[dict[str, Any]]:
             _sub("arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:cloudpilot/*"),
         ),
         _allow("SecretsHelpers", "secretsmanager:GetRandomPassword"),
+        _allow("Costs", "ce:GetCostAndUsage"),
         _allow(
             "KeysThroughServices",
             ["kms:DescribeKey", "kms:CreateGrant", "kms:Decrypt", "kms:GenerateDataKey*"],

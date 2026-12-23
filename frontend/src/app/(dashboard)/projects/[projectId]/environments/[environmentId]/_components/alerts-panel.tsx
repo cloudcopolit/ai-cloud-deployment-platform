@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { CheckCircle2, OctagonX } from 'lucide-react'
 
+import { AskAbout } from '@/components/app/ask-about'
 import { DataTable } from '@/components/app/data-table'
 import { NumberField, Option } from '@/components/app/field'
 import { SaveBar } from '@/components/app/save-bar'
@@ -41,6 +42,7 @@ function Now({ alerts, wanted }: { alerts: Alerts; wanted: Wanted }) {
               <p className="text-sm text-muted-foreground">
                 Since <Time at={alert.opened_at} show="both" />
               </p>
+              <AskAbout question={`Why this: “${alert.message}” What can I do?`}>Ask the assistant</AskAbout>
             </div>
           </li>
         ))}
@@ -102,7 +104,7 @@ export function AlertsPanel({
   }
 
   return (
-    <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_26rem]">
+    <div className="grid gap-x-10 gap-y-8 wide:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="min-w-0 space-y-8">
         <Section id="now" title="Now">
           <Now alerts={alerts} wanted={saved} />

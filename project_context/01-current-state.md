@@ -1,13 +1,13 @@
 # 01 · Current State
 
-> What the code does at the end of batch 2 (branch `feat/batch-2`). When this page and the code disagree, the code is right: fix this page in the same change.
+> What the code does at the end of batch 3 (branch `feat/batch-3-part-2`). When this page and the code disagree, the code is right: fix this page in the same change.
 > Lists that change with every commit are generated: [endpoints](generated/api-endpoints.md), [tables](generated/database-schema.md). Coverage of the whole product: [21](21-coverage-map.md).
 
 ## 1. The parts
 
 | Part | What it is |
 |---|---|
-| `backend/app/modules` | HTTP routes and their services: auth, teams, projects, repositories, analysis, architectures, environments, aws_accounts, servers, agent, delivery, deployments, tokens, guide, webhooks, llm |
+| `backend/app/modules` | HTTP routes and their services: auth, teams, projects, repositories, analysis, architectures, environments, aws_accounts, servers, agent, delivery, deployments, observe, alerts, assistant, previews, hours, pipelines, advice, billing, support, status, overview, audit, tokens, guide, webhooks |
 | `backend/app/jobs` | The worker: analyses, following branches, fetching source, checking finished deployments, vectors, housekeeping, numbers about itself. Internet, no AWS identity |
 | `backend/app/deploy` | The deploy runner: builds, plans, policy, apply, releases, destroy, and orders for servers. An AWS role per job, no internet beyond AWS |
 | `backend/app/servers` | Plans, rules, sealed secrets and signed orders for customers' own servers |
@@ -35,11 +35,16 @@
 | Operations console | Works | API tests under its own database role, browser tests |
 | Guide with search | Works by words; by meaning with an embedding model, which is not chosen yet | 45 questions with known answers |
 | CloudPilot on Fargate: network, services, scaling, alarms, releases | Written and tested offline | **Not applied** |
+| Logs and metrics read where they are; alerts by e-mail, Slack and signed webhooks | Works against stand-ins | API tests; a browser journey with a real agent for servers. **Never seen with real alarms of AWS, Slack or a mail server** |
+| Assistant: questions about an application, suggestions that become plans | Works with a scripted model | API and browser tests. **The quality of its answers with a real model is unknown** |
+| Copies for pull requests, pipelines without a stored key, working hours | Works against stand-ins | API tests, `tofu test` |
+| Billing: versions of prices, use noted every day, invoices, Paymob, refunds, limits; detaching, the end of a team | Works; **off by default** (`BILLING_ENABLED`) | API tests with a clock that is moved, a paid invoice in a browser through a stand-in. **Never tried with Paymob or Cost Explorer** |
+| Seals of the activity logs, support with an owner's consent, status page, public prices, advice about sizes | Works | API and browser tests. The bucket of the seals was never made |
 | Closing an account, retention, threat model, drafts of terms and privacy policy | Works; the texts wait for a lawyer | API tests, browser tests |
 
 ## 3. Not built
 
-Logs, metrics and alerts of customers' applications · chat · repair proposed as a plan · preview environments · billing · schedules, queues, buckets · several servers for one environment · GitLab and Bitbucket · an Arabic interface.
+An MCP server · GitLab and Bitbucket · several servers for one environment · schedules, queues and buckets for customers' applications · an Arabic interface · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
 
 ## 4. Known problems
 
@@ -50,4 +55,4 @@ Logs, metrics and alerts of customers' applications · chat · repair proposed a
 | Five VPCs per region by default, one per environment | The sixth environment in a region needs a larger quota | CloudPilot checks the quota before the plan and says so |
 | The onboarding template needs a public HTTPS address to offer one-click connection | Without `ONBOARDING_TEMPLATE_URL` the customer runs one command | A bucket in CloudPilot's account |
 | Git LFS files are not part of a build | A warning names them | Building in the customer's CI is the way around |
-| What is left of the threat model | See [32](32-threat-model.md), section 6 | Batches 3 and 4 |
+| What is left of the threat model | See [32](32-threat-model.md), section 6 | Batch 4 |

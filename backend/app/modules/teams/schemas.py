@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.permissions import TeamRole
+from app.modules.billing.schemas import InvoiceSummary
 
 GITHUB_LOGIN = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"
 EMAIL = r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$"
@@ -33,8 +34,11 @@ class TeamRead(BaseModel):
     member_count: int = 1
     project_count: int = 0
     plan_code: str = "FREE"
+    # members may ask the assistant
+    assistant: bool = False
     # why CloudPilot stopped new work of this team; None: it did not
     paused_reason: str | None = None
+    unpaid: bool = False  # and the reason is an invoice
 
 
 class TeamCreate(BaseModel):
@@ -42,7 +46,11 @@ class TeamCreate(BaseModel):
 
 
 class TeamUpdate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(None, min_length=1, max_length=255)
+    # whether members may ask the assistant
+    assistant: bool | None = None
 
 
 class MemberUpdate(BaseModel):
@@ -133,3 +141,33 @@ class InvitationPreview(BaseModel):
 
 class JoinedTeam(BaseModel):
     team_id: UUID
+
+
+# ───────────────────────── the end ─────────────────────────
+class StillThere(BaseModel):
+    """An environment that has to be destroyed or detached before the team can end."""
+
+    project_id: UUID
+    project: str
+    environment_id: UUID
+    environment: str
+    moving: bool  # a deployment is on its way
+
+
+class ClosingRead(BaseModel):
+    still_there: list[StillThere]
+    open_invoices: list[InvoiceSummary]
+    servers: list[str]
+    aws_accounts: list[str]
+
+
+class TeamClose(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(max_length=255)  # typed by the person
+
+
+class Closed(BaseModel):
+    closed: bool
+    # the last invoice, to be paid first
+    invoice_id: UUID | None = None

@@ -39,7 +39,7 @@ export function PlanSheet() {
           <p>{planSentence(CHANGES)}</p>
           <DangerousChanges changes={CHANGES.dangerous} />
           <ChangeCounts counts={countChanges(CHANGES)} />
-          <Cells label="About this plan" className="grid-cols-2! md:grid-cols-3! xl:grid-cols-3!">
+          <Cells label="About this plan" className="grid-cols-2! md:grid-cols-3!">
             <Cell label="Price a month" detail="+$23.36 with this plan">
               $148.60
             </Cell>

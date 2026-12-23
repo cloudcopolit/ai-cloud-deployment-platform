@@ -125,6 +125,7 @@ jobs:
           CHOICES: ${{ secrets.PLATFORM_VARIABLES }}
           BOUNDARY: ${{ vars.PLATFORM_BOUNDARY }}
           APP_SECRET: ${{ vars.PLATFORM_APP_SECRET }}
+          SEALS_BUCKET: ${{ vars.PLATFORM_SEALS_BUCKET }}
         run: |
           umask 077
           images='{}'
@@ -134,8 +135,8 @@ jobs:
             images=$(jq -c --arg n "$image" --arg v "$REGISTRY/cloudpilot-platform/$image@$digest" '. + {($n): $v}' <<< "$images")
           done
           jq -n --argjson choices "$CHOICES" --argjson images "$images" --arg region "$AWS_REGION" --arg boundary "$BOUNDARY" \
-            --arg secret "$APP_SECRET" \
-            '$choices + {images: $images, region: $region, permissions_boundary_arn: $boundary, app_secret_arn: $secret}' > "$STACK/release.auto.tfvars.json"
+            --arg secret "$APP_SECRET" --arg seals "$SEALS_BUCKET" \
+            '$choices + {images: $images, region: $region, permissions_boundary_arn: $boundary, app_secret_arn: $secret, seals_bucket: (if $seals == "" then null else $seals end)}' > "$STACK/release.auto.tfvars.json"
 
           sh "$STACK/init.sh"
           tofu -chdir="$STACK" plan -input=false -lock-timeout=120s -out=release.tfplan -no-color > "$RUNNER_TEMP/plan.txt" \

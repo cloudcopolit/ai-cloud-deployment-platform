@@ -42,6 +42,10 @@ class Subscription(UUIDPrimaryKeyMixin, Base):
     plan_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("plans.id", ondelete="RESTRICT"), index=True
     )
+    # what it pays; None: a plan from before prices had versions
+    price_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("price_versions.id", ondelete="RESTRICT")
+    )
     status: Mapped[str] = mapped_column(String(20), default="ACTIVE")
     price_at_subscription: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # price snapshot
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

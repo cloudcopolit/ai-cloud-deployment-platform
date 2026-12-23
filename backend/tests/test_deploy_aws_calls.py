@@ -77,6 +77,7 @@ def test_the_stack_gets_the_variables_it_declares() -> None:
         plan=plan,
         settings=merged("production", {}, {"services": {"shop": big}}),
         environment=Environment(id=uuid.uuid4(), name="dev"),
+        secrets=Environment(id=uuid.uuid4(), name="dev"),
         project=Project(),
         account=AWSAccount(default_region=REGION),
         variables=[],

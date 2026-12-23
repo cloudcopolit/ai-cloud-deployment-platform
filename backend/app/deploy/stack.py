@@ -59,6 +59,7 @@ def stack_variables(
     plan: ArchitecturePlan,
     settings: EnvironmentSettings,
     environment: Environment,
+    secrets: Environment,
     project: Project,
     account: AWSAccount,
     variables: Sequence[EnvironmentVariable],
@@ -67,9 +68,9 @@ def stack_variables(
     images: Mapping[str, str],
     site: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
-    """Input of the stack. ``images`` and ``site`` are filled in after the build when they are not
-    known yet."""
-    secrets = [v.name for v in variables if v.kind == "secret"]
+    """Input of the stack. ``secrets`` is the environment whose secret it reads. ``images`` and
+    ``site`` are filled in after the build when they are not known yet."""
+    names = [v.name for v in variables if v.kind == "secret"]
     private = settings.access == "private"
     services = _services(plan, settings, images)
     return {
@@ -86,11 +87,11 @@ def stack_variables(
         "site": dict(site) if site else None,
         "environment": plain_values(variables) if services else {},
         "app_secret": {
-            "arn": environment.secret_arn,
-            "version_id": environment.secret_version_id,
-            "names": secrets,
+            "arn": secrets.secret_arn,
+            "version_id": secrets.secret_version_id,
+            "names": names,
         }
-        if secrets and services
+        if names and services
         else None,
         # CloudPilot's own address is on the list so it can check the health of a private one
         "allowed_cidrs": sorted({*settings.allowed_cidrs, *platform_cidrs}) if private else [],

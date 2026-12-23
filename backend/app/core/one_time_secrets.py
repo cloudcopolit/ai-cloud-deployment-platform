@@ -10,6 +10,8 @@ API_TOKEN = "cpt"  # noqa: S105 - how such a key starts
 INVITATION = "cpi"
 SERVER_JOIN = "cps"
 SESSION = "cpu"
+SUPPORT_DOOR = "cpd"  # from the console into the application, once, within a minute
+SUPPORT_VISIT = "cpv"  # somebody of the staff who looks
 
 
 def new_secret(kind: str) -> tuple[str, str]:

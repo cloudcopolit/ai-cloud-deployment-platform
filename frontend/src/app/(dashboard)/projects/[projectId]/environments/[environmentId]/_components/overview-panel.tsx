@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
 import {
   DeploymentSchema,
+  DetachedSchema,
   type Attention,
   type Deployment,
   type DeploymentSummary,
@@ -31,6 +32,7 @@ import { settingName } from '@/lib/deployments/setting-names'
 import { shortSha } from '@/lib/format'
 import { may } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
+import { Sleeping } from './sleeping'
 import type { TabName } from './tabs'
 
 const KIND = { release: 'Release', promotion: 'Promotion', rollback: 'Way back to' } as const
@@ -138,6 +140,12 @@ function End({ environment: e }: { environment: Environment }) {
     if (!result.ok) return result.message
     router.push(`/projects/${e.project_id}/deployments/${result.data.id}`)
   }
+  async function detach() {
+    const result = await apiFetch(`/environments/${e.id}/detach`, DetachedSchema, { method: 'POST', body: { name: e.name } })
+    if (!result.ok) return result.message
+    router.push(`/projects/${e.project_id}/environments#detached`)
+    router.refresh()
+  }
   async function remove() {
     const result = await apiFetch(`/environments/${e.id}`, z.unknown(), { method: 'DELETE' })
     if (!result.ok) return result.message
@@ -193,6 +201,33 @@ function End({ environment: e }: { environment: Environment }) {
           </ConfirmAction>
         )}
       </div>
+      {e.has_infrastructure && !e.preview ? (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
+          <p className="max-w-prose min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
+            Or detach it: everything goes on running, and CloudPilot no longer looks after it. There are no more deployments,
+            alerts or costs for it here.{e.protected ? ' It is protected, so only an owner can do that.' : ''}
+          </p>
+          <ConfirmAction
+            strength="type"
+            phrase={e.name}
+            title={`Detach ${e.name}?`}
+            consequences={
+              <>
+                <p>
+                  Nothing in {e.server_id ? 'your server' : 'your AWS account'} changes, and nobody who uses the application
+                  notices. From then on you look after it yourself.
+                </p>
+                <p>You can attach it again as long as its {e.server_id ? 'server' : 'AWS account'} is connected.</p>
+              </>
+            }
+            confirm="Detach environment"
+            working="Detaching…"
+            onConfirm={detach}
+          >
+            <Button variant="outline">Detach environment…</Button>
+          </ConfirmAction>
+        </div>
+      ) : null}
     </Section>
   )
 }
@@ -221,8 +256,9 @@ export function OverviewPanel({
   const path = `/projects/${e.project_id}`
   return (
     <div className="space-y-8">
+      {e.power === 'ON' ? null : <Sleeping environment={e} />}
       {row ? <State environment={e} row={row} waiting={waiting} /> : null}
-      {waiting || attention.length || changed.length ? (
+      {waiting || attention.length || (changed.length && !e.preview) ? (
         <div className="space-y-3">
           {waiting ? (
             <Banner
@@ -267,7 +303,7 @@ export function OverviewPanel({
               {item.kind === 'alert' ? null : `${item.text} `}Since <Time at={item.since} />.
             </Banner>
           ))}
-          {changed.length ? (
+          {changed.length && !e.preview ? (
             <Notice tone="warning" title="Changes wait for a release">
               Changed since the running release: {changed.join(', ')}. The next release applies them.
             </Notice>
@@ -319,7 +355,7 @@ export function OverviewPanel({
           ]}
         />
       </Section>
-      {may(e, 'environments') ? <End environment={e} /> : null}
+      {may(e, 'environments') && !e.preview ? <End environment={e} /> : null}
     </div>
   )
 }

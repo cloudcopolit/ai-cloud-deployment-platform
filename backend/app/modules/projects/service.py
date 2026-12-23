@@ -4,7 +4,9 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
+from app.core.errors import Conflict
 from app.core.permissions import access_to, get_project_for_user, require
+from app.deploy.live import live_deployments
 from app.models import Deployment, Environment, Project, Repository, Team, TeamMember, User
 from app.modules.projects.schemas import (
     ProjectCreate,
@@ -31,7 +33,11 @@ def _environments(db: Session, project_ids: Sequence[UUID]) -> dict[UUID, list[P
     found: dict[UUID, list[ProjectEnvironment]] = {}
     rows = db.scalars(
         select(Environment)
-        .where(Environment.project_id.in_(project_ids), Environment.archived_at.is_(None))
+        .where(
+            Environment.project_id.in_(project_ids),
+            Environment.archived_at.is_(None),
+            Environment.preview_of_id.is_(None),  # they stand with the one they copy
+        )
         .order_by(Environment.created_at, Environment.name)
     )
     for row in rows:
@@ -146,7 +152,12 @@ def update_project(db: Session, project_id: UUID, user: User, data: ProjectUpdat
 
 def archive_project(db: Session, project_id: UUID, user: User) -> ProjectRead:
     project = get_project_for_user(db, user, project_id, "environments")
-
+    live = live_deployments()
+    if db.scalar(select(live.c.id).where(live.c.project_id == project.id).limit(1)) is not None:
+        raise Conflict(
+            "Something of this project still runs. Destroy its environments first, or detach what "
+            "should go on without CloudPilot."
+        )
     project.status = "ARCHIVED"
     db.commit()
     db.refresh(project)

@@ -89,7 +89,7 @@ export function ArchitectureStudio({
   }
 
   return (
-    <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', open && 'xl:grid-cols-[minmax(0,1fr)_22rem]')}>
+    <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', open && 'wide:grid-cols-[minmax(0,1fr)_22rem]')}>
       <ArchitectureDiagram plan={plan} reveal={reveal} />
 
       <aside

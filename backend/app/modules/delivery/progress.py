@@ -55,7 +55,12 @@ def is_held(db: Session, delivery: Delivery) -> bool:
     if team_id is None:  # pragma: no cover - an environment has a project
         return False
     if is_paused(db, team_id):
-        end(db, delivery, "BLOCKED", "CloudPilot paused new work of this team.")
+        end(
+            db,
+            delivery,
+            "BLOCKED",
+            "New work of this team waits; every page says why.",
+        )
         return True
     if delivery.requested_by is None and not is_on(db, "delivery", team_id):
         if is_too_old(delivery):

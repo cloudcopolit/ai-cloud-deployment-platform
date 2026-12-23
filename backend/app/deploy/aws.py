@@ -104,6 +104,14 @@ def platform_session() -> boto3.session.Session:
     )
 
 
+def own_session() -> boto3.session.Session:
+    """This process as itself, for what is in our own account: with the keys it was given, or
+    with the identity it has where it runs. Never for a customer's account."""
+    if _has_keys():
+        return platform_session()
+    return boto3.session.Session(region_name=settings.cloudpilot_aws_region)
+
+
 def client(session: boto3.session.Session, service: str, region: str | None = None) -> Any:
     return session.client(
         service,

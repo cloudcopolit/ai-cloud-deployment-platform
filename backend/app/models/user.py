@@ -17,6 +17,9 @@ class TokenAccess:
     team_id: uuid.UUID
     permissions: frozenset[str]
     name: str
+    environment_id: uuid.UUID | None = None  # the only one it may do anything in
+    # set: no token but CloudPilot's support, who may look until then and change nothing
+    visit_until: datetime | None = None
 
 
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):

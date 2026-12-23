@@ -33,7 +33,10 @@ async def github_webhook(
         raise Unauthorized("Invalid webhook signature.")
     if x_github_event == "ping":
         return Response(status_code=status.HTTP_204_NO_CONTENT)
-    if x_github_event != "push":
+    handle = {"push": service.handle_push, "pull_request": service.handle_pull_request}.get(
+        x_github_event or ""
+    )
+    if handle is None:
         return Response(status_code=status.HTTP_202_ACCEPTED)
     try:
         payload = json.loads(body)
@@ -41,5 +44,5 @@ async def github_webhook(
         raise BadRequest("Webhook payload is not JSON.") from exc
     if not isinstance(payload, dict):
         raise BadRequest("Webhook payload is not a JSON object.")
-    await run_in_threadpool(service.handle_push, db, payload)
+    await run_in_threadpool(handle, db, payload)
     return Response(status_code=status.HTTP_202_ACCEPTED)

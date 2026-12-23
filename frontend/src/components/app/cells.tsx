@@ -8,7 +8,7 @@ export function Cells({ label, children, className }: { label: string; children:
   return (
     <dl
       aria-label={label}
-      className={cn('grid grid-cols-2 overflow-hidden rounded-xl border bg-card md:grid-cols-3 xl:grid-cols-6', className)}
+      className={cn('grid grid-cols-2 overflow-hidden rounded-xl border bg-card md:grid-cols-3 wide:grid-cols-6', className)}
     >
       {children}
     </dl>

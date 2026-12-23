@@ -13,8 +13,8 @@ from app.modules.deployments.schemas import DeploymentEnvironment, DeploymentSum
 class Health(BaseModel):
     """What CloudPilot knows, not what it hopes: without a check from outside nobody has looked."""
 
-    state: Literal["healthy", "failing", "unwatched", "nothing_runs"]
-    # since when it fails
+    state: Literal["healthy", "failing", "unwatched", "nothing_runs", "asleep"]
+    # since when it fails, or sleeps
     since: datetime | None = None
     checked_at: datetime | None = None
     result: str | None = None

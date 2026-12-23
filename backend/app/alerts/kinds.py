@@ -15,7 +15,7 @@ Kind = Literal[
 ]
 KINDS: tuple[Kind, ...] = get_args(Kind)
 
-Topic = Literal["alerts", "approvals", "failures", "releases"]
+Topic = Literal["alerts", "approvals", "failures", "releases", "billing"]
 TOPICS: tuple[Topic, ...] = get_args(Topic)
 
 _WHAT = {"site": "The application", "server": "The server"}

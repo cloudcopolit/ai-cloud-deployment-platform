@@ -7,10 +7,12 @@ import {
   ApiTokenSchema,
   AuditActionsSchema,
   AuditPageSchema,
+  BillingSchema,
   ChannelsSchema,
   InvitationSchema,
   ProjectSchema,
   RoleExceptionSchema,
+  SupportSchema,
   TeamMemberSchema,
   TeamSchema
 } from '@/lib/api/schemas'
@@ -40,13 +42,17 @@ async function TeamContent({ params, searchParams }: { params: Params; searchPar
   if (!team.ok) return <ErrorState failure={team} />
   const manages = may(team.data, 'members')
   const reads = may(team.data, 'audit')
-  const [members, tokens, channels, projects, invitations, exceptions, audit, actions] = await Promise.all([
+  // admins see what the team pays; owners and the billing role change it
+  const pays = may(team.data, 'billing') || team.data.role === 'ADMIN'
+  const [members, tokens, channels, projects, billing, invitations, exceptions, support, audit, actions] = await Promise.all([
     apiGet(`${path}/members`, TeamMemberSchema.array()),
     apiGet(`${path}/tokens`, ApiTokenSchema.array()),
     apiGet(`${path}/channels`, ChannelsSchema),
     apiGet(`${path}/projects`, ProjectSchema.array()),
+    pays ? apiGet(`${path}/billing`, BillingSchema) : null,
     manages ? apiGet(`${path}/invitations`, InvitationSchema.array()) : null,
     manages ? apiGet(`${path}/exceptions`, RoleExceptionSchema.array()) : null,
+    may(team.data, 'own') ? apiGet(`${path}/support`, SupportSchema) : null,
     reads ? apiGet(`${path}/audit`, AuditPageSchema) : null,
     reads ? apiGet(`${path}/audit/actions`, AuditActionsSchema) : null
   ])
@@ -65,6 +71,8 @@ async function TeamContent({ params, searchParams }: { params: Params; searchPar
         exceptions={exceptions?.ok ? exceptions.data : []}
         projects={projects.ok ? projects.data : []}
         channels={channels.ok ? channels.data : null}
+        billing={billing?.ok ? billing.data : null}
+        support={support?.ok ? support.data : null}
         audit={audit?.ok ? audit.data : null}
         actions={actions?.ok ? actions.data.actions : []}
         initialTab={(TEAM_TABS as readonly string[]).includes(tab) ? tab : 'members'}

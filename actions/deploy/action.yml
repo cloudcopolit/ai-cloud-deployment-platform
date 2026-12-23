@@ -1,0 +1,59 @@
+name: Deploy with CloudPilot
+description: Bring this commit to an environment of CloudPilot. No key is stored; GitHub signs who the job is.
+author: CloudPilot
+
+inputs:
+  environment:
+    description: "Where to, as project/environment, for example shop/production"
+    required: true
+  version:
+    description: "Version of the cloudpilot program, for example 0.1.0"
+    required: true
+  api-url:
+    description: "Address of CloudPilot's API, when it is not the usual one"
+    required: false
+    default: ""
+  commit:
+    description: "Another commit of the environment's branch than the one of this run"
+    required: false
+    default: ${{ github.sha }}
+  timeout:
+    description: "How long to follow the deployment, for example 45m"
+    required: false
+    default: 1h
+
+runs:
+  using: composite
+  steps:
+    # built by this repository's own workflow, which GitHub confirms before anything runs
+    - name: Get the program
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ inputs.version }}
+        SYSTEM: ${{ runner.os }}
+        PROCESSOR: ${{ runner.arch }}
+        REPOSITORY: cloudcopolit/ai-cloud-deployment-platform
+        FOLDER: ${{ runner.temp }}/cloudpilot
+      run: |
+        set -euo pipefail
+        [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version looks like 0.1.0"; exit 1; }
+        case "$SYSTEM" in Linux) system=linux ;; macOS) system=darwin ;; *) echo "::error::use a runner with Linux or macOS"; exit 1 ;; esac
+        case "$PROCESSOR" in X64) processor=amd64 ;; ARM64) processor=arm64 ;; *) echo "::error::use a runner with X64 or ARM64"; exit 1 ;; esac
+        archive="cloudpilot_${VERSION}_${system}_${processor}.tar.gz"
+        mkdir -p "$FOLDER"
+        gh release download "programs-v$VERSION" --repo "$REPOSITORY" --pattern "$archive" --dir "$FOLDER" --clobber
+        gh attestation verify "$FOLDER/$archive" --repo "$REPOSITORY" \
+          --signer-workflow "$REPOSITORY/.github/workflows/programs-release.yml"
+        tar -xzf "$FOLDER/$archive" -C "$FOLDER"
+
+    - name: Deploy
+      shell: bash
+      env:
+        CLOUDPILOT_API_URL: ${{ inputs.api-url }}
+        PLACE: ${{ inputs.environment }}
+        COMMIT: ${{ inputs.commit }}
+        TIMEOUT: ${{ inputs.timeout }}
+        PROGRAM: ${{ runner.temp }}/cloudpilot/cloudpilot
+      run: |
+        "$PROGRAM" deploy "$PLACE" --commit "$COMMIT" --timeout "$TIMEOUT"

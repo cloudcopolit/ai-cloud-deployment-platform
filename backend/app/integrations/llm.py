@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.core.switches import is_on
 from app.db.session import SessionLocal
 from app.models import AiCall
+from app.modules.billing import runs
 
 logger = logging.getLogger("cloudpilot.llm")
 
@@ -65,12 +66,18 @@ def build_gateway() -> MultiProviderGateway:
 
 
 def gateway_for(
-    db: Session, team_id: UUID | None, *, sessions: Callable[[], Session] = SessionLocal
+    db: Session,
+    team_id: UUID | None,
+    *,
+    analysis_id: UUID | None = None,
+    sessions: Callable[[], Session] = SessionLocal,
 ) -> MultiProviderGateway:
     """A fresh gateway for one job of a team, so budgets and usage are per job. Every call is
-    noted (AiCall). While staff have models turned off it has no keys and calls nobody."""
+    noted (AiCall). While staff have models turned off, or for an analysis when the team has made
+    all the runs of its plan, it has no keys and calls nobody."""
     config = gateway_config()
-    if not is_on(db, "ai", team_id):
+    out_of_runs = analysis_id is not None and not runs.may_use_ai(db, team_id)
+    if out_of_runs or not is_on(db, "ai", team_id):
         config = replace(config, keys={})
 
     def note(call: CallRecord) -> None:
@@ -79,7 +86,7 @@ def gateway_for(
         # a session of its own: what was spent stays noted when the job is rolled back
         try:
             with sessions() as own:
-                own.add(AiCall(team_id=team_id, **asdict(call)))
+                own.add(AiCall(team_id=team_id, analysis_id=analysis_id, **asdict(call)))
                 own.commit()
         except SQLAlchemyError:  # accounting must not break the work
             logger.warning("ai_call_not_noted", exc_info=True)

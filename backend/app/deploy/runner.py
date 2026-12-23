@@ -30,18 +30,21 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.alerts.rest import came_to_rest
-from app.core import metrics
+from app.core import beats, metrics
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.deploy import (
     aws,
     build,
+    costs,
     delivery,
     jobs,
     policy,
+    power,
     quotas,
     release,
     review,
+    sealing,
     secrets_store,
     verify,
 )
@@ -56,6 +59,7 @@ from app.models import (
     InfrastructureResource,
     Project,
 )
+from app.modules.billing import budget
 from app.servers import runner as on_server
 from app.servers import signing
 
@@ -274,17 +278,20 @@ def run_plan(job: Job) -> None:
         return
     summary = policy.summarize(plan_json)
     cost = policy.plan_cost(plan_json, load_prices(job.region))
-    budget = min(float(job.config["monthly_budget_usd"]), settings.deploy_monthly_cost_cap_usd)
+    most = min(float(job.config["monthly_budget_usd"]), settings.deploy_monthly_cost_cap_usd)
     checks = policy.check_plan(
         plan_json,
         region=job.region,
         environment_id=str(job.environment.id),
         private=bool(job.variables.get("allowed_cidrs")),
         cost=cost,
-        monthly_budget=budget,
+        monthly_budget=most,
     )
     if room := quotas.network_room(session, plan_json, job.region):
         checks.append(room)
+    monthly = float(cost["monthly_total"])
+    if said := budget.allows(job.db, job.project.team_id, job.environment.id, monthly):
+        checks.append(policy.Check("team_budget", *said))
     d.plan_hash = plan_hash
     d.plan_summary = {
         **summary.counts(),
@@ -313,6 +320,14 @@ def run_apply(job: Job) -> None:
     job.audit("APPLY_STARTED")
     creds = job.credentials()
     session = aws.session_for(creds, job.region)
+    if not power.wake_for(job.db, job.environment.id, session):
+        job.fail(
+            "APPLY",
+            "ENVIRONMENT_ASLEEP",
+            "The environment was outside of its working hours, and its database did not start "
+            "again in time. Nothing was changed.",
+        )
+        return
     if not _apply_infrastructure(job, creds, session):
         return
     if _run_release_command(job, session) and _roll_out(job, session):
@@ -362,7 +377,9 @@ def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
 
 def _run_release_command(job: Job, session: Any) -> bool:
     secret = job.variables.get("app_secret")
-    if secret:
+    # a copy for a pull request reads the secret of another environment, whose releases decide
+    # which versions stay
+    if secret and job.environment.preview_of_id is None:
         secrets_store.keep_version(session, secret["arn"], secret["version_id"])
     commands = job.config.get("release_commands") or []
     if not commands:
@@ -424,6 +441,8 @@ def run_destroy(job: Job) -> None:
     creds = job.credentials()
     ws = job.workspace(creds)
     session = aws.session_for(creds, job.region)
+    if job.environment.power != "ON":
+        power.wake_for(job.db, job.environment.id, session)  # AWS deletes no stopped database
     try:
         ws.init()
         try:
@@ -591,6 +610,35 @@ def keep_alive(deployment_id: uuid.UUID, owner: str) -> Callable[[], None]:
     return finish
 
 
+def _keep_hours(db: Session) -> bool:
+    """One short step for an environment that should run and does not, or the other way round."""
+    try:
+        return power.step(db)
+    except Exception:
+        logger.exception("working hours could not be kept")
+        db.rollback()
+        return False
+
+
+def _read_costs(db: Session) -> bool:
+    """What our resources cost in one account, once a day where the team wants that."""
+    try:
+        return costs.step(db)
+    except Exception:
+        logger.exception("costs could not be read")
+        db.rollback()
+        return False
+
+
+def _seal_logs(db: Session) -> bool:
+    try:
+        return sealing.step(db)
+    except Exception:
+        logger.exception("the logs could not be sealed")
+        db.rollback()
+        return False
+
+
 def _start_delivery(db: Session) -> bool:
     try:
         return delivery.replan_next(db) or delivery.start_next(db)
@@ -608,7 +656,8 @@ def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None)
             on_server.sweep(db)
             claimed = jobs.claim(db, runner_id, jobs.RUNNER_JOBS)
             # new code becomes a deployment; its build is the next job
-            if claimed is None and _start_delivery(db):
+            steps = (_keep_hours, _start_delivery, _read_costs, _seal_logs)
+            if claimed is None and any(step(db) for step in steps):
                 continue
         if claimed is None:
             stop.wait(poll_s)
@@ -641,6 +690,7 @@ def main() -> int:
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: stop.set())
     metrics.say_alive("runner", stop)
+    beats.start("runner", stop)
     if not (aws.deploy_enabled() or signing.can_sign()):
         logger.warning("neither CLOUDPILOT_AWS_* nor AGENT_SIGNING_KEY is set; idling")
         stop.wait()

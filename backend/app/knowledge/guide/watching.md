@@ -17,6 +17,12 @@ An application that writes to a file instead shows nothing here. Let it write to
 
 **Metrics** shows visitors, processor, memory, the database and the cache as lines over time. Point at one chart and all of them show the same moment, so you see what happened together. A gap in a line means that nothing was measured. The table below holds the same numbers.
 
+## Find out whether the size fits
+
+**Does the size fit?** stands on top of **Size and access**. It looks at the numbers of the last week and says what is too small, what is much too large, and whether an environment runs for nobody. It needs numbers of at least three days. Each suggestion names the numbers it comes from and what a month would cost.
+
+**Make the plan** changes the settings and makes a plan. Nothing that runs changes before somebody approves it. The suggestions come from fixed rules: something gets smaller only if the smaller size still holds twice the highest load of the week, and a production database never. If you know that a busy time comes, trust yourself more than the last week.
+
 ## Where logs and metrics are kept
 
 In your AWS account or on your server, and only there. CloudPilot reads them when somebody looks and keeps no copy. On AWS the logs stay for as many days as the environment's settings say. On a server, Docker keeps the newest 100 MB of each container and the agent keeps eight days of numbers.

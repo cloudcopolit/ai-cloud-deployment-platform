@@ -104,7 +104,7 @@ python -m app.db.seed
 
 The script is idempotent: running it again does not create duplicates. It creates:
 
-- Reference data: `FREE` and `STANDARD` plans
+- Reference data: the plans `FREE`, `PRO` and `AGENCY` with their first prices
 - Development data: users Alice (OWNER, github id `1001`), Bob (ADMIN, `1002`), Carol (MEMBER, `1003`), a team "Acme Startup" with a Free subscription, a project "Demo Shop", a repository, the `main` deployment branch, and three commits
 
 ### 7. Run the API

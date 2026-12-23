@@ -52,9 +52,11 @@ You are responsible for the backups, the laws and the contracts that apply to yo
     {
       anchor: 'prices',
       heading: 'Prices and payment',
-      text: `The price list in CloudPilot applies. Part of the price may follow what your applications cost at AWS; each invoice shows how it was calculated. Prices do not include taxes. [Currency, due date, refunds and what happens when a payment fails are completed together with the payment provider.]
+      text: `The price list in CloudPilot applies. Part of the price may follow what your applications cost at AWS; each invoice shows how it was calculated. Prices do not include taxes. You pay after the month, for the days you used it. An invoice is due 14 days after it was written.
 
-We announce a higher price at least 30 days before it applies, and you may leave before that.`
+If it is not paid until then, new work of your team waits until it is. Your applications go on running, and the days on which you could not work are not charged. What you paid too much stays as a credit, or we send it back. [Refunds beyond that, and the rights of consumers, to be completed by a lawyer.]
+
+Your team keeps the prices it chose. If we ever have to raise them for you, we write to you at least 30 days before, and you may leave before that.`
     },
     {
       anchor: 'availability',
@@ -69,7 +71,7 @@ We announce a higher price at least 30 days before it applies, and you may leave
     {
       anchor: 'end',
       heading: 'Ending the agreement',
-      text: `You can stop at any time by closing your account. Destroy what CloudPilot created first, or keep it: it is in your account and yours to run. What we delete, and when, is in the [privacy policy](/privacy).
+      text: `You can stop at any time by closing your team or your account. Destroy what CloudPilot created first, or detach it and keep it: it is in your account and yours to run. If the last days cost something, there is a last invoice. What we delete, and when, is in the [privacy policy](/privacy).
 
 We may end the agreement with 60 days' notice, and at once after a serious breach.`
     },

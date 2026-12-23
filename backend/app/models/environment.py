@@ -36,6 +36,12 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "aws_account_id IS NULL OR server_id IS NULL", name="ck_environments_one_place"
         ),
         UniqueConstraint("server_id", "server_port", name="uq_environments_server_id_server_port"),
+        CheckConstraint(
+            "power IN ('ON','STOPPING','OFF','STARTING')", name="ck_environments_power"
+        ),
+        CheckConstraint(
+            "(preview_of_id IS NULL) = (preview IS NULL)", name="ck_environments_preview_whole"
+        ),
     )
 
     project_id: Mapped[uuid.UUID] = mapped_column(
@@ -59,10 +65,37 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # whoever asks for a deployment may not approve it
     four_eyes: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # the assistant may read log lines of this environment, which may hold data of visitors
+    assistant_logs: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # DeliveryRule (deploy on push, checks, standing approval): validated on every write
     delivery: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
+    # PreviewRule: whether pull requests get a copy of this environment, and how many
+    previews: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
+    previews_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # such a copy: what it was made from, for which pull request ({number, title, branch, head,
+    # author}), and when it goes away
+    preview_of_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("environments.id", ondelete="RESTRICT"), index=True
+    )
+    preview: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # WorkingHours: when it runs. Outside of them its processes and its database are stopped
+    hours: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
+    power: Mapped[str] = mapped_column(String(8), default="ON", server_default="ON")
+    power_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    power_error: Mapped[str | None] = mapped_column(String(300))
+    # when to look again; also the lease of the runner that works on it
+    power_next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # somebody works late: it stays on until then, whatever the hours say
+    awake_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # last look at the branch, for repositories that send no webhook
     branch_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # a protected environment cannot be destroyed until an OWNER lifts the protection
@@ -74,6 +107,8 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # put away although it runs: from then on its owner looks after it without CloudPilot
+    detached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class EnvironmentVariable(UUIDPrimaryKeyMixin, TimestampMixin, Base):

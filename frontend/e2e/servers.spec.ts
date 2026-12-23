@@ -46,6 +46,8 @@ test('from an install command to an application on a server, and away again', as
   const here = field(page, 'Runs on').locator('option', { hasText: 'this machine' })
   await field(page, 'Runs on').selectOption((await here.getAttribute('value')) ?? '')
   await page.getByRole('button', { name: 'Create environment' }).click()
+  // leaving before the answer would cancel it
+  await expect(page.getByRole('radio', { name: /box/ })).toBeVisible()
   const deployPage = page.url()
   await page.goto('/servers')
   await page
@@ -101,6 +103,24 @@ test('from an install command to an application on a server, and away again', as
   const memory = page.getByRole('slider', { name: 'Memory, The whole server' })
   await expect(memory).toHaveAttribute('aria-valuetext', /^[\d.]+% at \d\d:\d\d$/, { timeout: 90_000 })
   await expectAccessible(page, 'metrics')
+
+  // a pull request gets a copy of its own, without anybody approving it
+  await page.getByRole('tab', { name: 'New code' }).click()
+  const copies = page.getByRole('region', { name: 'Copies for pull requests' })
+  await copies.getByLabel(/Make a copy for each open pull request/).check()
+  await copies.getByRole('button', { name: 'Save', exact: true }).click()
+  const copy = copies.getByRole('listitem').filter({ hasText: 'pr-7' })
+  await expect(copy).toContainText('Greet differently', { timeout: 60_000 })
+  await expect(copy).toContainText('Live', { timeout: 300_000 })
+  await expectAccessible(page, 'copies for pull requests')
+  const there = (await copy.getByRole('link', { name: /^Open/ }).getAttribute('href')) ?? ''
+  expect(there).not.toBe(address)
+  expect(await (await fetch(there)).text()).toContain('hello from the pull request')
+  expect(await (await fetch(address ?? '')).text()).toContain('hello from release one')
+  await copies.getByLabel(/Make a copy for each open pull request/).uncheck()
+  await copies.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(copy).toHaveCount(0, { timeout: 240_000 })
+  await expect(fetch(there)).rejects.toThrow()
 
   // and nothing is left of it
   await page.getByRole('tab', { name: 'Overview' }).click()

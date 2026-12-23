@@ -53,8 +53,29 @@ class FakeRepo:
     statuses: dict[str, str] = field(default_factory=dict)
     app_installed: bool = False
     app_may_write: bool = True
+    pulls: list[dict] = field(default_factory=list)  # open ones, the newest first
     deployments: list[dict] = field(default_factory=list)
     deployment_states: list[dict] = field(default_factory=list)
+
+    def open_pull(
+        self, number: int, branch: str, *, into: str = "main", labels: tuple[str, ...] = (), **more
+    ) -> dict:
+        """Or bring one that is open up to date with its branch."""
+        self.pulls = [pull for pull in self.pulls if pull["number"] != number]
+        pull = {
+            "number": number,
+            "title": more.get("title", f"Change {number}"),
+            "user": {"login": "sara"},
+            "head": {
+                "ref": branch,
+                "sha": self.commits[branch][0]["sha"],
+                "repo": more.get("head_repo", {"id": self.github_id}),
+            },
+            "base": {"ref": into, "repo": {"id": self.github_id}},
+            "labels": [{"name": name} for name in labels],
+        }
+        self.pulls.insert(0, pull)
+        return pull
 
     def add_commit(self, branch: str, message: str, files: dict[str, str] | None = None) -> str:
         history = self.commits.setdefault(branch, [])
@@ -184,6 +205,8 @@ class FakeGitHub:
             headers = {"link": f'<{API}/x?page={page + 1}>; rel="next"'} if more else {}
             body = [{"name": n, "commit": {"sha": repo.commits[n][0]["sha"]}} for n in chunk]
             return httpx.Response(200, json=body, headers=headers)
+        if rest == "/pulls":
+            return httpx.Response(200, json=repo.pulls)
         if rest == "/commits":
             branch = query.get("sha", repo.default_branch)
             if branch not in repo.commits:

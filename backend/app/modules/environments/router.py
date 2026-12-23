@@ -4,9 +4,12 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, status
 
 from app.core.dependencies import DbSession
-from app.modules.auth.dependencies import CurrentUser
-from app.modules.environments import domain, service, variables
+from app.modules.auth.dependencies import CurrentUser, SignedInPerson
+from app.modules.environments import detach, domain, service, variables
 from app.modules.environments.schemas import (
+    AttachedRead,
+    DetachedRead,
+    DetachRequest,
     DomainRead,
     DomainRequest,
     EnvironmentCreateRequest,
@@ -88,6 +91,30 @@ def archive_environment(
     environment_id: UUID, db: DbSession, user: CurrentUser, request: Request
 ) -> None:
     service.archive_environment(db, environment_id, user, request)
+
+
+@router.post("/environments/{environment_id}/detach", response_model=DetachedRead)
+def detach_environment(
+    environment_id: UUID,
+    data: DetachRequest,
+    db: DbSession,
+    user: SignedInPerson,
+    request: Request,
+) -> DetachedRead:
+    """It goes on running, and CloudPilot no longer looks after it or charges for it."""
+    return detach.detach(db, environment_id, user, data.name, request)
+
+
+@router.post("/environments/{environment_id}/attach", response_model=AttachedRead)
+def attach_environment(
+    environment_id: UUID, db: DbSession, user: SignedInPerson, request: Request
+) -> AttachedRead:
+    return AttachedRead(id=detach.attach(db, environment_id, user, request))
+
+
+@router.get("/projects/{project_id}/detached", response_model=list[DetachedRead])
+def list_detached(project_id: UUID, db: DbSession, user: CurrentUser) -> list[DetachedRead]:
+    return detach.list_detached(db, project_id, user)
 
 
 @router.get("/environments/{environment_id}/variables", response_model=VariablesRead)

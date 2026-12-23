@@ -85,6 +85,8 @@ Before enabling more than one task, the analysis flags: in-memory sessions, loca
 
 CloudPilot reads CloudWatch metrics (CPU/memory p95, request rate, DB CPU/connections/storage) through the read-only role and proposes changes as approval plans: raise/lower min-max, change task size, move to Graviton, add a replica, enable Multi-AZ, switch dev DB to Aurora Serverless. Deterministic rules compute the proposal; the LLM explains it.
 
+**Built** ([ADR-077](12-decisions-adr.md)): size and number of copies, size and storage of the database, working hours. The rules write their own explanation. Not yet: Graviton, replicas, Aurora, and predictions.
+
 ### B.5 Hosts (VPS / on-prem)
 
 1. Vertical first: alert at sustained CPU/RAM/disk pressure, propose a bigger server.

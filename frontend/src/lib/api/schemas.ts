@@ -19,7 +19,11 @@ export const TeamSchema = z.object({
   member_count: z.number(),
   project_count: z.number(),
   plan_code: z.string(),
-  paused_reason: z.string().nullable().optional()
+  // its members may ask the assistant
+  assistant: z.boolean(),
+  paused_reason: z.string().nullable().optional(),
+  // new work waits because of an invoice
+  unpaid: z.boolean()
 })
 export type Team = z.infer<typeof TeamSchema>
 
@@ -624,6 +628,18 @@ export const EnvironmentSettingsSchema = ServiceSizeSchema.extend({
 })
 export type EnvironmentSettings = z.infer<typeof EnvironmentSettingsSchema>
 
+export const PowerSchema = z.enum(['ON', 'STOPPING', 'OFF', 'STARTING'])
+export type Power = z.infer<typeof PowerSchema>
+
+/** What the copy of an environment knows about its pull request. */
+export const PullRequestSchema = z.object({
+  number: z.number(),
+  title: z.string(),
+  branch: z.string(),
+  head: z.string(),
+  author: z.string().nullable().optional()
+})
+
 export const EnvironmentSchema = z.object({
   id: z.string(),
   project_id: z.string(),
@@ -637,6 +653,12 @@ export const EnvironmentSchema = z.object({
   protected: z.boolean(),
   restricted: z.boolean(),
   four_eyes: z.boolean(),
+  assistant_logs: z.boolean(),
+  // OFF: outside of its working hours
+  power: PowerSchema,
+  // the copy for a pull request, and until when it stays
+  preview: PullRequestSchema.nullable().optional(),
+  expires_at: z.string().nullable().optional(),
   permissions: PermissionsSchema,
   created_at: z.string(),
   updated_at: z.string(),
@@ -869,7 +891,7 @@ export type AuditEntry = z.infer<typeof AuditEntrySchema>
 // ───────────── the first page
 export const HealthSchema = z.object({
   /** unwatched: the check from outside is off, so nobody knows */
-  state: z.enum(['healthy', 'failing', 'unwatched', 'nothing_runs']),
+  state: z.enum(['healthy', 'failing', 'unwatched', 'nothing_runs', 'asleep']),
   since: z.string().nullable(),
   checked_at: z.string().nullable(),
   result: z.string().nullable()
@@ -942,7 +964,7 @@ export const AlertsSchema = z.object({
 export type Alerts = z.infer<typeof AlertsSchema>
 
 export const CHANNEL_KINDS = ['EMAIL', 'SLACK', 'WEBHOOK'] as const
-export const TOPICS = ['alerts', 'approvals', 'failures', 'releases'] as const
+export const TOPICS = ['alerts', 'approvals', 'failures', 'releases', 'billing'] as const
 export type Topic = (typeof TOPICS)[number]
 export const ChannelSchema = z.object({
   id: z.string(),
@@ -1109,3 +1131,382 @@ export const ReadingSchema = z.object({
   message: z.string().nullable()
 })
 export type Reading = z.infer<typeof ReadingSchema>
+
+// ───────────────────────── the assistant ─────────────────────────
+export const LookedAtSchema = z.object({ number: z.number(), kind: z.string(), text: z.string(), failed: z.boolean() })
+export const AnswerPageSchema = z.object({ page: z.string(), anchor: z.string(), title: z.string() })
+export const SuggestedChangeSchema = z.object({
+  setting: z.string(),
+  service: z.string().nullable().optional(),
+  before: z.string(),
+  after: z.string()
+})
+export const SuggestionSchema = z.object({
+  kind: z.enum(['settings', 'go_back', 'deploy_again']),
+  why: z.string(),
+  changes: z.array(SuggestedChangeSchema),
+  commit_sha: z.string().nullable().optional(),
+  monthly_before: z.number().nullable().optional(),
+  monthly_after: z.number().nullable().optional(),
+  not_possible: z.string().nullable().optional(),
+  used_deployment_id: z.string().nullable().optional()
+})
+export type Suggestion = z.infer<typeof SuggestionSchema>
+export const AnswerSchema = z.object({
+  text: z.string(),
+  certainty: z.enum(['shown', 'likely', 'unknown']),
+  because: z.array(z.number()),
+  pages: z.array(AnswerPageSchema),
+  by_rules: z.boolean(),
+  suggestion: SuggestionSchema.nullable().optional()
+})
+export type Answer = z.infer<typeof AnswerSchema>
+export const AskedQuestionSchema = z.object({
+  id: z.string(),
+  question: z.string(),
+  about: z.string(),
+  status: z.enum(['QUEUED', 'THINKING', 'LOOKING', 'DONE', 'FAILED']),
+  steps: z.array(LookedAtSchema),
+  answer: AnswerSchema.nullable().optional(),
+  error_message: z.string().nullable().optional()
+})
+export type AskedQuestion = z.infer<typeof AskedQuestionSchema>
+export const SuggestionUsedSchema = z.object({ project_id: z.string(), deployment_id: z.string() })
+
+// ───────────────────────── copies for pull requests ─────────────────────────
+export const PreviewRuleSchema = z.object({
+  on: z.boolean(),
+  branch: z.string().nullable(),
+  label: z.string().nullable(),
+  most: z.number(),
+  days: z.number(),
+  monthly_budget_usd: z.number(),
+  with_secrets: z.boolean()
+})
+export type PreviewRule = z.infer<typeof PreviewRuleSchema>
+export const PreviewSchema = z.object({
+  environment_id: z.string(),
+  name: z.string(),
+  copy_of: z.string(),
+  pull_request: PullRequestSchema,
+  pull_request_url: z.string(),
+  expires_at: z.string(),
+  status: z.enum(['preparing', 'running', 'waits', 'failed', 'ending']),
+  reason: z.string().nullable().optional(),
+  url: z.string().nullable().optional(),
+  deployment_id: z.string().nullable().optional(),
+  monthly_usd: z.number().nullable().optional()
+})
+export type Preview = z.infer<typeof PreviewSchema>
+export const PreviewsSchema = z.object({
+  rule: PreviewRuleSchema,
+  approved_by: z.string().nullable().optional(),
+  repository: z.string().nullable().optional(),
+  monthly_usd: z.number().nullable().optional(),
+  previews: z.array(PreviewSchema)
+})
+export type Previews = z.infer<typeof PreviewsSchema>
+
+// ───────────────────────── working hours ─────────────────────────
+export const WorkingHoursSchema = z.object({
+  on: z.boolean(),
+  timezone: z.string(),
+  /** Monday is 1 */
+  days: z.array(z.number()),
+  start: z.string(),
+  end: z.string(),
+  database: z.boolean()
+})
+export type WorkingHours = z.infer<typeof WorkingHoursSchema>
+export const HoursSchema = z.object({
+  rule: WorkingHoursSchema,
+  possible: z.boolean(),
+  power: PowerSchema,
+  should_run: z.boolean(),
+  since: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
+  awake_until: z.string().nullable().optional(),
+  next_change: z.string().nullable().optional(),
+  saves_usd: z.number().nullable().optional()
+})
+export type Hours = z.infer<typeof HoursSchema>
+
+// ───────────────────────── pipelines ─────────────────────────
+export const PipelineTrustSchema = z.object({
+  id: z.string(),
+  repository: z.string(),
+  ref: z.string(),
+  github_environment: z.string().nullable().optional(),
+  created_by_name: z.string().nullable().optional(),
+  created_at: z.string(),
+  last_used_at: z.string().nullable().optional()
+})
+export type PipelineTrust = z.infer<typeof PipelineTrustSchema>
+export const PipelinesSchema = z.object({
+  trusts: z.array(PipelineTrustSchema),
+  repositories: z.array(z.object({ id: z.string(), name: z.string(), default_branch: z.string() })),
+  api_url: z.string(),
+  reference: z.string()
+})
+export type Pipelines = z.infer<typeof PipelinesSchema>
+
+// ───────────────────────── billing ─────────────────────────
+export const PriceStepSchema = z.object({ up_to_usd: z.number().nullable(), percent: z.number() })
+
+export const PricesSchema = z.object({
+  project: z.number(),
+  projects_at_least: z.number(),
+  environments_included: z.number(),
+  environment: z.number(),
+  server: z.number(),
+  aws_share: z.array(PriceStepSchema),
+  aws_share_limit: z.number().nullable(),
+  ai_runs_included: z.number(),
+  ai_run: z.number()
+})
+export type Prices = z.infer<typeof PricesSchema>
+
+export const PlanLimitsSchema = z.object({
+  max_projects: z.number().nullable().optional(),
+  max_environments: z.number().nullable().optional(),
+  production: z.boolean()
+})
+
+export const PlanOfferSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  price_version_id: z.string(),
+  currency: z.string(),
+  prices: PricesSchema,
+  limits: PlanLimitsSchema,
+  current: z.boolean(),
+  a_month_like_today: z.number().nullable().optional()
+})
+export type PlanOffer = z.infer<typeof PlanOfferSchema>
+
+/** One line of an invoice, and how its amount came about. */
+export const InvoiceLineSchema = z.object({
+  kind: z.string(),
+  project_id: z.string().nullable().optional(),
+  project: z.string().nullable().optional(),
+  text: z.string(),
+  how: z.string(),
+  amount: z.number()
+})
+export type InvoiceLine = z.infer<typeof InvoiceLineSchema>
+
+export const BillingMonthSchema = z.object({
+  first: z.string(),
+  last: z.string(),
+  lines: z.array(InvoiceLineSchema),
+  total: z.number(),
+  currency: z.string()
+})
+export type BillingMonth = z.infer<typeof BillingMonthSchema>
+
+export const AiRunsSchema = z.object({ made: z.number(), included: z.number().nullable() })
+
+export const AwsSpendSchema = z.object({ so_far: z.number(), expected: z.number() })
+
+export const CostAccountSchema = z.object({
+  id: z.string(),
+  aws_account_id: z.string(),
+  reads_costs: z.boolean(),
+  costs_read_at: z.string().nullable(),
+  costs_error: z.string().nullable()
+})
+export type CostAccount = z.infer<typeof CostAccountSchema>
+
+export const BillingDetailsSchema = z.object({
+  name: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  tax_id: z.string().nullable().optional(),
+  phone: z.string().nullable().optional()
+})
+export type BillingDetails = z.infer<typeof BillingDetailsSchema>
+
+export const SpendingLimitsSchema = z.object({
+  extra_ai_runs: z.number(),
+  budget_usd: z.number().nullable().optional(),
+  budget_stops: z.boolean()
+})
+export type SpendingLimits = z.infer<typeof SpendingLimitsSchema>
+
+export const InvoiceSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  period_start: z.string(),
+  period_end: z.string(),
+  total: z.number(),
+  currency: z.string(),
+  status: z.enum(['OPEN', 'PAID', 'VOID']),
+  issued_at: z.string(),
+  due_at: z.string(),
+  late: z.boolean(),
+  paid_at: z.string().nullable()
+})
+export type InvoiceSummary = z.infer<typeof InvoiceSummarySchema>
+
+export const BuyerSchema = z.object({
+  name: z.string(),
+  address: z.string().nullable().optional(),
+  tax_id: z.string().nullable().optional()
+})
+
+export const InvoicePaymentSchema = z.object({
+  provider: z.string(),
+  amount: z.number(),
+  status: z.enum(['STARTED', 'PAID', 'FAILED']),
+  created_at: z.string(),
+  settled_at: z.string().nullable(),
+  refunded: z.number()
+})
+
+export const InvoiceSchema = InvoiceSummarySchema.extend({
+  team_id: z.string(),
+  plan_name: z.string(),
+  lines: z.array(InvoiceLineSchema),
+  subtotal: z.number(),
+  credit: z.number(),
+  tax_percent: z.number(),
+  tax: z.number(),
+  seller: z.string(),
+  buyer: BuyerSchema,
+  void_reason: z.string().nullable(),
+  payments: z.array(InvoicePaymentSchema),
+  can_pay_online: z.boolean(),
+  bank_details: z.string().nullable()
+})
+export type Invoice = z.infer<typeof InvoiceSchema>
+
+export const PaymentPageSchema = z.object({ url: z.string() })
+
+export const BillingSchema = z.object({
+  enabled: z.boolean(),
+  may_change: z.boolean(),
+  plan: z.string().nullable(),
+  plan_name: z.string().nullable(),
+  plans: z.array(PlanOfferSchema),
+  month: BillingMonthSchema.nullable(),
+  runs: AiRunsSchema,
+  spend: AwsSpendSchema,
+  details: BillingDetailsSchema,
+  limits: SpendingLimitsSchema,
+  credit: z.number(),
+  unpaid_since: z.string().nullable(),
+  invoices: z.array(InvoiceSummarySchema),
+  accounts: z.array(CostAccountSchema)
+})
+export type Billing = z.infer<typeof BillingSchema>
+
+// ───────────────────────── leaving ─────────────────────────
+/** An environment that goes on without CloudPilot. */
+export const DetachedSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  detached_at: z.string().nullable(),
+  kept: z.array(z.string())
+})
+export type Detached = z.infer<typeof DetachedSchema>
+
+export const AttachedSchema = z.object({ id: z.string() })
+
+export const StillThereSchema = z.object({
+  project_id: z.string(),
+  project: z.string(),
+  environment_id: z.string(),
+  environment: z.string(),
+  moving: z.boolean()
+})
+
+/** What has to go before a team can end. */
+export const ClosingSchema = z.object({
+  still_there: z.array(StillThereSchema),
+  open_invoices: z.array(InvoiceSummarySchema),
+  servers: z.array(z.string()),
+  aws_accounts: z.array(z.string())
+})
+export type Closing = z.infer<typeof ClosingSchema>
+
+export const ClosedSchema = z.object({ closed: z.boolean(), invoice_id: z.string().nullable().optional() })
+
+// ───────────────────────── for everybody: prices and status ─────────────────────────
+export const PublicPlanSchema = PlanOfferSchema.pick({ code: true, name: true, currency: true, prices: true, limits: true })
+export type PublicPlan = z.infer<typeof PublicPlanSchema>
+export const PublicPlansSchema = z.object({ enabled: z.boolean(), plans: z.array(PublicPlanSchema) })
+
+export const PlanEstimateSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  currency: z.string(),
+  lines: z.array(InvoiceLineSchema),
+  total: z.number(),
+  fits: z.boolean()
+})
+export type PlanEstimate = z.infer<typeof PlanEstimateSchema>
+
+export const StatusPartSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  state: z.enum(['ok', 'paused', 'silent']),
+  note: z.string().nullable().optional()
+})
+export type StatusPart = z.infer<typeof StatusPartSchema>
+export const AnnouncementSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['INCIDENT', 'MAINTENANCE']),
+  title: z.string(),
+  parts: z.array(z.string()),
+  said: z.array(z.object({ at: z.string(), text: z.string() })),
+  starts_at: z.string(),
+  ends_at: z.string().nullable()
+})
+export type Announcement = z.infer<typeof AnnouncementSchema>
+export const StatusSchema = z.object({
+  at: z.string(),
+  parts: z.array(StatusPartSchema),
+  now: z.array(AnnouncementSchema),
+  planned: z.array(AnnouncementSchema),
+  past: z.array(AnnouncementSchema)
+})
+export type Status = z.infer<typeof StatusSchema>
+
+// ───────────────────────── CloudPilot's support looks ─────────────────────────
+export const SupportVisitSchema = z.object({
+  staff_login: z.string(),
+  reason: z.string(),
+  opened_at: z.string(),
+  ended_at: z.string().nullable(),
+  expires_at: z.string()
+})
+export const SupportSchema = z.object({
+  until: z.string().nullable(),
+  given_by: z.string().nullable(),
+  visits: z.array(SupportVisitSchema)
+})
+export type Support = z.infer<typeof SupportSchema>
+export const EnteredSchema = z.object({ team_id: z.string() })
+
+// ───────────────────────── advice from a week of numbers ─────────────────────────
+export const AdviceSchema = z.object({
+  key: z.string(),
+  kind: z.enum(['larger', 'smaller', 'hours']),
+  title: z.string(),
+  why: z.string(),
+  wanted: z.array(z.object({ setting: z.string(), service: z.string().nullable().optional(), to: z.string() })),
+  changes: z.array(SuggestedChangeSchema),
+  monthly_before: z.number().nullable().optional(),
+  monthly_after: z.number().nullable().optional(),
+  not_possible: z.string().nullable().optional()
+})
+export type Advice = z.infer<typeof AdviceSchema>
+export const AdviceListSchema = z.object({
+  state: z.enum(['DONE', 'WAITING', 'FAILED']),
+  reading_id: z.string().nullable().optional(),
+  message: z.string().nullable().optional(),
+  days: z.number(),
+  enough: z.boolean(),
+  advice: z.array(AdviceSchema)
+})
+export type AdviceList = z.infer<typeof AdviceListSchema>
+export const AdviceUsedSchema = z.object({ deployment_id: z.string() })

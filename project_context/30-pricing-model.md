@@ -28,7 +28,7 @@ Members are unlimited on every plan (approvers and reviewers are never priced ou
 
 AWS bill ≈ $335/month (≈ $310 if the customer turns on dev stop), paid to AWS.
 CloudPilot: $29 (project) + $10 (third environment) + 10% × ≈ $335 ≈ $34 → **≈ $73/month**.
-Market anchors (Dec 2026): Flightcontrol paid plans from $97/month; Qovery Starter $299/month billed yearly; AWS managed service providers typically 10–25% of the AWS bill (lower at high volume).
+Market anchors (Dec 2026): Flightcontrol paid plans from $97/month; Qovery Starter $299/month billed yearly; AWS managed service providers typically 10–25% of the AWS bill (lower at high volume). **Later the same month:** Flightcontrol has been succeeded by Ravion ($5 or $30 a month for each module of an environment, no fee for the platform, preview environments at a quarter); Porter takes $13 for each vCPU and $6 for each GB. Neither takes a share of the AWS bill. Sources in the [report of batch 3](batch-reports/batch-3.md).
 
 Unit cost: measured LLM cost ≈ $0.02 per analysis on the benchmark (the old $0.50 per run assumption is conservative); builds run in the customer's account; target gross margin > 80% (verify with real runs).
 
@@ -53,3 +53,7 @@ Egypt: Paymob (EGP cards and wallets) once the company is registered. Internatio
 ## 6. Metrics from day one
 
 Managed AWS spend per project, effective fee %, cost per AI run (measured), gross margin per plan, Free → Pro conversion, time to first healthy deploy, logo churn, net revenue retention.
+
+## 7. As it is built (batch 3)
+
+`app/modules/billing/catalog.py` holds the first prices; later ones are made in the console by two people. Two numbers were missing here and are proposals: the share of AWS is at most **$300 for one environment** and month, and one analysis beyond the plan costs **$0.50**. Rules that this page left open, decided in [ADR-071](12-decisions-adr.md): a project costs something from the day something of it runs; a month is paid afterwards, by the day; an agency pays for at least ten projects; Free has no fee for a server; the assistant has a limit of its own and is not counted.

@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -53,6 +54,10 @@ class Delivery(UUIDPrimaryKeyMixin, Base):
     branch_name: Mapped[str] = mapped_column(String(255))
     requested_by: Mapped[uuid.UUID | None] = mapped_column(  # None: a push
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    # a pipeline that an admin trusts asked for it: it ran the checks itself, and is one of them
+    from_pipeline: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
     )
     status: Mapped[str] = mapped_column(String(16))
     reason: Mapped[str | None] = mapped_column(Text)

@@ -29,7 +29,7 @@ from app.models import (
 from app.modules.architectures.service import add_version
 from app.modules.delivery.progress import again, claim, end, is_held, is_too_old, move
 from app.modules.deployments.service import Origin, go_back, release_version, version_of
-from app.modules.environments.lookup import in_progress, live_deployment
+from app.modules.environments.lookup import design_source, in_progress
 from app.modules.environments.variables import needed_variables
 
 logger = logging.getLogger("cloudpilot.deploy")
@@ -67,6 +67,9 @@ def _start(
         ).id
     news = [f"adds {', '.join(followed.added)}"] if followed.added else []
     news += [f"no longer needs {', '.join(followed.removed)}"] if followed.removed else []
+    copy = environment.preview_of_id is not None
+    if copy:
+        news = []  # its admin allowed whatever fits the rules and the budget
     before = needed_variables(_report(db, live.analysis_id).model_dump(mode="json"))
     return release_version(
         db,
@@ -110,7 +113,7 @@ def _advance(db: Session, delivery: Delivery) -> None:
     if delivery.status == "UNDOING":
         _undo(db, delivery, environment, project)
         return
-    live = live_deployment(db, environment.id)
+    live = design_source(db, environment)
     if live is None:
         end(
             db,

@@ -68,6 +68,7 @@ from app.db.session import engine, get_db  # noqa: E402
 from app.integrations.github_app import get_github_client  # noqa: E402
 from app.main import app  # noqa: E402
 from tests.fakes import FakeGitHub  # noqa: E402
+from tests.ops_world import hire, ops  # noqa: E402, F401 - fixtures
 
 
 @pytest.fixture(scope="session")

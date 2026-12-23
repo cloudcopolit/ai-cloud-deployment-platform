@@ -14,6 +14,7 @@ from app.jobs import watch
 from app.models import (
     AiCall,
     Architecture,
+    AuditSeal,
     AWSAccount,
     Deployment,
     Environment,
@@ -116,6 +117,7 @@ def overview(db: Session, staff: StaffUser) -> Overview:
         ),
         funnel=_funnel(db),
         switched_off=list(db.scalars(select(Switch.key).where(Switch.on.is_(False)))),
+        sealed_at=db.scalar(select(func.max(AuditSeal.sealed_at))),
     )
 
 

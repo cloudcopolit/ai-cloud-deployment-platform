@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { Menu, ShieldAlert } from 'lucide-react'
 
+import { ThemeToggle } from '@/components/app/theme'
 import { SpriteIcon, type IconName } from '@/components/brand/icons'
 import { Logo } from '@/components/brand/logo'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -207,6 +208,10 @@ export function MobileMenu({ user, teams, projects }: NavigationData) {
         <DialogTitle className="flex h-14 shrink-0 items-center px-5">Menu</DialogTitle>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
           <Pages teams={teams} projects={projects} />
+        </div>
+        <div className="flex justify-between gap-3 border-t px-5 py-3 text-sm sm:hidden">
+          <span className="self-center">Theme</span>
+          <ThemeToggle />
         </div>
         {user ? <Me user={user} /> : null}
       </DialogContent>

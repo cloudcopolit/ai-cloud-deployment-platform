@@ -48,3 +48,16 @@ run "only_this_repository_and_its_environments_get_in" {
     error_message = "Planning never reads the keys of other services."
   }
 }
+
+run "a_seal_stays_as_it_was_written" {
+  command = plan
+
+  assert {
+    condition     = aws_s3_bucket.seals.object_lock_enabled && one(one(aws_s3_bucket_object_lock_configuration.seals.rule).default_retention).mode == "COMPLIANCE"
+    error_message = "A seal that somebody can lift proves nothing."
+  }
+  assert {
+    condition     = !strcontains(aws_iam_role_policy.apply.policy, "seals")
+    error_message = "The pipeline cannot touch the seals."
+  }
+}

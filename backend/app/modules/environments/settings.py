@@ -16,9 +16,10 @@ from cloudpilot_ai.architecture.presets import (
     Line,
     Preset,
     Shape,
+    database_price_key,
     estimate,
 )
-from cloudpilot_ai.architecture.pricing import PriceTable
+from cloudpilot_ai.architecture.pricing import PriceTable, monthly
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Size = Literal["development", "staging", "production"]
@@ -187,6 +188,20 @@ def monthly_lines(settings: EnvironmentSettings, shape: Shape, prices: PriceTabl
         ),
         *(_alarms(shape) if settings.alerts.resources else []),
     ]
+
+
+def stoppable_usd(
+    settings: EnvironmentSettings, shape: Shape, prices: PriceTable, *, with_database: bool
+) -> float:
+    """What is paid by the hour and ends when the environment sleeps: its copies, their addresses
+    and the machine of its database. Storage, the load balancer and a cache go on."""
+    lines = monthly_lines(settings, shape, prices)
+    found = sum(x.monthly_usd for x in lines if x.part in {*shape.containers, "network"})
+    if shape.engine and with_database:
+        size, twice = settings.database.instance_class, settings.database.multi_az
+        hour = prices[database_price_key(shape.engine, size, multi_az=twice)]
+        found += monthly(hour, 1, hourly=True)
+    return round(found, 2)
 
 
 def _alarms(shape: Shape) -> list[Line]:

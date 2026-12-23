@@ -112,6 +112,7 @@ def _places(db: Session, user: User, project_id: uuid.UUID | None) -> Sequence[_
             TeamMember.user_id == user.id,
             Project.status == "ACTIVE",
             Environment.archived_at.is_(None),
+            Environment.preview_of_id.is_(None),
         )
         .order_by(Project.name, Project.id, Environment.created_at)
         .limit(MOST_ENVIRONMENTS)
@@ -150,9 +151,13 @@ def _label(environment: Environment) -> DeploymentEnvironment:
     )
 
 
-def _health(live: Deployment | None, alerts: list[Alert], check: SiteCheck | None) -> Health:
+def _health(
+    environment: Environment, live: Deployment | None, alerts: list[Alert], check: SiteCheck | None
+) -> Health:
     if live is None:
         return Health(state="nothing_runs")
+    if environment.power != "ON":
+        return Health(state="asleep", since=environment.power_since)
     down = next((alert for alert in alerts if alert.kind in DOWN), None)
     looked = check is not None and check.checked_at is not None
     seen = {"checked_at": check.checked_at, "result": check.result} if check and looked else {}
@@ -188,7 +193,7 @@ def _environment(
         project_name=project.name,
         on="server" if environment.server_id else on_aws,
         url=(live.outputs or {}).get("url") if live else None,
-        health=_health(live, alerts, check),
+        health=_health(environment, live, alerts, check),
         release=release,
         monthly_usd=(live.cost_estimate or {}).get("monthly_total") if live else None,
         open_alerts=len(alerts),

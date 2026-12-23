@@ -123,6 +123,30 @@ run "only_two_processes_have_an_identity_in_aws" {
   }
 }
 
+run "the_runner_may_add_seals_and_nothing_else" {
+  command = plan
+
+  variables {
+    seals_bucket = "cloudpilot-platform-seals-111122223333"
+  }
+
+  assert {
+    condition = [
+      for statement in jsondecode(aws_iam_role_policy.task["runner"].policy).Statement : statement.Action
+      if strcontains(jsonencode(statement.Resource), "seals")
+    ] == ["s3:PutObject"]
+    error_message = "Whoever controls the runner must not be able to take a seal away."
+  }
+  assert {
+    condition     = !strcontains(aws_iam_role_policy.task["api"].policy, "s3:")
+    error_message = "The API has nothing to do with seals."
+  }
+  assert {
+    condition     = length(aws_cloudwatch_metric_alarm.not_sealed) == 1
+    error_message = "A day without a seal is noticed."
+  }
+}
+
 run "the_runner_reaches_aws_only_through_the_proxy" {
   command = plan
 

@@ -14,6 +14,11 @@ const PAGES: Record<string, string> = {
 /** Where a page is, from its address: the same words for every page, and nothing to pass around. */
 export function placesOf(pathname: string, projects: Project[]): Place[] {
   const [area = '', id, part, item, ...rest] = pathname.split('/').filter(Boolean)
+  if (area === 'team' && part) {
+    const team = { label: PAGES.team, href: `/team/${id}` }
+    if (part !== 'invoices') return [team, { label: 'Close the team' }]
+    return [team, { label: 'Billing', href: `/team/${id}?tab=billing` }, { label: 'Invoice' }]
+  }
   if (area !== 'projects') return PAGES[area] ? [{ label: PAGES[area] }] : []
   const project = projects.find((one) => one.id === id)
   const home = `/projects/${id}`

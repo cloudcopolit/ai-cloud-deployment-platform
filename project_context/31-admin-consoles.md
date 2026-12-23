@@ -1,6 +1,6 @@
 # Admin consoles: Customer Admin and Ops Console (design v0.1, Dec 22, 2026)
 
-Status: **A1 and A2 are built** (batch 2, 2026-12-23): [ADR-052, 053 and 057](12-decisions-adr.md) say how, and count where they differ from this page. A3 to A5 are designed. Two separate products:
+Status: **A1 to A4 are built** (batches 2 and 3, 2026-12-23): [ADR-052, 053, 057, 071 and 075](12-decisions-adr.md) say how, and count where they differ from this page. A5 is designed. Two separate products:
 
 - **Customer Admin**: a customer manages their own team, access, environments, money and audit. Lives in the main app under Settings.
 - **Ops Console**: the CloudPilot team runs the platform and the business. A separate app on its own host, for staff only.
@@ -116,6 +116,8 @@ Two-person rule: publishing prices, refunds above the limit, suspending a paying
 
 ## 5. Support view ("view as customer")
 
+> Built as [ADR-075](12-decisions-adr.md): a visit is a row with a hashed key, not a token that carries a mode, so ending the consent ends it. It has no separate ticket field: the reason holds the number.
+
 - Off by default. The customer's Owner allows it for a fixed window (1, 24 or 72 hours) and can end it at any time.
 - Read-only, enforced by the API: the session token carries `mode=support_view`, and middleware refuses every non-GET request. A test walks all routes to prove it.
 - Staff must give a reason and a ticket id. The session expires after 30 minutes and has no refresh.
@@ -164,8 +166,8 @@ A subscription points to the `price_versions` row it bought, so a new price neve
 |---|---|---|---|
 | A1 | 2 | permission sets, invitations, Members, Connections, Environments settings, Audit log view + export | role × permission table fully tested; a Developer cannot change prod settings by UI, API or CLI |
 | A2 | 2 | Ops Console core: staff SSO + MFA, Customers, Jobs, AI operations, Flags, staff audit | on-call can diagnose and retry a failed deploy without database access |
-| A3 | 3 | Billing pages, price versions, Paymob events, credits, two-person actions | an invoice can be reproduced line by line from stored usage |
-| A4 | 3 | support view, API tokens, budgets | route walk proves every write is refused in support view |
+| A3 ✅ | 3 | Billing pages, price versions, Paymob events, credits, two-person actions | an invoice can be reproduced line by line from stored usage |
+| A4 ✅ | 3 | support view, API tokens, budgets | route walk proves every write is refused in support view |
 | A5 | 4 | agency clients, catalogs publishing, abuse tools, SSO/SCIM for enterprise customers | an agency manages several clients from one workspace |
 
 The permission-set change (A1) comes first: every later page depends on it, and changing it after launch would mean migrating real customers.

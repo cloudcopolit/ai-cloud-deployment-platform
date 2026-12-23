@@ -29,11 +29,14 @@ from app.models import (
 from app.modules.aws_accounts.access import customer_session
 from app.modules.environments.lookup import (
     account_of,
+    base_of,
     environment_for,
     environment_tags,
     live_deployment,
+    not_a_copy,
     record,
     server_of,
+    variables_in_use,
     variables_of,
 )
 from app.modules.environments.schemas import (
@@ -81,7 +84,7 @@ def config_fingerprint(variables: list[EnvironmentVariable], version_id: str | N
 
 def read_variables(db: Session, environment_id: uuid.UUID, user: User) -> VariablesRead:
     environment, _ = environment_for(db, environment_id, user, "details")
-    rows = variables_of(db, environment.id)
+    rows = variables_in_use(db, environment)
     live = live_deployment(db, environment.id)
     running = (live.config or {}).get("variables_fingerprint") if live else None
     return VariablesRead(
@@ -90,7 +93,7 @@ def read_variables(db: Session, environment_id: uuid.UUID, user: User) -> Variab
             needed_variables(newest_report(db, environment.project_id)) - {row.name for row in rows}
         ),
         pending=running is not None
-        and running != config_fingerprint(rows, environment.secret_version_id),
+        and running != config_fingerprint(rows, base_of(db, environment).secret_version_id),
     )
 
 
@@ -102,6 +105,7 @@ def update_variables(
     request: Request | None = None,
 ) -> VariablesRead:
     environment, project = environment_for(db, environment_id, user, "variables")
+    not_a_copy(environment)
     limit_team(db, project.team_id, "variables")
     rows = {row.name: row for row in variables_of(db, environment.id)}
     removed = [name for name in dict.fromkeys(data.remove) if name in rows]

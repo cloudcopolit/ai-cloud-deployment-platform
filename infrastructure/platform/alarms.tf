@@ -88,6 +88,23 @@ resource "aws_cloudwatch_metric_alarm" "single" {
   ok_actions          = [aws_sns_topic.alarms.arn]
 }
 
+resource "aws_cloudwatch_metric_alarm" "not_sealed" {
+  count               = var.seals_bucket == null ? 0 : 1
+  alarm_name          = "${local.name}-logs-not-sealed"
+  alarm_description   = "The ends of the activity logs were not written down for two days (python -m app.core.seals)."
+  namespace           = "CloudPilot"
+  metric_name         = "Sealed"
+  dimensions          = { Service = "runner" }
+  statistic           = "Sum"
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  period              = 86400
+  evaluation_periods  = 2
+  treat_missing_data  = "breaching"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  ok_actions          = [aws_sns_topic.alarms.arn]
+}
+
 resource "aws_cloudwatch_metric_alarm" "share" {
   for_each            = local.shares
   alarm_name          = "${local.name}-${each.key}"

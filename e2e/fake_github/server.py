@@ -58,6 +58,7 @@ def _load() -> dict[str, dict]:
             "default_branch": spec.get("default_branch", "main"),
             "branches": branches,
             "trees": trees,
+            "pulls": spec.get("pulls", []),  # open ones: {"number", "title", "branch"}
         }
     return repos
 
@@ -158,6 +159,22 @@ class Handler(BaseHTTPRequestHandler):
         if rest == "/branches":
             return self._json(
                 200, [{"name": b, "commit": {"sha": h[0]["sha"]}} for b, h in sorted(repo["branches"].items())]
+            )
+        if rest == "/pulls":
+            here = {"repo": {"id": repo["id"]}}
+            return self._json(
+                200,
+                [
+                    {
+                        "number": pull["number"],
+                        "title": pull["title"],
+                        "user": {"login": "e2e-bot"},
+                        "head": {"ref": pull["branch"], "sha": repo["branches"][pull["branch"]][0]["sha"], **here},
+                        "base": {"ref": repo["default_branch"], **here},
+                        "labels": [],
+                    }
+                    for pull in repo["pulls"]
+                ],
             )
         if rest == "/commits":
             history = repo["branches"].get(query.get("sha", repo["default_branch"]))

@@ -4,8 +4,10 @@ from fastapi import APIRouter, Request, status
 
 from app.core.dependencies import DbSession
 from app.modules.auth.dependencies import CurrentUser, SignedInPerson
-from app.modules.teams import invitations, members, service
+from app.modules.teams import closing, invitations, members, service
 from app.modules.teams.schemas import (
+    Closed,
+    ClosingRead,
     ExceptionCreate,
     ExceptionRead,
     InvitationCreate,
@@ -15,6 +17,7 @@ from app.modules.teams.schemas import (
     InvitationRead,
     JoinedTeam,
     MemberUpdate,
+    TeamClose,
     TeamCreate,
     TeamMemberRead,
     TeamRead,
@@ -41,9 +44,24 @@ def get_team_by_id(team_id: UUID, db: DbSession, user: CurrentUser) -> TeamRead:
 
 @router.patch("/teams/{team_id}", response_model=TeamRead)
 def update_team_by_id(
-    team_id: UUID, data: TeamUpdate, db: DbSession, user: CurrentUser
+    team_id: UUID, data: TeamUpdate, db: DbSession, user: CurrentUser, request: Request
 ) -> TeamRead:
-    return service.update_team(db, team_id, user, data)
+    return service.update_team(db, team_id, user, data, request)
+
+
+@router.get("/teams/{team_id}/closing", response_model=ClosingRead)
+def what_closing_takes(team_id: UUID, db: DbSession, user: CurrentUser) -> ClosingRead:
+    """What has to be destroyed, detached or paid before the team can end."""
+    return closing.read(db, team_id, user)
+
+
+@router.post("/teams/{team_id}/close", response_model=Closed)
+def close_team(
+    team_id: UUID, data: TeamClose, db: DbSession, user: SignedInPerson, request: Request
+) -> Closed:
+    """The end of the team for everybody. If there is a last invoice, it has to be paid first."""
+    invoice_id = closing.close(db, team_id, user, data.name, request)
+    return Closed(closed=invoice_id is None, invoice_id=invoice_id)
 
 
 # ───────────────────────── members ─────────────────────────

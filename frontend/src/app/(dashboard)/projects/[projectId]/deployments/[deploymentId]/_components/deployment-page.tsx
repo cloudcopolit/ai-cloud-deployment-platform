@@ -20,6 +20,7 @@ import { DeploymentBadge, ProductionBand } from '@/components/deployments/badges
 import { DecisionPanel, type Decide } from '@/components/deployments/decision-panel'
 import { ReleaseParts } from '@/components/deployments/release-parts'
 import { DeploymentSteps } from '@/components/deployments/steps'
+import { AskAbout } from '@/components/app/ask-about'
 import { WhatToDo } from '@/components/guide/what-to-do'
 import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
@@ -222,7 +223,7 @@ export function DeploymentPageView({
     ))
 
   return (
-    <article className={waits ? 'space-y-6 max-xl:pb-16' : 'space-y-6'}>
+    <article className="space-y-6">
       {d.environment.size === 'production' ? <ProductionBand /> : null}
       <PageHeader
         title={<Title deployment={d} />}
@@ -271,6 +272,7 @@ export function DeploymentPageView({
           )}
           <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
             <WhatToDo code={d.error_code} />
+            <AskAbout question="What happened here, and what can I do?">Ask the assistant</AskAbout>
             <code className="font-mono text-xs text-muted-foreground">{d.error_code}</code>
           </p>
         </div>
@@ -285,10 +287,10 @@ export function DeploymentPageView({
 
       {waits ? (
         // on a phone the decision comes after the danger and before the details
-        <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_23rem] xl:grid-rows-[auto_1fr]">
+        <div className="grid gap-x-10 gap-y-8 wide:grid-cols-[minmax(0,1fr)_23rem] wide:grid-rows-[auto_1fr]">
           <div className="min-w-0 space-y-8">{plan(danger, 1)}</div>
-          <div id="decision" className="scroll-mt-20 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-            <div className="xl:sticky xl:top-20">
+          <div id="decision" className="scroll-mt-20 wide:col-start-2 wide:row-span-2 wide:row-start-1">
+            <div className="wide:sticky wide:top-20">
               <DecisionPanel deployment={d} changes={changes} decide={decide} start={start} />
             </div>
           </div>
@@ -306,7 +308,7 @@ export function DeploymentPageView({
           </div>
         </div>
       ) : (
-        <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_23rem]">
+        <div className="grid gap-x-10 gap-y-8 wide:grid-cols-[minmax(0,1fr)_23rem]">
           <div className="min-w-0 space-y-8">
             <Section id="steps" title="Steps">
               {steps}
@@ -337,10 +339,10 @@ export function DeploymentPageView({
       {waits ? (
         <a
           href="#decision"
-          className="fixed inset-x-0 bottom-0 z-20 flex min-h-12 items-center justify-between gap-3 border-t border-border-strong bg-popover px-4 text-sm font-medium xl:hidden print:hidden"
+          className="sticky bottom-0 z-20 -mx-4 flex min-h-12 items-center justify-between gap-3 border-t border-border-strong bg-popover px-4 text-sm font-medium sm:-mx-6 sm:px-6 wide:hidden print:hidden"
         >
           <span>{countsText(counts)}</span>
-          <span className="inline-flex items-center gap-1 text-primary">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap text-primary">
             To the decision <ArrowDown className="size-4" aria-hidden />
           </span>
         </a>

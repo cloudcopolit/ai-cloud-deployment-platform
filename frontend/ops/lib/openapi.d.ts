@@ -21,6 +21,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ops/v1/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Announcements */
+        get: operations["list_announcements_ops_v1_announcements_get"];
+        put?: never;
+        /** Announce */
+        post: operations["announce_ops_v1_announcements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/v1/announcements/{announcement_id}/say": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say More */
+        post: operations["say_more_ops_v1_announcements__announcement_id__say_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ops/v1/auth/callback": {
         parameters: {
             query?: never;
@@ -66,6 +101,23 @@ export interface paths {
         put?: never;
         /** Logout */
         post: operations["logout_ops_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/v1/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Billing Overview */
+        get: operations["billing_overview_ops_v1_billing_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -140,6 +192,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ops/v1/customers/{team_id}/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Customer Billing */
+        get: operations["customer_billing_ops_v1_customers__team_id__billing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/v1/customers/{team_id}/credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give Credit */
+        post: operations["give_credit_ops_v1_customers__team_id__credit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ops/v1/customers/{team_id}/limits": {
         parameters: {
             query?: never;
@@ -208,6 +294,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ops/v1/customers/{team_id}/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Visit Customer */
+        post: operations["visit_customer_ops_v1_customers__team_id__visit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/v1/invoices/{invoice_id}/more-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** More Time */
+        post: operations["more_time_ops_v1_invoices__invoice_id__more_time_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/v1/invoices/{invoice_id}/take-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take Back */
+        post: operations["take_back_ops_v1_invoices__invoice_id__take_back_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/v1/invoices/{invoice_id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Note Transfer */
+        post: operations["note_transfer_ops_v1_invoices__invoice_id__transfer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ops/v1/log": {
         parameters: {
             query?: never;
@@ -270,6 +424,41 @@ export interface paths {
         get: operations["overview_ops_v1_overview_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/v1/payments/{payment_id}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask Refund */
+        post: operations["ask_refund_ops_v1_payments__payment_id__refund_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/v1/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Prices */
+        get: operations["list_prices_ops_v1_prices_get"];
+        put?: never;
+        /** Propose Prices */
+        post: operations["propose_prices_ops_v1_prices_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -496,6 +685,102 @@ export interface components {
             /** Usd */
             usd: number | null;
         };
+        /** AnnouncementList */
+        AnnouncementList: {
+            /** Parts */
+            parts: components["schemas"]["PartName"][];
+            /** Rows */
+            rows: components["schemas"]["AnnouncementRow"][];
+        };
+        /** AnnouncementMake */
+        AnnouncementMake: {
+            /** Ends At */
+            ends_at?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "INCIDENT" | "MAINTENANCE";
+            /** Parts */
+            parts?: string[];
+            /** Starts At */
+            starts_at?: string | null;
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
+        };
+        /** AnnouncementRow */
+        AnnouncementRow: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Ends At */
+            ends_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "INCIDENT" | "MAINTENANCE";
+            /** Parts */
+            parts: string[];
+            /** Said */
+            said: components["schemas"]["SaidRead"][];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+        };
+        /** AnnouncementSay */
+        AnnouncementSay: {
+            /**
+             * Over
+             * @default false
+             */
+            over: boolean;
+            /** Text */
+            text: string;
+        };
+        /** BillingDetails */
+        BillingDetails: {
+            /** Address */
+            address?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Tax Id */
+            tax_id?: string | null;
+        };
+        /** BillingOverview */
+        BillingOverview: {
+            /** Alone Up To Usd */
+            alone_up_to_usd: number;
+            /** Aws 30 Days Usd */
+            aws_30_days_usd: number;
+            /** Enabled */
+            enabled: boolean;
+            /** Open */
+            open: components["schemas"]["InvoiceRow"][];
+            /** Paid 30 Days */
+            paid_30_days: components["schemas"]["MoneyRow"][];
+            /** Paying Teams */
+            paying_teams: number;
+            /** Refunds */
+            refunds: components["schemas"]["RefundRow"][];
+            /** Unmatched */
+            unmatched: components["schemas"]["EventRow"][];
+        };
         /**
          * ChangeRead
          * @description Something that waits for a second person, or did.
@@ -530,6 +815,53 @@ export interface components {
             status: string;
             /** Text */
             text: string;
+        };
+        /** CreditGive */
+        CreditGive: {
+            /** Amount */
+            amount: number | string;
+            /** Reason */
+            reason: string;
+        };
+        /** CreditRow */
+        CreditRow: {
+            /** Amount */
+            amount: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Reason */
+            reason: string;
+        };
+        /** CustomerBilling */
+        CustomerBilling: {
+            /** Aws Expected Usd */
+            aws_expected_usd: number;
+            /** Aws So Far Usd */
+            aws_so_far_usd: number;
+            /** Credit */
+            credit: number;
+            /** Credits */
+            credits: components["schemas"]["CreditRow"][];
+            /** Currency */
+            currency: string;
+            details: components["schemas"]["BillingDetails"];
+            /** Invoices */
+            invoices: components["schemas"]["InvoiceRow"][];
+            /** Payments */
+            payments: components["schemas"]["PaymentRow"][];
+            /** Plan */
+            plan: string | null;
+            /** Price Version */
+            price_version: number | null;
+            /** This Month */
+            this_month: number;
+            /** Unpaid Since */
+            unpaid_since: string | null;
         };
         /** CustomerConnection */
         CustomerConnection: {
@@ -630,6 +962,8 @@ export interface components {
             paying: boolean;
             /** Plan */
             plan: string | null;
+            /** Support Until */
+            support_until: string | null;
         };
         /** CustomerRow */
         CustomerRow: {
@@ -663,10 +997,79 @@ export interface components {
             /** Agree */
             agree: boolean;
         };
+        /**
+         * EventRow
+         * @description A message of the payment provider that fits no payment of ours.
+         */
+        EventRow: {
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /** Outcome */
+            outcome: string;
+            /** Provider */
+            provider: string;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** InvoiceRow */
+        InvoiceRow: {
+            /** Currency */
+            currency: string;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Issued At
+             * Format: date-time
+             */
+            issued_at: string;
+            /** Late */
+            late: boolean;
+            /** Name */
+            name: string;
+            /** Paid At */
+            paid_at: string | null;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OPEN" | "PAID" | "VOID";
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Team Name */
+            team_name: string;
+            /** Total */
+            total: number;
         };
         /** LimitSet */
         LimitSet: {
@@ -702,6 +1105,20 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** MoneyRow */
+        MoneyRow: {
+            /** Amount */
+            amount: number;
+            /** Currency */
+            currency: string;
+        };
+        /** MoreTime */
+        MoreTime: {
+            /** Days */
+            days: number;
+            /** Reason */
+            reason: string;
+        };
         /**
          * Outcome
          * @description What an action led to: done, or waiting for a second person.
@@ -721,7 +1138,7 @@ export interface components {
             /** Failed 24H */
             failed_24h: number;
             /** Funnel */
-            funnel: components["schemas"]["Step"][];
+            funnel: components["schemas"]["Step-Output"][];
             /** Live Environments */
             live_environments: number;
             /** Managed Monthly Usd */
@@ -730,6 +1147,8 @@ export interface components {
             new_teams_7_days: number;
             /** Queues */
             queues: components["schemas"]["Queue"][];
+            /** Sealed At */
+            sealed_at: string | null;
             /** Servers Offline */
             servers_offline: number;
             /** Servers Online */
@@ -738,6 +1157,151 @@ export interface components {
             switched_off: string[];
             /** Teams */
             teams: number;
+        };
+        /** PartName */
+        PartName: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+        };
+        /** PaymentRow */
+        PaymentRow: {
+            /** Amount */
+            amount: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Invoice Id
+             * Format: uuid
+             */
+            invoice_id: string;
+            /** Provider */
+            provider: string;
+            /** Provider Order */
+            provider_order: string;
+            /** Refunded */
+            refunded: number;
+            /** Settled At */
+            settled_at: string | null;
+            /** Status */
+            status: string;
+        };
+        /** PriceVersionRead */
+        PriceVersionRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Made By */
+            made_by: string | null;
+            /** Note */
+            note: string;
+            /** Number */
+            number: number;
+            /** Plan */
+            plan: string;
+            /** Plan Name */
+            plan_name: string;
+            prices: components["schemas"]["PricesRead"];
+            /** Published At */
+            published_at: string | null;
+            /** Retired At */
+            retired_at: string | null;
+            /** Status */
+            status: string;
+            /** Teams */
+            teams: number;
+            /** Usd Rate */
+            usd_rate: number;
+        };
+        /**
+         * Prices
+         * @description One price list. Everything is per month, in the currency of the version; a part of a month
+         *     costs its part, by days.
+         */
+        Prices: {
+            /** Ai Run */
+            ai_run: number | string;
+            /** Ai Runs Included */
+            ai_runs_included: number;
+            /** Aws Share */
+            aws_share?: components["schemas"]["Step-Input"][];
+            /** Aws Share Limit */
+            aws_share_limit?: number | string | null;
+            /** Environment */
+            environment: number | string;
+            /**
+             * Environments Included
+             * @default 2
+             */
+            environments_included: number;
+            /** Project */
+            project: number | string;
+            /**
+             * Projects At Least
+             * @default 0
+             */
+            projects_at_least: number;
+            /** Server */
+            server: number | string;
+            /**
+             * Usd Rate
+             * @default 1
+             */
+            usd_rate: number | string;
+        };
+        /** PricesPropose */
+        PricesPropose: {
+            /** Currency */
+            currency: string;
+            /**
+             * Plan
+             * @enum {string}
+             */
+            plan: "PRO" | "AGENCY";
+            prices: components["schemas"]["Prices"];
+            /** Reason */
+            reason: string;
+        };
+        /** PricesRead */
+        PricesRead: {
+            /** Ai Run */
+            ai_run: number;
+            /** Ai Runs Included */
+            ai_runs_included: number;
+            /** Aws Share */
+            aws_share: components["schemas"]["ShareStep"][];
+            /** Aws Share Limit */
+            aws_share_limit: number | null;
+            /** Environment */
+            environment: number;
+            /** Environments Included */
+            environments_included: number;
+            /** Project */
+            project: number;
+            /** Projects At Least */
+            projects_at_least: number;
+            /** Server */
+            server: number;
         };
         /** Queue */
         Queue: {
@@ -759,6 +1323,53 @@ export interface components {
         Reasoned: {
             /** Reason */
             reason: string;
+        };
+        /** RefundAsk */
+        RefundAsk: {
+            /** Amount */
+            amount: number | string;
+            /** Reason */
+            reason: string;
+        };
+        /** RefundRow */
+        RefundRow: {
+            /** Amount */
+            amount: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Error */
+            error: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+            /** Status */
+            status: string;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Team Name */
+            team_name: string;
+        };
+        /** SaidRead */
+        SaidRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Text */
+            text: string;
         };
         /** ServerRow */
         ServerRow: {
@@ -786,6 +1397,13 @@ export interface components {
              * Format: uuid
              */
             team_id: string;
+        };
+        /** ShareStep */
+        ShareStep: {
+            /** Percent */
+            percent: number;
+            /** Up To Usd */
+            up_to_usd: number | null;
         };
         /** StaffAdd */
         StaffAdd: {
@@ -870,8 +1488,18 @@ export interface components {
             /** Signed In At */
             signed_in_at: string | null;
         };
+        /**
+         * Step
+         * @description A part of what a month costs at AWS, and our share of that part.
+         */
+        "Step-Input": {
+            /** Percent */
+            percent: number | string;
+            /** Up To Usd */
+            up_to_usd: number | string | null;
+        };
         /** Step */
-        Step: {
+        "Step-Output": {
             /** Name */
             name: string;
             /** Teams */
@@ -923,6 +1551,13 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** TransferNote */
+        TransferNote: {
+            /** Reason */
+            reason: string;
+            /** Reference */
+            reference: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -935,6 +1570,14 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * VisitStarted
+         * @description An address that opens the customer's pages once, within a minute.
+         */
+        VisitStarted: {
+            /** Url */
+            url: string;
         };
         /** WorkRead */
         WorkRead: {
@@ -1065,6 +1708,90 @@ export interface operations {
             };
         };
     };
+    list_announcements_ops_v1_announcements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementList"];
+                };
+            };
+        };
+    };
+    announce_ops_v1_announcements_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementMake"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    say_more_ops_v1_announcements__announcement_id__say_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementSay"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     callback_ops_v1_auth_callback_get: {
         parameters: {
             query?: {
@@ -1132,6 +1859,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    billing_overview_ops_v1_billing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingOverview"];
+                };
             };
         };
     };
@@ -1238,6 +1985,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CustomerRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    customer_billing_ops_v1_customers__team_id__billing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerBilling"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    give_credit_ops_v1_customers__team_id__credit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditGive"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
                 };
             };
             /** @description Validation Error */
@@ -1386,6 +2199,144 @@ export interface operations {
             };
         };
     };
+    visit_customer_ops_v1_customers__team_id__visit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reasoned"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    more_time_ops_v1_invoices__invoice_id__more_time_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoreTime"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_back_ops_v1_invoices__invoice_id__take_back_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reasoned"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    note_transfer_ops_v1_invoices__invoice_id__transfer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferNote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_log_ops_v1_log_get: {
         parameters: {
             query?: {
@@ -1474,6 +2425,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+        };
+    };
+    ask_refund_ops_v1_payments__payment_id__refund_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_prices_ops_v1_prices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceVersionRead"][];
+                };
+            };
+        };
+    };
+    propose_prices_ops_v1_prices_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PricesPropose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Outcome"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

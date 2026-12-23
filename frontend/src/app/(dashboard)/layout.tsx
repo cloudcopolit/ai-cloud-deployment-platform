@@ -1,4 +1,5 @@
 import { cache, Suspense } from 'react'
+import Link from 'next/link'
 
 import { SessionDialog } from '@/components/app/session-dialog'
 import { Notice } from '@/components/app/states'
@@ -7,11 +8,15 @@ import { ClockProvider } from '@/components/app/time'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProjectSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
+import { may } from '@/lib/permissions'
 import { getTeams, signedIn } from '@/lib/session'
+import { statusForPages, worthALine } from '@/lib/status'
+import { Ask } from './_components/ask'
 import { Breadcrumb } from './_components/breadcrumb'
 import { GoTo } from './_components/go-to'
 import { MobileMenu, Sidebar, type NavigationData } from './_components/navigation'
 import { PendingInvitation } from './_components/pending-invitation'
+import { VisitLine } from './_components/visit-line'
 
 // a customer's pages are never for search engines
 export const metadata = { robots: { index: false, follow: false } }
@@ -25,7 +30,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         Skip to the content
       </a>
-      <div className="flex min-h-svh bg-background text-foreground">
+      <Suspense fallback={null}>
+        <Visit />
+      </Suspense>
+      <div className="flex min-h-svh bg-background text-foreground xl:in-[[data-ask]]:pe-[26rem]">
         <Suspense fallback={<SidebarSkeleton />}>
           <SideNavigation />
         </Suspense>
@@ -34,14 +42,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Suspense fallback={<div className="flex-1" />}>
               <TopNavigation />
             </Suspense>
-            <ThemeToggle />
+            <div className="max-sm:hidden">
+              <ThemeToggle />
+            </div>
           </header>
           <main
             id="main"
             tabIndex={-1}
-            className="mx-auto w-full max-w-[84rem] flex-1 space-y-8 px-4 py-6 outline-none sm:px-6 lg:px-8"
+            className="@container/page mx-auto w-full max-w-[84rem] flex-1 space-y-8 px-4 py-6 outline-none sm:px-6 lg:px-8"
           >
             <PendingInvitation />
+            <Suspense fallback={null}>
+              <Announced />
+            </Suspense>
             <Suspense fallback={null}>
               <PausedTeams />
             </Suspense>
@@ -53,17 +66,52 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   )
 }
 
+/** Somebody of CloudPilot looks at the team of a customer who allowed it. */
+async function Visit() {
+  const { user } = await navigation()
+  if (!user?.support) return null
+  const teams = await getTeams()
+  return <VisitLine team={(teams.ok && teams.data[0]?.name) || 'a team'} until={user.support.until} />
+}
+
+/** What goes on at CloudPilot itself, so that nobody looks for the fault in their own code. */
+async function Announced() {
+  const status = await statusForPages()
+  if (!status) return null
+  return worthALine(status, new Date().getTime()).map((one) => (
+    <Notice key={one.id} tone={one.kind === 'INCIDENT' ? 'warning' : 'info'} title={one.title}>
+      {one.said.at(-1)?.text}{' '}
+      <Link href="/status" className="text-foreground underline underline-offset-4">
+        Status of CloudPilot
+      </Link>
+    </Notice>
+  ))
+}
+
 /** CloudPilot's staff stopped new work of a team: its members learn that, and why, on every page. */
 async function PausedTeams() {
   const teams = await getTeams()
   if (!teams.ok) return null
   return teams.data
     .filter((team) => team.paused_reason)
-    .map((team) => (
-      <Notice key={team.id} tone="warning" title={`CloudPilot paused new work of ${team.name}`}>
-        {team.paused_reason} What runs keeps running, and you can still remove it.
-      </Notice>
-    ))
+    .map((team) =>
+      team.unpaid ? (
+        <Notice key={team.id} tone="warning" title={`New work of ${team.name} waits for a payment`}>
+          {team.paused_reason}{' '}
+          {may(team, 'billing') ? (
+            <Link href={`/team/${team.id}?tab=billing`} className="text-foreground underline underline-offset-4">
+              Look at the invoice
+            </Link>
+          ) : (
+            'An owner of the team can pay it.'
+          )}
+        </Notice>
+      ) : (
+        <Notice key={team.id} tone="warning" title={`CloudPilot paused new work of ${team.name}`}>
+          {team.paused_reason} What runs keeps running, and you can still remove it.
+        </Notice>
+      )
+    )
 }
 
 const navigation = cache(async (): Promise<NavigationData> => {
@@ -84,7 +132,7 @@ async function SideNavigation() {
   return (
     <>
       <Sidebar {...data} />
-      {data.user ? <SessionDialog userId={data.user.id} /> : null}
+      {data.user && !data.user.support ? <SessionDialog userId={data.user.id} /> : null}
     </>
   )
 }
@@ -96,6 +144,7 @@ async function TopNavigation() {
       <MobileMenu {...data} />
       <Breadcrumb projects={data.projects} />
       <GoTo teams={data.teams} projects={data.projects} />
+      <Ask teams={data.teams} projects={data.projects} />
     </>
   )
 }

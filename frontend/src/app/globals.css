@@ -3,6 +3,8 @@
 @import 'shadcn/tailwind.css';
 
 @custom-variant dark (&:is(.dark *));
+/* The page has room for two columns. The assistant beside it takes some, so the window does not say. */
+@custom-variant wide (@container page (min-width: 60rem));
 
 @theme inline {
   --color-background: var(--background);

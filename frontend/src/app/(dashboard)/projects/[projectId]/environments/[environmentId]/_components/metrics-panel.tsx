@@ -95,7 +95,7 @@ export function MetricsPanel({ environment }: { environment: Environment }) {
         <div aria-busy={busy} className={cn('space-y-5 transition-opacity', busy && 'opacity-60')}>
           {found.map((group) => (
             <Panel key={group.of} title={group.title}>
-              <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
+              <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 wide:grid-cols-3">
                 {group.series.map((series) => (
                   <LineChart
                     key={series.name}

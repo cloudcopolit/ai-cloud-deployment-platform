@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -70,6 +71,10 @@ class Settings(BaseSettings):
     cloudpilot_aws_region: str = "us-east-1"
     cloudpilot_aws_endpoint_url: str | None = None  # LocalStack in tests; empty = real AWS
 
+    # Bucket in our own account, with object lock, that gets the ends of all activity logs once a
+    # day (ADR-074). Empty: nothing is sealed.
+    seals_bucket: str | None = None
+
     # Published copy of the onboarding template (an S3 https URL); without it the setup page
     # offers the command line only (ADR-040)
     onboarding_template_url: str | None = None
@@ -106,6 +111,22 @@ class Settings(BaseSettings):
     slack_client_id: str | None = None
     slack_client_secret: str | None = None
 
+    # Billing (ADR-071, ADR-072). Off: no plan can be chosen, no invoice is written, and nobody is
+    # stopped by the limits that only make sense when there is a plan with more.
+    billing_enabled: bool = False
+    billing_seller: str = ""  # who writes the invoices: name, address, tax number
+    billing_tax_percent: Decimal = Field(Decimal(0), ge=0, le=100)
+    billing_bank_details: str = ""  # shown on open invoices; empty: no bank transfers
+    # what one person of the staff may give back or give away alone, in dollars
+    billing_alone_up_to_usd: Decimal = Field(Decimal(100), ge=0)
+    # The payment page (Paymob). Needed by the API, and the secret key by the worker for refunds.
+    paymob_url: str = "https://accept.paymob.com"  # it differs per country
+    paymob_public_key: str | None = None
+    paymob_secret_key: str | None = None
+    paymob_hmac_secret: str | None = None
+    paymob_integrations: str = ""  # ids of the ways to pay, comma-separated
+    paymob_currency: str = "EGP"  # of these integrations; only invoices in it are paid there
+
     # Rate limits (ADR-031)
     rate_limit_enabled: bool = True
     rate_limit_ip_per_minute: int = Field(120, ge=1)
@@ -139,6 +160,8 @@ class Settings(BaseSettings):
     # configured provider instead of failing the whole step (ADR-022).
     llm_fallback_on_invalid_output: bool = True
     llm_max_tokens_per_job: int = Field(60_000, ge=0)
+    # questions to the assistant that one team may ask in 24 hours (ADR-067)
+    assistant_questions_per_day: int = Field(50, ge=0)
 
     @field_validator("database_url", "ops_database_url")
     @classmethod

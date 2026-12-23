@@ -19,9 +19,10 @@ def test_seed_creates_reference_and_development_data(db_session: Session) -> Non
     plans = seed_reference_data(db_session)
     seed_dev_data(db_session, plans)
 
-    assert set(plans) == {"FREE", "STANDARD"}
+    assert set(plans) == {"FREE", "PRO", "AGENCY"}
     seeded = {
-        "plans": 2,
+        "plans": 3,
+        "price_versions": 3,
         "teams": 1,
         "users": 3,
         "projects": 1,
@@ -44,4 +45,4 @@ def test_seed_is_idempotent(db_session: Session) -> None:
     seed_dev_data(db_session, seed_reference_data(db_session))
 
     assert _row_counts(db_session) == first
-    assert db_session.scalar(select(func.count()).select_from(Plan)) == 2
+    assert db_session.scalar(select(func.count()).select_from(Plan)) == 3

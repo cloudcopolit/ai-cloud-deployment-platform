@@ -7,6 +7,8 @@ const LINKS = [
   { href: '/guide', label: 'Guide' },
   { href: '/guide/start', label: 'First steps' },
   { href: '/guide/servers', label: 'Your own server' },
+  { href: '/prices', label: 'Prices' },
+  { href: '/status', label: 'Status' },
   { href: '/privacy', label: 'Privacy policy' },
   { href: '/terms', label: 'Terms of service' }
 ]

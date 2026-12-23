@@ -2,6 +2,13 @@
 
 # API endpoints
 
+## advice
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/environments/{environment_id}/advice` | AdviceRequest | Whether it is too small, too large, or runs for nobody, from a week of its numbers. |
+| POST | `/environments/{environment_id}/advice/use` | AdviceUse | Change the settings and make a plan, which waits for approval. |
+
 ## agent
 
 | Method | Path | Body | What it does |
@@ -52,6 +59,17 @@
 | GET | `/architectures/{architecture_id}/versions/{version_number}/template` |  | Get Architecture Template Endpoint |
 | GET | `/projects/{project_id}/architectures` |  | Get Project Architectures |
 
+## assistant
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/assistant/questions` | AskRequest | Ask |
+| GET | `/assistant/questions/{question_id}` |  | Ask every second or two until the status is DONE or FAILED. When it is LOOKING, call ``go-on``. |
+| POST | `/assistant/questions/{question_id}/go-on` |  | Look at what the assistant asks for, with the rights of the person who asked. Only their page calls this, so nothing is looked at when nobody waits. |
+| POST | `/assistant/questions/{question_id}/plan` |  | Make a plan from what the assistant suggests. It waits for approval like every other. |
+| GET | `/assistant/questions/{question_id}/thread` |  | This question and the ones it belongs to, oldest first. |
+| DELETE | `/assistant/questions/{question_id}/thread` |  | Forget Thread |
+
 ## audit
 
 | Method | Path | Body | What it does |
@@ -86,6 +104,21 @@
 | POST | `/teams/{team_id}/aws-accounts` | AWSAccountConnectRequest | Connect Aws Account To Team |
 | GET | `/teams/{team_id}/aws-accounts` |  | Get Team Aws Accounts |
 
+## billing
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| PUT | `/aws-accounts/{account_id}/costs` | ReadCosts | Read Costs |
+| GET | `/invoices/{invoice_id}` |  | Read Invoice |
+| POST | `/invoices/{invoice_id}/pay` |  | The address of the payment provider's page for this invoice. |
+| GET | `/plans` |  | What CloudPilot costs. Open to everybody. |
+| GET | `/plans/estimate` |  | A whole month with this much, in every plan, counted like an invoice. |
+| GET | `/teams/{team_id}/billing` |  | The plan, this month until now, the limits the team set, and its invoices. |
+| PUT | `/teams/{team_id}/billing/details` | BillingDetails | Set Details |
+| PUT | `/teams/{team_id}/billing/limits` | SpendingLimits | Set Limits |
+| PUT | `/teams/{team_id}/plan` | PlanChoice | From today on. It is refused while more runs than the plan holds: nothing that runs is ever stopped by a plan. |
+| POST | `/webhooks/payments/{name}` |  | What came of a payment. Only a message with the provider's signature counts. |
+
 ## delivery
 
 | Method | Path | Body | What it does |
@@ -117,6 +150,8 @@
 | GET | `/environments/{environment_id}` |  | Get Environment |
 | PATCH | `/environments/{environment_id}` | EnvironmentUpdateRequest | Partial change of the settings. It reaches AWS with the next approved deployment. |
 | DELETE | `/environments/{environment_id}` |  | Archive Environment |
+| POST | `/environments/{environment_id}/attach` |  | Attach Environment |
+| POST | `/environments/{environment_id}/detach` | DetachRequest | It goes on running, and CloudPilot no longer looks after it or charges for it. |
 | GET | `/environments/{environment_id}/domain` |  | Read Domain |
 | POST | `/environments/{environment_id}/domain` | DomainRequest | Set Domain |
 | DELETE | `/environments/{environment_id}/domain` |  | Remove Domain |
@@ -124,6 +159,7 @@
 | POST | `/environments/{environment_id}/estimate` | EstimateRequest | Price of a change of the settings; nothing is saved. |
 | GET | `/environments/{environment_id}/variables` |  | Read Variables |
 | PUT | `/environments/{environment_id}/variables` | VariablesUpdateRequest | Secret values go straight to the customer's AWS Secrets Manager; only names are stored. |
+| GET | `/projects/{project_id}/detached` |  | List Detached |
 | GET | `/projects/{project_id}/environment-sizes` |  | List Sizes |
 | GET | `/projects/{project_id}/environments` |  | List Environments |
 | POST | `/projects/{project_id}/environments` | EnvironmentCreateRequest | Create Environment |
@@ -156,6 +192,25 @@
 | Method | Path | Body | What it does |
 |---|---|---|---|
 | GET | `/overview` |  | What waits for a decision, what needs a look, and how every environment is doing. |
+
+## pipelines
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/environments/{environment_id}/pipelines` |  | Read Pipelines |
+| POST | `/environments/{environment_id}/pipelines` | TrustCreate | Trust Pipeline |
+| DELETE | `/environments/{environment_id}/pipelines/{trust_id}` |  | Remove Pipeline |
+| POST | `/pipelines/sign-in` | PipelineSignIn | A run on GitHub Actions shows who it is and gets a key for one environment and one hour. Authenticated by GitHub's signature, not by a session. |
+
+## previews
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/environments/{environment_id}/end` |  | Remove the copy for a pull request now, with everything in it. |
+| POST | `/environments/{environment_id}/keep` |  | The copy for a pull request stays a few days longer. |
+| GET | `/environments/{environment_id}/previews` |  | The rule for copies of this environment, and the ones that exist. |
+| PUT | `/environments/{environment_id}/previews` | PreviewRule | Set Previews |
+| GET | `/projects/{project_id}/previews` |  | List Previews |
 
 ## projects
 
@@ -192,6 +247,22 @@
 | GET | `/teams/{team_id}/servers` |  | List Servers |
 | POST | `/teams/{team_id}/servers` | ServerCreate | The answer holds the command to run on the server. It is shown once. |
 
+## status
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/status` |  | How CloudPilot itself is doing. Open to everybody. |
+
+## support
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/support/enter` | DoorKey | Staff come in with a key that the console gave them for one minute. |
+| POST | `/support/leave` |  | Leave |
+| GET | `/teams/{team_id}/support` |  | Read Support |
+| PUT | `/teams/{team_id}/support` | ConsentGive | CloudPilot's staff may look at the team's pages for so many hours, and change nothing. |
+| DELETE | `/teams/{team_id}/support` |  | End Support |
+
 ## teams
 
 | Method | Path | Body | What it does |
@@ -202,6 +273,8 @@
 | POST | `/teams` | TeamCreate | Create New Team |
 | GET | `/teams/{team_id}` |  | Get Team By Id |
 | PATCH | `/teams/{team_id}` | TeamUpdate | Update Team By Id |
+| POST | `/teams/{team_id}/close` | TeamClose | The end of the team for everybody. If there is a last invoice, it has to be paid first. |
+| GET | `/teams/{team_id}/closing` |  | What has to be destroyed, detached or paid before the team can end. |
 | GET | `/teams/{team_id}/exceptions` |  | Members with another role in one project or environment. |
 | POST | `/teams/{team_id}/exceptions` | ExceptionCreate | Add Role Exception |
 | DELETE | `/teams/{team_id}/exceptions/{exception_id}` |  | Remove Role Exception |
@@ -225,3 +298,13 @@
 | Method | Path | Body | What it does |
 |---|---|---|---|
 | POST | `/webhooks/github` |  | Authenticated by HMAC signature, not by cookie (exempt from the Origin check). |
+
+## working hours
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/environments/{environment_id}/awake` | AwakeRequest | Start it now, or keep it on, for some hours. |
+| DELETE | `/environments/{environment_id}/awake` |  | Back To The Rule |
+| GET | `/environments/{environment_id}/hours` |  | Read Hours |
+| PUT | `/environments/{environment_id}/hours` | WorkingHours | Set Hours |
+| POST | `/environments/{environment_id}/hours/estimate` | WorkingHours | What this rule would save. Nothing is stored. |

@@ -48,7 +48,7 @@ Where your team turned alerts on, we open the application from outside once a mi
     {
       anchor: 'messages',
       heading: 'Messages',
-      text: `CloudPilot writes to you about your applications only if you or your team turned it on, and never to advertise. A message names the project and the environment and says what happened. The address of a Slack channel or a webhook is a key, so we keep it encrypted, and forget it when you remove the channel.`
+      text: `CloudPilot writes to you about your applications only if you or your team turned it on, and never to advertise. A message names the project and the environment and says what happened. If your team has a plan that costs something, its owners and the people who may pay get an e-mail about each invoice. The address of a Slack channel or a webhook is a key, so we keep it encrypted, and forget it when you remove the channel.`
     },
     {
       anchor: 'use',
@@ -57,12 +57,16 @@ Where your team turned alerts on, we open the application from outside once a mi
 
 Our servers also write a technical log of requests: address, page, time and result. It never contains cookies, keys or what you typed.
 
-Staff of CloudPilot can see your team, its deployments and their errors when they help you or repair something. They cannot see your source, your secrets or your reports, and every look at your team is recorded.`
+Staff of CloudPilot can see your team, its deployments and their errors when they help you or repair something. They cannot see your source, your secrets or your reports, and every look at your team is recorded.
+
+They can open the pages of your team only while one of its owners allows it, for three days at most, and change nothing there. The owner gets an e-mail with the name and the reason of every visit.`
     },
     {
       anchor: 'ai',
       heading: 'Language models',
       text: `To understand an unusual project and to explain a design, CloudPilot sends short excerpts of configuration files and the facts it found to a language model. Anything that looks like a secret is removed first. We count how many words were sent, and do not keep them.
+
+If an admin of your team turned the assistant on and you ask it something, your question goes to the model too, with what the assistant looked at to answer it: settings, deployments, alerts, metrics and passages of the guide. Lines of your application's log, which can hold data of your visitors, go there only from environments where an admin allowed that. What was looked at is deleted with the answer, after half an hour at the latest. The question and the answer stay for you alone.
 
 The model is Claude, by Anthropic. Under its business terms Anthropic does not train models with this data and deletes it within 30 days, unless its rules were broken or a law demands otherwise. CloudPilot does not train models with your data either.
 
@@ -79,7 +83,7 @@ A model never decides anything: it cannot change your infrastructure, and a pers
       text: `- **Amazon Web Services** hosts CloudPilot, in Frankfurt, Germany.
 - **GitHub** tells us who you are and gives us your repositories, within the limits you set there.
 - **Google** tells us who you are, if you sign in with it.
-- **Anthropic** receives the excerpts described above, in the United States.
+- **Anthropic** receives the excerpts and questions described above, in the United States.
 - **[e-mail provider]** delivers our messages and sees your e-mail address and their text.
 - **Slack**, or the service behind a webhook, receives the messages your team wants to have there.
 - **[payment provider]** receives what is needed for a payment. We never see the number of your card.
@@ -103,7 +107,10 @@ We sell nothing to anybody. We hand data to authorities only when a law obliges 
 - Technical log of requests: 30 days.
 - Lines of an application's log on its way from your server to the page you opened: five minutes at most. Logs and metrics otherwise stay where the application runs.
 - How much a language model was used: 400 days.
-- Projects, designs, deployments and the activity log: as long as the team exists.
+- Questions to the assistant and its answers: 30 days, or until you delete them or close your account.
+- Projects, designs, deployments and the list of visits by our support: 30 days after the team was closed.
+- The activity log of a team, with the names of its projects and environments: it proves who approved what, and stays after the team was closed.
+- Invoices, what they were calculated from, and payments: as long as tax law asks for them. [Number of years, to be completed by the accountant.]
 - Copies for emergencies: 14 days longer than the original.`
     },
     {
@@ -111,7 +118,9 @@ We sell nothing to anybody. We hand data to authorities only when a law obliges 
       heading: 'Closing your account',
       text: `You can close your account yourself on the page [Your account](/account). Your name, e-mail address, picture and login are deleted at once and your sessions and tokens stop working. What you did stays in the log of your teams, as the act of a closed account.
 
-If you were the only member of a team, it is closed too: CloudPilot loses its access to your AWS account and servers. Applications must be destroyed first, because nobody could do it for you afterwards.`
+If you were the only member of a team, it is closed too: CloudPilot loses its access to your AWS account and servers. Applications must be destroyed or detached first, because nobody could do it for you afterwards.
+
+An owner can also close a team while others are in it. Everybody loses access at once.`
     },
     {
       anchor: 'rights',

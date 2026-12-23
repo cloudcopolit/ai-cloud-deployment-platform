@@ -30,10 +30,11 @@ func readOutline(t *testing.T) outline {
 func TestTypesMatchTheAPI(t *testing.T) {
 	schemas := readOutline(t).Schemas
 	for schema, value := range map[string]any{
-		"UserRead":              User{},
+		"Me":                    User{},
 		"ProjectRead":           Project{},
 		"EnvironmentRead":       Environment{},
 		"DeliveryRead":          Delivery{},
+		"PipelineSignedIn":      PipelineSignedIn{},
 		"DeliveryCheck":         Check{},
 		"DeploymentRead":        Deployment{},
 		"DeploymentStepRead":    Step{},

@@ -9,7 +9,9 @@ import { CopyButton } from '@/components/app/copy-button'
 import { Field } from '@/components/app/field'
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
+import { Time } from '@/components/app/time'
 import { EnvironmentBadge } from '@/components/deployments/badges'
+import { PreviewActions } from '@/components/deployments/preview-list'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Select } from '@/components/ui/select'
@@ -85,6 +87,7 @@ export function EnvironmentHeader({
   /** a release exists that new code can follow */
   followsCode: boolean
 }) {
+  const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const candidates = rollbackCandidates(deployments, e)
@@ -133,7 +136,11 @@ export function EnvironmentHeader({
           )
         }
         actions={
-          may(e, 'deploy') ? (
+          e.preview ? (
+            may(e, 'deploy') ? (
+              <PreviewActions environmentId={e.id} name={e.name} onChange={() => router.refresh()} />
+            ) : null
+          ) : may(e, 'deploy') ? (
             <>
               {e.has_infrastructure && candidates.length ? <GoBack environment={e} candidates={candidates} /> : null}
               {followsCode ? (
@@ -149,6 +156,12 @@ export function EnvironmentHeader({
           ) : null
         }
       />
+      {e.preview ? (
+        <p className="text-sm text-muted-foreground">
+          The copy for pull request {e.preview.number}: <span dir="auto">{e.preview.title}</span>. It takes its variables from the
+          environment it was made from, and goes away <Time at={e.expires_at ?? null} show="exact" />.
+        </p>
+      ) : null}
       {failure ? <ErrorState failure={failure} /> : null}
     </>
   )

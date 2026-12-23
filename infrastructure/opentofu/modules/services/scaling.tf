@@ -14,6 +14,11 @@ resource "aws_appautoscaling_target" "this" {
   resource_id        = "service/${aws_ecs_cluster.this.name}/${aws_ecs_service.this[each.key].name}"
   min_capacity       = each.value.min_tasks
   max_capacity       = each.value.max_tasks
+
+  # outside of the environment's working hours CloudPilot's runner suspends it
+  lifecycle {
+    ignore_changes = [suspended_state]
+  }
 }
 
 resource "aws_appautoscaling_policy" "this" {

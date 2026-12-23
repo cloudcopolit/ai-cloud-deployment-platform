@@ -24,6 +24,9 @@ _PREFIX = {
     "service-quotas": "servicequotas",
 }
 _ACTIONS = {
+    ("rds", "describe_db_instances"): "rds:DescribeDBInstances",
+    ("rds", "start_db_instance"): "rds:StartDBInstance",
+    ("rds", "stop_db_instance"): "rds:StopDBInstance",
     ("s3", "head_bucket"): "s3:ListBucket",
     ("s3", "upload_file"): "s3:PutObject",
     ("s3", "download_file"): "s3:GetObject",
@@ -75,12 +78,15 @@ class FakeAWS:
         self.rollout = "COMPLETED"
         self.enforce_external_id = True
         self.bucket_ok = True
-        self.onboarding_version = "3"
+        self.onboarding_version = "4"
         self.fail: dict[str, str] = {}  # action -> error code
         self.unhealthy: set[str] = set()  # services whose new version never works
         self.services: dict[str, dict[str, Any]] = {}  # ECS
+        self.databases: dict[str, str] = {}  # name -> state
+        self.suspended: dict[str, bool] = {}  # scalable target -> whether scaling sleeps
         self.networks, self.network_quota = 1, 5
         self.said: list[tuple[float, str, str]] = []  # when, stream, text of a log line
+        self.costs: dict[tuple[str, str], float] = {}  # (day, value of our tag) -> dollars
         self.numbers: dict[str, list[tuple[datetime, float]]] = {}  # metric -> its points
 
     def service_named(self, name: str) -> dict[str, Any]:
@@ -205,6 +211,26 @@ class FakeClient:
 
     def _sts__get_caller_identity(self, aws: FakeAWS) -> dict[str, str]:
         return {"Account": ACCOUNT, "Arn": f"arn:aws:sts::{ACCOUNT}:assumed-role/cloudpilot/x"}
+
+    # ───────────── cost explorer
+    def _ce__get_cost_and_usage(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        assert self._region == "us-east-1"
+        period, [group] = kw["TimePeriod"], kw["GroupBy"]
+        days: dict[str, list[dict[str, Any]]] = {}
+        for (day, value), usd in aws.costs.items():
+            if period["Start"] <= day < period["End"]:
+                amount = {"Amount": str(usd), "Unit": "USD"}
+                key = f"{group['Key']}${value}"
+                days.setdefault(day, []).append(
+                    {"Keys": [key], "Metrics": {"UnblendedCost": amount}}
+                )
+        found = [
+            {"TimePeriod": {"Start": day}, "Groups": groups} for day, groups in sorted(days.items())
+        ]
+        # one day on each page
+        at = int(kw.get("NextPageToken", 0))
+        more = {"NextPageToken": str(at + 1)} if at + 1 < len(found) else {}
+        return {"ResultsByTime": found[at : at + 1], **more}
 
     # ───────────── s3
     def _s3__head_bucket(self, aws: FakeAWS, Bucket: str) -> None:
@@ -446,6 +472,9 @@ class FakeClient:
 
     def _ecs__update_service(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
         service = aws.service_named(kw["service"])
+        if "taskDefinition" not in kw:  # only another number of copies
+            service["desiredCount"] = kw["desiredCount"]
+            return {"service": service}
         old = [{**d, "status": "ACTIVE"} for d in service["deployments"]]
         ours = {"id": f"ecs-{aws.next_id()}", "status": "PRIMARY", "rolloutState": "IN_PROGRESS"}
         service |= {
@@ -467,8 +496,30 @@ class FakeClient:
             if newest["rolloutState"] == "IN_PROGRESS":
                 newest["rolloutState"] = "FAILED" if name in aws.unhealthy else aws.rollout
                 service["runningCount"] = service["desiredCount"]
+            if name not in aws.unhealthy:
+                service["runningCount"] = service["desiredCount"]
             found.append(json.loads(json.dumps(service)))  # AWS answers with a copy
         return {"services": found}
+
+    # ───────────── what sleeps outside of working hours
+    def _application_autoscaling__register_scalable_target(self, aws: FakeAWS, **kw: Any) -> None:
+        aws.suspended[kw["ResourceId"]] = all(kw["SuspendedState"].values())
+
+    def _rds__describe_db_instances(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        state = aws.databases.get(kw["DBInstanceIdentifier"])
+        if state is None:
+            return self._exists(aws, **kw)
+        return {"DBInstances": [{"DBInstanceStatus": state}]}
+
+    def _rds__stop_db_instance(self, aws: FakeAWS, DBInstanceIdentifier: str) -> None:
+        if aws.databases[DBInstanceIdentifier] != "available":
+            raise aws_error("InvalidDBInstanceState")
+        aws.databases[DBInstanceIdentifier] = "stopping"
+
+    def _rds__start_db_instance(self, aws: FakeAWS, DBInstanceIdentifier: str) -> None:
+        if aws.databases[DBInstanceIdentifier] != "stopped":
+            raise aws_error("InvalidDBInstanceState")
+        aws.databases[DBInstanceIdentifier] = "starting"
 
     def _ecs__describe_clusters(self, aws: FakeAWS, clusters: list[str]) -> dict[str, Any]:
         return {"clusters": [{"status": "ACTIVE" if clusters[0] in aws.live else "INACTIVE"}]}

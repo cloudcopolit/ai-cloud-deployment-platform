@@ -77,10 +77,12 @@ def claim(
     """Atomically take the oldest waiting job of these kinds. Returns (id, action)."""
     job = db.scalar(
         select(Deployment)
+        .join(Environment, Environment.id == Deployment.environment_id)
         .where(Deployment.status.in_(list(jobs)))
-        .order_by(Deployment.created_at, Deployment.id)
+        # copies for pull requests wait until nothing else does
+        .order_by(Environment.preview_of_id.is_not(None), Deployment.created_at, Deployment.id)
         .limit(1)
-        .with_for_update(skip_locked=True)
+        .with_for_update(skip_locked=True, of=Deployment)
     )
     if job is None:
         db.rollback()

@@ -53,7 +53,7 @@ Every module has the same four files: `router.py`, `schemas.py`, `service.py`, `
 |---|---|---|---|
 | **auth** ✅ | `users` | GitHub OAuth, sessions, `/auth/me`, **create personal team on first login** 📋 | integrations.github |
 | **teams** ✅ | `teams`, `team_members` | list/rename team, invite/remove members, change role, protect "last OWNER" | auth, billing |
-| **billing** 📋 | `plans`, `subscriptions` | current plan, limit checks (`max_projects`, `max_team_members`, `max_deployments_per_month`) | teams |
+| **billing** ✅ | `price_versions`, `usage_days`, `invoices`, `payments`, … | prices, days of use, invoices, payments, budgets ([ADR-071](12-decisions-adr.md), [ADR-072](12-decisions-adr.md)) | teams |
 | **projects** ✅ | `projects` | CRUD, **archive** (not delete), quota enforcement | teams, billing |
 | **repositories** ✅ | `repositories`, `branches`, `commits` | GitHub App install, connect repo, choose deployment branch (exactly one), webhook → commit records | projects, integrations.github_app |
 | **analysis** ✅ | `repository_analyses`, `services`, `agent_runs`, `agent_tasks` | create analysis job (202), job status, results, re-run | repositories, jobs, AI layer |

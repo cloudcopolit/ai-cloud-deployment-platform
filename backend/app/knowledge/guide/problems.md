@@ -3,6 +3,10 @@ title: When something goes wrong
 summary: What each error means and what to do about it.
 ---
 
+## Is something wrong with CloudPilot itself?
+
+The [status page](/status) says how each part of CloudPilot is doing, what we are working on and what is planned. While something goes on, a line on top of every page says so. Your applications do not depend on it: they run in your AWS account or on your server, and go on when CloudPilot does not answer.
+
 ## REPOSITORY_NOT_FOUND: GitHub does not show the repository
 
 It was renamed, deleted, or it is private and CloudPilot has no access. Install the CloudPilot GitHub App on it, or connect it again under its new name.
@@ -86,6 +90,10 @@ It ended, or the plan is not the one that was approved. Deploy again and approve
 ## PLAN_HASH_MISMATCH: the stored plan is another one
 
 Nothing was applied. This should not happen: somebody changed the file in the bucket. Look into CloudTrail, then deploy again.
+
+## ENVIRONMENT_ASLEEP: it was outside of its working hours
+
+A release starts an environment that sleeps, and waits up to 25 minutes for its database. This time the database did not start. Nothing was changed. Look at it in the RDS console of your account: a backup or maintenance may still run. Then deploy again.
 
 ## APPLY_FAILED: AWS refused a change
 

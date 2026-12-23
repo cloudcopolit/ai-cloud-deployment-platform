@@ -83,7 +83,9 @@ class StaffChange(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "staff_changes"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('MAKE_SUPERADMIN','PAUSE_PAYING_TEAM')", name="ck_staff_changes_kind"
+            "kind IN ('MAKE_SUPERADMIN','PAUSE_PAYING_TEAM','PUBLISH_PRICES','REFUND',"
+            "'GIVE_CREDIT','NOTE_BANK_TRANSFER','TAKE_BACK_INVOICE')",
+            name="ck_staff_changes_kind",
         ),
         CheckConstraint(
             "status IN ('WAITING','DONE','REFUSED','EXPIRED')", name="ck_staff_changes_status"

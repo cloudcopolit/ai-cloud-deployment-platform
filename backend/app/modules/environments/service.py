@@ -35,6 +35,7 @@ from app.modules.environments.lookup import (
     environment_for,
     in_progress,
     live_deployment,
+    not_a_copy,
     record,
 )
 from app.modules.environments.schemas import (
@@ -53,8 +54,11 @@ from app.modules.environments.settings import (
     defaults,
     merged,
     monthly_lines,
+    stoppable_usd,
 )
 from app.modules.environments.variables import delete_secrets, newest_report
+from app.modules.previews.schemas import PullRequest
+from app.modules.teams.limits import check_environment
 from app.servers.checks import CACHE_MB, DATABASE_MB
 
 # ───────────────────────── access ─────────────────────────
@@ -90,6 +94,11 @@ def _read(db: Session, environment: Environment, project: Project, user: User) -
         protected=environment.protected,
         restricted=environment.restricted,
         four_eyes=environment.four_eyes,
+        assistant_logs=environment.assistant_logs,
+        power=environment.power,
+        preview_of_id=environment.preview_of_id,
+        preview=PullRequest.model_validate(environment.preview) if environment.preview else None,
+        expires_at=environment.expires_at,
         permissions=sorted(
             access_to(
                 db, user, project.team_id, project_id=project.id, environment=environment
@@ -203,11 +212,24 @@ def estimate_settings(
     )
 
 
+def stoppable(db: Session, environment: Environment, *, with_database: bool) -> float:
+    """What a month of it costs that would not be paid while it sleeps."""
+    account = account_of(db, environment)
+    settings = merged(environment.size, environment.settings, {})  # type: ignore[arg-type]
+    prices = _prices(account.default_region if account else "us-east-1")
+    shape = _shape(db, environment.project_id)
+    return stoppable_usd(settings, shape, prices, with_database=with_database)
+
+
 def list_environments(db: Session, project_id: uuid.UUID, user: User) -> list[EnvironmentRead]:
     project = get_project_for_user(db, user, project_id)
     rows = db.scalars(
         select(Environment)
-        .where(Environment.project_id == project_id, Environment.archived_at.is_(None))
+        .where(
+            Environment.project_id == project_id,
+            Environment.archived_at.is_(None),
+            Environment.preview_of_id.is_(None),
+        )
         .order_by(Environment.created_at, Environment.id)
         .limit(100)
     ).all()
@@ -239,6 +261,7 @@ def create_environment(
     request: Request | None = None,
 ) -> EnvironmentRead:
     project = get_project_for_user(db, user, project_id, "environments")
+    check_environment(db, project.team_id, project.id, data.size)
     environment = Environment(
         id=uuid.uuid4(),
         project_id=project.id,
@@ -253,7 +276,9 @@ def create_environment(
         db.flush()
     except IntegrityError:
         db.rollback()
-        raise Conflict(f"This project already has an environment named {data.name}.") from None
+        raise Conflict(
+            f"This project already has an environment named {data.name}, or detached one."
+        ) from None
     place.move(
         db, environment, project, aws_account_id=data.aws_account_id, server_id=data.server_id
     )
@@ -275,6 +300,7 @@ def update_environment(
     lifted = data.protected is False or data.four_eyes is False
     needed: Permission = "own" if lifted else "environments"
     environment, project = environment_for(db, environment_id, user, needed)
+    not_a_copy(environment)
     changes: list[str] = []
     moved = place.move(
         db, environment, project, aws_account_id=data.aws_account_id, server_id=data.server_id
@@ -286,7 +312,7 @@ def update_environment(
         changes += changed_keys(before, after)
         environment.settings = after
         _watch(db, environment)
-    for switch in ("protected", "restricted", "four_eyes"):
+    for switch in ("protected", "restricted", "four_eyes", "assistant_logs"):
         wanted = getattr(data, switch)
         if wanted is not None and wanted != getattr(environment, switch):
             setattr(environment, switch, wanted)
@@ -303,15 +329,30 @@ def archive_environment(
 ) -> None:
     """Hide an environment whose infrastructure is gone. History stays."""
     environment, project = environment_for(db, environment_id, user, "environments")
+    if db.scalar(
+        select(Environment.id)
+        .where(Environment.preview_of_id == environment.id, Environment.archived_at.is_(None))
+        .limit(1)
+    ):
+        raise Conflict(
+            "Pull requests still have copies of this environment. Turn them off; they are gone a "
+            "few minutes later."
+        )
     if applied_deployment(db, environment.id) or in_progress(db, environment.id):
         raise Conflict("Destroy the environment's infrastructure before removing it.")
     if domain_of(db, environment.id) is not None:
         raise Conflict("Remove the environment's domain first.")
     if environment.secret_arn:
         delete_secrets(db, environment)
+    record(db, project, environment, user, request, "ENVIRONMENT_ARCHIVED", {})
+    put_away(db, environment)
+    db.commit()
+
+
+def put_away(db: Session, environment: Environment, *, name: str | None = None) -> None:
+    """Its history stays, and its name is free unless it keeps it. The caller checked that nothing
+    of it needs us any more, and commits."""
     site_checks.follow(db, environment, False)
     alert_state.close_all(db, environment.id)
     environment.archived_at = datetime.now(UTC)
-    environment.name = f"{environment.name[:11]}-{environment.id.hex[:8]}"  # frees the name
-    record(db, project, environment, user, request, "ENVIRONMENT_ARCHIVED", {})
-    db.commit()
+    environment.name = name or f"{environment.name[:11]}-{environment.id.hex[:8]}"

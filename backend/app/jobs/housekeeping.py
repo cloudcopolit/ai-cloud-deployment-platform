@@ -9,10 +9,13 @@ from typing import Any
 from sqlalchemy import CursorResult, delete, func, text
 from sqlalchemy.orm import Session
 
+from app.jobs import farewell
 from app.models import (
     AiCall,
     Alert,
     ApiToken,
+    AssistantNote,
+    AssistantQuestion,
     Notification,
     RateLimitBucket,
     StaffSession,
@@ -43,6 +46,13 @@ def _old() -> dict[str, tuple[Any, Any, timedelta]]:
         ),
         "user_sessions": (UserSession, UserSession.expires_at, timedelta(days=30)),
         "staff_sessions": (StaffSession, StaffSession.expires_at, timedelta(days=90)),
+        # a note belongs to a question that nobody waits for any more
+        "assistant_notes": (AssistantNote, AssistantNote.created_at, timedelta(minutes=30)),
+        "assistant_questions": (
+            AssistantQuestion,
+            AssistantQuestion.created_at,
+            timedelta(days=30),
+        ),
         "notifications": (Notification, Notification.created_at, timedelta(days=30)),
         # an open one has no end yet and stays
         "alerts": (Alert, Alert.closed_at, timedelta(days=180)),
@@ -62,4 +72,5 @@ def tidy(db: Session) -> dict[str, int]:
         assert isinstance(result, CursorResult)  # noqa: S101 - what a DELETE returns
         gone[name] = result.rowcount
     db.commit()
+    gone["teams"] = farewell.forget(db)
     return gone

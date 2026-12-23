@@ -54,6 +54,9 @@ def _due(db: Session) -> list[Due]:
     found = []
     for row in rows:
         row.next_at = now + EVERY
+        if db.get_one(Environment, row.environment_id).power != "ON":
+            row.streak = 0  # it sleeps; whatever was counted before says nothing about tomorrow
+            continue
         found.append(Due(row.environment_id, _address(live_deployment(db, row.environment_id))))
     db.commit()
     return found

@@ -18,6 +18,9 @@ from pathlib import Path
 from urllib.parse import unquote
 
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
+# The guide is shown on the site, where "/status" is a page of the application.
+GUIDE = Path("backend/app/knowledge/guide")
+PAGES = Path("frontend/src/app")
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 MD_LINK = re.compile(r"!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 HTML_ATTR = re.compile(r"\b(?:href|src|srcset)=\"([^\"]+)\"")
@@ -69,14 +72,23 @@ def targets(text: str) -> list[str]:
     return found
 
 
+def site_pages() -> set[str]:
+    """Addresses of the application's pages; folders in parentheses are not part of them."""
+    return {
+        "/" + "/".join(part for part in page.parent.relative_to(PAGES).parts if part[0] != "(")
+        for page in PAGES.rglob("page.tsx")
+    }
+
+
 def main() -> int:
     root = Path.cwd()
     cache: dict[Path, set[str]] = {}
     errors = 0
     files = markdown_files()
+    pages = site_pages()
     for source in files:
         for target in targets(strip_code(source.read_text(encoding="utf-8"))):
-            if EXTERNAL.match(target):
+            if EXTERNAL.match(target) or (source.parent == GUIDE and target in pages):
                 continue
             path_part, _, fragment = unquote(target).partition("#")
             if path_part:

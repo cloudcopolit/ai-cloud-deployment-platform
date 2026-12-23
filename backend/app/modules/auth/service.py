@@ -1,12 +1,12 @@
 import hashlib
-from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.integrations.github import GitHubProfile
-from app.models import Plan, Subscription, Team, TeamMember, User
+from app.models import Team, TeamMember, User
+from app.modules.billing.catalog import begin_free
 
 
 def upsert_external_user(
@@ -64,18 +64,7 @@ def upsert_external_user(
             membership = TeamMember(team_id=team.id, user_id=user.id, role="OWNER")
             db.add(membership)
 
-            free_plan = db.scalar(select(Plan).where(Plan.code == "FREE"))
-            if free_plan:
-                now = datetime.now(UTC)
-                sub = Subscription(
-                    team_id=team.id,
-                    plan_id=free_plan.id,
-                    status="ACTIVE",
-                    price_at_subscription=free_plan.monthly_price,
-                    started_at=now,
-                    current_period_start=now,
-                )
-                db.add(sub)
+            begin_free(db, team.id)
 
     db.commit()
     db.refresh(user)

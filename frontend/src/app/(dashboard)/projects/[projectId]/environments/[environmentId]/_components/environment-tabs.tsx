@@ -20,6 +20,7 @@ import type {
 } from '@/lib/api/schemas'
 import { may } from '@/lib/permissions'
 import type { Places } from '@/lib/places'
+import { AdvicePanel } from './advice-panel'
 import { AlertsPanel } from './alerts-panel'
 import { DeliveryPanel } from './delivery-panel'
 import { DomainPanel } from './domain-panel'
@@ -27,7 +28,10 @@ import { LogsPanel } from './logs-panel'
 import { MetricsPanel } from './metrics-panel'
 import { OverviewPanel } from './overview-panel'
 import { SettingsForm } from './settings-form'
-import { TABS, type TabName } from './tabs'
+import { PreviewsPanel } from './previews-panel'
+import { PipelinesPanel } from './pipelines-panel'
+import { HoursPanel } from './hours-panel'
+import { PREVIEW_TABS, TABS, type TabName } from './tabs'
 import { VariablesPanel } from './variables-panel'
 
 const LABEL: Record<TabName, string> = {
@@ -92,10 +96,12 @@ export function EnvironmentTabs({
     window.history.replaceState(null, '', tab === 'overview' ? window.location.pathname : `?tab=${tab}`)
   }
 
+  // the copy for a pull request takes everything else from the environment it was made from
+  const tabs = environment.preview ? PREVIEW_TABS : TABS
   return (
-    <Tabs value={shown} onValueChange={remember}>
+    <Tabs value={tabs.includes(shown) ? shown : 'overview'} onValueChange={remember}>
       <TabsList aria-label="Parts of this environment">
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <TabsTrigger key={tab} value={tab}>
             {LABEL[tab]}
             {tab === 'alerts' && environment.open_alerts ? (
@@ -138,14 +144,22 @@ export function EnvironmentTabs({
       </TabsContent>
       <TabsContent value="delivery">
         {delivery.ok ? (
-          <DeliveryPanel
-            projectId={environment.project_id}
-            environmentId={environment.id}
-            environmentName={environment.name}
-            initial={delivery.data}
-            canAdmin={canAdmin}
-            canDeploy={may(environment, 'deploy')}
-          />
+          <div className="space-y-6">
+            <DeliveryPanel
+              projectId={environment.project_id}
+              environmentId={environment.id}
+              environmentName={environment.name}
+              initial={delivery.data}
+              canAdmin={canAdmin}
+              canDeploy={may(environment, 'deploy')}
+            />
+            {delivery.data.repository ? (
+              <div className="grid items-start gap-6 wide:grid-cols-2">
+                <PreviewsPanel environment={environment} />
+                <PipelinesPanel environment={environment} />
+              </div>
+            ) : null}
+          </div>
         ) : (
           <ErrorState failure={delivery} />
         )}
@@ -157,7 +171,8 @@ export function EnvironmentTabs({
           <ErrorState failure={variables} />
         )}
       </TabsContent>
-      <TabsContent value="settings">
+      <TabsContent value="settings" className="space-y-6">
+        {environment.has_infrastructure && may(environment, 'details') ? <AdvicePanel environment={environment} /> : null}
         <SettingsForm
           environment={environment}
           estimate={estimate}
@@ -165,6 +180,9 @@ export function EnvironmentTabs({
           canAdmin={canAdmin}
           isOwner={may(environment, 'own')}
         />
+        <div className="mt-6 max-w-3xl">
+          <HoursPanel environment={environment} />
+        </div>
       </TabsContent>
       <TabsContent value="domain">
         {domain.ok ? (

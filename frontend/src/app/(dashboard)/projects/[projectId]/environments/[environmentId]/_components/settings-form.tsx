@@ -145,7 +145,7 @@ export function SettingsForm({
   }
 
   return (
-    <form className="grid gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_22rem]" onSubmit={(event) => void save(event)}>
+    <form className="grid gap-x-10 gap-y-6 wide:grid-cols-[minmax(0,1fr)_22rem]" onSubmit={(event) => void save(event)}>
       <div className="space-y-6">
         {e.has_infrastructure ? null : (
           <Panel title="Where it runs">
@@ -265,7 +265,7 @@ export function SettingsForm({
         {canAdmin ? <SaveBar changed={changed} state={state} onDiscard={discard} /> : null}
       </div>
 
-      <div className="space-y-6 xl:sticky xl:top-20 xl:self-start">
+      <div className="space-y-6 wide:sticky wide:top-20 wide:self-start">
         <Panel title={onServer ? 'Room these settings take' : 'Price of these settings'}>
           {onServer ? (
             <>
@@ -304,7 +304,7 @@ export function SettingsForm({
           </p>
         </Panel>
         {canAdmin ? (
-          <Panel title="People" description="Both count at once, without a deployment.">
+          <Panel title="Who sees and decides" description="These count at once, without a deployment.">
             <Option
               title="Two people for every deployment"
               text="Whoever asks for a deployment cannot approve it. Only an owner can switch this off."
@@ -318,6 +318,13 @@ export function SettingsForm({
               checked={e.restricted}
               disabled={busy}
               onChange={(restricted) => void patch({ restricted })}
+            />
+            <Option
+              title="The assistant may read log lines"
+              text="When somebody who can see the logs asks it something. Log lines can hold data of your visitors, and they go to a language model."
+              checked={e.assistant_logs}
+              disabled={busy}
+              onChange={(assistant_logs) => void patch({ assistant_logs })}
             />
           </Panel>
         ) : null}

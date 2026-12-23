@@ -28,7 +28,7 @@ from app.models.deployment import IN_PROGRESS
 from app.modules.delivery import service
 from app.modules.delivery.progress import again, claim, end, is_held, is_too_old, move, now
 from app.modules.delivery.schemas import stored
-from app.modules.environments.lookup import live_deployment
+from app.modules.environments.lookup import design_source, live_deployment
 from app.modules.repositories.service import upsert_commits
 
 logger = logging.getLogger("cloudpilot.worker")
@@ -51,7 +51,7 @@ ON_GITHUB = {
 def _check(db: Session, delivery: Delivery, github: GitHubClient) -> None:
     environment = db.get_one(Environment, delivery.environment_id)
     rule = stored(environment.delivery)
-    if not rule.wait_for_checks:
+    if not rule.wait_for_checks or delivery.from_pipeline:
         _analyze(db, delivery)
         return
     repository = db.get_one(Repository, delivery.repository_id)
@@ -82,7 +82,8 @@ def _check(db: Session, delivery: Delivery, github: GitHubClient) -> None:
 
 def _analyze(db: Session, delivery: Delivery) -> None:
     """Read the new code with the answers the customer gave for the code that runs now."""
-    live = live_deployment(db, delivery.environment_id)
+    environment = db.get_one(Environment, delivery.environment_id)
+    live = design_source(db, environment)
     earlier = db.get(RepositoryAnalysis, live.analysis_id) if live else None
     answers = (earlier.user_answers if earlier else None) or {}
     same = db.scalar(
@@ -173,6 +174,7 @@ def _show(
                 commit.sha,
                 environment=environment.name,
                 production=environment.size == "production",
+                temporary=environment.preview_of_id is not None,
             )
         page = f"{settings.frontend_url}/projects/{deployment.project_id}/deployments"
         shown = delivery.github_deployment_id is not None and github.set_deployment_state(

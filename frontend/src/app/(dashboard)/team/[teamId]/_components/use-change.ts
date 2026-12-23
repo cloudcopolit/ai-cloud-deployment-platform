@@ -12,7 +12,7 @@ export function useChange() {
   const [failure, setFailure] = useState<ApiFailure | null>(null)
 
   async function change<T>(
-    method: 'POST' | 'PATCH' | 'DELETE',
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     schema: z.ZodType<T>,
     body?: unknown

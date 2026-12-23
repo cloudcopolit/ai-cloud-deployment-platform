@@ -2,7 +2,7 @@
 
 # Database schema
 
-45 tables.
+62 tables.
 
 ## agent_runs
 
@@ -59,6 +59,7 @@ One call to a language model, for costs, limits and the health of providers. No 
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | team_id | UUID | yes | teams.id |
+| analysis_id | UUID | yes | repository_analyses.id |
 | task | VARCHAR(48) | no |  |
 | provider | VARCHAR(24) | no |  |
 | model | VARCHAR(128) | yes |  |
@@ -90,6 +91,25 @@ Something that is wrong with an environment, from when it began until it was ove
 - `ck_alerts_ck_alerts_status`: status IN ('OPEN','CLOSED')
 - `uq_alerts_one_open`: unique on environment_id, kind, subject
 
+## announcements
+
+Something customers should know about CloudPilot itself: on the status page, and on top of every page as long as it goes on.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| kind | VARCHAR(12) | no |  |
+| title | VARCHAR(120) | no |  |
+| parts | JSONB | no |  |
+| said | JSONB | no |  |
+| starts_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ends_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| made_by | UUID | no | staff_users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ck_announcements_ck_announcements_kind`: kind IN ('INCIDENT','MAINTENANCE')
+- `ck_announcements_ck_announcements_order`: ends_at IS NULL OR ends_at >= starts_at
+
 ## api_tokens
 
 A key for the command line or a pipeline: one person, one team, fewer rights than the person has. Only its hash is stored.
@@ -98,6 +118,7 @@ A key for the command line or a pipeline: one person, one team, fewer rights tha
 |---|---|:-:|---|
 | team_id | UUID | no | teams.id |
 | user_id | UUID | no | users.id |
+| environment_id | UUID | yes | environments.id |
 | name | VARCHAR(60) | no |  |
 | prefix | VARCHAR(12) | no |  |
 | token_hash | VARCHAR(64) | no |  |
@@ -157,6 +178,55 @@ A key for the command line or a pipeline: one person, one team, fewer rights tha
 
 - `ck_architectures_ck_architectures_status`: status IN ('ACTIVE','ARCHIVED')
 
+## assistant_notes
+
+What a look found, for as long as the answer takes. Unlogged like a server's answers: log lines of a customer belong in no backup of ours.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| question_id | UUID | no | assistant_questions.id |
+| number | INTEGER | no |  |
+| look | JSONB | no |  |
+| found | TEXT | yes |  |
+| failed | BOOLEAN | no |  |
+| deployments | JSONB | no |  |
+| pages | JSONB | no |  |
+| reading_id | UUID | yes |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ix_assistant_notes_question_id_number`: unique on question_id, number
+
+## assistant_questions
+
+A question to the assistant and its answer. Only the person who asked sees it; it is deleted after 30 days, or when they say so (ADR-067).
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| user_id | UUID | no | users.id |
+| thread_id | UUID | no |  |
+| environment_id | UUID | yes | environments.id |
+| deployment_id | UUID | yes | deployments.id |
+| question | VARCHAR(2000) | no |  |
+| about | VARCHAR(200) | no |  |
+| may_look_at | JSONB | no |  |
+| may_propose | BOOLEAN | no |  |
+| status | VARCHAR(10) | no |  |
+| round | INTEGER | no |  |
+| wanted | JSONB | no |  |
+| steps | JSONB | no |  |
+| answer | JSONB | yes |  |
+| error_message | VARCHAR(300) | yes |  |
+| held_until | TIMESTAMP WITH TIME ZONE | yes |  |
+| attempts | INTEGER | no |  |
+| used_deployment_id | UUID | yes | deployments.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| completed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_assistant_questions_ck_assistant_questions_status`: status IN ('QUEUED','THINKING','LOOKING','DONE','FAILED')
+
 ## audit_logs
 
 Append-only (a trigger rejects UPDATE/DELETE) and hash-chained per team (ADR-030).
@@ -179,6 +249,18 @@ Append-only (a trigger rejects UPDATE/DELETE) and hash-chained per team (ADR-030
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
 
+## audit_seals
+
+A day on which the ends of all logs were written to a place where nobody can change them (app.core.seals). The file is the proof, not this row.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| **day** | DATE | no |  |
+| key | VARCHAR(200) | no |  |
+| sha256 | VARCHAR(64) | no |  |
+| logs | INTEGER | no |  |
+| sealed_at | TIMESTAMP WITH TIME ZONE | no |  |
+
 ## aws_accounts
 
 | Column | Type | Null | References |
@@ -199,9 +281,33 @@ Append-only (a trigger rejects UPDATE/DELETE) and hash-chained per team (ADR-030
 | external_id_enforced | BOOLEAN | yes |  |
 | verification_message | TEXT | yes |  |
 | onboarding_version | INTEGER | yes |  |
+| reads_costs | BOOLEAN | no |  |
+| costs_read_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| costs_error | VARCHAR(300) | yes |  |
 | **id** | UUID | no |  |
 
 - `ck_aws_accounts_ck_aws_accounts_status`: status IN ('PENDING_VERIFICATION','ACTIVE','VERIFICATION_FAILED','DISCONNECTED')
+
+## billing_accounts
+
+Who the invoices of a team are for, and the limits the team set itself.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| **team_id** | UUID | no | teams.id |
+| name | VARCHAR(200) | yes |  |
+| address | VARCHAR(500) | yes |  |
+| tax_id | VARCHAR(64) | yes |  |
+| phone | VARCHAR(32) | yes |  |
+| extra_ai_runs | INTEGER | no |  |
+| budget_usd | NUMERIC(12, 2) | yes |  |
+| budget_stops | BOOLEAN | no |  |
+| budget_told | INTEGER | no |  |
+| budget_told_on | DATE | yes |  |
+| updated_at | TIMESTAMP WITH TIME ZONE | no |  |
+
+- `ck_billing_accounts_ck_billing_accounts_budget`: budget_usd > 0
+- `ck_billing_accounts_ck_billing_accounts_extra_ai_runs`: extra_ai_runs >= 0
 
 ## branches
 
@@ -232,6 +338,23 @@ A commit CloudPilot has seen: listed for a branch picker, pushed to the deployme
 | detected_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
 
+## credits
+
+Money a team has with us: given by staff, used by an invoice (negative).
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| currency | VARCHAR(3) | no |  |
+| amount | NUMERIC(12, 2) | no |  |
+| reason | TEXT | no |  |
+| invoice_id | UUID | yes | invoices.id |
+| given_by | UUID | yes | staff_users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ck_credits_ck_credits_amount`: amount <> 0
+
 ## deliveries
 
 The way of one commit into one environment: the repository's own checks, the analysis of the new code, and the deployment it became.
@@ -243,6 +366,7 @@ The way of one commit into one environment: the repository's own checks, the ana
 | commit_id | UUID | no | commits.id |
 | branch_name | VARCHAR(255) | no |  |
 | requested_by | UUID | yes | users.id |
+| from_pipeline | BOOLEAN | no |  |
 | status | VARCHAR(16) | no |  |
 | reason | TEXT | yes |  |
 | checks | JSONB | no |  |
@@ -376,18 +500,33 @@ One running copy of a project: where it runs, size, access, variables and domain
 | settings | JSONB | no |  |
 | restricted | BOOLEAN | no |  |
 | four_eyes | BOOLEAN | no |  |
+| assistant_logs | BOOLEAN | no |  |
 | delivery | JSONB | no |  |
+| previews | JSONB | no |  |
+| previews_checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| preview_of_id | UUID | yes | environments.id |
+| preview | JSONB | yes |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| hours | JSONB | no |  |
+| power | VARCHAR(8) | no |  |
+| power_since | TIMESTAMP WITH TIME ZONE | yes |  |
+| power_error | VARCHAR(300) | yes |  |
+| power_next_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| awake_until | TIMESTAMP WITH TIME ZONE | yes |  |
 | branch_checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | protected | BOOLEAN | no |  |
 | secret_arn | TEXT | yes |  |
 | secret_version_id | VARCHAR(64) | yes |  |
 | created_by | UUID | yes | users.id |
 | archived_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| detached_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
 
 - `ck_environments_ck_environments_one_place`: aws_account_id IS NULL OR server_id IS NULL
+- `ck_environments_ck_environments_power`: power IN ('ON','STOPPING','OFF','STARTING')
+- `ck_environments_ck_environments_preview_whole`: (preview_of_id IS NULL) = (preview IS NULL)
 - `ck_environments_ck_environments_size`: size IN ('development','staging','production')
 
 ## infrastructure_resources
@@ -407,6 +546,54 @@ One running copy of a project: where it runs, size, access, variables and domain
 | **id** | UUID | no |  |
 
 - `ck_infrastructure_resources_ck_infrastructure_resources_status`: status IN ('CREATING','ACTIVE','FAILED','DESTROYED')
+
+## invoice_lines
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| invoice_id | UUID | no | invoices.id |
+| position | INTEGER | no |  |
+| price_version_id | UUID | no | price_versions.id |
+| kind | VARCHAR(16) | no |  |
+| project_id | UUID | yes | projects.id |
+| project | VARCHAR(300) | yes |  |
+| text | VARCHAR(400) | no |  |
+| how | VARCHAR(400) | no |  |
+| amount | NUMERIC(12, 2) | no |  |
+| **id** | UUID | no |  |
+
+## invoices
+
+One month of one team. What it says never changes; only whether it is paid does.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| number | INTEGER | no |  |
+| team_id | UUID | no | teams.id |
+| plan_name | VARCHAR(100) | no |  |
+| period_start | DATE | no |  |
+| period_end | DATE | no |  |
+| currency | VARCHAR(3) | no |  |
+| subtotal | NUMERIC(12, 2) | no |  |
+| credit | NUMERIC(12, 2) | no |  |
+| tax_percent | NUMERIC(5, 2) | no |  |
+| tax | NUMERIC(12, 2) | no |  |
+| total | NUMERIC(12, 2) | no |  |
+| seller | TEXT | no |  |
+| buyer | JSONB | no |  |
+| status | VARCHAR(8) | no |  |
+| issued_at | TIMESTAMP WITH TIME ZONE | no |  |
+| due_at | TIMESTAMP WITH TIME ZONE | no |  |
+| told_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| reminded_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| paid_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| voided_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| void_reason | TEXT | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_invoices_ck_invoices_status`: status IN ('OPEN','PAID','VOID')
+- `ck_invoices_ck_invoices_total`: total >= 0
+- `uq_invoices_team_id_period`: unique on team_id, period_start
 
 ## knowledge_passages
 
@@ -489,9 +676,62 @@ One message to one channel. It is written with what it tells about, in one trans
 
 - `ck_notifications_ck_notifications_status`: status IN ('QUEUED','SENT','GIVEN_UP')
 
+## payment_events
+
+A message of a payment provider whose signature was right, once. Only the fields that the signature covers and that name no card.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| provider | VARCHAR(16) | no |  |
+| event_key | VARCHAR(128) | no |  |
+| payment_id | UUID | yes | payments.id |
+| outcome | VARCHAR(16) | no |  |
+| facts | JSONB | no |  |
+| received_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+## payments
+
+One attempt to pay an invoice, on the page of a payment provider or by bank transfer.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| invoice_id | UUID | no | invoices.id |
+| provider | VARCHAR(16) | no |  |
+| provider_order | VARCHAR(64) | no |  |
+| provider_transaction | VARCHAR(64) | yes |  |
+| amount | NUMERIC(12, 2) | no |  |
+| currency | VARCHAR(3) | no |  |
+| status | VARCHAR(8) | no |  |
+| started_by | UUID | yes | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| settled_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_payments_ck_payments_amount`: amount > 0
+- `ck_payments_ck_payments_status`: status IN ('STARTED','PAID','FAILED')
+
+## pipeline_trusts
+
+Runs of one repository on GitHub Actions may deploy to one environment, without a key that somebody has to store: GitHub signs who they are (ADR-069). They act for the person who allowed it, for as long as that person may do it.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| environment_id | UUID | no | environments.id |
+| github_repository_id | VARCHAR(50) | no |  |
+| repository | VARCHAR(200) | no |  |
+| ref | VARCHAR(255) | no |  |
+| github_environment | VARCHAR(255) | yes |  |
+| created_by | UUID | no | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| last_used_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| removed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
 ## plans
 
-Catalog of subscription plans (FREE, STANDARD).
+The plans (FREE, PRO, AGENCY) and their limits; what they cost is in price_versions.
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
@@ -506,6 +746,36 @@ Catalog of subscription plans (FREE, STANDARD).
 | **id** | UUID | no |  |
 
 - `ck_plans_interval_valid`: billing_interval IN ('MONTHLY','YEARLY')
+
+## price_versions
+
+The prices of a plan from a day on. A team keeps the version it chose, so a new price never changes what somebody pays already.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| plan_id | UUID | no | plans.id |
+| number | INTEGER | no |  |
+| currency | VARCHAR(3) | no |  |
+| prices | JSONB | no |  |
+| status | VARCHAR(10) | no |  |
+| note | TEXT | no |  |
+| made_by | UUID | yes | staff_users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| published_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| retired_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_price_versions_ck_price_versions_status`: status IN ('PROPOSED','LIVE','RETIRED','REFUSED')
+- `uq_price_versions_live`: unique on plan_id, currency
+
+## process_beats
+
+When one of our processes was last there. For the status page; alarms look at metrics.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| **service** | VARCHAR(16) | no |  |
+| seen_at | TIMESTAMP WITH TIME ZONE | no |  |
 
 ## projects
 
@@ -530,6 +800,27 @@ Fixed-window counters for rate limits (ADR-031).
 | **key** | VARCHAR(200) | no |  |
 | **window_start** | TIMESTAMP WITH TIME ZONE | no |  |
 | count | INTEGER | no |  |
+
+## refunds
+
+Money that goes back. Staff ask for it, above a limit two of them, and a worker sends it.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| payment_id | UUID | no | payments.id |
+| amount | NUMERIC(12, 2) | no |  |
+| reason | TEXT | no |  |
+| status | VARCHAR(8) | no |  |
+| asked_by | UUID | no | staff_users.id |
+| agreed_by | UUID | yes | staff_users.id |
+| provider_transaction | VARCHAR(64) | yes |  |
+| error | VARCHAR(300) | yes |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| done_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_refunds_ck_refunds_amount`: amount > 0
+- `ck_refunds_ck_refunds_status`: status IN ('WAITING','SENDING','DONE','FAILED')
 
 ## repositories
 
@@ -733,7 +1024,7 @@ Something one person of the staff asked for and a second one has to agree to.
 | decided_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 
-- `ck_staff_changes_ck_staff_changes_kind`: kind IN ('MAKE_SUPERADMIN','PAUSE_PAYING_TEAM')
+- `ck_staff_changes_ck_staff_changes_kind`: kind IN ('MAKE_SUPERADMIN','PAUSE_PAYING_TEAM','PUBLISH_PRICES','REFUND','GIVE_CREDIT','NOTE_BANK_TRANSFER','TAKE_BACK_INVOICE')
 - `ck_staff_changes_ck_staff_changes_status`: status IN ('WAITING','DONE','REFUSED','EXPIRED')
 - `ck_staff_changes_ck_staff_changes_two_people`: status <> 'DONE' OR (decided_by IS NOT NULL AND decided_by <> asked_by)
 
@@ -777,6 +1068,7 @@ A team's plan history. One row per plan period.
 |---|---|:-:|---|
 | team_id | UUID | no | teams.id |
 | plan_id | UUID | no | plans.id |
+| price_version_id | UUID | yes | price_versions.id |
 | status | VARCHAR(20) | no |  |
 | price_at_subscription | NUMERIC(10, 2) | no |  |
 | started_at | TIMESTAMP WITH TIME ZONE | no |  |
@@ -789,6 +1081,40 @@ A team's plan history. One row per plan period.
 
 - `ck_subscriptions_status_valid`: status IN ('ACTIVE','TRIALING','PAST_DUE','CANCELLED','EXPIRED')
 - `uq_subscriptions_one_active_per_team`: unique on team_id
+
+## support_consents
+
+An owner lets CloudPilot's staff look at the team's pages, for a while.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| given_by | UUID | no | users.id |
+| given_at | TIMESTAMP WITH TIME ZONE | no |  |
+| until | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `uq_support_consents_open`: unique on team_id
+
+## support_visits
+
+Somebody of the staff who looks. First the key opens the door once; then a new one is the session, for half an hour.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| consent_id | UUID | no | support_consents.id |
+| team_id | UUID | no | teams.id |
+| staff_id | UUID | no | staff_users.id |
+| staff_login | VARCHAR(39) | no |  |
+| reason | TEXT | no |  |
+| key_hash | VARCHAR(64) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| opened_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| told_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
 
 ## switches
 
@@ -843,11 +1169,35 @@ Junction table between users and teams (N:M).
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | name | VARCHAR(255) | no |  |
+| assistant | BOOLEAN | no |  |
 | paused_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | paused_reason | VARCHAR(300) | yes |  |
+| unpaid_since | TIMESTAMP WITH TIME ZONE | yes |  |
+| closed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| forgotten_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
+
+## usage_days
+
+What a team used on one day (UTC). An invoice is made from these rows and can be made again from them.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| day | DATE | no |  |
+| kind | VARCHAR(12) | no |  |
+| project_id | UUID | yes | projects.id |
+| environment_id | UUID | yes | environments.id |
+| server_id | UUID | yes | servers.id |
+| label | VARCHAR(300) | no |  |
+| quantity | NUMERIC(12, 4) | no |  |
+| basis | VARCHAR(8) | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_usage_days_ck_usage_days_kind`: kind IN ('ENVIRONMENT','COPY','SERVER','AI_RUNS')
+- `ck_usage_days_ck_usage_days_quantity`: quantity >= 0
 
 ## user_sessions
 

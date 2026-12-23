@@ -1,4 +1,4 @@
-"""Who is staff, what they did, and changes that need a second person.
+"""Who is staff, and what they did.
 
 ``python -m app.ops.staff add <github login> SUPERADMIN`` on the server makes the first ones; in the
 console a new superadmin needs a second person."""
@@ -7,19 +7,18 @@ from __future__ import annotations
 
 import sys
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session, aliased
 
-from app.core.errors import BadRequest, Conflict, Forbidden, NotFound
+from app.core.errors import BadRequest, Conflict, NotFound
 from app.db.session import SessionLocal
-from app.models import StaffAuditLog, StaffChange, StaffUser, Team
-from app.ops import customers
-from app.ops.permissions import ROLES, StaffPermission, require
+from app.models import StaffAuditLog, StaffUser, Team
+from app.ops import changes, customers
+from app.ops.permissions import ROLES, require
 from app.ops.record import first_changed, record
 from app.ops.schemas import (
-    ChangeRead,
     LogCheck,
     Me,
     Outcome,
@@ -30,13 +29,6 @@ from app.ops.schemas import (
     StaffRead,
 )
 from app.ops.session import end_sessions
-
-CHANGE_WAITS = timedelta(days=7)
-# who may ask for a change is also who may agree to somebody else's
-CHANGE_NEEDS: dict[str, StaffPermission] = {
-    "MAKE_SUPERADMIN": "staff",
-    "PAUSE_PAYING_TEAM": "pause",
-}
 
 
 def _now() -> datetime:
@@ -53,103 +45,11 @@ def me(staff: StaffUser) -> Me:
     )
 
 
-# ───────────────────────── a second person ─────────────────────────
-def _ask(db: Session, staff: StaffUser, kind: str, payload: dict[str, str], reason: str) -> Outcome:
-    waiting = db.scalar(
-        select(StaffChange.id).where(
-            StaffChange.kind == kind,
-            StaffChange.payload == payload,
-            StaffChange.status == "WAITING",
-            StaffChange.expires_at > _now(),
-        )
-    )
-    if waiting is not None:
-        raise Conflict("Somebody asked for this already; it waits for a second person.")
-    change = StaffChange(
-        id=uuid.uuid4(),
-        kind=kind,
-        payload=payload,
-        reason=reason,
-        asked_by=staff.id,
-        expires_at=_now() + CHANGE_WAITS,
-    )
-    db.add(change)
-    db.flush()
-    record(db, staff, "CHANGE_ASKED", "change", change.id, reason=reason, details={"kind": kind})
-    db.commit()
-    return Outcome(done=False, change_id=change.id)
-
-
-def _text(db: Session, change: StaffChange) -> str:
-    if change.kind == "MAKE_SUPERADMIN":
-        return f"Make {change.payload['login']} a superadmin"
-    team = db.get(Team, uuid.UUID(change.payload["team_id"]))
-    return f"Pause the paying team {team.name if team else 'that is gone'}"
-
-
-def list_changes(db: Session, staff: StaffUser) -> list[ChangeRead]:
-    asked, decided = aliased(StaffUser), aliased(StaffUser)
-    rows = db.execute(
-        select(StaffChange, asked, decided)
-        .join(asked, asked.id == StaffChange.asked_by)
-        .outerjoin(decided, decided.id == StaffChange.decided_by)
-        .order_by(StaffChange.created_at.desc())
-        .limit(50)
-    ).all()
-    found = []
-    for change, by, second in rows:
-        late = change.status == "WAITING" and change.expires_at <= _now()
-        status = "EXPIRED" if late else change.status
-        allowed = CHANGE_NEEDS[change.kind] in ROLES[staff.role] and by.id != staff.id
-        found.append(
-            ChangeRead(
-                id=change.id,
-                kind=change.kind,
-                text=_text(db, change),
-                reason=change.reason,
-                status=status,
-                asked_by=by.github_login,
-                decided_by=second.github_login if second else None,
-                created_at=change.created_at,
-                expires_at=change.expires_at,
-                may_decide=status == "WAITING" and allowed,
-            )
-        )
-    return found
-
-
-def decide(db: Session, staff: StaffUser, change_id: uuid.UUID, agree: bool) -> None:
-    change = db.scalar(select(StaffChange).where(StaffChange.id == change_id).with_for_update())
-    if change is None:
-        raise NotFound("Change not found.")
-    require(staff, CHANGE_NEEDS[change.kind])
-    if change.asked_by == staff.id:
-        raise Forbidden("You asked for this. A second person has to agree.")
-    if change.status != "WAITING" or change.expires_at <= _now():
-        raise Conflict("This change does not wait for a decision any more.")
-    change.status = "DONE" if agree else "REFUSED"
-    change.decided_by, change.decided_at = staff.id, _now()
-    record(
-        db,
-        staff,
-        "CHANGE_AGREED" if agree else "CHANGE_REFUSED",
-        "change",
-        change.id,
-        reason=change.reason,
-        details={"kind": change.kind},
-    )
-    if agree and change.kind == "MAKE_SUPERADMIN":
-        _set_role(db, staff, change.payload["login"], "SUPERADMIN", change.reason)
-    elif agree:
-        customers.pause_now(db, staff, uuid.UUID(change.payload["team_id"]), change.reason)
-    db.commit()
-
-
 def pause(db: Session, staff: StaffUser, team_id: uuid.UUID, reason: str) -> Outcome:
     """Stop new work of a team; of one that pays, together with a second person."""
     require(staff, "pause")
     if customers.is_paying(db, team_id):
-        return _ask(db, staff, "PAUSE_PAYING_TEAM", {"team_id": str(team_id)}, reason)
+        return changes.ask(db, staff, "PAUSE_PAYING_TEAM", {"team_id": str(team_id)}, reason)
     customers.pause_now(db, staff, team_id, reason)
     db.commit()
     return Outcome(done=True)
@@ -207,6 +107,27 @@ def _set_role(
     )
 
 
+def _paused_team(db: Session, payload: changes.Payload) -> str:
+    team = db.get(Team, uuid.UUID(payload["team_id"]))
+    return f"Pause the paying team {team.name if team else 'that is gone'}"
+
+
+changes.KINDS["MAKE_SUPERADMIN"] = changes.Kind(
+    needs="staff",
+    text=lambda _, payload: f"Make {payload['login']} a superadmin",
+    do=lambda db, staff, change: _set_role(
+        db, staff, change.payload["login"], "SUPERADMIN", change.reason
+    ),
+)
+changes.KINDS["PAUSE_PAYING_TEAM"] = changes.Kind(
+    needs="pause",
+    text=_paused_team,
+    do=lambda db, staff, change: customers.pause_now(
+        db, staff, uuid.UUID(change.payload["team_id"]), change.reason
+    ),
+)
+
+
 def add(db: Session, staff: StaffUser, data: StaffAdd) -> Outcome:
     require(staff, "staff")
     login = data.login.lower()
@@ -216,7 +137,7 @@ def add(db: Session, staff: StaffUser, data: StaffAdd) -> Outcome:
     if there is not None:
         raise Conflict(f"{login} is on the list already.")
     if data.role == "SUPERADMIN":
-        return _ask(db, staff, "MAKE_SUPERADMIN", {"login": login}, data.reason)
+        return changes.ask(db, staff, "MAKE_SUPERADMIN", {"login": login}, data.reason)
     _set_role(db, staff, login, data.role, data.reason)
     db.commit()
     return Outcome(done=True)
@@ -251,7 +172,9 @@ def change_role(
 ) -> Outcome:
     person = _person(db, staff, person_id)
     if data.role == "SUPERADMIN":
-        return _ask(db, staff, "MAKE_SUPERADMIN", {"login": person.github_login}, data.reason)
+        return changes.ask(
+            db, staff, "MAKE_SUPERADMIN", {"login": person.github_login}, data.reason
+        )
     _keep_a_superadmin(db, person)
     _set_role(db, staff, person.github_login, data.role, data.reason)
     db.commit()

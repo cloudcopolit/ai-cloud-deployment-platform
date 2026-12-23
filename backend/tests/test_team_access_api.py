@@ -181,15 +181,6 @@ def test_who_can_be_invited(office: Office) -> None:
     office.ask(office.dev, "POST", "invitations", {"email": "new@example.com"}, 403)
 
 
-def test_open_invitations_take_a_seat(office: Office) -> None:
-    office.db.execute(text("UPDATE plans SET limits = limits || '{\"max_team_members\": 4}'"))
-    office.db.commit()
-    office.db.expire_all()
-    office.ask(office.admin, "POST", "invitations", {"email": "one@example.com"}, 201)
-    full = office.ask(office.admin, "POST", "invitations", {"email": "two@example.com"}, 403)
-    assert "holds 4 members" in full["error"]["message"]
-
-
 # ───────────────────────── API tokens ─────────────────────────
 def test_a_token_is_shown_once_and_limited(office: Office) -> None:
     made = office.ask(office.dev, "POST", "tokens", {"name": "ci", "scopes": ["deploy"]}, 201)
@@ -270,9 +261,10 @@ def test_a_reading_token_changes_nothing_anywhere(office: Office) -> None:
     }
     asked = 0
     for route, operations in app.openapi()["paths"].items():
-        # signing in, calls signed by GitHub or a server, and what is read with a body
-        reads = route.endswith(("/estimate", "/logs", "/metrics"))
-        if route.startswith(("/auth/", "/webhooks/", "/agent/")) or reads:
+        # signing in and visits of support, calls signed by GitHub or a server, and what is read
+        # with a body
+        reads = route.endswith(("/estimate", "/logs", "/metrics", "/advice"))
+        if route.startswith(("/auth/", "/support/", "/webhooks/", "/agent/")) or reads:
             continue
         path = re.sub(r"{(\w+)}", lambda m: str(known.get(m[1], office.team.id)), route)
         for method in operations.keys() - {"get", "head"}:

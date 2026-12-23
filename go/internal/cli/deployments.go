@@ -36,7 +36,7 @@ func (a *App) deploy(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	client, err := a.client()
+	client, err := a.clientFor(ctx, words[0])
 	if err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func (a *App) promote(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	client, err := a.client()
+	client, err := a.clientFor(ctx, words[1])
 	if err != nil {
 		return err
 	}
@@ -98,7 +98,7 @@ func (a *App) rollback(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	client, err := a.client()
+	client, err := a.clientFor(ctx, words[0])
 	if err != nil {
 		return err
 	}

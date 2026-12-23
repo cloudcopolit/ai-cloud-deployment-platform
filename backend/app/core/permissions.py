@@ -36,9 +36,13 @@ ROLES: dict[str, frozenset[Permission]] = {
     "ADMIN": EVERYTHING - {"own", "billing"},
     "OWNER": EVERYTHING,
 }
-# While staff paused a team: look, tidy up, and stop paying for what runs.
+# While staff paused a team, or an invoice is late: look, tidy up, and stop paying for what runs.
 WHILE_PAUSED: frozenset[Permission] = frozenset(
     {"view", "details", "environments", "members", "audit", "billing", "own"}
+)
+UNPAID = (
+    "An invoice was not paid in time. Your applications keep running, and everything works again "
+    "the moment it is paid."
 )
 NEEDED: dict[str, str] = {
     "view": "see this",
@@ -51,7 +55,7 @@ NEEDED: dict[str, str] = {
     "connections": "connect accounts or repositories",
     "members": "manage the team",
     "audit": "read the audit log",
-    "billing": "see invoices",
+    "billing": "decide what the team pays",
     "own": "do this; it is for owners",
 }
 
@@ -62,7 +66,7 @@ class Access:
 
     role: str
     permissions: frozenset[Permission]
-    paused: str | None = None  # why staff stopped new work of the team
+    paused: str | None = None  # why new work of the team waits
 
 
 def _override(
@@ -89,14 +93,17 @@ def access_to(
 ) -> Access:
     """404 for people outside the team, so other tenants' objects stay invisible (08 §3)."""
     member = db.execute(
-        select(TeamMember.role, Team.paused_at, Team.paused_reason)
+        select(TeamMember.role, Team.paused_at, Team.paused_reason, Team.unpaid_since)
         .join(Team, Team.id == TeamMember.team_id)
         .where(TeamMember.team_id == team_id, TeamMember.user_id == user.id)
     ).one_or_none()
     token = user.token
     if member is None or (token is not None and token.team_id != team_id):
         raise NotFound("Not found.")
-    role, paused_at, reason = member
+    role, paused_at, paused_reason, unpaid_since = member
+    paused = (paused_reason or "Ask support.") if paused_at else None
+    if paused is None and unpaid_since is not None:
+        paused = UNPAID
     named = False
     if project_id is not None and role != "OWNER":
         environment_id = environment.id if environment is not None else None
@@ -108,9 +115,14 @@ def access_to(
         permissions &= {"view"}
     if token is not None:
         permissions &= token.permissions
-    if paused_at is not None:
+        if token.visit_until is not None and environment is not None and environment.restricted:
+            permissions &= {"view"}  # restricted for members means restricted for support
+        only = token.environment_id
+        if only is not None and (environment is None or environment.id != only):
+            permissions &= {"view"}
+    if paused is not None:
         permissions &= WHILE_PAUSED
-    return Access(role, permissions, (reason or "Ask support.") if paused_at else None)
+    return Access(role, permissions, paused)
 
 
 def require(
