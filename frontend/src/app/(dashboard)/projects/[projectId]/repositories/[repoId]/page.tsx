@@ -9,7 +9,7 @@ import { apiGet } from '@/lib/api/server'
 import { may } from '@/lib/permissions'
 import Link from 'next/link'
 
-import { StatusBadge } from '@/components/app/status-badge'
+import { JobBadge } from '@/components/app/status-badge'
 import {
   AnalysisJobSchema,
   BranchSchema,
@@ -139,7 +139,7 @@ async function RepositoryContent({ params }: { params: Params }) {
                   </span>
                   <span className="flex items-center gap-3 text-xs text-muted-foreground">
                     {formatRelative(a.created_at)}
-                    <StatusBadge status={a.status} compact />
+                    <JobBadge status={a.status} compact />
                   </span>
                 </Link>
               </li>

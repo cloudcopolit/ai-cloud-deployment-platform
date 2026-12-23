@@ -5,7 +5,7 @@ import { useCallback, useId, useState } from 'react'
 
 import { WhatToDo } from '@/components/guide/what-to-do'
 import { ErrorState, Notice } from '@/components/app/states'
-import { StatusBadge } from '@/components/app/status-badge'
+import { JobBadge } from '@/components/app/status-badge'
 import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
@@ -136,7 +136,7 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
           terminal={job.terminal}
           meta={
             <>
-              <StatusBadge status={job.status} compact />
+              <JobBadge status={job.status} compact />
               {/* announced to screen readers as the job progresses */}
               <span role="status" aria-live="polite">
                 {STATUS_SENTENCE[job.status]}

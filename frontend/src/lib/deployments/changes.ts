@@ -1,0 +1,264 @@
+import type { AWS_ICONS } from '@/lib/aws-icons/manifest'
+import type { Deployment } from '@/lib/api/schemas'
+
+type Resource = NonNullable<Deployment['plan_summary']>['resources'][number]
+export type Action = 'delete' | 'replace' | 'update' | 'create'
+
+/**
+ * What a removal or a replacement does to people, worst first. "routine" is work every release
+ * does (a new task definition): calling that dangerous would teach people to look away.
+ */
+export type Impact = 'data' | 'outage' | 'access' | 'routine'
+
+type Loss = { impact: Impact; text: string }
+type Kind = {
+  title: string
+  icon?: keyof typeof AWS_ICONS
+  gone: Loss
+  replaced: Loss
+}
+
+const routine = (text: string): Loss => ({ impact: 'routine', text })
+const outage = (text: string): Loss => ({ impact: 'outage', text })
+const data = (text: string): Loss => ({ impact: 'data', text })
+const access = (text: string): Loss => ({ impact: 'access', text })
+
+const NETWORK = outage('Parts of the application cannot reach each other until this is back.')
+const SCALING = outage('The number of copies no longer follows the load.')
+const DOOR = access('What may talk to what changes. Check that nothing you use loses its way in.')
+
+/** Every type a plan of CloudPilot can hold (ALLOWED_TYPES in backend/app/deploy/policy.py). */
+const KINDS: Record<string, Kind> = {
+  aws_db_instance: {
+    title: 'Database',
+    icon: 'rds',
+    gone: data('The database and everything stored in it are deleted.'),
+    replaced: data('The database is deleted and an empty one takes its place.')
+  },
+  aws_elasticache_replication_group: {
+    title: 'Cache',
+    icon: 'elasticache',
+    gone: data('Everything in the cache is lost: sessions, queues and counters kept only there.'),
+    replaced: data('An empty cache takes its place. Sessions, queues and counters kept only there are lost.')
+  },
+  aws_secretsmanager_secret: {
+    title: 'Secret',
+    icon: 'secrets_manager',
+    gone: data('Services that read this secret do not start without it.'),
+    replaced: data('The secret gets a new address. Anything outside CloudPilot that reads the old one stops working.')
+  },
+  aws_cloudwatch_log_group: {
+    title: 'Logs',
+    icon: 'cloudwatch',
+    gone: data('The stored logs are deleted.'),
+    replaced: data('The stored logs are deleted and recording starts again.')
+  },
+  aws_ecs_service: {
+    title: 'Service',
+    icon: 'ecs_service',
+    gone: outage('The service stops and does not come back.'),
+    replaced: outage('The service stops before the new one starts, so visitors see errors in between.')
+  },
+  aws_ecs_cluster: {
+    title: 'Cluster',
+    icon: 'ecs_service',
+    gone: outage('Everything that runs in it stops.'),
+    replaced: outage('Everything that runs in it stops and starts again.')
+  },
+  aws_ecs_task_definition: {
+    title: 'Task definition',
+    icon: 'fargate',
+    gone: routine('An old description of the container; nothing runs from it any more.'),
+    replaced: routine('Every release writes a new one. The running copies are exchanged one by one.')
+  },
+  aws_cloudfront_distribution: {
+    title: 'Public address',
+    icon: 'cloudfront',
+    gone: outage('The address of the application stops working.'),
+    replaced: outage('The application gets another address. Links and DNS records to the old one stop working.')
+  },
+  aws_cloudfront_vpc_origin: {
+    title: 'Way from CloudFront to the services',
+    icon: 'cloudfront',
+    gone: outage('Visitors no longer reach the services.'),
+    replaced: outage('Visitors get errors until the new way is ready.')
+  },
+  aws_cloudfront_function: {
+    title: 'Rule for requests',
+    icon: 'cloudfront',
+    gone: access('Requests are no longer checked by this rule, for example who may open a private environment.'),
+    replaced: access('Requests are checked by a new rule from now on.')
+  },
+  aws_cloudfront_origin_access_control: {
+    title: 'Access to the files of the site',
+    icon: 'cloudfront',
+    gone: outage('CloudFront can no longer read the files of the site.'),
+    replaced: outage('The files of the site cannot be read until the new one is in place.')
+  },
+  aws_lb: {
+    title: 'Load balancer',
+    icon: 'alb',
+    gone: outage('Visitors no longer reach the services.'),
+    replaced: outage('Visitors get errors until the new one is ready.')
+  },
+  aws_lb_target_group: { title: 'Group of running copies', icon: 'alb', gone: NETWORK, replaced: NETWORK },
+  aws_lb_listener: { title: 'Port of the load balancer', icon: 'alb', gone: NETWORK, replaced: NETWORK },
+  aws_vpc: { title: 'Private network', icon: 'vpc', gone: NETWORK, replaced: NETWORK },
+  aws_internet_gateway: { title: 'Way out to the internet', icon: 'vpc', gone: NETWORK, replaced: NETWORK },
+  aws_subnet: { title: 'Part of the network', icon: 'vpc', gone: NETWORK, replaced: NETWORK },
+  aws_route_table: { title: 'Routes', icon: 'vpc', gone: NETWORK, replaced: NETWORK },
+  aws_route: { title: 'Route', icon: 'vpc', gone: NETWORK, replaced: NETWORK },
+  aws_route_table_association: { title: 'Link to the routes', icon: 'vpc', gone: NETWORK, replaced: NETWORK },
+  aws_security_group: { title: 'Firewall', icon: 'vpc', gone: DOOR, replaced: DOOR },
+  aws_vpc_security_group_ingress_rule: { title: 'Who may connect', icon: 'vpc', gone: DOOR, replaced: DOOR },
+  aws_vpc_security_group_egress_rule: { title: 'Where it may connect to', icon: 'vpc', gone: DOOR, replaced: DOOR },
+  aws_iam_role: { title: 'Role', icon: 'users', gone: DOOR, replaced: DOOR },
+  aws_iam_role_policy: { title: 'Rights of a role', icon: 'users', gone: DOOR, replaced: DOOR },
+  aws_iam_role_policy_attachment: { title: 'Rights of a role', icon: 'users', gone: DOOR, replaced: DOOR },
+  aws_appautoscaling_target: { title: 'Limits for the number of copies', icon: 'ecs_service', gone: SCALING, replaced: SCALING },
+  aws_appautoscaling_policy: { title: 'Rule for the number of copies', icon: 'ecs_service', gone: SCALING, replaced: SCALING },
+  aws_db_subnet_group: { title: 'Place of the database', icon: 'rds', gone: NETWORK, replaced: NETWORK },
+  aws_elasticache_subnet_group: { title: 'Place of the cache', icon: 'elasticache', gone: NETWORK, replaced: NETWORK },
+  aws_db_parameter_group: {
+    title: 'Settings of the database',
+    icon: 'rds',
+    gone: outage('The database goes back to its standard settings.'),
+    replaced: outage('The database may restart to take its new settings.')
+  },
+  aws_secretsmanager_secret_version: {
+    title: 'Value of a secret',
+    icon: 'secrets_manager',
+    gone: routine('An old value; the current one stays.'),
+    replaced: routine('The value is written again. It is never shown here.')
+  },
+  random_password: {
+    title: 'Generated password',
+    gone: routine('It is no longer used.'),
+    replaced: access('A new password is generated. Anything outside CloudPilot that uses the old one stops working.')
+  },
+  random_id: {
+    title: 'Generated name',
+    gone: routine('Part of a name; nothing depends on it.'),
+    replaced: routine('Part of a name; nothing depends on it.')
+  },
+  // on the customer's own server (backend/app/servers/plan.py)
+  container: {
+    title: 'Container',
+    gone: outage('It stops and does not come back. Its files stay until the environment is destroyed.'),
+    replaced: outage('It stops before the new one starts.')
+  },
+  volume: {
+    title: 'Files',
+    gone: data('The files are deleted.'),
+    replaced: data('The files are deleted and an empty place takes their place.')
+  },
+  address: {
+    title: 'Address',
+    gone: outage('The address of the application stops working.'),
+    replaced: outage('The application gets another address.')
+  },
+  program: {
+    title: 'Program',
+    gone: outage('What needs it stops.'),
+    replaced: outage('What needs it stops for a moment.')
+  }
+}
+
+/** A type nobody described is treated as serious, never as harmless. */
+const UNKNOWN: Kind = {
+  title: 'Resource',
+  gone: outage('CloudPilot has no description of what this takes away. Look at it before you approve.'),
+  replaced: outage('CloudPilot has no description of what this interrupts. Look at it before you approve.')
+}
+
+export const DESCRIBED_TYPES = new Set(Object.keys(KINDS))
+
+export type Change = {
+  address: string
+  type: string
+  action: Action
+  title: string
+  /** which one, when there are several: the service "web" */
+  name: string | null
+  icon?: keyof typeof AWS_ICONS
+  /** only for what is removed or replaced */
+  loss: Loss | null
+  /** people on the internet can reach it */
+  exposed: boolean
+}
+
+const IMPACT: Impact[] = ['data', 'outage', 'access', 'routine']
+const ACTIONS: Action[] = ['delete', 'replace', 'update', 'create']
+
+function actionOf(action: string): Action {
+  return (ACTIONS as string[]).includes(action) ? (action as Action) : 'update'
+}
+
+export function describe(resource: Resource, access: Deployment['access']): Change {
+  const kind = KINDS[resource.type] ?? UNKNOWN
+  const action = actionOf(resource.action)
+  const quoted = /\["([^"]+)"\]$/.exec(resource.address)?.[1]
+  // a plan for a server already writes its addresses for people
+  const own = resource.address.startsWith('module.') || resource.type.startsWith('aws_') || resource.type.startsWith('random_')
+  return {
+    ...resource,
+    action,
+    title: own ? kind.title : resource.address,
+    name: own ? (quoted ?? null) : null,
+    icon: kind.icon,
+    loss: action === 'delete' ? kind.gone : action === 'replace' ? kind.replaced : null,
+    exposed: resource.type === 'aws_cloudfront_distribution' && access === 'public' && action !== 'delete'
+  }
+}
+
+export type Changes = {
+  /** removed or replaced, and somebody will notice; worst first */
+  dangerous: Change[]
+  /** replaced on every release */
+  routine: Change[]
+  exposed: Change[]
+  changed: Change[]
+  added: Change[]
+}
+
+/** The order in which a person should read a plan. Each resource is in exactly one group. */
+export function groupChanges(resources: Resource[], reach: Deployment['access']): Changes {
+  const all = resources.map((resource) => describe(resource, reach))
+  const losing = all.filter((change) => change.loss)
+  const rest = all.filter((change) => !change.loss)
+  const rank = (change: Change) => IMPACT.indexOf(change.loss?.impact ?? 'routine') * 10 + ACTIONS.indexOf(change.action)
+  return {
+    dangerous: losing.filter((c) => c.loss?.impact !== 'routine').sort((a, b) => rank(a) - rank(b)),
+    routine: losing.filter((c) => c.loss?.impact === 'routine'),
+    exposed: rest.filter((c) => c.exposed),
+    changed: rest.filter((c) => !c.exposed && c.action === 'update'),
+    added: rest.filter((c) => !c.exposed && c.action === 'create')
+  }
+}
+
+export type Counts = { removed: number; replaced: number; changed: number; added: number; exposed: number }
+
+/** Counted from the list itself: the API's own numbers put a replacement under "changed". */
+export function countChanges(changes: Changes): Counts {
+  const losing = [...changes.dangerous, ...changes.routine]
+  return {
+    removed: losing.filter((c) => c.action === 'delete').length,
+    replaced: losing.filter((c) => c.action === 'replace').length,
+    changed: changes.changed.length + changes.exposed.filter((c) => c.action === 'update').length,
+    added: changes.added.length + changes.exposed.filter((c) => c.action === 'create').length,
+    exposed: changes.exposed.length
+  }
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** The plan in one sentence, danger first. */
+export function planSentence(changes: Changes): string {
+  const lost = changes.dangerous.filter((c) => c.loss?.impact === 'data').length
+  const { removed, replaced, changed, added } = countChanges({ ...changes, routine: [] })
+  if (lost) return `This plan deletes data in ${plural(lost, 'place')}. Read ${lost === 1 ? 'that' : 'those'} first.`
+  if (removed + replaced)
+    return `This plan ${[removed && `removes ${plural(removed, 'resource')}`, replaced && `replaces ${plural(replaced, 'resource')}`].filter(Boolean).join(' and ')}. No stored data is deleted.`
+  if (changed + added) return 'Nothing is removed and no stored data is deleted.'
+  return 'Only the version of the application changes.'
+}

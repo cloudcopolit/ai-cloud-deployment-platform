@@ -9,7 +9,7 @@ export function proxy(req: NextRequest) {
   const isAuthed = Boolean(token)
 
   /* Not logged in → trying to reach a protected page */
-  if (!isAuthed && PROTECTED.some((p) => pathname.startsWith(p))) {
+  if (!isAuthed && PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     const url = new URL('/login', req.url)
     url.searchParams.set('callbackUrl', pathname)
     return NextResponse.redirect(url)

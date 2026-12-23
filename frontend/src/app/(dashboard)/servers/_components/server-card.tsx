@@ -7,7 +7,7 @@ import { Server as ServerIcon, TriangleAlert } from 'lucide-react'
 import { z } from 'zod'
 
 import { ErrorState } from '@/components/app/states'
-import { StatusBadge } from '@/components/deployments/badges'
+import { StatusBadge } from '@/components/app/status-badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'

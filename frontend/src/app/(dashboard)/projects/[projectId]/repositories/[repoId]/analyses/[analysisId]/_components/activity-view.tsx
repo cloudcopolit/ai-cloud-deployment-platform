@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Check, ChevronRight, Loader2, Minus, X } from 'lucide-react'
 
 import { AgentAvatar, AgentPortrait } from '@/components/agents/agent-avatar'
-import { StatusBadge } from '@/components/app/status-badge'
+import { JobBadge } from '@/components/app/status-badge'
 import { SpriteIcon } from '@/components/brand/icons'
 import { AGENTS, agentFor } from '@/lib/agents'
 import { AGENT_PLANS, ANALYSIS_PLAN, stepCopy, summarizeStep } from '@/lib/agent-steps'
@@ -205,7 +205,7 @@ function AgentBlock({ run, now }: { run: AgentRun; now: number }) {
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-3 text-xs">
                 <dt className="text-muted-foreground">This run</dt>
                 <dd>
-                  <StatusBadge status={run.status} compact />
+                  <JobBadge status={run.status} compact />
                 </dd>
                 <dt className="text-muted-foreground">Model</dt>
                 <dd>{modelText(run)}</dd>
@@ -225,7 +225,7 @@ function AgentBlock({ run, now }: { run: AgentRun; now: number }) {
             </p>
             <span className="ml-auto flex items-center gap-2">
               <span className="font-mono text-xs text-muted-foreground tabular-nums">{formatDuration(time)}</span>
-              <StatusBadge status={run.status} compact />
+              <JobBadge status={run.status} compact />
             </span>
           </div>
           <p className="text-xs text-muted-foreground">{modelText(run)}</p>
@@ -268,7 +268,7 @@ function OrchestratorEvent({ run, phase, now }: { run: AgentRun; phase: 'start' 
           <span className="font-mono text-xs text-muted-foreground tabular-nums">
             {formatDuration(elapsedMs(run.started_at, run.completed_at, now))}
           </span>
-          <StatusBadge status={run.status} compact />
+          <JobBadge status={run.status} compact />
         </span>
       ) : null}
     </li>

@@ -2,7 +2,7 @@ import Link from 'next/link'
 
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState, Notice } from '@/components/app/states'
-import { StatusBadge } from '@/components/app/status-badge'
+import { JobBadge } from '@/components/app/status-badge'
 import { formatDuration } from '@/lib/format'
 import { Action } from '~/components/action'
 import { Cell, Section, Table } from '~/components/table'
@@ -99,7 +99,7 @@ export default async function WorkItemPage({ params }: { params: Promise<{ kind:
             <tr key={`${step.name}-${index}`}>
               <Cell className="font-medium">{words(step.name)}</Cell>
               <Cell>
-                <StatusBadge status={step.status} />
+                <JobBadge status={step.status} />
               </Cell>
               <Cell number>{lasted(step.started_at, step.completed_at)}</Cell>
               <Cell className="max-w-xl min-w-48">

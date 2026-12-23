@@ -27,7 +27,7 @@ describe('proxy route protection', () => {
     }
   )
 
-  it.each(['/', '/login', '/register'])('lets anonymous visitors open %s', (path) => {
+  it.each(['/', '/login', '/register', '/aws-icons/rds.svg'])('lets anonymous visitors open %s', (path) => {
     const res = proxy(request(path))
 
     expect(redirectTarget(res)).toBeNull()

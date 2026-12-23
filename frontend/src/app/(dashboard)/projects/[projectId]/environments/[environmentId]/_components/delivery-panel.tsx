@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useCallback, useState } from 'react'
 
 import { EmptyState, ErrorState, Notice } from '@/components/app/states'
-import { StatusBadge } from '@/components/deployments/badges'
+import { StatusBadge } from '@/components/app/status-badge'
 import { Panel } from '@/components/deployments/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
