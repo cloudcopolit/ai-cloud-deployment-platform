@@ -1,5 +1,5 @@
-"""How CloudPilot itself is doing, for everybody. It says what the processes, the switches of the
-staff and their announcements say; nobody writes "all is well" by hand."""
+"""How CloudPilot itself is doing, for everybody (ADR-076). It says what the processes, the switches
+of the staff and their announcements say; nobody writes "all is well" by hand."""
 
 from __future__ import annotations
 

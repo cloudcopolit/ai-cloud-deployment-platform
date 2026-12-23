@@ -1,26 +1,6 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-import { expectAccessible, field, openRepository, openDemoProject, signIn } from './helpers'
-
-const OPS = process.env.E2E_OPS_URL ?? 'http://localhost:3210'
-
-/** GitHub's page, played by the test: the code it gives back says who signed in. */
-async function staffPage(browser: Browser, login: string): Promise<Page> {
-  const page = await (await browser.newContext({ baseURL: OPS })).newPage()
-  await page.route('**/api/auth/login', async (route) => {
-    const sent = await route.fetch({ maxRedirects: 0 })
-    const asked = new URL(sent.headers().location).searchParams
-    const back = `${asked.get('redirect_uri')}?code=${login}&state=${asked.get('state')}`
-    await route.fulfill({
-      headers: { 'content-type': 'text/html', 'set-cookie': sent.headers()['set-cookie'] },
-      body: `<meta http-equiv="refresh" content="0;url=${back}">`
-    })
-  })
-  await page.goto('/')
-  await expect(page).toHaveURL(`${OPS}/login`)
-  await page.getByRole('link', { name: 'Sign in with GitHub' }).click()
-  return page
-}
+import { expectAccessible, field, openRepository, openDemoProject, OPS, signIn, staffPage } from './helpers'
 
 /** Every change asks why. */
 async function because(page: Page, button: string, reason = 'Ticket 4711') {

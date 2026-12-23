@@ -73,6 +73,8 @@ x-backend-environment: &backend-environment
   PAYMOB_HMAC_SECRET: ${PAYMOB_HMAC_SECRET:-}
   PAYMOB_INTEGRATIONS: ${PAYMOB_INTEGRATIONS:-}
   PAYMOB_CURRENCY: ${PAYMOB_CURRENCY:-EGP}
+  # Where the runner writes the ends of the activity logs once a day (ADR-074)
+  SEALS_BUCKET: ${SEALS_BUCKET:-}
   # Addresses health checks of private environments come from; empty = detected
   PLATFORM_EGRESS_CIDRS: ${PLATFORM_EGRESS_CIDRS:-}
   AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://localstack:4566}

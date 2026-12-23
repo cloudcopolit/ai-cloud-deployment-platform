@@ -3,6 +3,10 @@ title: When something goes wrong
 summary: What each error means and what to do about it.
 ---
 
+## Is something wrong with CloudPilot itself?
+
+The [status page](/status) says how each part of CloudPilot is doing, what we are working on and what is planned. While something goes on, a line on top of every page says so. Your applications do not depend on it: they run in your AWS account or on your server, and go on when CloudPilot does not answer.
+
 ## REPOSITORY_NOT_FOUND: GitHub does not show the repository
 
 It was renamed, deleted, or it is private and CloudPilot has no access. Install the CloudPilot GitHub App on it, or connect it again under its new name.

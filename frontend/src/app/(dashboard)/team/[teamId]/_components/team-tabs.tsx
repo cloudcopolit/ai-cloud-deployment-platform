@@ -13,6 +13,7 @@ import type {
   Invitation,
   Project,
   RoleException,
+  Support,
   Team,
   TeamMember
 } from '@/lib/api/schemas'
@@ -24,6 +25,7 @@ import { ExceptionsPanel } from './exceptions-panel'
 import { InvitationsPanel } from './invitations-panel'
 import { MembersPanel } from './members-panel'
 import { NotificationsPanel } from './notifications-panel'
+import { SupportPanel } from './support-panel'
 import { TokensPanel } from './tokens-panel'
 
 export function TeamTabs({
@@ -36,6 +38,7 @@ export function TeamTabs({
   projects,
   channels,
   billing,
+  support,
   audit,
   actions,
   initialTab
@@ -49,6 +52,7 @@ export function TeamTabs({
   projects: Project[]
   channels: Channels | null
   billing: Billing | null
+  support: Support | null
   audit: AuditPage | null
   actions: string[]
   initialTab: string
@@ -72,6 +76,7 @@ export function TeamTabs({
         <MembersPanel team={team} myId={myId} members={members} />
         {manages ? <InvitationsPanel team={team} invitations={invitations} /> : null}
         {manages ? <ExceptionsPanel teamId={team.id} members={members} projects={projects} exceptions={exceptions} /> : null}
+        {support ? <SupportPanel team={team} support={support} /> : null}
         {may(team, 'own') ? (
           <p className="flex flex-wrap items-center justify-between gap-4 border-t pt-5 text-sm text-muted-foreground">
             You do not need this team any more? What runs can go on without CloudPilot.

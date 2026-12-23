@@ -2,7 +2,7 @@
 
 # Database schema
 
-57 tables.
+62 tables.
 
 ## agent_runs
 
@@ -90,6 +90,25 @@ Something that is wrong with an environment, from when it began until it was ove
 - `ck_alerts_ck_alerts_kind`: kind IN ('SITE_DOWN','NOT_RUNNING','CPU_HIGH','MEMORY_HIGH','ERRORS_HIGH','STORAGE_LOW','SERVER_SILENT')
 - `ck_alerts_ck_alerts_status`: status IN ('OPEN','CLOSED')
 - `uq_alerts_one_open`: unique on environment_id, kind, subject
+
+## announcements
+
+Something customers should know about CloudPilot itself: on the status page, and on top of every page as long as it goes on.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| kind | VARCHAR(12) | no |  |
+| title | VARCHAR(120) | no |  |
+| parts | JSONB | no |  |
+| said | JSONB | no |  |
+| starts_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ends_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| made_by | UUID | no | staff_users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ck_announcements_ck_announcements_kind`: kind IN ('INCIDENT','MAINTENANCE')
+- `ck_announcements_ck_announcements_order`: ends_at IS NULL OR ends_at >= starts_at
 
 ## api_tokens
 
@@ -229,6 +248,18 @@ Append-only (a trigger rejects UPDATE/DELETE) and hash-chained per team (ADR-030
 | entry_hash | VARCHAR(64) | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
+
+## audit_seals
+
+A day on which the ends of all logs were written to a place where nobody can change them (app.core.seals). The file is the proof, not this row.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| **day** | DATE | no |  |
+| key | VARCHAR(200) | no |  |
+| sha256 | VARCHAR(64) | no |  |
+| logs | INTEGER | no |  |
+| sealed_at | TIMESTAMP WITH TIME ZONE | no |  |
 
 ## aws_accounts
 
@@ -737,6 +768,15 @@ The prices of a plan from a day on. A team keeps the version it chose, so a new 
 - `ck_price_versions_ck_price_versions_status`: status IN ('PROPOSED','LIVE','RETIRED','REFUSED')
 - `uq_price_versions_live`: unique on plan_id, currency
 
+## process_beats
+
+When one of our processes was last there. For the status page; alarms look at metrics.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| **service** | VARCHAR(16) | no |  |
+| seen_at | TIMESTAMP WITH TIME ZONE | no |  |
+
 ## projects
 
 | Column | Type | Null | References |
@@ -1041,6 +1081,40 @@ A team's plan history. One row per plan period.
 
 - `ck_subscriptions_status_valid`: status IN ('ACTIVE','TRIALING','PAST_DUE','CANCELLED','EXPIRED')
 - `uq_subscriptions_one_active_per_team`: unique on team_id
+
+## support_consents
+
+An owner lets CloudPilot's staff look at the team's pages, for a while.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| given_by | UUID | no | users.id |
+| given_at | TIMESTAMP WITH TIME ZONE | no |  |
+| until | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `uq_support_consents_open`: unique on team_id
+
+## support_visits
+
+Somebody of the staff who looks. First the key opens the door once; then a new one is the session, for half an hour.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| consent_id | UUID | no | support_consents.id |
+| team_id | UUID | no | teams.id |
+| staff_id | UUID | no | staff_users.id |
+| staff_login | VARCHAR(39) | no |  |
+| reason | TEXT | no |  |
+| key_hash | VARCHAR(64) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| opened_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| told_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
 
 ## switches
 

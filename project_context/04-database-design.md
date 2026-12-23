@@ -87,6 +87,7 @@ flowchart LR
 | Environments: copies, hours, pipelines | `environments` holds the rule for copies (`previews`), what a copy was made for (`preview_of_id`, `preview`, `expires_at`), its working hours (`hours`) and whether it runs (`power`); `pipeline_trusts`; `api_tokens.environment_id` for a key that a pipeline got | ✅ |
 | Billing | `price_versions`, `subscriptions.price_version_id`, `billing_accounts` (who pays, and the limits a team set), `usage_days` (what was used on a day; invoices are made from it), `invoices` and `invoice_lines` (a trigger keeps them), `credits`, `payments`, `payment_events` (signed messages, once), `refunds`; `ai_calls.analysis_id`; `aws_accounts.reads_costs` | ✅ |
 | Leaving | `environments.detached_at`, `teams.unpaid_since`, `closed_at`, `forgotten_at` | ✅ |
+| Support and status | `support_consents` (an owner allows it until a moment), `support_visits` (who, why, from when to when; the hash of a key), `announcements`, `process_beats` (one row for each kind of process), `audit_seals` (days that were sealed; the file is the proof) | ✅ |
 | Sessions | `user_sessions` (SHA-256 of the key, never the key; gone 30 days after their end) | ✅ |
 | Knowledge | `knowledge_passages` (pgvector) | ✅ |
 | Staff and operations | `staff_users`, `staff_sessions`, `staff_audit_logs`, `staff_changes`, `switches`, `limit_overrides`, `ai_calls` | ✅ |

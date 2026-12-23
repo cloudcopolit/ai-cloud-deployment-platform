@@ -24,8 +24,8 @@ from app.ops import (
 )
 from app.ops.schemas import (
     AiRead,
+    AnnouncementList,
     AnnouncementMake,
-    AnnouncementRow,
     AnnouncementSay,
     BillingOverview,
     ChangeRead,
@@ -144,7 +144,7 @@ def set_switch(key: Part, data: SwitchSet, db: DbSession, person: Staff) -> None
 
 
 @router.get("/announcements", tags=["platform"])
-def list_announcements(db: DbSession, person: Staff) -> list[AnnouncementRow]:
+def list_announcements(db: DbSession, person: Staff) -> AnnouncementList:
     return announcements.list_all(db, person)
 
 

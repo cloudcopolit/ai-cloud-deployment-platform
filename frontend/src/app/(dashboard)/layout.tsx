@@ -10,11 +10,13 @@ import { ProjectSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { may } from '@/lib/permissions'
 import { getTeams, signedIn } from '@/lib/session'
+import { statusForPages, worthALine } from '@/lib/status'
 import { Ask } from './_components/ask'
 import { Breadcrumb } from './_components/breadcrumb'
 import { GoTo } from './_components/go-to'
 import { MobileMenu, Sidebar, type NavigationData } from './_components/navigation'
 import { PendingInvitation } from './_components/pending-invitation'
+import { VisitLine } from './_components/visit-line'
 
 // a customer's pages are never for search engines
 export const metadata = { robots: { index: false, follow: false } }
@@ -28,6 +30,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         Skip to the content
       </a>
+      <Suspense fallback={null}>
+        <Visit />
+      </Suspense>
       <div className="flex min-h-svh bg-background text-foreground xl:in-[[data-ask]]:pe-[26rem]">
         <Suspense fallback={<SidebarSkeleton />}>
           <SideNavigation />
@@ -48,6 +53,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           >
             <PendingInvitation />
             <Suspense fallback={null}>
+              <Announced />
+            </Suspense>
+            <Suspense fallback={null}>
               <PausedTeams />
             </Suspense>
             {children}
@@ -56,6 +64,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
     </ClockProvider>
   )
+}
+
+/** Somebody of CloudPilot looks at the team of a customer who allowed it. */
+async function Visit() {
+  const { user } = await navigation()
+  if (!user?.support) return null
+  const teams = await getTeams()
+  return <VisitLine team={(teams.ok && teams.data[0]?.name) || 'a team'} until={user.support.until} />
+}
+
+/** What goes on at CloudPilot itself, so that nobody looks for the fault in their own code. */
+async function Announced() {
+  const status = await statusForPages()
+  if (!status) return null
+  return worthALine(status, new Date().getTime()).map((one) => (
+    <Notice key={one.id} tone={one.kind === 'INCIDENT' ? 'warning' : 'info'} title={one.title}>
+      {one.said.at(-1)?.text}{' '}
+      <Link href="/status" className="text-foreground underline underline-offset-4">
+        Status of CloudPilot
+      </Link>
+    </Notice>
+  ))
 }
 
 /** CloudPilot's staff stopped new work of a team: its members learn that, and why, on every page. */
@@ -102,7 +132,7 @@ async function SideNavigation() {
   return (
     <>
       <Sidebar {...data} />
-      {data.user ? <SessionDialog userId={data.user.id} /> : null}
+      {data.user && !data.user.support ? <SessionDialog userId={data.user.id} /> : null}
     </>
   )
 }

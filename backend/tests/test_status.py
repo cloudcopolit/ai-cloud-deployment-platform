@@ -80,7 +80,7 @@ def test_an_incident_from_its_beginning_to_its_end(client: TestClient, hire: Hir
         "We look at it.",
         "A disk was full. It has room again.",
     ]
-    assert engineer.get("/announcements")[0]["id"] == now["id"]
+    assert engineer.get("/announcements")["rows"][0]["id"] == now["id"]
     hire("SUPPORT").ask("POST", "/announcements", 403, kind="INCIDENT", **said)
     engineer.ask("POST", f"/announcements/{hire().person.id}/say", 404, text="Nothing here.")
 

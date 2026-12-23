@@ -261,9 +261,10 @@ def test_a_reading_token_changes_nothing_anywhere(office: Office) -> None:
     }
     asked = 0
     for route, operations in app.openapi()["paths"].items():
-        # signing in, calls signed by GitHub or a server, and what is read with a body
+        # signing in and visits of support, calls signed by GitHub or a server, and what is read
+        # with a body
         reads = route.endswith(("/estimate", "/logs", "/metrics"))
-        if route.startswith(("/auth/", "/webhooks/", "/agent/")) or reads:
+        if route.startswith(("/auth/", "/support/", "/webhooks/", "/agent/")) or reads:
             continue
         path = re.sub(r"{(\w+)}", lambda m: str(known.get(m[1], office.team.id)), route)
         for method in operations.keys() - {"get", "head"}:

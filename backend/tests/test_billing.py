@@ -1112,4 +1112,10 @@ def test_prices_for_everybody(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> No
     assert agency["total"] > pro["total"]
     [_, pro, agency] = client.get("/plans/estimate", params={**asked, "projects": 12}).json()
     assert agency["total"] < pro["total"]
+    # a tenth is a tenth, also of many small environments
+    many = client.get("/plans/estimate", params={"projects": 12, "aws_usd": 100}).json()[1]
+    assert many["total"] == 12 * 29 + 10
+    # the upper limit counts for each environment
+    large = client.get("/plans/estimate", params={"environments": 1, "aws_usd": 90000}).json()[1]
+    assert large["total"] == 29 + 300
     assert client.get("/plans/estimate", params={"projects": 0}).status_code == 422

@@ -14,7 +14,13 @@ from app.models import Announcement, StaffUser
 from app.modules.status.service import PARTS
 from app.ops.permissions import require
 from app.ops.record import record
-from app.ops.schemas import AnnouncementMake, AnnouncementRow, AnnouncementSay
+from app.ops.schemas import (
+    AnnouncementList,
+    AnnouncementMake,
+    AnnouncementRow,
+    AnnouncementSay,
+    PartName,
+)
 
 
 def _now() -> datetime:
@@ -28,10 +34,13 @@ def _row(db: Session, id_: uuid.UUID) -> Announcement:
     return row
 
 
-def list_all(db: Session, staff: StaffUser) -> list[AnnouncementRow]:
+def list_all(db: Session, staff: StaffUser) -> AnnouncementList:
     require(staff, "platform")
     rows = db.scalars(select(Announcement).order_by(Announcement.starts_at.desc()).limit(50))
-    return [AnnouncementRow.model_validate(row) for row in rows]
+    return AnnouncementList(
+        parts=[PartName(key=part[0], name=part[1]) for part in PARTS],
+        rows=[AnnouncementRow.model_validate(row) for row in rows],
+    )
 
 
 def make(db: Session, staff: StaffUser, data: AnnouncementMake) -> None:

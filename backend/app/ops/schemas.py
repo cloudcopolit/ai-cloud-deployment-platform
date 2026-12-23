@@ -249,6 +249,7 @@ class Overview(BaseModel):
     servers_offline: int
     funnel: list[Step]
     switched_off: list[str]
+    sealed_at: datetime | None  # the last time the ends of all logs were put out of reach
 
 
 class ServerRow(BaseModel):
@@ -449,6 +450,16 @@ class VisitStarted(BaseModel):
 # ───────────────────────── announcements ─────────────────────────
 class AnnouncementRow(AnnouncementRead):
     created_at: datetime
+
+
+class PartName(BaseModel):
+    key: str
+    name: str
+
+
+class AnnouncementList(BaseModel):
+    parts: list[PartName]  # what an announcement can be about
+    rows: list[AnnouncementRow]
 
 
 class AnnouncementMake(BaseModel):

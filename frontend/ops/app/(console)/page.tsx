@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/app/page-header'
 import { ErrorState, Notice } from '@/components/app/states'
 import { formatUsd } from '@/lib/format'
 import { Cell, Figure, Figures, Section, Table } from '~/components/table'
+import { Time } from '~/components/time'
 import { get, type Schemas } from '~/lib/api'
 import { age, count, words } from '~/lib/text'
 
@@ -14,7 +15,15 @@ export default async function OverviewPage() {
   const most = Math.max(...now.funnel.map((step) => step.teams), 1)
   return (
     <>
-      <PageHeader title="Overview" description="What waits, what fails, and how far customers come." />
+      <PageHeader
+        title="Overview"
+        description={
+          <>
+            What waits, what fails, and how far customers come. Activity logs were sealed{' '}
+            <Time at={now.sealed_at} none="never yet" />.
+          </>
+        }
+      />
       {now.switched_off.length ? (
         <Notice tone="warning" title={`Turned off: ${now.switched_off.map(words).join(', ')}`}>
           Customers read a message when they ask for it.{' '}

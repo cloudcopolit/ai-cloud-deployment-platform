@@ -4,6 +4,7 @@ import { Check } from 'lucide-react'
 import { Field } from '@/components/app/field'
 import { Section } from '@/components/app/section'
 import { ErrorState } from '@/components/app/states'
+import { PlanParts } from '@/components/public/plan-parts'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -16,7 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { BillingSchema, type Billing, type PlanOffer } from '@/lib/api/schemas'
-import { formatMoney, isFree, planParts } from '@/lib/billing'
+import { formatMoney, isFree } from '@/lib/billing'
 import { useChange } from './use-change'
 
 /** The last question before a price counts: what it means, and who the invoice is for. */
@@ -122,14 +123,7 @@ export function BillingPlans({ teamId, billing }: { teamId: string; billing: Bil
                 <p className="text-sm font-medium">Free</p>
               ) : null}
             </div>
-            <dl className="flex-1 space-y-2.5 text-sm">
-              {planParts(offer).map((part) => (
-                <div key={part.name}>
-                  <dt className="text-xs text-muted-foreground">{part.name}</dt>
-                  <dd>{part.text}</dd>
-                </div>
-              ))}
-            </dl>
+            <PlanParts plan={offer} className="flex-1" />
             {offer.current ? (
               <p className="flex h-9 items-center justify-center gap-1.5 text-sm font-medium">
                 <Check className="size-4 text-success" aria-hidden /> Your plan

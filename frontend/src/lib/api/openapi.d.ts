@@ -838,6 +838,46 @@ export interface paths {
         patch: operations["update_environment_environments__environment_id__patch"];
         trace?: never;
     };
+    "/environments/{environment_id}/advice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Advice
+         * @description Whether it is too small, too large, or runs for nobody, from a week of its numbers.
+         */
+        post: operations["read_advice_environments__environment_id__advice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/advice/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use Advice
+         * @description Change the settings and make a plan, which waits for approval.
+         */
+        post: operations["use_advice_environments__environment_id__advice_use_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/environments/{environment_id}/alerts": {
         parameters: {
             query?: never;
@@ -1470,6 +1510,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plans
+         * @description What CloudPilot costs. Open to everybody.
+         */
+        get: operations["list_plans_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estimate
+         * @description A whole month with this much, in every plan, counted like an invoice.
+         */
+        get: operations["estimate_plans_estimate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects": {
         parameters: {
             query?: never;
@@ -1826,6 +1906,63 @@ export interface paths {
         put?: never;
         /** Renew Install Command */
         post: operations["renew_install_command_servers__server_id__install_command_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Status
+         * @description How CloudPilot itself is doing. Open to everybody.
+         */
+        get: operations["read_status_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/enter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter
+         * @description Staff come in with a key that the console gave them for one minute.
+         */
+        post: operations["enter_support_enter_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave */
+        post: operations["leave_support_leave_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2263,6 +2400,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/support": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Support */
+        get: operations["read_support_teams__team_id__support_get"];
+        /**
+         * Allow Support
+         * @description CloudPilot's staff may look at the team's pages for so many hours, and change nothing.
+         */
+        put: operations["allow_support_teams__team_id__support_put"];
+        post?: never;
+        /** End Support */
+        delete: operations["end_support_teams__team_id__support_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/tokens": {
         parameters: {
             query?: never;
@@ -2460,6 +2619,78 @@ export interface components {
              * @default false
              */
             you: boolean;
+        };
+        /**
+         * AdviceList
+         * @description AWS answers at once; a server is asked, and the answer read again under ``reading_id``.
+         */
+        AdviceList: {
+            /**
+             * Advice
+             * @default []
+             */
+            advice: components["schemas"]["AdviceRead"][];
+            /**
+             * Days
+             * @default 0
+             */
+            days: number;
+            /**
+             * Enough
+             * @default false
+             */
+            enough: boolean;
+            /** Message */
+            message?: string | null;
+            /** Reading Id */
+            reading_id?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "DONE" | "WAITING" | "FAILED";
+        };
+        /** AdviceRead */
+        AdviceRead: {
+            /** Changes */
+            changes: components["schemas"]["SuggestedChange"][];
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "larger" | "smaller" | "hours";
+            /** Monthly After */
+            monthly_after?: number | null;
+            /** Monthly Before */
+            monthly_before?: number | null;
+            /** Not Possible */
+            not_possible?: string | null;
+            /** Title */
+            title: string;
+            /** Wanted */
+            wanted: components["schemas"]["Change"][];
+            /** Why */
+            why: string;
+        };
+        /** AdviceRequest */
+        AdviceRequest: {
+            /** Reading Id */
+            reading_id?: string | null;
+        };
+        /** AdviceUse */
+        AdviceUse: {
+            /** Changes */
+            changes: components["schemas"]["Change"][];
+        };
+        /** AdviceUsed */
+        AdviceUsed: {
+            /**
+             * Deployment Id
+             * Format: uuid
+             */
+            deployment_id: string;
         };
         /** AgentRunRead */
         AgentRunRead: {
@@ -2677,6 +2908,32 @@ export interface components {
             warnings?: {
                 [key: string]: unknown;
             }[];
+        };
+        /** AnnouncementRead */
+        AnnouncementRead: {
+            /** Ends At */
+            ends_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "INCIDENT" | "MAINTENANCE";
+            /** Parts */
+            parts: string[];
+            /** Said */
+            said: components["schemas"]["SaidRead"][];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
         };
         /** Answer */
         Answer: {
@@ -3155,6 +3412,18 @@ export interface components {
             /** Standby */
             standby: boolean;
         };
+        /** Change */
+        Change: {
+            /** Service */
+            service?: string | null;
+            /**
+             * Setting
+             * @enum {string}
+             */
+            setting: "cpu" | "memory" | "copies_min" | "copies_max" | "database_size" | "database_storage_max_gb" | "outgoing_port";
+            /** To */
+            to: string;
+        };
         /**
          * ChannelCreate
          * @description E-mail goes to whoever asks for it. Slack is connected with /slack instead.
@@ -3301,6 +3570,14 @@ export interface components {
             repository_id: string;
             /** Sha */
             sha: string;
+        };
+        /** ConsentGive */
+        ConsentGive: {
+            /**
+             * Hours
+             * @enum {integer}
+             */
+            hours: 1 | 24 | 72;
         };
         /**
          * CostAccount
@@ -3869,6 +4146,11 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** DoorKey */
+        DoorKey: {
+            /** Key */
+            key: string;
+        };
         /** EgressIpRead */
         EgressIpRead: {
             /** Cidr */
@@ -3884,6 +4166,14 @@ export interface components {
             email: string;
             /** Name */
             name?: string | null;
+        };
+        /** Entered */
+        Entered: {
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
         };
         /** EnvironmentCreateRequest */
         EnvironmentCreateRequest: {
@@ -4638,6 +4928,23 @@ export interface components {
             /** Until */
             until?: string | null;
         };
+        /** Me */
+        Me: {
+            /** Avatar Url */
+            avatar_url: string | null;
+            /** Email */
+            email: string | null;
+            /** Github User Id */
+            github_user_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string | null;
+            support?: components["schemas"]["SupportGuest"] | null;
+        };
         /** MemberUpdate */
         MemberUpdate: {
             /**
@@ -4793,6 +5100,23 @@ export interface components {
             title: string;
         };
         /**
+         * PartRead
+         * @description A part of CloudPilot, as customers know it.
+         */
+        PartRead: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "paused" | "silent";
+        };
+        /**
          * PassageRead
          * @description A passage that answers a question, and where it stands in the guide.
          */
@@ -4896,6 +5220,21 @@ export interface components {
              * Format: uuid
              */
             price_version_id: string;
+        };
+        /** PlanEstimate */
+        PlanEstimate: {
+            /** Code */
+            code: string;
+            /** Currency */
+            currency: string;
+            /** Fits */
+            fits: boolean;
+            /** Lines */
+            lines: components["schemas"]["LineRead"][];
+            /** Name */
+            name: string;
+            /** Total */
+            total: number;
         };
         /**
          * PlanLimits
@@ -5125,6 +5464,27 @@ export interface components {
              * Format: uuid
              */
             environment_id: string;
+        };
+        /**
+         * PublicPlan
+         * @description A plan as somebody without an account sees it.
+         */
+        PublicPlan: {
+            /** Code */
+            code: string;
+            /** Currency */
+            currency: string;
+            limits: components["schemas"]["PlanLimits"];
+            /** Name */
+            name: string;
+            prices: components["schemas"]["PricesRead"];
+        };
+        /** PublicPlans */
+        PublicPlans: {
+            /** Enabled */
+            enabled: boolean;
+            /** Plans */
+            plans: components["schemas"]["PublicPlan"][];
         };
         /**
          * PullRequest
@@ -5395,6 +5755,16 @@ export interface components {
             /** Made */
             made: number;
         };
+        /** SaidRead */
+        SaidRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Text */
+            text: string;
+        };
         /** Score */
         Score: {
             /**
@@ -5622,6 +5992,22 @@ export interface components {
             };
             server: components["schemas"]["Doing"];
         };
+        /** StatusRead */
+        StatusRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Now */
+            now: components["schemas"]["AnnouncementRead"][];
+            /** Parts */
+            parts: components["schemas"]["PartRead"][];
+            /** Past */
+            past: components["schemas"]["AnnouncementRead"][];
+            /** Planned */
+            planned: components["schemas"]["AnnouncementRead"][];
+        };
         /**
          * StepRead
          * @description What the assistant looked at, in words. What was found is not kept.
@@ -5735,6 +6121,36 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+        };
+        /**
+         * SupportGuest
+         * @description Somebody of CloudPilot's staff who looks at one team's pages.
+         */
+        SupportGuest: {
+            /** Name */
+            name: string;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+        };
+        /**
+         * SupportRead
+         * @description Whether CloudPilot's staff may look at the team's pages now, and who did.
+         */
+        SupportRead: {
+            /** Given By */
+            given_by: string | null;
+            /** Until */
+            until: string | null;
+            /** Visits */
+            visits: components["schemas"]["VisitRead"][];
         };
         /** TeamAuditEntry */
         TeamAuditEntry: {
@@ -6005,22 +6421,6 @@ export interface components {
             /** Repository */
             repository: string;
         };
-        /** UserRead */
-        UserRead: {
-            /** Avatar Url */
-            avatar_url: string | null;
-            /** Email */
-            email: string | null;
-            /** Github User Id */
-            github_user_id: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string | null;
-        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -6084,6 +6484,25 @@ export interface components {
             remove?: string[];
             /** Set */
             set?: components["schemas"]["VariableWrite"][];
+        };
+        /** VisitRead */
+        VisitRead: {
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /** Reason */
+            reason: string;
+            /** Staff Login */
+            staff_login: string;
         };
         /** WaitingPlan */
         WaitingPlan: {
@@ -7261,7 +7680,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserRead"];
+                    "application/json": components["schemas"]["Me"];
                 };
             };
         };
@@ -7783,6 +8202,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvironmentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_advice_environments__environment_id__advice_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdviceList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    use_advice_environments__environment_id__advice_use_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdviceUse"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdviceUsed"];
                 };
             };
             /** @description Validation Error */
@@ -9108,6 +9597,60 @@ export interface operations {
             };
         };
     };
+    list_plans_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPlans"];
+                };
+            };
+        };
+    };
+    estimate_plans_estimate_get: {
+        parameters: {
+            query?: {
+                projects?: number;
+                environments?: number;
+                aws_usd?: number | string;
+                servers?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanEstimate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_user_projects_projects_get: {
         parameters: {
             query?: {
@@ -9985,6 +10528,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    read_status_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusRead"];
+                };
+            };
+        };
+    };
+    enter_support_enter_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DoorKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entered"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    leave_support_leave_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -11023,6 +11637,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SlackStart"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_support_teams__team_id__support_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    allow_support_teams__team_id__support_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentGive"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_support_teams__team_id__support_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportRead"];
                 };
             };
             /** @description Validation Error */

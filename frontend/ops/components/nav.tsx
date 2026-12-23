@@ -8,6 +8,7 @@ import {
   Building2,
   Gauge,
   LogOut,
+  Megaphone,
   Receipt,
   ScrollText,
   Server,
@@ -30,6 +31,7 @@ const PAGES = [
   { href: '/servers', label: 'Servers', Icon: Server, needs: 'work' },
   { href: '/ai', label: 'Language models', Icon: Bot, needs: 'platform' },
   { href: '/switches', label: 'Switches', Icon: ToggleRight, needs: 'platform' },
+  { href: '/announcements', label: 'Announcements', Icon: Megaphone, needs: 'platform' },
   { href: '/changes', label: 'Second person', Icon: UserCheck, needs: null },
   { href: '/staff', label: 'Staff', Icon: Users, needs: 'staff' },
   { href: '/log', label: 'Log', Icon: ScrollText, needs: 'staff' }

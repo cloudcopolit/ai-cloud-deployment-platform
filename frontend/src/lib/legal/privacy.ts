@@ -57,7 +57,9 @@ Where your team turned alerts on, we open the application from outside once a mi
 
 Our servers also write a technical log of requests: address, page, time and result. It never contains cookies, keys or what you typed.
 
-Staff of CloudPilot can see your team, its deployments and their errors when they help you or repair something. They cannot see your source, your secrets or your reports, and every look at your team is recorded.`
+Staff of CloudPilot can see your team, its deployments and their errors when they help you or repair something. They cannot see your source, your secrets or your reports, and every look at your team is recorded.
+
+They can open the pages of your team only while one of its owners allows it, for three days at most, and change nothing there. The owner gets an e-mail with the name and the reason of every visit.`
     },
     {
       anchor: 'ai',
@@ -106,7 +108,7 @@ We sell nothing to anybody. We hand data to authorities only when a law obliges 
 - Lines of an application's log on its way from your server to the page you opened: five minutes at most. Logs and metrics otherwise stay where the application runs.
 - How much a language model was used: 400 days.
 - Questions to the assistant and its answers: 30 days, or until you delete them or close your account.
-- Projects, designs and deployments: 30 days after the team was closed.
+- Projects, designs, deployments and the list of visits by our support: 30 days after the team was closed.
 - The activity log of a team, with the names of its projects and environments: it proves who approved what, and stays after the team was closed.
 - Invoices, what they were calculated from, and payments: as long as tax law asks for them. [Number of years, to be completed by the accountant.]
 - Copies for emergencies: 14 days longer than the original.`

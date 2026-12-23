@@ -11,6 +11,7 @@
   "DELETE /teams/{team_id}/exceptions/{exception_id}",
   "DELETE /teams/{team_id}/invitations/{invitation_id}",
   "DELETE /teams/{team_id}/members/{user_id}",
+  "DELETE /teams/{team_id}/support",
   "DELETE /teams/{team_id}/tokens/{token_id}",
   "GET /agent/install.sh",
   "GET /agent/v1/work/{work_id}/source",
@@ -49,6 +50,8 @@
   "GET /meta",
   "GET /network/egress-ip",
   "GET /overview",
+  "GET /plans",
+  "GET /plans/estimate",
   "GET /projects",
   "GET /projects/{project_id}",
   "GET /projects/{project_id}/analyses",
@@ -65,6 +68,7 @@
   "GET /repositories/{repo_id}/branches",
   "GET /repositories/{repo_id}/commits",
   "GET /servers/{server_id}",
+  "GET /status",
   "GET /teams",
   "GET /teams/{team_id}",
   "GET /teams/{team_id}/audit",
@@ -80,6 +84,7 @@
   "GET /teams/{team_id}/members",
   "GET /teams/{team_id}/projects",
   "GET /teams/{team_id}/servers",
+  "GET /teams/{team_id}/support",
   "GET /teams/{team_id}/tokens",
   "PATCH /channels/{channel_id}",
   "PATCH /environments/{environment_id}",
@@ -110,6 +115,8 @@
   "POST /deployments/{deployment_id}/approve",
   "POST /deployments/{deployment_id}/cancel",
   "POST /deployments/{deployment_id}/promote",
+  "POST /environments/{environment_id}/advice",
+  "POST /environments/{environment_id}/advice/use",
   "POST /environments/{environment_id}/attach",
   "POST /environments/{environment_id}/awake",
   "POST /environments/{environment_id}/deliveries",
@@ -135,6 +142,8 @@
   "POST /repositories/{repo_id}/analyses",
   "POST /repositories/{repo_id}/sync",
   "POST /servers/{server_id}/install-command",
+  "POST /support/enter",
+  "POST /support/leave",
   "POST /teams",
   "POST /teams/{team_id}/aws-accounts",
   "POST /teams/{team_id}/channels",
@@ -156,7 +165,8 @@
   "PUT /repositories/{repo_id}/deployment-branch",
   "PUT /teams/{team_id}/billing/details",
   "PUT /teams/{team_id}/billing/limits",
-  "PUT /teams/{team_id}/plan"
+  "PUT /teams/{team_id}/plan",
+  "PUT /teams/{team_id}/support"
  ],
  "schemas": {
   "AWSAccountConnectRequest": {
@@ -194,6 +204,34 @@
    "name": true,
    "token": true,
    "you": false
+  },
+  "AdviceList": {
+   "advice": false,
+   "days": false,
+   "enough": false,
+   "message": true,
+   "reading_id": true,
+   "state": false
+  },
+  "AdviceRead": {
+   "changes": false,
+   "key": false,
+   "kind": false,
+   "monthly_after": true,
+   "monthly_before": true,
+   "not_possible": true,
+   "title": false,
+   "wanted": false,
+   "why": false
+  },
+  "AdviceRequest": {
+   "reading_id": true
+  },
+  "AdviceUse": {
+   "changes": false
+  },
+  "AdviceUsed": {
+   "deployment_id": false
   },
   "AgentRunRead": {
    "agent_type": false,
@@ -271,6 +309,15 @@
    "terminal": false,
    "user_answers": false,
    "warnings": false
+  },
+  "AnnouncementRead": {
+   "ends_at": true,
+   "id": false,
+   "kind": false,
+   "parts": false,
+   "said": false,
+   "starts_at": false,
+   "title": false
   },
   "Answer": {
    "error": false,
@@ -467,6 +514,11 @@
    "node_type": false,
    "standby": false
   },
+  "Change": {
+   "service": true,
+   "setting": false,
+   "to": false
+  },
   "ChannelCreate": {
    "kind": false,
    "name": true,
@@ -522,6 +574,9 @@
    "message": false,
    "repository_id": false,
    "sha": false
+  },
+  "ConsentGive": {
+   "hours": false
   },
   "CostAccount": {
    "aws_account_id": false,
@@ -735,6 +790,9 @@
   "DomainRequest": {
    "name": false
   },
+  "DoorKey": {
+   "key": false
+  },
   "EgressIpRead": {
    "cidr": false,
    "ip": false,
@@ -743,6 +801,9 @@
   "EmailLoginRequest": {
    "email": false,
    "name": true
+  },
+  "Entered": {
+   "team_id": false
   },
   "EnvironmentCreateRequest": {
    "aws_account_id": true,
@@ -1041,6 +1102,14 @@
    "since": true,
    "until": true
   },
+  "Me": {
+   "avatar_url": true,
+   "email": true,
+   "github_user_id": false,
+   "id": false,
+   "name": true,
+   "support": true
+  },
   "MemberUpdate": {
    "role": false
   },
@@ -1113,6 +1182,12 @@
    "summary": false,
    "title": false
   },
+  "PartRead": {
+   "key": false,
+   "name": false,
+   "note": true,
+   "state": false
+  },
   "PassageRead": {
    "anchor": false,
    "by_meaning": false,
@@ -1155,6 +1230,14 @@
   },
   "PlanChoice": {
    "price_version_id": false
+  },
+  "PlanEstimate": {
+   "code": false,
+   "currency": false,
+   "fits": false,
+   "lines": false,
+   "name": false,
+   "total": false
   },
   "PlanLimits": {
    "max_environments": true,
@@ -1241,6 +1324,17 @@
   "PromoteDeploymentRequest": {
    "allow_missing_variables": false,
    "environment_id": false
+  },
+  "PublicPlan": {
+   "code": false,
+   "currency": false,
+   "limits": false,
+   "name": false,
+   "prices": false
+  },
+  "PublicPlans": {
+   "enabled": false,
+   "plans": false
   },
   "PullRequest": {
    "author": true,
@@ -1341,6 +1435,10 @@
    "included": true,
    "made": false
   },
+  "SaidRead": {
+   "at": false,
+   "text": false
+  },
   "Score": {
    "criterion": false,
    "points": false,
@@ -1434,6 +1532,13 @@
    "apps": false,
    "server": false
   },
+  "StatusRead": {
+   "at": false,
+   "now": false,
+   "parts": false,
+   "past": false,
+   "planned": false
+  },
   "StepRead": {
    "failed": false,
    "kind": false,
@@ -1472,6 +1577,16 @@
   "SuggestionUsed": {
    "deployment_id": false,
    "project_id": false
+  },
+  "SupportGuest": {
+   "name": false,
+   "team_id": false,
+   "until": false
+  },
+  "SupportRead": {
+   "given_by": true,
+   "until": true,
+   "visits": false
   },
   "TeamAuditEntry": {
    "action": false,
@@ -1570,13 +1685,6 @@
    "ref": false,
    "repository": false
   },
-  "UserRead": {
-   "avatar_url": true,
-   "email": true,
-   "github_user_id": false,
-   "id": false,
-   "name": true
-  },
   "ValidationError": {
    "ctx": false,
    "input": false,
@@ -1603,6 +1711,13 @@
   "VariablesUpdateRequest": {
    "remove": false,
    "set": false
+  },
+  "VisitRead": {
+   "ended_at": true,
+   "expires_at": false,
+   "opened_at": false,
+   "reason": false,
+   "staff_login": false
   },
   "WaitingPlan": {
    "access": false,

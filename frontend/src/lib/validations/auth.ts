@@ -6,7 +6,9 @@ export const UserSchema = z.object({
   github_user_id: z.string(),
   name: z.string().nullable(),
   email: z.email().nullable(),
-  avatar_url: z.url().nullable()
+  avatar_url: z.url().nullable(),
+  /** somebody of CloudPilot who looks at a team while its owner allows it (ADR-075) */
+  support: z.object({ name: z.string(), team_id: z.string(), until: z.string() }).nullable().optional()
 })
 
 export type User = z.infer<typeof UserSchema>

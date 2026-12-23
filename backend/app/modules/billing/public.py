@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models import Plan
 from app.modules.billing import catalog
-from app.modules.billing.prices import ZERO, Use, month_lines
+from app.modules.billing.prices import ZERO, Prices, Use, cents, month_lines, share_of
 from app.modules.billing.schemas import (
     LineRead,
     PlanEstimate,
@@ -80,12 +80,22 @@ _TOGETHER = {
 }
 
 
+def _share(prices: Prices, usage: Usage) -> Decimal:
+    """An invoice rounds the share of each environment to a cent. Of many small ones nobody wants
+    to see that in an estimate."""
+    share = share_of(usage.aws_usd, prices.aws_share) * prices.usd_rate
+    limit = prices.aws_share_limit
+    count = usage.projects * usage.environments
+    return cents(share if limit is None else min(share, limit * count))
+
+
 def estimate(db: Session, usage: Usage) -> list[PlanEstimate]:
     uses, names = _uses(usage)
     found = []
     for plan, version in catalog.live_versions(db):
+        prices = catalog.prices_of(version)
         lines = month_lines(
-            catalog.prices_of(version),
+            prices,
             version.currency,
             uses,
             days=_DAYS,
@@ -95,6 +105,8 @@ def estimate(db: Session, usage: Usage) -> list[PlanEstimate]:
         by_kind: dict[str, Decimal] = {}
         for line in lines:
             by_kind[line.kind] = by_kind.get(line.kind, ZERO) + line.amount
+        if "AWS_SHARE" in by_kind:
+            by_kind["AWS_SHARE"] = _share(prices, usage)
         limits = limits_of(plan)
         found.append(
             PlanEstimate(

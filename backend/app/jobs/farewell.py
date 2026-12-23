@@ -37,6 +37,8 @@ from app.models import (
     ServerWork,
     Service,
     SiteCheck,
+    SupportConsent,
+    SupportVisit,
     Team,
 )
 
@@ -84,6 +86,8 @@ def _forget(db: Session, team_id: uuid.UUID) -> None:
         (ServerWork, ServerWork.server_id.in_(servers)),
         (ServerQuestion, ServerQuestion.server_id.in_(servers)),
         (BillingAccount, BillingAccount.team_id == team_id),
+        (SupportVisit, SupportVisit.team_id == team_id),
+        (SupportConsent, SupportConsent.team_id == team_id),
     ):
         db.execute(delete(table).where(rows), execution_options={"synchronize_session": False})
 

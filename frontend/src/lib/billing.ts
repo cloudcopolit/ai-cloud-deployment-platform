@@ -1,4 +1,4 @@
-import type { PlanOffer, Prices } from '@/lib/api/schemas'
+import type { Prices, PublicPlan } from '@/lib/api/schemas'
 
 /** "$29.00", "EGP 900.00": the same way the invoices write it. */
 export function formatMoney(amount: number, currency = 'USD'): string {
@@ -25,12 +25,16 @@ export function shareInWords(steps: Prices['aws_share']): string {
 
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 
-export function isFree({ prices }: PlanOffer): boolean {
+export function isFree({ prices }: Pick<PublicPlan, 'prices'>): boolean {
   return !(prices.project || prices.environment || prices.server || prices.aws_share.length)
 }
 
 /** What a plan costs and holds, part by part, for the comparison of the plans. */
-export function planParts({ prices, limits, currency }: PlanOffer): { name: string; text: string }[] {
+export function planParts({
+  prices,
+  limits,
+  currency
+}: Pick<PublicPlan, 'prices' | 'limits' | 'currency'>): { name: string; text: string }[] {
   const price = (amount: number) => shortMoney(amount, currency)
   const free = !(prices.project || prices.environment || prices.server || prices.aws_share.length)
   const more = limits.max_environments ? '' : `, each one more ${price(prices.environment)}`

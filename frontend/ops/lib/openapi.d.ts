@@ -21,6 +21,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ops/v1/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Announcements */
+        get: operations["list_announcements_ops_v1_announcements_get"];
+        put?: never;
+        /** Announce */
+        post: operations["announce_ops_v1_announcements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/v1/announcements/{announcement_id}/say": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say More */
+        post: operations["say_more_ops_v1_announcements__announcement_id__say_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ops/v1/auth/callback": {
         parameters: {
             query?: never;
@@ -253,6 +288,23 @@ export interface paths {
         put?: never;
         /** Resume */
         post: operations["resume_ops_v1_customers__team_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ops/v1/customers/{team_id}/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Visit Customer */
+        post: operations["visit_customer_ops_v1_customers__team_id__visit_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -633,6 +685,72 @@ export interface components {
             /** Usd */
             usd: number | null;
         };
+        /** AnnouncementList */
+        AnnouncementList: {
+            /** Parts */
+            parts: components["schemas"]["PartName"][];
+            /** Rows */
+            rows: components["schemas"]["AnnouncementRow"][];
+        };
+        /** AnnouncementMake */
+        AnnouncementMake: {
+            /** Ends At */
+            ends_at?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "INCIDENT" | "MAINTENANCE";
+            /** Parts */
+            parts?: string[];
+            /** Starts At */
+            starts_at?: string | null;
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
+        };
+        /** AnnouncementRow */
+        AnnouncementRow: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Ends At */
+            ends_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "INCIDENT" | "MAINTENANCE";
+            /** Parts */
+            parts: string[];
+            /** Said */
+            said: components["schemas"]["SaidRead"][];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+        };
+        /** AnnouncementSay */
+        AnnouncementSay: {
+            /**
+             * Over
+             * @default false
+             */
+            over: boolean;
+            /** Text */
+            text: string;
+        };
         /** BillingDetails */
         BillingDetails: {
             /** Address */
@@ -844,6 +962,8 @@ export interface components {
             paying: boolean;
             /** Plan */
             plan: string | null;
+            /** Support Until */
+            support_until: string | null;
         };
         /** CustomerRow */
         CustomerRow: {
@@ -1027,6 +1147,8 @@ export interface components {
             new_teams_7_days: number;
             /** Queues */
             queues: components["schemas"]["Queue"][];
+            /** Sealed At */
+            sealed_at: string | null;
             /** Servers Offline */
             servers_offline: number;
             /** Servers Online */
@@ -1035,6 +1157,13 @@ export interface components {
             switched_off: string[];
             /** Teams */
             teams: number;
+        };
+        /** PartName */
+        PartName: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
         };
         /** PaymentRow */
         PaymentRow: {
@@ -1231,6 +1360,16 @@ export interface components {
             team_id: string;
             /** Team Name */
             team_name: string;
+        };
+        /** SaidRead */
+        SaidRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Text */
+            text: string;
         };
         /** ServerRow */
         ServerRow: {
@@ -1432,6 +1571,14 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * VisitStarted
+         * @description An address that opens the customer's pages once, within a minute.
+         */
+        VisitStarted: {
+            /** Url */
+            url: string;
+        };
         /** WorkRead */
         WorkRead: {
             /** Asked By */
@@ -1549,6 +1696,90 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AiRead"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_announcements_ops_v1_announcements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnouncementList"];
+                };
+            };
+        };
+    };
+    announce_ops_v1_announcements_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementMake"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    say_more_ops_v1_announcements__announcement_id__say_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                announcement_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementSay"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -1956,6 +2187,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    visit_customer_ops_v1_customers__team_id__visit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reasoned"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitStarted"];
+                };
             };
             /** @description Validation Error */
             422: {

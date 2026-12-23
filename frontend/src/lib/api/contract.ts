@@ -118,5 +118,17 @@ export type Contract = [
   Nobody<Unknown<'AttachedSchema', 'AttachedRead'>>,
   Nobody<Unknown<'StillThereSchema', 'StillThere'>>,
   Nobody<Unknown<'ClosingSchema', 'ClosingRead'>>,
-  Nobody<Unknown<'ClosedSchema', 'Closed'>>
+  Nobody<Unknown<'ClosedSchema', 'Closed'>>,
+  Nobody<Unknown<'PublicPlanSchema', 'PublicPlan'>>,
+  Nobody<Unknown<'PublicPlansSchema', 'PublicPlans'>>,
+  Nobody<Unknown<'PlanEstimateSchema', 'PlanEstimate'>>,
+  Nobody<Unknown<'StatusPartSchema', 'PartRead'>>,
+  Nobody<Unknown<'AnnouncementSchema', 'AnnouncementRead'>>,
+  Nobody<Unknown<'StatusSchema', 'StatusRead'>>,
+  Nobody<Unknown<'SupportVisitSchema', 'VisitRead'>>,
+  Nobody<Unknown<'SupportSchema', 'SupportRead'>>,
+  Nobody<Unknown<'EnteredSchema', 'Entered'>>,
+  Nobody<Unknown<'AdviceSchema', 'AdviceRead'>>,
+  Nobody<Unknown<'AdviceListSchema', 'AdviceList'>>,
+  Nobody<Unknown<'AdviceUsedSchema', 'AdviceUsed'>>
 ]

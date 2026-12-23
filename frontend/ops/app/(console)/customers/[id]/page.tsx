@@ -10,6 +10,7 @@ import { Action } from '~/components/action'
 import { Back } from '~/components/back'
 import { Cell, Figure, Figures, Section, Table } from '~/components/table'
 import { Time } from '~/components/time'
+import { Visit } from '~/components/visit'
 import { WorkTable } from '~/components/work-table'
 import { get, getMe, type Schemas } from '~/lib/api'
 import { count, LIMITS, words } from '~/lib/text'
@@ -35,11 +36,21 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <span className="font-mono text-xs">{team.id}</span>
           </>
         }
-        actions={may('pause') ? <PauseOrResume team={team} /> : null}
+        actions={
+          <>
+            {may('work') && team.support_until ? <Visit teamId={team.id} name={team.name} /> : null}
+            {may('pause') ? <PauseOrResume team={team} /> : null}
+          </>
+        }
       />
       {team.paused_at ? (
         <Notice tone="warning" title="New work of this team is paused">
           {team.paused_reason} · since <Time at={team.paused_at} />. What runs keeps running, and they can remove it.
+        </Notice>
+      ) : null}
+      {team.support_until ? (
+        <Notice title="They let us look at their pages">
+          Until <Time at={team.support_until} />, half an hour at a time.
         </Notice>
       ) : null}
       <Figures label="Numbers">

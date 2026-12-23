@@ -58,6 +58,8 @@ def test_the_guide_is_whole_and_its_links_lead_somewhere() -> None:
     for slug, section in everything:
         assert section.text, f"{slug}#{section.anchor} is empty"
         for target in re.findall(r"\]\(([^)]+)\)", section.text):
+            if target == "/status":  # a page beside the guide
+                continue
             to = target.replace(".md", "")
             assert to in anchors, f"{slug}#{section.anchor} links to {target}"
 

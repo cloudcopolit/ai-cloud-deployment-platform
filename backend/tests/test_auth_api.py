@@ -71,6 +71,7 @@ class TestCurrentUser:
             "name": "Alice Owner",
             "email": "alice@example.com",
             "avatar_url": None,
+            "support": None,
         }
 
     def test_accepts_cookie(self, client: TestClient, user: User) -> None:

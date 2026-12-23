@@ -72,7 +72,8 @@ flowchart LR
 | Threat | What stops it | What is left |
 |---|---|---|
 | A staff account is taken over | Member of our GitHub organization with a second factor *and* on our own list, listed networks only, 60 minutes without use, refunds and rights need a second person | Pausing teams and turning parts off is possible for one person |
-| Staff look at what is not their business | The database role of the console cannot read secrets, reports, plans or build output, and cannot write an approval; every look is in the customer's own log | The administrator of the AWS account can read the database (R5) |
+| Somebody of the staff looks at a customer's pages | Only while an owner of the team allows it, half an hour at a time; the console's database role cannot write a consent. The address opens once within a minute and its key reaches no log. Nothing but `GET` is answered, in one place, and a test walks every route. Values, log lines, invoices and restricted environments stay closed. The owner gets a mail with name and reason ([ADR-075](12-decisions-adr.md)) | An owner who leaves it open for three days |
+| Staff look at what is not their business | The database role of the console cannot read secrets, reports, plans or build output, and cannot write an approval; every look is in the customer's own log | The administrator of the AWS account can read the database |
 
 ### B3 · Repositories and GitHub
 
@@ -97,7 +98,7 @@ flowchart LR
 | Threat | What stops it | What is left |
 |---|---|---|
 | Somebody reads it | Private network, encrypted; tokens and invitations are hashes; secrets of AWS environments are not in it, those of servers are encrypted for the server | Reports, resource lists and external ids are readable |
-| Somebody changes the log | Append-only by trigger, and each entry holds the hash of the one before | A database administrator can remove the trigger; a broken chain shows it, but the end can be cut off unnoticed (R5) |
+| Somebody changes the log | Append-only by trigger, and each entry holds the hash of the one before | A database administrator can remove the trigger. A broken chain shows it, and a cut end or a chain written anew shows against the daily seal in a bucket that nobody can change ([ADR-074](12-decisions-adr.md)); entries since the last seal are not covered |
 | It is lost | Standby in a second zone, 14 days of every second, deletion protection | A restore has never been practised (R1) |
 
 ### B6 · Customers' AWS accounts
@@ -188,7 +189,6 @@ flowchart LR
 | R1 | A restore was never practised | The steps are in the RUNBOOK; do it on the first real platform | Before the first paying customer |
 | R2 | The servers' key cannot be rotated and exists as text | A second key the agent accepts, then a key in KMS that never leaves it | Batch 4 |
 | R3 | One forgotten filter shows another team's data | Row-level security in PostgreSQL for the tables of a team, as a second lock | Batch 4 |
-| R5 | The end of the log can be cut off by an administrator | Write the last hash of every team to a bucket with object lock once a day | Batch 3 |
 | R7 | We do not know whether a person uses a second factor | Show it where GitHub tells us; let an owner demand it for production | Batch 4 |
 | R8 | Program and checksum share an origin | Sign releases of the agent and check the signature in the installer | Batch 4 |
 | R9 | `orjson` 3.13.0 has an advisory | Decision of the owner: accept until fixed, or do without LangGraph | Now |

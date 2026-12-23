@@ -1,16 +1,15 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { ArrowRight, Check, Loader2, X } from 'lucide-react'
+import { Check, Loader2, X } from 'lucide-react'
 
-import { Money } from '@/components/app/money'
 import { ErrorState } from '@/components/app/states'
+import { SettingChanges } from '@/components/deployments/setting-changes'
 import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { SuggestionUsedSchema, type AskedQuestion, type Suggestion } from '@/lib/api/schemas'
 import { blocksOf, CERTAINTY, partsOf } from '@/lib/assistant'
-import { shortSha } from '@/lib/format'
 
 function Line({ text }: { text: string }) {
   return partsOf(text).map((part, i) =>
@@ -104,41 +103,7 @@ function SuggestionCard({ question, suggestion: s }: { question: AskedQuestion; 
           {s.why}
         </p>
       </div>
-      {s.changes.length || s.commit_sha ? (
-        <dl className="space-y-1.5 text-sm">
-          {s.changes.map((change) => (
-            <div key={`${change.service}-${change.setting}`} className="flex flex-wrap justify-between gap-x-4">
-              <dt className="text-muted-foreground">
-                {change.setting}
-                {change.service ? ` (${change.service})` : ''}
-              </dt>
-              <dd className="inline-flex items-center gap-1.5 tabular-nums">
-                {change.before}
-                <ArrowRight className="size-3.5 text-muted-foreground rtl:rotate-180" aria-label="becomes" />
-                <span className="font-medium">{change.after}</span>
-              </dd>
-            </div>
-          ))}
-          {s.commit_sha ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-muted-foreground">Commit</dt>
-              <dd className="font-mono">{shortSha(s.commit_sha)}</dd>
-            </div>
-          ) : null}
-          {typeof s.monthly_before === 'number' && typeof s.monthly_after === 'number' ? (
-            <div className="flex flex-wrap justify-between gap-x-4 border-t pt-1.5">
-              <dt className="text-muted-foreground">Price a month</dt>
-              <dd className="inline-flex items-center gap-1.5">
-                <Money usd={s.monthly_before} />
-                <ArrowRight className="size-3.5 text-muted-foreground rtl:rotate-180" aria-label="becomes" />
-                <span className="font-medium">
-                  <Money usd={s.monthly_after} />
-                </span>
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      ) : null}
+      <SettingChanges changes={s.changes} commit={s.commit_sha} before={s.monthly_before} after={s.monthly_after} />
       {failure ? <ErrorState failure={failure} /> : null}
       {made ? (
         <p className="text-sm">A plan was made from this.</p>

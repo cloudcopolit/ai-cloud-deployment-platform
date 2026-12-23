@@ -1,7 +1,8 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Browser, type Page } from '@playwright/test'
 
 export const API = process.env.E2E_API_URL ?? 'http://localhost:8100'
+export const OPS = process.env.E2E_OPS_URL ?? 'http://localhost:3210'
 
 export const USERS = {
   owner: 'Alice — OWNER of Acme Startup',
@@ -67,4 +68,22 @@ export async function askForRepository(page: Page, fullName: string) {
 /** A form field of the page on screen. Next.js keeps earlier pages in the document, hidden. */
 export function field(page: Page, label: string) {
   return page.getByLabel(label, { exact: true }).filter({ visible: true })
+}
+
+/** GitHub's page, played by the test: the code it gives back says who signed in. */
+export async function staffPage(browser: Browser, login: string): Promise<Page> {
+  const page = await (await browser.newContext({ baseURL: OPS })).newPage()
+  await page.route('**/api/auth/login', async (route) => {
+    const sent = await route.fetch({ maxRedirects: 0 })
+    const asked = new URL(sent.headers().location).searchParams
+    const back = `${asked.get('redirect_uri')}?code=${login}&state=${asked.get('state')}`
+    await route.fulfill({
+      headers: { 'content-type': 'text/html', 'set-cookie': sent.headers()['set-cookie'] },
+      body: `<meta http-equiv="refresh" content="0;url=${back}">`
+    })
+  })
+  await page.goto('/')
+  await expect(page).toHaveURL(`${OPS}/login`)
+  await page.getByRole('link', { name: 'Sign in with GitHub' }).click()
+  return page
 }

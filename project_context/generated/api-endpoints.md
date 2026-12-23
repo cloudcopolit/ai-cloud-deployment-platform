@@ -2,6 +2,13 @@
 
 # API endpoints
 
+## advice
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/environments/{environment_id}/advice` | AdviceRequest | Whether it is too small, too large, or runs for nobody, from a week of its numbers. |
+| POST | `/environments/{environment_id}/advice/use` | AdviceUse | Change the settings and make a plan, which waits for approval. |
+
 ## agent
 
 | Method | Path | Body | What it does |
@@ -104,6 +111,8 @@
 | PUT | `/aws-accounts/{account_id}/costs` | ReadCosts | Read Costs |
 | GET | `/invoices/{invoice_id}` |  | Read Invoice |
 | POST | `/invoices/{invoice_id}/pay` |  | The address of the payment provider's page for this invoice. |
+| GET | `/plans` |  | What CloudPilot costs. Open to everybody. |
+| GET | `/plans/estimate` |  | A whole month with this much, in every plan, counted like an invoice. |
 | GET | `/teams/{team_id}/billing` |  | The plan, this month until now, the limits the team set, and its invoices. |
 | PUT | `/teams/{team_id}/billing/details` | BillingDetails | Set Details |
 | PUT | `/teams/{team_id}/billing/limits` | SpendingLimits | Set Limits |
@@ -237,6 +246,22 @@
 | POST | `/servers/{server_id}/install-command` |  | Renew Install Command |
 | GET | `/teams/{team_id}/servers` |  | List Servers |
 | POST | `/teams/{team_id}/servers` | ServerCreate | The answer holds the command to run on the server. It is shown once. |
+
+## status
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/status` |  | How CloudPilot itself is doing. Open to everybody. |
+
+## support
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/support/enter` | DoorKey | Staff come in with a key that the console gave them for one minute. |
+| POST | `/support/leave` |  | Leave |
+| GET | `/teams/{team_id}/support` |  | Read Support |
+| PUT | `/teams/{team_id}/support` | ConsentGive | CloudPilot's staff may look at the team's pages for so many hours, and change nothing. |
+| DELETE | `/teams/{team_id}/support` |  | End Support |
 
 ## teams
 
