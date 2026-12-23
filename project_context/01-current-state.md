@@ -16,8 +16,8 @@
 | `ai/src/cloudpilot_ai` | Analysis, architecture, prices, reasons of a design, Dockerfile generator, model gateway, tool registry. No database, no HTTP routes |
 | `go/` | Two programs for other people's machines: the `cloudpilot` command and the agent of a server |
 | `infrastructure/opentofu` | The stack `web-app` for customers and its modules |
-| `infrastructure/platform` | CloudPilot itself on AWS, as code |
 | `frontend/` | Next.js application: public pages, guide, dashboard, projects, servers, teams, account |
+| repository `cloudpilot-infrastructure` | Where CloudPilot itself runs: one virtual machine now, Fargate for later. Not part of this repository ([ADR-089](12-decisions-adr.md)) |
 
 ## 2. What works, and how it was proven
 
@@ -35,7 +35,7 @@
 | `cloudpilot` command | Works | Go tests against an outline of the API |
 | Operations console | Works | API tests under its own database role, browser tests |
 | Guide with search | Works by words; by meaning with an embedding model, which is not chosen yet | 45 questions with known answers |
-| CloudPilot on Fargate: network, services, scaling, alarms, releases | Written and tested offline | **Not applied** |
+| CloudPilot on one virtual machine, and on Fargate for later: both in `cloudpilot-infrastructure` | See there | |
 | One application on up to five servers, joined by the agent's bridge; copies that follow the load | Works | Go tests with two Docker daemons and with the race detector, API tests. **Never tried between two real servers** |
 | Logs and metrics read where they are; alerts by e-mail, Slack and signed webhooks | Works against stand-ins | API tests; a browser journey with a real agent for servers. **Never seen with real alarms of AWS, Slack or a mail server** |
 | Assistant: questions about an application, suggestions that become plans | Works with a scripted model | API and browser tests. **The quality of its answers with a real model is unknown** |

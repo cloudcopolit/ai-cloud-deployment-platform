@@ -75,15 +75,13 @@ jobs:
             echo "::endgroup::"
           done < "$RUNNER_TEMP/terraform-dirs"
 
-      # Offline, with mocked providers: what each choice of the customer creates, and CloudPilot's
-      # own platform.
+      # Offline, with mocked providers: what each choice of the customer creates.
       - name: Test the stacks
         if: steps.detect.outputs.terraform-dirs != '0'
         run: |
-          for tests in infrastructure/opentofu/stacks/*/tests infrastructure/platform/tests infrastructure/platform/bootstrap/tests; do
+          for tests in infrastructure/opentofu/stacks/*/tests; do
             tofu -chdir="$(dirname "$tests")" test -no-color
           done
-          sh infrastructure/platform/tests/release_test.sh
 
       # The function every request passes: who may enter, which file or service answers.
       - name: Test the CloudFront function

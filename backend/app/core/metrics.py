@@ -14,7 +14,7 @@ from typing import Literal
 from app.core.config import settings
 
 NAMESPACE = "CloudPilot"
-ALIVE_EVERY_S = 20.0  # infrastructure/platform divides by three a minute
+ALIVE_EVERY_S = 20.0  # the alarms of cloudpilot-infrastructure divide by three a minute
 Unit = Literal["Count", "Milliseconds", "Seconds"]
 
 

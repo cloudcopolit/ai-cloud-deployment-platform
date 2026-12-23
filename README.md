@@ -74,6 +74,7 @@ flowchart LR
 
 - The worker talks to GitHub and to the finished application and holds no AWS credentials. The runner assumes the customer's role for one job and can reach only AWS.
 - Design decisions and their alternatives: [decision records](project_context/12-decisions-adr.md). Everything else about the system: [project_context](project_context/README.md).
+- Where CloudPilot itself runs is in a repository of its own, `cloudpilot-infrastructure`; this one ends with the images of a release ([ADR-089](project_context/12-decisions-adr.md)).
 - Generated reference: [API endpoints](project_context/generated/api-endpoints.md), [database schema](project_context/generated/database-schema.md).
 
 ## Repository structure
@@ -85,8 +86,7 @@ flowchart LR
 ├── frontend/                # Next.js application, unit and end-to-end tests
 ├── go/                      # The cloudpilot command and the agent for customers' servers
 ├── infrastructure/opentofu/ # The stack CloudPilot deploys and the modules it is made of
-├── infrastructure/platform/ # CloudPilot itself on AWS
-├── deploy/, docker/         # CloudPilot on one host, and its helper images
+├── docker/                  # Helper images: the runner's way out, development tools
 ├── e2e/, examples/          # End-to-end helpers and a reference application
 ├── project_context/         # Design documents, decisions, roadmap, batch reports
 ├── scripts/                 # Development, prices, checks
@@ -163,6 +163,7 @@ Workflows run on pull requests to `dev`, `testing` and `main`, with read-only pe
 | [Infrastructure](.github/workflows/infrastructure.yml) | OpenTofu validation and tests, TFLint, Hadolint, Trivy |
 | [Dockerfile bench](.github/workflows/dockerfile-bench.yml) | Builds and starts the generated image for a fixed set of public repositories |
 | [Security](.github/workflows/security.yml) | Secret scan, dependency audit |
+| [Images](.github/workflows/images.yml) | On `dev` and on tags `v*`: builds the five images of a release and publishes them |
 | [Repository](.github/workflows/repository.yml) | Links, file syntax, workflow audit |
 
 Actions are pinned to commit SHAs and containers to digests. **Branch flow:** feature branches → `dev` → `testing` → `main`.
@@ -179,7 +180,7 @@ Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), nev
 
 - At most one database and one cache for each environment. Other parts of a design are drawn and priced, and say that they are not automated.
 - Git LFS files and private submodules are not part of a build.
-- An environment on your own server runs on one server.
+- An application runs on up to five of your own servers; its database stays on one of them.
 - AWS allows five VPCs per region by default and each environment uses one.
 - Prices are list prices of a dated table for the supported regions, without taxes, discounts or traffic.
 

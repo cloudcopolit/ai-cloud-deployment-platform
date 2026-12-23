@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { proxy } from './proxy'
 
@@ -113,5 +113,26 @@ describe('proxy and the two languages', () => {
 
   it('sends signed-in users away from the Arabic sign-in too', () => {
     expect(redirectTarget(proxy(request('/ar/login', 'token')))?.pathname).toBe('/dashboard')
+  })
+})
+
+describe('where the API is', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  async function policyFor(api: string) {
+    vi.stubEnv('NEXT_PUBLIC_API_URL', api)
+    vi.resetModules()
+    const { proxy: fresh } = await import('./proxy')
+    return fresh(request('/login')).headers.get('Content-Security-Policy') ?? ''
+  }
+
+  it('names the address of an API that is somewhere else', async () => {
+    expect(await policyFor('https://api.example.com/v1')).toContain("connect-src 'self' https://api.example.com;")
+  })
+
+  it('needs no name for an API behind the address of the site', async () => {
+    const policy = await policyFor('/api')
+    expect(policy).toContain("connect-src 'self';")
+    expect(policy).toMatch(/form-action 'self'$/)
   })
 })

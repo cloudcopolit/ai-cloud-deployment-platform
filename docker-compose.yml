@@ -311,11 +311,11 @@ services:
       target: runtime
       args:
         NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
-        NEXT_PUBLIC_SITE_URL: ${FRONTEND_URL:-http://localhost:3000}
     container_name: cloudpilot-frontend
     environment:
       API_INTERNAL_URL: http://backend:8000
       NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+      SITE_URL: ${FRONTEND_URL:-http://localhost:3000}
       # Shows the seeded-user sign-in. The backend refuses dev-login unless ENVIRONMENT=development.
       DEV_LOGIN_ENABLED: ${DEV_LOGIN_ENABLED:-true}
     depends_on:

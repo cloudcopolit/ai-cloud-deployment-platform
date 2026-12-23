@@ -1,6 +1,6 @@
 """Writes the daily seal of all activity logs (app.core.seals). The runner does it because it has
 an identity in our AWS account. It may only add files there; the bucket keeps them unchanged for as
-long as it was told to (infrastructure/platform/seals.tf)."""
+long as it was told to (seals.tf in cloudpilot-infrastructure)."""
 
 from __future__ import annotations
 

@@ -4,6 +4,9 @@ import { GUIDE_IN_ARABIC, GUIDE_PAGES } from '@/lib/guide'
 import { SITE_URL } from '@/lib/site'
 import { inLanguage } from '@/lib/text/language'
 
+/** Names this installation's address, so it cannot be prepared with the image. */
+export const dynamic = 'force-dynamic'
+
 type Entry = MetadataRoute.Sitemap[number]
 
 /** Both addresses of a page, and each names the other. */

@@ -40,17 +40,15 @@ Settings are listed in the `.env.example` files. No secret has a default value, 
 
 ## 4. How CloudPilot itself ships
 
-Two ways, for two sizes. Neither is running now.
+This repository ends with images. A push to `dev` and a tag `v*` build the five images of the commit and publish them at `ghcr.io/cloudcopolit/cloudpilot-<name>:<commit>` ([images.yml](../.github/workflows/images.yml)). They hold no address and no secret, and no workflow here has a way into AWS.
 
-**Tasks on Fargate** ([ADR-060](12-decisions-adr.md)): the stack [infrastructure/platform](../infrastructure/platform), started by hand with the workflow `Platform`, which builds, plans, waits for a person and applies that plan. Setting it up is in the [RUNBOOK](../RUNBOOK.md#9-the-platform-on-aws).
+Where they run is the repository `cloudpilot-infrastructure` ([ADR-089](12-decisions-adr.md)): one virtual machine now, and the larger setup on Fargate ([ADR-060](12-decisions-adr.md)) for later. It picks a commit, names its images by digest, and releases them. Its runbook has the setup, the keys, releases, backups and alarms.
 
-**One host** for a pilot: EC2 with Docker Compose behind Caddy: [deploy/aws-ec2](../deploy/aws-ec2/README.md). GitHub signs in to AWS with OIDC, images are tagged with the commit, and a rollback is a deployment of an older commit's images. The environment was destroyed on 2026-12-10 to stop its cost, so the Deploy workflow has no target now.
-
-A migration must work with the version before it for one release: add columns as nullable first, remove them later.
+A migration must work with the version before it for one release: add columns as nullable first, remove them later. The machine relies on that when it goes back to the version before.
 
 ## 5. What is missing
 
-A first run of the platform stack in a real account, with a practised restore of its database (the steps are in the RUNBOOK); grouped error tracking; a second zone for outgoing traffic.
+A practised restore of the real database; grouped error tracking.
 
 ## 6. Definition of done for a change
 

@@ -6,8 +6,6 @@ on:
   push:
     branches: [main, dev, testing]
   workflow_dispatch:
-  # reused as the quality gate of deploy.yml
-  workflow_call:
 
 permissions:
   contents: read
