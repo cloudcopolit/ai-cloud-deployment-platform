@@ -16,6 +16,19 @@ export async function signIn(page: Page, who: keyof typeof USERS) {
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
 }
 
+/** Somebody new, with a team of their own that no other test uses. */
+export async function signInAsNew(page: Page, name: string) {
+  await page.goto('/login')
+  await page.getByLabel('Email').fill(`${name.toLowerCase().replaceAll(' ', '-')}-${Date.now()}@example.com`)
+  await page.getByLabel('Name (optional)').fill(name)
+  await page
+    .locator('form')
+    .filter({ has: page.getByLabel('Email') })
+    .getByRole('button')
+    .click()
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+}
+
 /** WCAG 2.2 A/AA rules; serious and critical violations fail the test. */
 export async function expectAccessible(page: Page, label: string) {
   await expect(page).toHaveTitle(/.+/) // the title streams in after a client-side navigation

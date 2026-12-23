@@ -106,7 +106,7 @@
 | POST | `/invoices/{invoice_id}/pay` |  | The address of the payment provider's page for this invoice. |
 | GET | `/teams/{team_id}/billing` |  | The plan, this month until now, the limits the team set, and its invoices. |
 | PUT | `/teams/{team_id}/billing/details` | BillingDetails | Set Details |
-| PUT | `/teams/{team_id}/billing/limits` | SpendingLimits-Input | Set Limits |
+| PUT | `/teams/{team_id}/billing/limits` | SpendingLimits | Set Limits |
 | PUT | `/teams/{team_id}/plan` | PlanChoice | From today on. It is refused while more runs than the plan holds: nothing that runs is ever stopped by a plan. |
 | POST | `/webhooks/payments/{name}` |  | What came of a payment. Only a message with the provider's signature counts. |
 

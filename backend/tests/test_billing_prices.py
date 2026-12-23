@@ -58,10 +58,7 @@ def test_the_worked_example_of_the_price_model() -> None:
         ("Looking after shop / staging at AWS", "7.00"),
     ]
     assert sum(line.amount for line in lines) == D("72.60")
-    assert lines[3].how == (
-        "10% of the first $1,000, 7% up to $10,000, 5% above, of $225.00, as its plan estimated "
-        "it; the steps count for the $336.00 of all environments"
-    )
+    assert lines[3].how == "10% of $225.00, as its plan estimated it"
 
 
 def test_a_part_of_a_month_costs_its_part() -> None:
@@ -74,7 +71,7 @@ def test_a_part_of_a_month_costs_its_part() -> None:
 def test_several_extra_environments_are_counted_by_day() -> None:
     lines = bill(PRO, *(running(SHOP, name) for name in "abcd"))
     assert said(lines)[1] == ("Environments of shop beyond 2", "20.00")
-    assert lines[1].how == "$10.00 a month each, 62 days of 2 environments together"
+    assert lines[1].how == "$10.00 a month each: 2 environments more, 62 days in all"
 
 
 def test_the_share_goes_down_in_steps_and_has_a_limit() -> None:
@@ -85,6 +82,12 @@ def test_the_share_goes_down_in_steps_and_has_a_limit() -> None:
     lines = bill(PRO, running(SHOP, "prod", 10_000, basis="aws"))
     assert lines[1].amount == 300
     assert lines[1].how.endswith("of $10,000.00, as AWS counted it; never more than $300.00")
+    lines = bill(PRO, running(SHOP, "prod", 1500), running(SHOP, "dev", 500))
+    assert [str(line.amount) for line in lines[1:]] == ["42.50", "127.50"]
+    assert lines[1].how == (
+        "10% of the first $1,000, 7% up to $10,000, 5% above, of $500.00, as its plan estimated "
+        "it; the steps count for the $2,000.00 of all environments"
+    )
     mixed = running(SHOP, "prod", 310, MARCH[:15], basis="aws")
     other = [
         Use(day, "ENVIRONMENT", "shop / prod", D(10), SHOP, mixed[0].environment_id, basis="plan")

@@ -2,7 +2,20 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Activity, Bot, Building2, Gauge, LogOut, ScrollText, Server, ToggleRight, UserCheck, Users } from 'lucide-react'
+import {
+  Activity,
+  Bot,
+  Building2,
+  Gauge,
+  LogOut,
+  Receipt,
+  ScrollText,
+  Server,
+  Tags,
+  ToggleRight,
+  UserCheck,
+  Users
+} from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { loadPage } from '@/lib/load-page'
@@ -11,6 +24,8 @@ import { act } from '~/lib/act'
 const PAGES = [
   { href: '/', label: 'Overview', Icon: Gauge, needs: 'platform' },
   { href: '/customers', label: 'Customers', Icon: Building2, needs: 'customers' },
+  { href: '/billing', label: 'Billing', Icon: Receipt, needs: 'billing' },
+  { href: '/prices', label: 'Prices', Icon: Tags, needs: 'billing' },
   { href: '/work', label: 'Work', Icon: Activity, needs: 'work' },
   { href: '/servers', label: 'Servers', Icon: Server, needs: 'work' },
   { href: '/ai', label: 'Language models', Icon: Bot, needs: 'platform' },

@@ -48,7 +48,7 @@ Where your team turned alerts on, we open the application from outside once a mi
     {
       anchor: 'messages',
       heading: 'Messages',
-      text: `CloudPilot writes to you about your applications only if you or your team turned it on, and never to advertise. A message names the project and the environment and says what happened. The address of a Slack channel or a webhook is a key, so we keep it encrypted, and forget it when you remove the channel.`
+      text: `CloudPilot writes to you about your applications only if you or your team turned it on, and never to advertise. A message names the project and the environment and says what happened. If your team has a plan that costs something, its owners and the people who may pay get an e-mail about each invoice. The address of a Slack channel or a webhook is a key, so we keep it encrypted, and forget it when you remove the channel.`
     },
     {
       anchor: 'use',
@@ -106,7 +106,9 @@ We sell nothing to anybody. We hand data to authorities only when a law obliges 
 - Lines of an application's log on its way from your server to the page you opened: five minutes at most. Logs and metrics otherwise stay where the application runs.
 - How much a language model was used: 400 days.
 - Questions to the assistant and its answers: 30 days, or until you delete them or close your account.
-- Projects, designs, deployments and the activity log: as long as the team exists.
+- Projects, designs and deployments: 30 days after the team was closed.
+- The activity log of a team, with the names of its projects and environments: it proves who approved what, and stays after the team was closed.
+- Invoices, what they were calculated from, and payments: as long as tax law asks for them. [Number of years, to be completed by the accountant.]
 - Copies for emergencies: 14 days longer than the original.`
     },
     {
@@ -114,7 +116,9 @@ We sell nothing to anybody. We hand data to authorities only when a law obliges 
       heading: 'Closing your account',
       text: `You can close your account yourself on the page [Your account](/account). Your name, e-mail address, picture and login are deleted at once and your sessions and tokens stop working. What you did stays in the log of your teams, as the act of a closed account.
 
-If you were the only member of a team, it is closed too: CloudPilot loses its access to your AWS account and servers. Applications must be destroyed first, because nobody could do it for you afterwards.`
+If you were the only member of a team, it is closed too: CloudPilot loses its access to your AWS account and servers. Applications must be destroyed or detached first, because nobody could do it for you afterwards.
+
+An owner can also close a team while others are in it. Everybody loses access at once.`
     },
     {
       anchor: 'rights',

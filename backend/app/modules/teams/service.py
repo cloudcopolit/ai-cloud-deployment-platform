@@ -33,6 +33,7 @@ def _read(db: Session, team: Team, access: Access) -> TeamRead:
         plan_code=plan.code if plan else "FREE",
         assistant=team.assistant,
         paused_reason=access.paused,
+        unpaid=team.unpaid_since is not None and team.paused_at is None,
     )
 
 

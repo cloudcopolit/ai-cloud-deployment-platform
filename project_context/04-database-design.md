@@ -85,6 +85,8 @@ flowchart LR
 | Alerts and messages | `alerts` (one open row for each thing that is wrong), `site_checks`, `notification_channels` (address encrypted), `notifications` (a message and how its sending went; 30 days) | ✅ |
 | Assistant | `assistant_questions` (question, steps in words, answer; 30 days, for the person who asked alone), `assistant_notes` (unlogged: what a look found, until the answer is there) | ✅ |
 | Environments: copies, hours, pipelines | `environments` holds the rule for copies (`previews`), what a copy was made for (`preview_of_id`, `preview`, `expires_at`), its working hours (`hours`) and whether it runs (`power`); `pipeline_trusts`; `api_tokens.environment_id` for a key that a pipeline got | ✅ |
+| Billing | `price_versions`, `subscriptions.price_version_id`, `billing_accounts` (who pays, and the limits a team set), `usage_days` (what was used on a day; invoices are made from it), `invoices` and `invoice_lines` (a trigger keeps them), `credits`, `payments`, `payment_events` (signed messages, once), `refunds`; `ai_calls.analysis_id`; `aws_accounts.reads_costs` | ✅ |
+| Leaving | `environments.detached_at`, `teams.unpaid_since`, `closed_at`, `forgotten_at` | ✅ |
 | Sessions | `user_sessions` (SHA-256 of the key, never the key; gone 30 days after their end) | ✅ |
 | Knowledge | `knowledge_passages` (pgvector) | ✅ |
 | Staff and operations | `staff_users`, `staff_sessions`, `staff_audit_logs`, `staff_changes`, `switches`, `limit_overrides`, `ai_calls` | ✅ |
@@ -156,7 +158,9 @@ The brief describes: *job id → status → intermediate results → final propo
 | `deployment_steps.input_data / output_data` | per `step_type` | Terraform plan summary, not state |
 | `monitoring_configs.configuration` | monitoring schema | |
 | `incidents.metadata`, `alerts.metadata`, `healing_actions.action_data` | free-form, bounded size | |
-| `plans.limits` ✅ | `{max_projects, max_team_members, max_deployments_per_month}` | |
+| `plans.limits` ✅ | `{max_projects, max_environments, production}`; what is missing has no limit | |
+| `price_versions.prices` ✅ | `Prices` (`app/modules/billing/prices.py`) | never changed after it was published |
+| `invoices.buyer` ✅ | name, address, tax number | as they were on that day |
 
 Guideline: JSONB for *documents you read whole*; promote a field to a real column the moment you need to filter/sort/join on it (e.g. `services` was normalized out of the report for this reason).
 
@@ -226,4 +230,4 @@ Rule: **every FK gets an index** (the code already does this), plus:
 
 ## 11. Seed & reference data ✅
 
-`seed_reference_data`: `FREE` ($0; 1 project, 3 members, 10 deployments/month) and `STANDARD` ($29; 10 / 10 / 200). `seed_dev_data`: 3 users (OWNER/ADMIN/DEVELOPER), team "Acme Startup" on FREE, project "Demo Shop", repo `acme/demo-shop`, `main` as deployment branch, 3 commits. Both idempotent (`get_or_create`). 📋 Add seeds for analysis/architecture sample data once those tables exist, so the frontend team can build screens before the AI layer is finished.
+`seed_reference_data`: the plans `FREE`, `PRO` and `AGENCY` with their first prices (`app/modules/billing/catalog.py`). `seed_dev_data`: 3 users (OWNER/ADMIN/DEVELOPER), team "Acme Startup" on FREE, project "Demo Shop", repo `acme/demo-shop`, `main` as deployment branch, 3 commits. Both idempotent (`get_or_create`). 📋 Add seeds for analysis/architecture sample data once those tables exist, so the frontend team can build screens before the AI layer is finished.

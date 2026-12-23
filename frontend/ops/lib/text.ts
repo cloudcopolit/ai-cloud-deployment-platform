@@ -8,7 +8,8 @@ export const count = new Intl.NumberFormat('en-US')
 
 export const LIMITS: Record<string, string> = {
   max_projects: 'Projects',
-  max_team_members: 'Members'
+  max_environments: 'Environments of a project',
+  ai_runs: 'Analyses with AI, a month'
 }
 
 /** 95 -> "1 min", 7300 -> "2 h" */

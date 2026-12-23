@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import type { Project, Team } from '@/lib/api/schemas'
+import { may } from '@/lib/permissions'
 import { CONNECTIONS, HELP } from './pages'
 
 type Item = { label: string; href: string }
@@ -31,6 +32,9 @@ function groups(teams: Team[], projects: Project[]): { name: string; items: Item
         ...projects.map((project) => ({ label: `Deployments of ${project.name}`, href: `/projects/${project.id}/deployments` })),
         ...CONNECTIONS,
         ...teams.map((team) => ({ label: `Members and access of ${team.name}`, href: `/team/${team.id}` })),
+        ...teams
+          .filter((team) => may(team, 'billing') || team.role === 'ADMIN')
+          .map((team) => ({ label: `Billing of ${team.name}`, href: `/team/${team.id}?tab=billing` })),
         ...HELP,
         { label: 'Your account', href: '/account' }
       ]

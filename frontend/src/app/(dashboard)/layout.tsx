@@ -1,4 +1,5 @@
 import { cache, Suspense } from 'react'
+import Link from 'next/link'
 
 import { SessionDialog } from '@/components/app/session-dialog'
 import { Notice } from '@/components/app/states'
@@ -7,6 +8,7 @@ import { ClockProvider } from '@/components/app/time'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProjectSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
+import { may } from '@/lib/permissions'
 import { getTeams, signedIn } from '@/lib/session'
 import { Ask } from './_components/ask'
 import { Breadcrumb } from './_components/breadcrumb'
@@ -62,11 +64,24 @@ async function PausedTeams() {
   if (!teams.ok) return null
   return teams.data
     .filter((team) => team.paused_reason)
-    .map((team) => (
-      <Notice key={team.id} tone="warning" title={`CloudPilot paused new work of ${team.name}`}>
-        {team.paused_reason} What runs keeps running, and you can still remove it.
-      </Notice>
-    ))
+    .map((team) =>
+      team.unpaid ? (
+        <Notice key={team.id} tone="warning" title={`New work of ${team.name} waits for a payment`}>
+          {team.paused_reason}{' '}
+          {may(team, 'billing') ? (
+            <Link href={`/team/${team.id}?tab=billing`} className="text-foreground underline underline-offset-4">
+              Look at the invoice
+            </Link>
+          ) : (
+            'An owner of the team can pay it.'
+          )}
+        </Notice>
+      ) : (
+        <Notice key={team.id} tone="warning" title={`CloudPilot paused new work of ${team.name}`}>
+          {team.paused_reason} What runs keeps running, and you can still remove it.
+        </Notice>
+      )
+    )
 }
 
 const navigation = cache(async (): Promise<NavigationData> => {

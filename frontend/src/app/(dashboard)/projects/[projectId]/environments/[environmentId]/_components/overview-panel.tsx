@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
 import {
   DeploymentSchema,
+  DetachedSchema,
   type Attention,
   type Deployment,
   type DeploymentSummary,
@@ -139,6 +140,12 @@ function End({ environment: e }: { environment: Environment }) {
     if (!result.ok) return result.message
     router.push(`/projects/${e.project_id}/deployments/${result.data.id}`)
   }
+  async function detach() {
+    const result = await apiFetch(`/environments/${e.id}/detach`, DetachedSchema, { method: 'POST', body: { name: e.name } })
+    if (!result.ok) return result.message
+    router.push(`/projects/${e.project_id}/environments#detached`)
+    router.refresh()
+  }
   async function remove() {
     const result = await apiFetch(`/environments/${e.id}`, z.unknown(), { method: 'DELETE' })
     if (!result.ok) return result.message
@@ -194,6 +201,33 @@ function End({ environment: e }: { environment: Environment }) {
           </ConfirmAction>
         )}
       </div>
+      {e.has_infrastructure && !e.preview ? (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
+          <p className="max-w-prose min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
+            Or detach it: everything goes on running, and CloudPilot no longer looks after it. There are no more deployments,
+            alerts or costs for it here.{e.protected ? ' It is protected, so only an owner can do that.' : ''}
+          </p>
+          <ConfirmAction
+            strength="type"
+            phrase={e.name}
+            title={`Detach ${e.name}?`}
+            consequences={
+              <>
+                <p>
+                  Nothing in {e.server_id ? 'your server' : 'your AWS account'} changes, and nobody who uses the application
+                  notices. From then on you look after it yourself.
+                </p>
+                <p>You can attach it again as long as its {e.server_id ? 'server' : 'AWS account'} is connected.</p>
+              </>
+            }
+            confirm="Detach environment"
+            working="Detaching…"
+            onConfirm={detach}
+          >
+            <Button variant="outline">Detach environment…</Button>
+          </ConfirmAction>
+        </div>
+      ) : null}
     </Section>
   )
 }

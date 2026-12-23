@@ -38,6 +38,7 @@ class TeamRead(BaseModel):
     assistant: bool = False
     # why CloudPilot stopped new work of this team; None: it did not
     paused_reason: str | None = None
+    unpaid: bool = False  # and the reason is an invoice
 
 
 class TeamCreate(BaseModel):

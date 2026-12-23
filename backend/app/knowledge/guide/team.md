@@ -13,7 +13,7 @@ Open **Members and access**, enter an email address or a GitHub login, choose a 
 - **Admin**: everything except money and owners.
 - **Developer**: analyze, design, ask for deployments, set variables.
 - **Approver**: read, and approve plans.
-- **Billing**: read projects and see invoices.
+- **Billing**: read projects, choose the plan, and pay invoices.
 - **Viewer**: read.
 
 A person can have another role in one project or one environment.

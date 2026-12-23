@@ -11,7 +11,7 @@ from app.modules.billing.prices import Prices
 Amount = Annotated[Decimal, PlainSerializer(float, return_type=float, when_used="json")]
 
 
-class StepRead(BaseModel):
+class ShareStep(BaseModel):
     up_to_usd: Amount | None
     percent: Amount
 
@@ -22,7 +22,7 @@ class PricesRead(BaseModel):
     environments_included: int
     environment: Amount
     server: Amount
-    aws_share: list[StepRead]
+    aws_share: list[ShareStep]
     aws_share_limit: Amount | None
     ai_runs_included: int
     ai_run: Amount
@@ -120,11 +120,19 @@ class BillingDetails(BaseModel):
 
 
 class SpendingLimits(BaseModel):
-    model_config = ConfigDict(extra="forbid", from_attributes=True)
+    model_config = ConfigDict(extra="forbid")
 
     extra_ai_runs: int = Field(0, ge=0, le=10_000)  # a month, paid one by one
-    budget_usd: Amount | None = Field(None, gt=0, le=1_000_000)
+    budget_usd: Decimal | None = Field(None, gt=0, le=1_000_000)
     budget_stops: bool = False  # a plan that goes above it cannot be approved
+
+
+class SpendingLimitsRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    extra_ai_runs: int = 0
+    budget_usd: Amount | None = None
+    budget_stops: bool = False
 
 
 class InvoiceSummary(BaseModel):
@@ -137,6 +145,7 @@ class InvoiceSummary(BaseModel):
     status: Literal["OPEN", "PAID", "VOID"]
     issued_at: datetime
     due_at: datetime
+    late: bool
     paid_at: datetime | None
 
 
@@ -187,7 +196,7 @@ class BillingRead(BaseModel):
     runs: RunsRead
     spend: SpendRead
     details: BillingDetails
-    limits: SpendingLimits
+    limits: SpendingLimitsRead
     credit: Amount
     unpaid_since: datetime | None
     invoices: list[InvoiceSummary]

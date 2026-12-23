@@ -524,6 +524,50 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 
 ---
 
+## ADR-071 · Use is noted every day, and an invoice is made from those notes — Accepted (2026-12-23)
+**Context.** The price model ([30](30-pricing-model.md)) has a fee for projects, one for servers and a share of what a customer's applications cost at AWS. Whoever pays a share has to be able to count it again.
+**Decision.**
+- *A worker writes one row a day* for each environment that runs, each server and the analyses with AI (`usage_days`), for every team, also while nobody pays. An invoice is a pure function of these rows and a price list: `app/modules/billing/prices.py` knows no database and no clock.
+- *Prices have versions.* A team keeps the one it chose. New ones are published by two people in the console and count for whoever chooses the plan afterwards.
+- *A month is paid afterwards, by the day.* The invoice is written on the third day of the next month, because AWS goes on counting the last days for a while, and is due after 14 days. Its numbers have no gaps, and a trigger in the database keeps what it says.
+- *A project costs something from the day something of it runs*; analyzing and designing do not. Copies for pull requests are never counted.
+- *The share of AWS* is taken from the plan's estimate until a team lets us read real costs (Cost Explorer, once a day, a cent for the customer each time). Every line says which of the two it is.
+- *A late invoice stops new work and nothing that runs* (`teams.unpaid_since`, the same rights as while staff paused a team). Those days are not charged.
+- *A plan's limits stop something new, never something that exists.* When the analyses with AI are used up, the next ones go on with rules alone; more of them cost money only up to a number the team set.
+- *Off by default* (`BILLING_ENABLED`). Until somebody can choose a plan with more, nobody meets the limits of the smallest one, except the number of projects.
+**Alternatives.** Paying in advance (needs refunds and a part of a month at every change); counting from the audit log or from deployments when the invoice is due (a correction there would change old invoices); an outside billing service such as Stripe Billing (not available to a company in Egypt); measuring only with Cost Explorer (a day late, costs the customer money, and needs a tag to be turned on first).
+**Consequences.** A customer can use a month and not pay it: what that costs us is small, because the applications run in their account. The upper limit of the share for one environment ($300) and the price of one more analysis ($0.50) are proposals of ours. Taxes, the number of years an invoice is kept and the form Egypt asks for (electronic invoices) need an accountant before billing is turned on.
+
+---
+
+## ADR-072 · Only a signed message of the payment provider pays an invoice — Accepted (2026-12-23)
+**Context.** Customers in Egypt pay with cards and wallets through Paymob. Callbacks get lost, come twice, and can be made up by anybody who knows the address.
+**Decision.**
+- *The customer pays on Paymob's page* (an "intention" and its hosted checkout). We never see a card, and keep nothing about it.
+- *A message counts when its HMAC is right*, and then only the fields the HMAC covers. It is matched by Paymob's own order, not by the reference we sent, which is not signed. Another amount or currency than ours pays nothing and is shown to the staff.
+- *The same signed message comes through the customer's browser*, so an invoice is paid even if the callback got lost. Each message is stored once, and the second does nothing.
+- *Paid twice, or paid after the invoice was taken back*: the money stays the team's, as a credit for the next invoice.
+- *Refunds are ordered in the console and sent by a worker.* Above $100, all refunds of a payment together, a second person has to agree, and the worker looks for that itself. A refund whose answer got lost is not sent again.
+- *Bank transfers work without Paymob*: staff note that the money arrived, with the bank's reference, by the same rule of two.
+- *The provider sits behind one interface* (`app/integrations/payments.py`), so another one for customers abroad adds a class.
+**Alternatives.** Charging a stored card every month (needs an agreement with Paymob and a permission of the customer for it; possible later); believing the page the customer comes back to.
+**Consequences.** Somebody has to press "Pay" every month. Tested against a stand-in that signs as Paymob's documentation describes, not against Paymob itself: that needs the company's account.
+
+---
+
+## ADR-073 · Leaving: detach an environment, end a team — Accepted (2026-12-23)
+**Context.** The price model promises that a smaller plan or the end of a contract never deletes an application. Until now the only way out was to destroy it.
+**Decision.**
+- *Detaching puts an environment away while it runs.* Nothing in the customer's account or on their server changes. The page says where the parts are: their tag, the bucket with the state, the secret.
+- *It can be attached again* as long as its account or server is connected. The next plan compares what is there with what should be, as always.
+- *The customer decides what goes* before a smaller plan: we refuse the plan and name what is too much, and never choose for them.
+- *An owner ends a team* when nothing of it runs and nothing is owed. The last days get a last invoice first. Everybody loses access at once.
+- *After 30 days its content is deleted* (`app/jobs/farewell.py`): reports, designs, plans, settings, names of variables, messages. Invoices with the days of use behind them stay as the law asks, and the activity log stays, because it proves who approved what.
+**Alternatives.** Destroying everything when a team ends; keeping a team readable for ever; exporting OpenTofu code at the end (the code and the state are the customer's already; an export with a guide is a good next step).
+**Consequences.** What was detached and sleeps would never wake, so it has to run first. The roles of a detached application use a policy of the CloudPilot stack in that account, so the stack has to stay.
+
+---
+
 ## Template
 
 ```

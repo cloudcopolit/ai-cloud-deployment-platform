@@ -1,3 +1,5 @@
+import Link from 'next/link'
+
 import { Field } from '@/components/app/field'
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState, Notice } from '@/components/app/states'
@@ -50,6 +52,13 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <Figure name="Language models" value={formatUsd(team.ai_usd_30_days)} note="in 30 days, where a price is known" />
         <Figure name="Calls to models" value={count.format(team.ai_calls_30_days)} note="in 30 days" />
       </Figures>
+      {may('billing') ? (
+        <p>
+          <Link href={`/customers/${team.id}/billing`} className="underline underline-offset-4">
+            Invoices, payments and credit of this team
+          </Link>
+        </p>
+      ) : null}
       <Section title="What failed lately">
         <WorkTable rows={team.failures} label="What failed lately" empty="Nothing failed." team={false} />
       </Section>

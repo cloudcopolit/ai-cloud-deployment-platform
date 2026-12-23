@@ -44,6 +44,7 @@ services:
       GITHUB_APP_ID: ""
       GITHUB_WEBHOOK_SECRET: e2e-webhook-secret
       API_URL: http://localhost:8100
+      BILLING_ENABLED: "true"
     depends_on:
       fake-github:
         condition: service_healthy

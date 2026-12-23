@@ -1018,7 +1018,7 @@ export interface components {
             /** Failed 24H */
             failed_24h: number;
             /** Funnel */
-            funnel: components["schemas"]["app__ops__schemas__Step"][];
+            funnel: components["schemas"]["Step-Output"][];
             /** Live Environments */
             live_environments: number;
             /** Managed Monthly Usd */
@@ -1092,7 +1092,7 @@ export interface components {
             plan: string;
             /** Plan Name */
             plan_name: string;
-            prices: components["schemas"]["Prices-Output"];
+            prices: components["schemas"]["PricesRead"];
             /** Published At */
             published_at: string | null;
             /** Retired At */
@@ -1101,13 +1101,15 @@ export interface components {
             status: string;
             /** Teams */
             teams: number;
+            /** Usd Rate */
+            usd_rate: number;
         };
         /**
          * Prices
          * @description One price list. Everything is per month, in the currency of the version; a part of a month
          *     costs its part, by days.
          */
-        "Prices-Input": {
+        Prices: {
             /** Ai Run */
             ai_run: number | string;
             /** Ai Runs Included */
@@ -1138,42 +1140,6 @@ export interface components {
              */
             usd_rate: number | string;
         };
-        /**
-         * Prices
-         * @description One price list. Everything is per month, in the currency of the version; a part of a month
-         *     costs its part, by days.
-         */
-        "Prices-Output": {
-            /** Ai Run */
-            ai_run: string;
-            /** Ai Runs Included */
-            ai_runs_included: number;
-            /** Aws Share */
-            aws_share?: components["schemas"]["app__modules__billing__prices__Step-Output"][];
-            /** Aws Share Limit */
-            aws_share_limit?: string | null;
-            /** Environment */
-            environment: string;
-            /**
-             * Environments Included
-             * @default 2
-             */
-            environments_included: number;
-            /** Project */
-            project: string;
-            /**
-             * Projects At Least
-             * @default 0
-             */
-            projects_at_least: number;
-            /** Server */
-            server: string;
-            /**
-             * Usd Rate
-             * @default 1
-             */
-            usd_rate: string;
-        };
         /** PricesPropose */
         PricesPropose: {
             /** Currency */
@@ -1183,9 +1149,30 @@ export interface components {
              * @enum {string}
              */
             plan: "PRO" | "AGENCY";
-            prices: components["schemas"]["Prices-Input"];
+            prices: components["schemas"]["Prices"];
             /** Reason */
             reason: string;
+        };
+        /** PricesRead */
+        PricesRead: {
+            /** Ai Run */
+            ai_run: number;
+            /** Ai Runs Included */
+            ai_runs_included: number;
+            /** Aws Share */
+            aws_share: components["schemas"]["ShareStep"][];
+            /** Aws Share Limit */
+            aws_share_limit: number | null;
+            /** Environment */
+            environment: number;
+            /** Environments Included */
+            environments_included: number;
+            /** Project */
+            project: number;
+            /** Projects At Least */
+            projects_at_least: number;
+            /** Server */
+            server: number;
         };
         /** Queue */
         Queue: {
@@ -1271,6 +1258,13 @@ export interface components {
              * Format: uuid
              */
             team_id: string;
+        };
+        /** ShareStep */
+        ShareStep: {
+            /** Percent */
+            percent: number;
+            /** Up To Usd */
+            up_to_usd: number | null;
         };
         /** StaffAdd */
         StaffAdd: {
@@ -1364,6 +1358,13 @@ export interface components {
             percent: number | string;
             /** Up To Usd */
             up_to_usd: number | string | null;
+        };
+        /** Step */
+        "Step-Output": {
+            /** Name */
+            name: string;
+            /** Teams */
+            teams: number;
         };
         /** SwitchRead */
         SwitchRead: {
@@ -1519,23 +1520,6 @@ export interface components {
             started_at: string | null;
             /** Status */
             status: string;
-        };
-        /**
-         * Step
-         * @description A part of what a month costs at AWS, and our share of that part.
-         */
-        "app__modules__billing__prices__Step-Output": {
-            /** Percent */
-            percent: string;
-            /** Up To Usd */
-            up_to_usd: string | null;
-        };
-        /** Step */
-        app__ops__schemas__Step: {
-            /** Name */
-            name: string;
-            /** Teams */
-            teams: number;
         };
     };
     responses: never;

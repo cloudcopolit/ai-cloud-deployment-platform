@@ -47,6 +47,7 @@ from app.modules.billing.schemas import (
     PricesRead,
     RunsRead,
     SpendingLimits,
+    SpendingLimitsRead,
     SpendRead,
 )
 
@@ -169,7 +170,7 @@ def read(db: Session, team_id: uuid.UUID, user: User) -> BillingRead:
         ),
         spend=SpendRead(so_far=cents(so_far), expected=cents(expected)),
         details=BillingDetails.model_validate(account) if account else BillingDetails(),
-        limits=SpendingLimits.model_validate(account) if account else SpendingLimits(),
+        limits=SpendingLimitsRead.model_validate(account) if account else SpendingLimitsRead(),
         credit=invoices.credit_of(db, team_id, currency),
         unpaid_since=team.unpaid_since,
         invoices=[invoices.summary(invoice) for invoice in listed],

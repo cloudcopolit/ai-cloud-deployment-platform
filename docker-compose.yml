@@ -62,6 +62,17 @@ x-backend-environment: &backend-environment
   MAIL_FROM: ${MAIL_FROM:-}
   SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
   SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET:-}
+  # Billing (ADR-071, ADR-072). Off: nobody can choose a plan and no invoice is written
+  BILLING_ENABLED: ${BILLING_ENABLED:-false}
+  BILLING_SELLER: ${BILLING_SELLER:-}
+  BILLING_TAX_PERCENT: ${BILLING_TAX_PERCENT:-0}
+  BILLING_BANK_DETAILS: ${BILLING_BANK_DETAILS:-}
+  PAYMOB_URL: ${PAYMOB_URL:-https://accept.paymob.com}
+  PAYMOB_PUBLIC_KEY: ${PAYMOB_PUBLIC_KEY:-}
+  PAYMOB_SECRET_KEY: ${PAYMOB_SECRET_KEY:-}
+  PAYMOB_HMAC_SECRET: ${PAYMOB_HMAC_SECRET:-}
+  PAYMOB_INTEGRATIONS: ${PAYMOB_INTEGRATIONS:-}
+  PAYMOB_CURRENCY: ${PAYMOB_CURRENCY:-EGP}
   # Addresses health checks of private environments come from; empty = detected
   PLATFORM_EGRESS_CIDRS: ${PLATFORM_EGRESS_CIDRS:-}
   AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://localstack:4566}
@@ -239,6 +250,8 @@ services:
       CHANNEL_KEY: ""
       SMTP_PASSWORD: ""
       SLACK_CLIENT_SECRET: ""
+      PAYMOB_SECRET_KEY: ""
+      PAYMOB_HMAC_SECRET: ""
       AWS_ENDPOINT_URL: ""
       HTTPS_PROXY: http://egress-proxy:3128
       HTTP_PROXY: http://egress-proxy:3128

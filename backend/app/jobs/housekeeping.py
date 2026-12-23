@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import CursorResult, delete, func, text
 from sqlalchemy.orm import Session
 
+from app.jobs import farewell
 from app.models import (
     AiCall,
     Alert,
@@ -71,4 +72,5 @@ def tidy(db: Session) -> dict[str, int]:
         assert isinstance(result, CursorResult)  # noqa: S101 - what a DELETE returns
         gone[name] = result.rowcount
     db.commit()
+    gone["teams"] = farewell.forget(db)
     return gone

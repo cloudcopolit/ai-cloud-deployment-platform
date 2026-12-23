@@ -3105,7 +3105,7 @@ export interface components {
             enabled: boolean;
             /** Invoices */
             invoices: components["schemas"]["InvoiceSummary"][];
-            limits: components["schemas"]["SpendingLimits-Output"];
+            limits: components["schemas"]["SpendingLimitsRead"];
             /** May Change */
             may_change: boolean;
             month: components["schemas"]["MonthRead"] | null;
@@ -4443,6 +4443,8 @@ export interface components {
              * Format: date-time
              */
             issued_at: string;
+            /** Late */
+            late: boolean;
             /** Lines */
             lines: components["schemas"]["LineRead"][];
             /** Name */
@@ -4505,6 +4507,8 @@ export interface components {
              * Format: date-time
              */
             issued_at: string;
+            /** Late */
+            late: boolean;
             /** Name */
             name: string;
             /** Paid At */
@@ -5015,7 +5019,7 @@ export interface components {
             /** Ai Runs Included */
             ai_runs_included: number;
             /** Aws Share */
-            aws_share: components["schemas"]["app__modules__billing__schemas__StepRead"][];
+            aws_share: components["schemas"]["ShareStep"][];
             /** Aws Share Limit */
             aws_share_limit: number | null;
             /** Environment */
@@ -5187,7 +5191,7 @@ export interface components {
              */
             status: "QUEUED" | "THINKING" | "LOOKING" | "DONE" | "FAILED";
             /** Steps */
-            steps: components["schemas"]["app__modules__assistant__schemas__StepRead"][];
+            steps: components["schemas"]["StepRead"][];
             /**
              * Thread Id
              * Format: uuid
@@ -5523,6 +5527,13 @@ export interface components {
             /** Min Tasks */
             min_tasks: number;
         };
+        /** ShareStep */
+        ShareStep: {
+            /** Percent */
+            percent: number;
+            /** Up To Usd */
+            up_to_usd: number | null;
+        };
         /** SiteCheckRead */
         SiteCheckRead: {
             /** Checked At */
@@ -5571,7 +5582,7 @@ export interface components {
             so_far: number;
         };
         /** SpendingLimits */
-        "SpendingLimits-Input": {
+        SpendingLimits: {
             /**
              * Budget Stops
              * @default false
@@ -5585,8 +5596,8 @@ export interface components {
              */
             extra_ai_runs: number;
         };
-        /** SpendingLimits */
-        "SpendingLimits-Output": {
+        /** SpendingLimitsRead */
+        SpendingLimitsRead: {
             /**
              * Budget Stops
              * @default false
@@ -5610,6 +5621,26 @@ export interface components {
                 [key: string]: components["schemas"]["AppDoing"];
             };
             server: components["schemas"]["Doing"];
+        };
+        /**
+         * StepRead
+         * @description What the assistant looked at, in words. What was found is not kept.
+         */
+        StepRead: {
+            /**
+             * Failed
+             * @default false
+             */
+            failed: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "environment" | "application" | "alerts" | "deployments" | "deployment" | "logs" | "metrics" | "overview" | "guide";
+            /** Number */
+            number: number;
+            /** Text */
+            text: string;
         };
         /** StepReport */
         StepReport: {
@@ -5819,6 +5850,11 @@ export interface components {
             project_count: number;
             /** Role */
             role: string;
+            /**
+             * Unpaid
+             * @default false
+             */
+            unpaid: boolean;
         };
         /** TeamUpdate */
         TeamUpdate: {
@@ -6183,33 +6219,6 @@ export interface components {
              * @default us-east-1
              */
             region: string;
-        };
-        /**
-         * StepRead
-         * @description What the assistant looked at, in words. What was found is not kept.
-         */
-        app__modules__assistant__schemas__StepRead: {
-            /**
-             * Failed
-             * @default false
-             */
-            failed: boolean;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "environment" | "application" | "alerts" | "deployments" | "deployment" | "logs" | "metrics" | "overview" | "guide";
-            /** Number */
-            number: number;
-            /** Text */
-            text: string;
-        };
-        /** StepRead */
-        app__modules__billing__schemas__StepRead: {
-            /** Percent */
-            percent: number;
-            /** Up To Usd */
-            up_to_usd: number | null;
         };
     };
     responses: never;
@@ -10378,7 +10387,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimits-Input"];
+                "application/json": components["schemas"]["SpendingLimits"];
             };
         };
         responses: {

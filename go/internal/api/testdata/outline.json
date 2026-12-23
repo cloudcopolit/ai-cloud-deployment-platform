@@ -963,6 +963,7 @@
    "due_at": false,
    "id": false,
    "issued_at": false,
+   "late": false,
    "lines": false,
    "name": false,
    "paid_at": true,
@@ -984,6 +985,7 @@
    "due_at": false,
    "id": false,
    "issued_at": false,
+   "late": false,
    "name": false,
    "paid_at": true,
    "period_end": false,
@@ -1394,6 +1396,10 @@
    "memory": false,
    "min_tasks": false
   },
+  "ShareStep": {
+   "percent": false,
+   "up_to_usd": true
+  },
   "SiteCheckRead": {
    "checked_at": true,
    "result": true
@@ -1414,12 +1420,12 @@
    "expected": false,
    "so_far": false
   },
-  "SpendingLimits-Input": {
+  "SpendingLimits": {
    "budget_stops": false,
    "budget_usd": true,
    "extra_ai_runs": false
   },
-  "SpendingLimits-Output": {
+  "SpendingLimitsRead": {
    "budget_stops": false,
    "budget_usd": true,
    "extra_ai_runs": false
@@ -1427,6 +1433,12 @@
   "State": {
    "apps": false,
    "server": false
+  },
+  "StepRead": {
+   "failed": false,
+   "kind": false,
+   "number": false,
+   "text": false
   },
   "StepReport": {
    "log": false,
@@ -1500,7 +1512,8 @@
    "permissions": false,
    "plan_code": false,
    "project_count": false,
-   "role": false
+   "role": false,
+   "unpaid": false
   },
   "TeamUpdate": {
    "assistant": true,
@@ -1627,16 +1640,6 @@
    "monthly_data_growth_gb": false,
    "peak_to_avg_ratio": false,
    "region": false
-  },
-  "app__modules__assistant__schemas__StepRead": {
-   "failed": false,
-   "kind": false,
-   "number": false,
-   "text": false
-  },
-  "app__modules__billing__schemas__StepRead": {
-   "percent": false,
-   "up_to_usd": true
   }
  }
 }

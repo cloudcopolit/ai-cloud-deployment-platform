@@ -160,6 +160,18 @@ flowchart LR
 | A new repository takes over the name of a trusted one | GitHub's number of the repository counts, not its name | — |
 | A pipeline does more than deploy | Its key sees and deploys in one environment, for an hour, with the rights of the person who allowed it, and stops with the trust | A plan that the rule lets through without a person |
 
+### B12 · Money
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| Somebody makes up that an invoice was paid | Only messages with the payment provider's HMAC count, matched by the provider's order, with our amount and currency; what a browser says decides nothing | Whoever has the HMAC secret. It is in the API only, and rotated at the provider |
+| The same message comes again, or a customer pays twice | A message is stored once; money that came twice becomes a credit | — |
+| Somebody of the staff gives money away | Two people above $100, added up for a payment and for 30 days of credits; the worker checks it before it sends; every step is in both logs with a reason | Two people together |
+| An invoice is changed afterwards | A trigger refuses it; it can be counted again from the days of use | An administrator of the database who removes the trigger |
+| Prices change behind a customer's back | A team keeps its version; publishing takes two people; choosing a plan names the version that was shown | — |
+| Somebody learns what a team pays | Owners, admins and the billing role; mails go only to those who may pay | — |
+| Reading costs shows more than ours | Off until an admin turns it on for one account; the question asks for our tag only | The role could ask AWS for all costs of the account |
+
 ## 5. Three bad days
 
 **Somebody controls the runner.** They have one job's session in one customer's account, and with the database and the platform role they can open the others; with the signing key they can order servers. This is the worst case, and the reason the runner is alone: no internet but AWS, no code of customers, a fresh container for every job, no login. What would help next: an alarm when accounts are opened that have no job, and a key in AWS KMS that signs but cannot be copied (R2).

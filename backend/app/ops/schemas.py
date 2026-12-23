@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.switches import Part
 from app.modules.billing.prices import Prices
-from app.modules.billing.schemas import Amount, BillingDetails, InvoiceSummary
+from app.modules.billing.schemas import Amount, BillingDetails, InvoiceSummary, PricesRead
 from app.modules.teams.schemas import GITHUB_LOGIN
 from app.ops.permissions import StaffRole
 
@@ -317,7 +317,6 @@ SwitchRead.model_rebuild()
 class InvoiceRow(InvoiceSummary):
     team_id: UUID
     team_name: str
-    late: bool
 
 
 class PaymentRow(BaseModel):
@@ -404,7 +403,8 @@ class PriceVersionRead(BaseModel):
     plan_name: str
     number: int
     currency: str
-    prices: Prices
+    usd_rate: Amount  # what a dollar at AWS is in this currency
+    prices: PricesRead
     status: str
     note: str
     made_by: str | None

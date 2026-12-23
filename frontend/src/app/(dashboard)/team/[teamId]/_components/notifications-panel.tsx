@@ -30,7 +30,8 @@ const TOPIC: Record<Topic, { title: string; text: string }> = {
   alerts: { title: 'Alerts', text: 'Something is wrong with an application, and when it is over.' },
   approvals: { title: 'Plans that wait', text: 'Somebody has to approve or reject.' },
   failures: { title: 'Deployments that did not work', text: 'And plans that break a rule.' },
-  releases: { title: 'Deployments that worked', text: 'Every new version, and everything that was destroyed.' }
+  releases: { title: 'Deployments that worked', text: 'Every new version, and everything that was destroyed.' },
+  billing: { title: 'Invoices and budgets', text: 'A new invoice, one that is late, and AWS costs near your budget.' }
 }
 const KIND = {
   EMAIL: { label: 'E-mail to me', Icon: Mail, sign: 'E-mail' },
@@ -38,11 +39,22 @@ const KIND = {
   WEBHOOK: { label: 'A webhook', Icon: Webhook, sign: 'Webhook' }
 }
 
-function Topics({ value, disabled, onChange }: { value: Topic[]; disabled?: boolean; onChange: (topics: Topic[]) => void }) {
+function Topics({
+  value,
+  disabled,
+  mail = false,
+  onChange
+}: {
+  value: Topic[]
+  disabled?: boolean
+  /** a mail to one person: who may pay gets the invoices anyway, and nobody else does */
+  mail?: boolean
+  onChange: (topics: Topic[]) => void
+}) {
   return (
     <fieldset className="space-y-2" disabled={disabled}>
       <legend className="mb-1.5 text-sm font-medium">About what</legend>
-      {TOPICS.map((topic) => (
+      {TOPICS.filter((topic) => !mail || topic !== 'billing').map((topic) => (
         <CheckboxField
           key={topic}
           checked={value.includes(topic)}
@@ -138,7 +150,7 @@ function Add({ team, projects, available }: { team: Team; projects: Project[]; a
             </Select>
           )}
         </Field>
-        <Topics value={topics} onChange={setTopics} />
+        <Topics value={topics} mail={kind === 'EMAIL'} onChange={setTopics} />
         <Button type="submit" className="w-full" disabled={busy || !topics.length}>
           {kind === 'SLACK' ? 'Choose the channel in Slack' : 'Add'}
         </Button>

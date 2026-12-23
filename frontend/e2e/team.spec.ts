@@ -18,9 +18,7 @@ test('invite somebody, make an exception, create a token, and find all of it in 
   // an admin does not touch owners
   await expect(page.getByLabel('Role of Alice Owner')).toHaveCount(0)
 
-  // three people is all this plan holds: somebody has to leave first
-  await invite(page, '@carol-developer', 'Approver')
-  await expect(page.getByText('Your plan is full')).toBeVisible()
+  // members cost nothing, on every plan; Carol leaves and is invited again
   await page.getByRole('button', { name: 'Remove… Carol Developer' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(page.getByLabel('Role of Carol Developer')).toHaveCount(0)

@@ -63,6 +63,7 @@ def summary(invoice: Invoice) -> InvoiceSummary:
         status=invoice.status,
         issued_at=invoice.issued_at,
         due_at=invoice.due_at,
+        late=invoice.status == "OPEN" and invoice.due_at < clock.now(),
         paid_at=invoice.paid_at,
     )
 

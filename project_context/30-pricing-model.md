@@ -53,3 +53,7 @@ Egypt: Paymob (EGP cards and wallets) once the company is registered. Internatio
 ## 6. Metrics from day one
 
 Managed AWS spend per project, effective fee %, cost per AI run (measured), gross margin per plan, Free → Pro conversion, time to first healthy deploy, logo churn, net revenue retention.
+
+## 7. As it is built (batch 3)
+
+`app/modules/billing/catalog.py` holds the first prices; later ones are made in the console by two people. Two numbers were missing here and are proposals: the share of AWS is at most **$300 for one environment** and month, and one analysis beyond the plan costs **$0.50**. Rules that this page left open, decided in [ADR-071](12-decisions-adr.md): a project costs something from the day something of it runs; a month is paid afterwards, by the day; an agency pays for at least ten projects; Free has no fee for a server; the assistant has a limit of its own and is not counted.

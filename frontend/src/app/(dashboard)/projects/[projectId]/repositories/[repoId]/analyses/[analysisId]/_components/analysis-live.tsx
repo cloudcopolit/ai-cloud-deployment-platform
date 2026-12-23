@@ -5,7 +5,7 @@ import { useCallback, useId, useState } from 'react'
 
 import { ConfirmAction } from '@/components/app/confirm-action'
 import { Section } from '@/components/app/section'
-import { ErrorState } from '@/components/app/states'
+import { ErrorState, Notice } from '@/components/app/states'
 import { JobBadge } from '@/components/app/status-badge'
 import { Time } from '@/components/app/time'
 import { WhatToDo } from '@/components/guide/what-to-do'
@@ -188,6 +188,15 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
           allowBlocked={job.status === 'BLOCKED'}
         />
       ) : null}
+
+      {/* the other warnings stand in the report, where they belong */}
+      {job.warnings
+        .filter((warning) => warning.code === 'AI_RUNS_USED_UP')
+        .map((warning) => (
+          <Notice key={warning.code} title="Made without AI">
+            {warning.message}
+          </Notice>
+        ))}
 
       {job.report ? <ReportView report={job.report} /> : null}
 

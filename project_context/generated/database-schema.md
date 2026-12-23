@@ -1100,6 +1100,7 @@ Junction table between users and teams (N:M).
 | paused_reason | VARCHAR(300) | yes |  |
 | unpaid_since | TIMESTAMP WITH TIME ZONE | yes |  |
 | closed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| forgotten_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |

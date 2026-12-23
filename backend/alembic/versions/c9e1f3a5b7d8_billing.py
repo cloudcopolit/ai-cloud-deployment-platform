@@ -432,6 +432,7 @@ def upgrade() -> None:
     )
     op.add_column("teams", sa.Column("unpaid_since", sa.DateTime(timezone=True), nullable=True))
     op.add_column("teams", sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True))
+    op.add_column("teams", sa.Column("forgotten_at", sa.DateTime(timezone=True), nullable=True))
 
     op.execute(KEEP_INVOICES)
     for table in ("invoices", "invoice_lines"):
@@ -463,6 +464,7 @@ def downgrade() -> None:
     )
     op.drop_constraint("ck_staff_changes_kind", "staff_changes", type_="check")
     op.create_check_constraint("ck_staff_changes_kind", "staff_changes", BEFORE)
+    op.drop_column("teams", "forgotten_at")
     op.drop_column("teams", "closed_at")
     op.drop_column("teams", "unpaid_since")
     op.drop_constraint(

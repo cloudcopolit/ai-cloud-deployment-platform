@@ -4,11 +4,12 @@ import { PageHeader } from '@/components/app/page-header'
 import { EmptyState, ErrorState } from '@/components/app/states'
 import { EnvironmentsTable } from '@/components/deployments/environments-table'
 import { Skeleton } from '@/components/ui/skeleton'
-import { OverviewSchema, PreviewSchema } from '@/lib/api/schemas'
+import { DetachedSchema, OverviewSchema, PreviewSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { projectContext } from '@/lib/project-context'
 import { teamPlaces } from '@/lib/team-places'
 import { ProjectTabs } from '../_components/project-tabs'
+import { DetachedEnvironments } from './_components/detached'
 import { NewEnvironment } from './_components/new-environment'
 import { PreviewsOfProject } from './_components/previews-of-project'
 
@@ -27,10 +28,11 @@ async function EnvironmentsContent({ params }: { params: Promise<{ projectId: st
   const context = await projectContext(projectId)
   if (!context.ok) return <ErrorState failure={context} />
   const { project, canAdmin, canDeploy } = context.data
-  const [overview, previews, places] = await Promise.all([
+  const [overview, previews, places, detached] = await Promise.all([
     apiGet(`/overview?project_id=${projectId}`, OverviewSchema),
     apiGet(`/projects/${projectId}/previews`, PreviewSchema.array()),
-    teamPlaces(project.team_id)
+    teamPlaces(project.team_id),
+    canAdmin ? apiGet(`/projects/${projectId}/detached`, DetachedSchema.array()) : null
   ])
   const rows = overview.ok ? overview.data.environments : []
   return (
@@ -45,6 +47,7 @@ async function EnvironmentsContent({ params }: { params: Promise<{ projectId: st
       {previews.ok && previews.data.length ? (
         <PreviewsOfProject projectId={projectId} previews={previews.data} canDeploy={canDeploy} />
       ) : null}
+      {detached?.ok && detached.data.length ? <DetachedEnvironments projectId={projectId} detached={detached.data} /> : null}
       {canAdmin ? (
         <NewEnvironment projectId={projectId} places={places} taken={rows.map((row) => row.environment.name)} />
       ) : overview.ok && !rows.length ? (

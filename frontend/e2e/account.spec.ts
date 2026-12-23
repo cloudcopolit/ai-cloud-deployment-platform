@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { expectAccessible, signIn } from './helpers'
+import { expectAccessible, signIn, signInAsNew } from './helpers'
 
 test('everybody can read the terms and the privacy policy', async ({ page }) => {
   await page.goto('/')
@@ -15,14 +15,7 @@ test('everybody can read the terms and the privacy policy', async ({ page }) => 
 
 test('somebody closes their account and is gone', async ({ page }) => {
   // a person of their own: the others are needed by the other tests
-  await page.goto('/login')
-  await page.getByLabel('Email').fill(`leaver-${Date.now()}@example.com`)
-  await page.getByLabel('Name (optional)').fill('Lea Ver')
-  await page
-    .locator('form')
-    .filter({ has: page.getByLabel('Email') })
-    .getByRole('button')
-    .click()
+  await signInAsNew(page, 'Lea Ver')
   await page.getByRole('link', { name: /Lea Ver/ }).click()
   await expect(page.getByRole('heading', { name: 'Your account', level: 1 })).toBeVisible()
   await expectAccessible(page, 'account')

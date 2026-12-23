@@ -21,7 +21,9 @@ export const TeamSchema = z.object({
   plan_code: z.string(),
   // its members may ask the assistant
   assistant: z.boolean(),
-  paused_reason: z.string().nullable().optional()
+  paused_reason: z.string().nullable().optional(),
+  // new work waits because of an invoice
+  unpaid: z.boolean()
 })
 export type Team = z.infer<typeof TeamSchema>
 
@@ -962,7 +964,7 @@ export const AlertsSchema = z.object({
 export type Alerts = z.infer<typeof AlertsSchema>
 
 export const CHANNEL_KINDS = ['EMAIL', 'SLACK', 'WEBHOOK'] as const
-export const TOPICS = ['alerts', 'approvals', 'failures', 'releases'] as const
+export const TOPICS = ['alerts', 'approvals', 'failures', 'releases', 'billing'] as const
 export type Topic = (typeof TOPICS)[number]
 export const ChannelSchema = z.object({
   id: z.string(),
@@ -1247,3 +1249,183 @@ export const PipelinesSchema = z.object({
   reference: z.string()
 })
 export type Pipelines = z.infer<typeof PipelinesSchema>
+
+// ───────────────────────── billing ─────────────────────────
+export const PriceStepSchema = z.object({ up_to_usd: z.number().nullable(), percent: z.number() })
+
+export const PricesSchema = z.object({
+  project: z.number(),
+  projects_at_least: z.number(),
+  environments_included: z.number(),
+  environment: z.number(),
+  server: z.number(),
+  aws_share: z.array(PriceStepSchema),
+  aws_share_limit: z.number().nullable(),
+  ai_runs_included: z.number(),
+  ai_run: z.number()
+})
+export type Prices = z.infer<typeof PricesSchema>
+
+export const PlanLimitsSchema = z.object({
+  max_projects: z.number().nullable().optional(),
+  max_environments: z.number().nullable().optional(),
+  production: z.boolean()
+})
+
+export const PlanOfferSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  price_version_id: z.string(),
+  currency: z.string(),
+  prices: PricesSchema,
+  limits: PlanLimitsSchema,
+  current: z.boolean(),
+  a_month_like_today: z.number().nullable().optional()
+})
+export type PlanOffer = z.infer<typeof PlanOfferSchema>
+
+/** One line of an invoice, and how its amount came about. */
+export const InvoiceLineSchema = z.object({
+  kind: z.string(),
+  project_id: z.string().nullable().optional(),
+  project: z.string().nullable().optional(),
+  text: z.string(),
+  how: z.string(),
+  amount: z.number()
+})
+export type InvoiceLine = z.infer<typeof InvoiceLineSchema>
+
+export const BillingMonthSchema = z.object({
+  first: z.string(),
+  last: z.string(),
+  lines: z.array(InvoiceLineSchema),
+  total: z.number(),
+  currency: z.string()
+})
+export type BillingMonth = z.infer<typeof BillingMonthSchema>
+
+export const AiRunsSchema = z.object({ made: z.number(), included: z.number().nullable() })
+
+export const AwsSpendSchema = z.object({ so_far: z.number(), expected: z.number() })
+
+export const CostAccountSchema = z.object({
+  id: z.string(),
+  aws_account_id: z.string(),
+  reads_costs: z.boolean(),
+  costs_read_at: z.string().nullable(),
+  costs_error: z.string().nullable()
+})
+export type CostAccount = z.infer<typeof CostAccountSchema>
+
+export const BillingDetailsSchema = z.object({
+  name: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  tax_id: z.string().nullable().optional(),
+  phone: z.string().nullable().optional()
+})
+export type BillingDetails = z.infer<typeof BillingDetailsSchema>
+
+export const SpendingLimitsSchema = z.object({
+  extra_ai_runs: z.number(),
+  budget_usd: z.number().nullable().optional(),
+  budget_stops: z.boolean()
+})
+export type SpendingLimits = z.infer<typeof SpendingLimitsSchema>
+
+export const InvoiceSummarySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  period_start: z.string(),
+  period_end: z.string(),
+  total: z.number(),
+  currency: z.string(),
+  status: z.enum(['OPEN', 'PAID', 'VOID']),
+  issued_at: z.string(),
+  due_at: z.string(),
+  late: z.boolean(),
+  paid_at: z.string().nullable()
+})
+export type InvoiceSummary = z.infer<typeof InvoiceSummarySchema>
+
+export const BuyerSchema = z.object({
+  name: z.string(),
+  address: z.string().nullable().optional(),
+  tax_id: z.string().nullable().optional()
+})
+
+export const InvoicePaymentSchema = z.object({
+  provider: z.string(),
+  amount: z.number(),
+  status: z.enum(['STARTED', 'PAID', 'FAILED']),
+  created_at: z.string(),
+  settled_at: z.string().nullable(),
+  refunded: z.number()
+})
+
+export const InvoiceSchema = InvoiceSummarySchema.extend({
+  team_id: z.string(),
+  plan_name: z.string(),
+  lines: z.array(InvoiceLineSchema),
+  subtotal: z.number(),
+  credit: z.number(),
+  tax_percent: z.number(),
+  tax: z.number(),
+  seller: z.string(),
+  buyer: BuyerSchema,
+  void_reason: z.string().nullable(),
+  payments: z.array(InvoicePaymentSchema),
+  can_pay_online: z.boolean(),
+  bank_details: z.string().nullable()
+})
+export type Invoice = z.infer<typeof InvoiceSchema>
+
+export const PaymentPageSchema = z.object({ url: z.string() })
+
+export const BillingSchema = z.object({
+  enabled: z.boolean(),
+  may_change: z.boolean(),
+  plan: z.string().nullable(),
+  plan_name: z.string().nullable(),
+  plans: z.array(PlanOfferSchema),
+  month: BillingMonthSchema.nullable(),
+  runs: AiRunsSchema,
+  spend: AwsSpendSchema,
+  details: BillingDetailsSchema,
+  limits: SpendingLimitsSchema,
+  credit: z.number(),
+  unpaid_since: z.string().nullable(),
+  invoices: z.array(InvoiceSummarySchema),
+  accounts: z.array(CostAccountSchema)
+})
+export type Billing = z.infer<typeof BillingSchema>
+
+// ───────────────────────── leaving ─────────────────────────
+/** An environment that goes on without CloudPilot. */
+export const DetachedSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  detached_at: z.string().nullable(),
+  kept: z.array(z.string())
+})
+export type Detached = z.infer<typeof DetachedSchema>
+
+export const AttachedSchema = z.object({ id: z.string() })
+
+export const StillThereSchema = z.object({
+  project_id: z.string(),
+  project: z.string(),
+  environment_id: z.string(),
+  environment: z.string(),
+  moving: z.boolean()
+})
+
+/** What has to go before a team can end. */
+export const ClosingSchema = z.object({
+  still_there: z.array(StillThereSchema),
+  open_invoices: z.array(InvoiceSummarySchema),
+  servers: z.array(z.string()),
+  aws_accounts: z.array(z.string())
+})
+export type Closing = z.infer<typeof ClosingSchema>
+
+export const ClosedSchema = z.object({ closed: z.boolean(), invoice_id: z.string().nullable().optional() })

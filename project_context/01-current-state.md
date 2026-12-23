@@ -39,7 +39,7 @@
 
 ## 3. Not built
 
-Logs, metrics and alerts of customers' applications · chat · repair proposed as a plan · preview environments · billing · schedules, queues, buckets · several servers for one environment · GitLab and Bitbucket · an Arabic interface.
+Logs, metrics and alerts of customers' applications · chat · repair proposed as a plan · preview environments · schedules, queues, buckets · several servers for one environment · GitLab and Bitbucket · an Arabic interface.
 
 ## 4. Known problems
 

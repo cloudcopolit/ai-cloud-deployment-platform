@@ -164,7 +164,7 @@ A subscription points to the `price_versions` row it bought, so a new price neve
 |---|---|---|---|
 | A1 | 2 | permission sets, invitations, Members, Connections, Environments settings, Audit log view + export | role × permission table fully tested; a Developer cannot change prod settings by UI, API or CLI |
 | A2 | 2 | Ops Console core: staff SSO + MFA, Customers, Jobs, AI operations, Flags, staff audit | on-call can diagnose and retry a failed deploy without database access |
-| A3 | 3 | Billing pages, price versions, Paymob events, credits, two-person actions | an invoice can be reproduced line by line from stored usage |
+| A3 ✅ | 3 | Billing pages, price versions, Paymob events, credits, two-person actions | an invoice can be reproduced line by line from stored usage |
 | A4 | 3 | support view, API tokens, budgets | route walk proves every write is refused in support view |
 | A5 | 4 | agency clients, catalogs publishing, abuse tools, SSO/SCIM for enterprise customers | an agency manages several clients from one workspace |
 

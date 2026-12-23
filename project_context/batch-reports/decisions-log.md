@@ -49,3 +49,6 @@ One row per decision across all batches (see README.md in this folder).
 | D3.10 | 3 | Copies for pull requests by comparing, from one environment, approved in advance within a budget | Working through events; one shared database; copied secrets | Differentiator on a customer's own server, otherwise parity | ADR-068 | Accepted |
 | D3.11 | 3 | Pipelines sign in with GitHub's signature, for one environment and one hour | Keys in the repository's secrets | Parity with the clouds, ahead of most platforms | ADR-069 | Accepted |
 | D3.12 | 3 | Working hours kept by the runner | Schedules in the customer's account; scaling to zero by traffic | Differentiator | ADR-070 | Accepted |
+| D3.13 | 3 | Use is noted every day, a month is paid afterwards from those notes, prices have versions | Paying in advance; Stripe Billing; counting when the invoice is due | Parity, ahead in how each line explains itself | ADR-071 | Accepted; two prices are proposals |
+| D3.14 | 3 | Only Paymob's signed message pays an invoice, through its server or the customer's browser; bank transfers by hand | Stored cards every month; believing the way back | Parity | ADR-072 | Accepted; not tried with Paymob |
+| D3.15 | 3 | Environments can be detached, and an owner can end a team | Destroying as the only way out | Differentiator | ADR-073 | Accepted |

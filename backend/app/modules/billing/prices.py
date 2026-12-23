@@ -211,13 +211,13 @@ def _environments(month: _Month, names: Mapping[uuid.UUID, str]) -> Iterable[Lin
         more = sum(max(0, n - prices.environments_included) for n in by_day.values())
         name = names.get(project_id, "a project")
         most = max(by_day.values()) - prices.environments_included
-        days = f"{more} days of {counted(most, 'environment')} together"
+        days = f"{counted(most, 'environment')} more, {more} days in all"
         yield Line(
             "ENVIRONMENT",
             f"Environments of {name} beyond {prices.environments_included}",
             month.by_days(prices.environment, more)
             if most <= 1
-            else f"{money(prices.environment, month.currency)} a month each, {days}",
+            else f"{money(prices.environment, month.currency)} a month each: {days}",
             month.part(prices.environment, more),
             project_id,
             name,
@@ -239,14 +239,18 @@ def _aws_share(month: _Month, names: Mapping[uuid.UUID, str]) -> Iterable[Line]:
     for environment_id, usd in sorted(cost.items(), key=lambda item: newest[item[0]].label):
         use = newest[environment_id]
         amount = cents(whole * usd / total * prices.usd_rate)
-        how = f"{steps_in_words(prices.aws_share)}, of ${cents(usd):,}"
+        first = prices.aws_share[0] if prices.aws_share else None
+        in_first = first is not None and (first.up_to_usd is None or total <= first.up_to_usd)
+        said = f"{first.percent.normalize():f}%" if first and in_first else None
+        how = f"{said} of" if said else f"{steps_in_words(prices.aws_share)}, of"
+        how += f" ${cents(usd):,}"
         if measured[environment_id] == {"aws"}:
             how += ", as AWS counted it"
         elif measured[environment_id] == {"plan"}:
             how += ", as its plan estimated it"
         else:
             how += ", in part as its plan estimated it"
-        if len(cost) > 1 and len(prices.aws_share) > 1 and total > cents(usd):
+        if not said and len(cost) > 1:
             how += f"; the steps count for the ${cents(total):,} of all environments"
         limit = prices.aws_share_limit
         if limit is not None and amount > limit:

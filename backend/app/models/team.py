@@ -19,3 +19,5 @@ class Team(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # an invoice was not paid in time; new work waits until it is, what runs goes on
     unpaid_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # an owner ended it
+    # its reports, designs and settings were deleted, a month after it ended
+    forgotten_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

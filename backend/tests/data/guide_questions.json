@@ -47,6 +47,12 @@
   {"ask": "كيف أسترجع نسخة احتياطية من قاعدة البيانات", "answer": ["servers#restore-a-backup"], "by_meaning_only": true},
   {"ask": "إزاي أربط حساب AWS بتاعي", "answer": ["aws#how-to-connect"], "by_meaning_only": true},
   {"ask": "عايز أرجع للنسخة القديمة", "answer": ["deploying#go-back"], "by_meaning_only": true},
+  {"ask": "how much does a project cost", "answer": ["billing#what-is-counted"]},
+  {"ask": "pay an invoice by bank transfer", "answer": ["billing#pay-an-invoice"]},
+  {"ask": "what happens if I do not pay the invoice in time", "answer": ["billing#when-an-invoice-is-late", "billing#pay-an-invoice"]},
+  {"ask": "warn me when AWS gets too expensive", "answer": ["billing#set-a-budget-for-aws"]},
+  {"ask": "keep my application running without CloudPilot", "answer": ["billing#detach-an-environment"]},
+  {"ask": "delete my team", "answer": ["billing#close-the-team"]},
   {"ask": "what is the weather in Cairo tomorrow", "answer": []},
   {"ask": "recommend a good restaurant", "answer": []}
 ]

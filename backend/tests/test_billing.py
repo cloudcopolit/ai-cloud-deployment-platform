@@ -22,13 +22,16 @@ from app.deploy import costs
 from app.integrations.llm import gateway_for
 from app.integrations.payments import Buyer, Message, Page, get_payment_provider
 from app.jobs import billing as books
+from app.jobs import farewell
 from app.main import app
 from app.models import (
     AiCall,
     AuditLog,
     BillingAccount,
     Credit,
+    Deployment,
     Environment,
+    EnvironmentVariable,
     Invoice,
     InvoiceLine,
     Notification,
@@ -902,6 +905,19 @@ def test_the_end_of_a_team(paid_shop: Shop) -> None:
     assert actions[0] == "TEAM_CLOSED"
     # nothing is written for it any more
     shop.live(date(2027, 4, 1), date(2027, 4, 3))
+    assert len(shop.invoices()) == 1
+    # a month later its content is gone, and its invoices are not
+    assert farewell.forget(shop.db) == 0
+    team.closed_at = datetime.now(UTC) - timedelta(days=31)
+    shop.db.commit()
+    assert farewell.forget(shop.db) == 1
+    assert farewell.forget(shop.db) == 0
+    shop.db.expire_all()
+    assert shop.db.scalars(select(RepositoryAnalysis.analysis_data)).all() == [None]
+    assert world.environment.settings == {}
+    [deployment] = shop.db.scalars(select(Deployment))
+    assert (deployment.config, deployment.outputs) == ({}, None)
+    assert shop.db.scalars(select(EnvironmentVariable)).all() == []
     assert len(shop.invoices()) == 1
     # and the person can go as well
     assert world.client.delete("/auth/me", headers=world.h).status_code == 204

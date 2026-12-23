@@ -15,8 +15,8 @@
 | 6a | Deploy to AWS | Environments, variables and secrets, HTTPS, domains, private access, migrations, releases that undo themselves, promote, rollback, on push after CI, copies for pull requests, deploying from GitHub Actions without a key, working hours, destroy with proof | Not yet run on a real account since the rewrite | Stages that follow each other, freeze windows ([22](22-environments-and-cd-pipelines.md)) | |
 | 6b | Deploy to own server | Agent, signed orders, releases next to each other, HTTPS, database, cache, backups and restore ([14](14-onprem-host-agent.md)) | Not yet installed on a real VPS | Several servers ([26](26-host-scaling-and-ha.md)) | Windows Server |
 | 7 | Operate | Overview of what waits and what is wrong, logs and metrics from where the application runs, alerts, a check from outside, messages by e-mail, Slack and webhook, an assistant that answers from all of it and suggests plans | Alarms of AWS not yet seen from a real account; the assistant not yet tried with a real model | Scaling advice ([25](25-scaling-platform-and-apps.md)) | Incidents |
-| 8 | Billing | Counting the use of models | Plans and subscriptions tables, limits | Price model ([30](30-pricing-model.md)) | Paymob, invoices |
-| 9 | Administration | Roles, exceptions, invitations, tokens, audit view, command line; operations console for staff ([31](31-admin-consoles.md)) | | Support view, budgets | |
+| 8 | Billing | Prices with versions, days of use, invoices, credit, Paymob's page, bank transfers, refunds by two people, budgets, real costs from AWS, detaching, the end of a team | Not yet tried with Paymob or a real Cost Explorer; off until the company exists | Clients of an agency with statements of their own ([31](31-admin-consoles.md)) | Electronic invoices, stored cards |
+| 9 | Administration | Roles, exceptions, invitations, tokens, audit view, command line; operations console for staff ([31](31-admin-consoles.md)) | | Support view | |
 
 ## Platform
 

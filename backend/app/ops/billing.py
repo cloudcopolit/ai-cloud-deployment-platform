@@ -30,7 +30,7 @@ from app.models import (
 )
 from app.modules.billing import budget, catalog, clock, invoices, payments, usage
 from app.modules.billing.prices import ZERO, cents, money
-from app.modules.billing.schemas import BillingDetails
+from app.modules.billing.schemas import BillingDetails, PricesRead
 from app.ops import changes
 from app.ops.permissions import require
 from app.ops.record import record
@@ -76,7 +76,6 @@ def _invoice_rows(db: Session, *conditions: Any, limit: int = 100) -> list[Invoi
             **invoices.summary(invoice).model_dump(),
             team_id=invoice.team_id,
             team_name=name,
-            late=invoice.status == "OPEN" and invoice.due_at < clock.now(),
         )
         for invoice, name in rows
     ]
@@ -485,7 +484,8 @@ def list_prices(db: Session, staff: StaffUser) -> list[PriceVersionRead]:
             plan_name=plan.name,
             number=version.number,
             currency=version.currency,
-            prices=catalog.prices_of(version),
+            usd_rate=catalog.prices_of(version).usd_rate,
+            prices=PricesRead.of(catalog.prices_of(version)),
             status=version.status,
             note=version.note,
             made_by=login,
