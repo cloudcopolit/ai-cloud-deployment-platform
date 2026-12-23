@@ -1,7 +1,7 @@
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import RedirectResponse
 
 from app.core.config import settings
@@ -9,7 +9,7 @@ from app.core.dependencies import DbSession
 from app.core.errors import CloudPilotError, NotFound
 from app.integrations.payments import PaymentProvider, get_payment_provider
 from app.modules.auth.dependencies import CurrentUser, SignedInPerson
-from app.modules.billing import invoices, payments, service
+from app.modules.billing import invoices, payments, public, service
 from app.modules.billing.schemas import (
     BillingDetails,
     BillingRead,
@@ -17,12 +17,27 @@ from app.modules.billing.schemas import (
     InvoiceRead,
     PaymentPage,
     PlanChoice,
+    PlanEstimate,
+    PublicPlans,
     ReadCosts,
     SpendingLimits,
+    Usage,
 )
 
 router = APIRouter(tags=["billing"])
 Provider = Annotated[PaymentProvider | None, Depends(get_payment_provider)]
+
+
+@router.get("/plans", response_model=PublicPlans)
+def list_plans(db: DbSession) -> PublicPlans:
+    """What CloudPilot costs. Open to everybody."""
+    return public.plans(db)
+
+
+@router.get("/plans/estimate", response_model=list[PlanEstimate])
+def estimate(usage: Annotated[Usage, Query()], db: DbSession) -> list[PlanEstimate]:
+    """A whole month with this much, in every plan, counted like an invoice."""
+    return public.estimate(db, usage)
 
 
 @router.get("/teams/{team_id}/billing", response_model=BillingRead)

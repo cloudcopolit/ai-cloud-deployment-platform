@@ -195,8 +195,8 @@ OPEN_ROUTES = {"/ops/v1/auth/login", "/ops/v1/auth/callback", "/ops/v1/auth/logo
 # permission -> routes; a new route has to be put here, or the test below fails
 ROUTES: dict[str, list[str]] = {
     "": ["GET /me", "GET /changes"],
-    "platform": ["GET /overview", "GET /ai", "GET /switches"],
-    "switches": ["PUT /switches/ai"],
+    "platform": ["GET /overview", "GET /ai", "GET /switches", "GET /announcements"],
+    "switches": ["PUT /switches/ai", "POST /announcements", "POST /announcements/{id}/say"],
     "customers": ["GET /customers", "GET /customers/{id}"],
     "limits": ["POST /customers/{id}/limits", "POST /customers/{id}/limits/max_projects/end"],
     "billing": [
@@ -211,7 +211,12 @@ ROUTES: dict[str, list[str]] = {
         "POST /prices",
     ],
     "pause": ["POST /customers/{id}/pause", "POST /customers/{id}/resume"],
-    "work": ["GET /servers", "GET /work", "GET /work/analysis/{id}"],
+    "work": [
+        "GET /servers",
+        "GET /work",
+        "GET /work/analysis/{id}",
+        "POST /customers/{id}/visit",
+    ],
     "work.act": ["POST /work/analysis/{id}/stop", "POST /work/analysis/{id}/retry"],
     "staff": [
         "GET /staff",
@@ -227,6 +232,8 @@ BODIES: dict[str, dict[str, Any]] = {
     "PUT /switches/ai": {"on": True},
     "POST /staff": {"login": "somebody", "role": "SUPPORT"},
     "POST /staff/{id}/role": {"role": "BILLING"},
+    "POST /announcements": {"kind": "INCIDENT", "title": "Slow pages", "text": "We look at it."},
+    "POST /announcements/{id}/say": {"text": "It is over."},
     "POST /customers/{id}/credit": {"amount": 5},
     "POST /payments/{id}/refund": {"amount": 5},
     "POST /invoices/{id}/transfer": {"reference": "TR-1"},
@@ -264,7 +271,9 @@ def test_each_role_does_what_the_table_says(hire: Hire, role: str) -> None:
         for route in routes:
             method, path = route.split(" ")
             address = f"/ops/v1{path.replace('{id}', str(uuid.uuid4()))}"
-            body = None if method == "GET" else WHY | BODIES.get(route, {})
+            # what everybody reads needs no reason of its own
+            why = {} if "announcements" in route else WHY
+            body = None if method == "GET" else why | BODIES.get(route, {})
             assert nobody.request(method, address, json=body).status_code == 401, route
             status = person.client.request(method, address, json=body).status_code
             if permission in MAY[role]:

@@ -115,6 +115,8 @@ def access_to(
         permissions &= {"view"}
     if token is not None:
         permissions &= token.permissions
+        if token.visit_until is not None and environment is not None and environment.restricted:
+            permissions &= {"view"}  # restricted for members means restricted for support
         only = token.environment_id
         if only is not None and (environment is None or environment.id != only):
             permissions &= {"view"}

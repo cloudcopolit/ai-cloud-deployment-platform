@@ -31,6 +31,7 @@ from app.models import (
     User,
 )
 from app.modules.billing import runs
+from app.modules.support import service as support
 from app.modules.teams.limits import OVERRIDES
 from app.ops import work
 from app.ops.permissions import require
@@ -44,6 +45,7 @@ from app.ops.schemas import (
     CustomerRead,
     CustomerRow,
     LimitSet,
+    VisitStarted,
     WorkRow,
 )
 
@@ -315,6 +317,7 @@ def read(db: Session, staff: StaffUser, team_id: uuid.UUID) -> CustomerRead:
             AiCall.team_id == team.id, AiCall.created_at > since
         )
     ).one()
+    consent = support.consent_of(db, team.id)
     failures: list[WorkRow] = work.rows(db, state="failed", team_id=team.id, limit=10)
     return CustomerRead(
         id=team.id,
@@ -332,6 +335,7 @@ def read(db: Session, staff: StaffUser, team_id: uuid.UUID) -> CustomerRead:
         connections=_connections(db, team.id),
         environments=_environments(db, team.id),
         failures=failures,
+        support_until=consent.until if consent else None,
         ai_usd_30_days=float(usd or 0),
         ai_calls_30_days=calls,
     )
@@ -419,3 +423,13 @@ def resume(db: Session, staff: StaffUser, team_id: uuid.UUID, reason: str) -> No
     team.paused_at = team.paused_reason = None
     record(db, staff, "TEAM_RESUMED", "team", team.id, team_id=team.id, reason=reason)
     db.commit()
+
+
+def visit(db: Session, staff: StaffUser, team_id: uuid.UUID, reason: str) -> VisitStarted:
+    """See the pages of a team as its members do, if an owner allows that now. In both logs."""
+    require(staff, "work")
+    team = _team(db, team_id)
+    url = support.prepare(db, team.id, staff.id, staff.github_login, reason)
+    record(db, staff, "SUPPORT_VISIT", "team", team.id, team_id=team.id, reason=reason)
+    db.commit()
+    return VisitStarted(url=url)

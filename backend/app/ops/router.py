@@ -11,9 +11,22 @@ from app.core.config import settings
 from app.core.dependencies import DbSession
 from app.core.ratelimit import client_ip
 from app.core.switches import Part
-from app.ops import billing, changes, customers, github_org, platform, staff, switches, work
+from app.ops import (
+    announcements,
+    billing,
+    changes,
+    customers,
+    github_org,
+    platform,
+    staff,
+    switches,
+    work,
+)
 from app.ops.schemas import (
     AiRead,
+    AnnouncementMake,
+    AnnouncementRow,
+    AnnouncementSay,
     BillingOverview,
     ChangeRead,
     CreditGive,
@@ -39,6 +52,7 @@ from app.ops.schemas import (
     SwitchRead,
     SwitchSet,
     TransferNote,
+    VisitStarted,
     WorkKind,
     WorkRead,
     WorkRow,
@@ -129,6 +143,25 @@ def set_switch(key: Part, data: SwitchSet, db: DbSession, person: Staff) -> None
     switches.set_switch(db, person, key, data)
 
 
+@router.get("/announcements", tags=["platform"])
+def list_announcements(db: DbSession, person: Staff) -> list[AnnouncementRow]:
+    return announcements.list_all(db, person)
+
+
+@router.post("/announcements", status_code=status.HTTP_204_NO_CONTENT, tags=["platform"])
+def announce(data: AnnouncementMake, db: DbSession, person: Staff) -> None:
+    announcements.make(db, person, data)
+
+
+@router.post(
+    "/announcements/{announcement_id}/say",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["platform"],
+)
+def say_more(announcement_id: UUID, data: AnnouncementSay, db: DbSession, person: Staff) -> None:
+    announcements.say(db, person, announcement_id, data)
+
+
 # ───────────────────────── customers ─────────────────────────
 @router.get("/customers", tags=["customers"])
 def find_customers(
@@ -159,6 +192,11 @@ def set_limit(team_id: UUID, data: LimitSet, db: DbSession, person: Staff) -> No
 )
 def end_limit(team_id: UUID, key: str, data: Reasoned, db: DbSession, person: Staff) -> None:
     customers.end_limit(db, person, team_id, key, data.reason)
+
+
+@router.post("/customers/{team_id}/visit", tags=["customers"])
+def visit_customer(team_id: UUID, data: Reasoned, db: DbSession, person: Staff) -> VisitStarted:
+    return customers.visit(db, person, team_id, data.reason)
 
 
 @router.post("/customers/{team_id}/pause", tags=["customers"])

@@ -1083,3 +1083,33 @@ def test_the_currency_of_a_month(paid_shop: Shop, hire: Hire) -> None:
     assert "counted in USD already" in refused
     paid_shop.clock.go(2027, 4, 1)
     assert paid_shop.ask("PUT", f"{paid_shop.path}/plan", body)["month"]["currency"] == "EGP"
+
+
+# ───────────────────────── before there is an account ─────────────────────────
+def test_prices_for_everybody(shop: Shop, monkeypatch: pytest.MonkeyPatch) -> None:
+    client = shop.world.client
+    read = client.get("/plans").json()
+    assert read["enabled"] is True
+    assert [(p["code"], p["prices"]["project"]) for p in read["plans"]] == [
+        ("FREE", 0),
+        ("PRO", 29),
+        ("AGENCY", 19),
+    ]
+    monkeypatch.setattr(settings, "billing_enabled", False)
+    assert client.get("/plans").json()["enabled"] is False
+
+    asked = {"projects": 1, "environments": 3, "aws_usd": 335, "servers": 1}
+    free, pro, agency = client.get("/plans/estimate", params=asked).json()
+    assert (free["total"], free["fits"]) == (0, False)
+    assert pro["total"] == pytest.approx(29 + 10 + 33.5 + 15, abs=0.02)
+    assert pro["fits"] is True
+    assert [line["kind"] for line in pro["lines"]] == [
+        "PROJECT",
+        "ENVIRONMENT",
+        "AWS_SHARE",
+        "SERVER",
+    ]
+    assert agency["total"] > pro["total"]
+    [_, pro, agency] = client.get("/plans/estimate", params={**asked, "projects": 12}).json()
+    assert agency["total"] < pro["total"]
+    assert client.get("/plans/estimate", params={"projects": 0}).status_code == 422

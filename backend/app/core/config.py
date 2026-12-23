@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     cloudpilot_aws_region: str = "us-east-1"
     cloudpilot_aws_endpoint_url: str | None = None  # LocalStack in tests; empty = real AWS
 
+    # Bucket in our own account, with object lock, that gets the ends of all activity logs once a
+    # day (ADR-074). Empty: nothing is sealed.
+    seals_bucket: str | None = None
+
     # Published copy of the onboarding template (an S3 https URL); without it the setup page
     # offers the command line only (ADR-040)
     onboarding_template_url: str | None = None

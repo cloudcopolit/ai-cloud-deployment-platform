@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.modules.advice.router import router as advice_router
 from app.modules.agent.router import router as agent_router
 from app.modules.alerts.router import router as alerts_router
 from app.modules.analysis.router import router as analysis_router
@@ -21,6 +22,8 @@ from app.modules.previews.router import router as previews_router
 from app.modules.projects.router import router as projects_router
 from app.modules.repositories.router import router as repositories_router
 from app.modules.servers.router import router as servers_router
+from app.modules.status.router import router as status_router
+from app.modules.support.router import router as support_router
 from app.modules.teams.router import router as teams_router
 from app.modules.tokens.router import router as tokens_router
 from app.modules.webhooks.router import router as webhooks_router
@@ -43,6 +46,9 @@ api_router.include_router(pipelines_router)
 api_router.include_router(previews_router)
 api_router.include_router(hours_router)
 api_router.include_router(billing_router)
+api_router.include_router(support_router)
+api_router.include_router(status_router)
+api_router.include_router(advice_router)
 api_router.include_router(deployments_router)
 api_router.include_router(observe_router)
 api_router.include_router(alerts_router)

@@ -8,23 +8,26 @@ from fastapi.responses import RedirectResponse
 
 from app.core.config import settings
 from app.core.dependencies import DbSession
-from app.core.security import ACCESS_COOKIE
+from app.core.security import ACCESS_COOKIE, cookie_secure, set_access_cookie
 from app.integrations import github
 from app.models import User
 from app.modules.auth import closing, service, sessions
 from app.modules.auth.dependencies import CurrentUser, SignedInPerson
 from app.modules.auth.return_to import page_of_ours
-from app.modules.auth.schemas import DevLoginRequest, EmailLoginRequest, TokenResponse, UserRead
+from app.modules.auth.schemas import (
+    DevLoginRequest,
+    EmailLoginRequest,
+    Me,
+    SupportGuest,
+    TokenResponse,
+)
+from app.modules.support import service as support
 
 logger = logging.getLogger("cloudpilot.auth")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 STATE_COOKIE = "oauth_state"
-
-
-def _cookie_secure() -> bool:
-    return settings.environment != "development"
 
 
 def _go_and_come_back(url: str, state: str, next_page: str | None) -> RedirectResponse:
@@ -36,7 +39,7 @@ def _go_and_come_back(url: str, state: str, next_page: str | None) -> RedirectRe
         max_age=600,
         httponly=True,
         samesite="lax",
-        secure=_cookie_secure(),
+        secure=cookie_secure(),
     )
     return response
 
@@ -51,15 +54,7 @@ def _expected(request: Request, state: str | None) -> str | None:
 
 def _sign_in(db: DbSession, request: Request, response: Response, user: User) -> str:
     key = sessions.start(db, user, request.cookies.get(ACCESS_COOKIE))
-    response.set_cookie(
-        ACCESS_COOKIE,
-        key,
-        max_age=settings.session_hours * 3600,  # when it really ends, the server decides
-        httponly=True,  # JavaScript cannot read it
-        samesite="lax",  # not sent on cross-site POST requests (CSRF protection)
-        secure=_cookie_secure(),  # HTTPS only outside development
-        path="/",
-    )
+    set_access_cookie(response, key, settings.session_hours * 3600)
     return key
 
 
@@ -206,9 +201,21 @@ def email_login(body: EmailLoginRequest, db: DbSession, request: Request, respon
     return TokenResponse(access_token=_sign_in(db, request, response, user))
 
 
-@router.get("/me", response_model=UserRead)
-def read_me(user: CurrentUser):
-    return user
+@router.get("/me", response_model=Me)
+def read_me(user: CurrentUser) -> Me:
+    guest = user.token
+    if guest is not None and guest.visit_until is not None:
+        # who allowed it is nobody's business here
+        about = SupportGuest(name=guest.name, team_id=guest.team_id, until=guest.visit_until)
+        return Me(
+            id=guest.id,
+            github_user_id="support",
+            name=guest.name,
+            email=None,
+            avatar_url=None,
+            support=about,
+        )
+    return Me.model_validate(user)
 
 
 @router.post("/dev-login", response_model=TokenResponse)
@@ -225,7 +232,9 @@ def dev_login(body: DevLoginRequest, db: DbSession, request: Request, response: 
 
 @router.post("/logout", status_code=204)
 def logout(request: Request, db: DbSession, response: Response) -> None:
-    sessions.end(db, request.cookies.get(ACCESS_COOKIE))
+    key = request.cookies.get(ACCESS_COOKIE)
+    sessions.end(db, key)
+    support.leave(db, key)
     response.delete_cookie(ACCESS_COOKIE, path="/")
 
 

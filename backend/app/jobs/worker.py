@@ -12,7 +12,7 @@ import threading
 import time
 import uuid
 
-from app.core import metrics
+from app.core import beats, metrics
 from app.core.config import settings
 from app.core.errors import CloudPilotError
 from app.core.logging import configure_logging
@@ -33,6 +33,7 @@ from app.jobs import (
 from app.jobs.queue import claim_next, sweep
 from app.jobs.runner import execute
 from app.knowledge.store import embed_missing
+from app.modules.support import service as support
 
 logger = logging.getLogger("cloudpilot.worker")
 SWEEP_EVERY_S = 15
@@ -122,6 +123,8 @@ def run(stop: threading.Event, *, once: bool = False) -> int:
             _embed_knowledge()
             with SessionLocal() as db:
                 watch.tell(db)
+            with SessionLocal() as db:
+                support.tell(db)
             _give_back()
             last_sweep = time.monotonic()
         if time.monotonic() - last_tidied >= housekeeping.EVERY_S:
@@ -167,6 +170,7 @@ def main() -> None:  # pragma: no cover - process entry point
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
     metrics.say_alive("worker", stop)
+    beats.start("worker", stop)
     watcher.start(stop)
     assistant.start(stop)
     run(stop)

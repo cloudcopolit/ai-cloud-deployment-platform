@@ -119,3 +119,9 @@ variable "app_secret_arn" {
   type        = string
   description = "Secret with the keys of other services (output of ./bootstrap). A person fills it; the values never pass through here."
 }
+
+variable "seals_bucket" {
+  type        = string
+  default     = null
+  description = "Bucket for the daily seals of the activity logs (output of ./bootstrap). Without it nothing is sealed."
+}

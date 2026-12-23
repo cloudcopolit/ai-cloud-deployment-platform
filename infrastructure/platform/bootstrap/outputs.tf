@@ -8,5 +8,6 @@ output "github_variables" {
     PLATFORM_APPLY_ROLE   = aws_iam_role.apply.arn
     PLATFORM_BOUNDARY     = aws_iam_policy.boundary.arn
     PLATFORM_APP_SECRET   = aws_secretsmanager_secret.app.arn
+    PLATFORM_SEALS_BUCKET = aws_s3_bucket.seals.id
   }
 }

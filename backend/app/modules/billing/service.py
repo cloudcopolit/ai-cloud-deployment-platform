@@ -33,6 +33,7 @@ from app.models import (
 )
 from app.modules.billing import budget, catalog, clock, invoices, payments, runs, usage
 from app.modules.billing.prices import ZERO, Prices, Use, cents, month_lines
+from app.modules.billing.public import limits_of
 from app.modules.billing.schemas import (
     BillingDetails,
     BillingRead,
@@ -42,7 +43,6 @@ from app.modules.billing.schemas import (
     LineRead,
     MonthRead,
     PaymentRead,
-    PlanLimits,
     PlanOffer,
     PricesRead,
     RunsRead,
@@ -115,9 +115,7 @@ def _offers(db: Session, team_id: uuid.UUID, now_has: uuid.UUID | None) -> list[
             price_version_id=version.id,
             currency=version.currency,
             prices=PricesRead.of(prices),
-            limits=PlanLimits.model_validate(
-                {key: plan.limits[key] for key in PlanLimits.model_fields if key in plan.limits}
-            ),
+            limits=limits_of(plan),
             current=version.id == now_has,
             a_month_like_today=a_month(prices, version.currency),
         )
@@ -246,9 +244,7 @@ def _note(
 def _too_much_for(db: Session, team_id: uuid.UUID, plan: Plan) -> str | None:
     """What has to go before the team can have this plan. Nobody but the team decides what: it is
     destroyed, or detached and goes on without CloudPilot."""
-    limits = PlanLimits.model_validate(
-        {key: plan.limits[key] for key in PlanLimits.model_fields if key in plan.limits}
-    )
+    limits = limits_of(plan)
     live = live_deployments()
     rows = db.execute(
         select(Project.id, Project.name, Environment.name, Environment.size)

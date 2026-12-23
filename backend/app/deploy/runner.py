@@ -30,7 +30,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.alerts.rest import came_to_rest
-from app.core import metrics
+from app.core import beats, metrics
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.deploy import (
@@ -44,6 +44,7 @@ from app.deploy import (
     quotas,
     release,
     review,
+    sealing,
     secrets_store,
     verify,
 )
@@ -629,6 +630,15 @@ def _read_costs(db: Session) -> bool:
         return False
 
 
+def _seal_logs(db: Session) -> bool:
+    try:
+        return sealing.step(db)
+    except Exception:
+        logger.exception("the logs could not be sealed")
+        db.rollback()
+        return False
+
+
 def _start_delivery(db: Session) -> bool:
     try:
         return delivery.replan_next(db) or delivery.start_next(db)
@@ -646,7 +656,8 @@ def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None)
             on_server.sweep(db)
             claimed = jobs.claim(db, runner_id, jobs.RUNNER_JOBS)
             # new code becomes a deployment; its build is the next job
-            if claimed is None and (_keep_hours(db) or _start_delivery(db) or _read_costs(db)):
+            steps = (_keep_hours, _start_delivery, _read_costs, _seal_logs)
+            if claimed is None and any(step(db) for step in steps):
                 continue
         if claimed is None:
             stop.wait(poll_s)
@@ -679,6 +690,7 @@ def main() -> int:
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: stop.set())
     metrics.say_alive("runner", stop)
+    beats.start("runner", stop)
     if not (aws.deploy_enabled() or signing.can_sign()):
         logger.warning("neither CLOUDPILOT_AWS_* nor AGENT_SIGNING_KEY is set; idling")
         stop.wait()

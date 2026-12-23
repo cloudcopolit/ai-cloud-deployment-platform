@@ -94,6 +94,16 @@ GRANTS: dict[str, Grant] = {
     "staff_audit_logs": Grant(ALL, insert=ALL),
     "staff_changes": Grant(ALL, insert=ALL, update="status, decided_by, decided_at"),
     "switches": Grant(ALL, insert=ALL, update=ALL),
+    "support_consents": Grant(ALL),
+    # never the key of a visit, and no way to give oneself a consent
+    "support_visits": Grant(
+        "id, consent_id, team_id, staff_id, staff_login, reason, created_at, opened_at, "
+        "expires_at, ended_at",
+        insert=ALL,
+    ),
+    "announcements": Grant(ALL, insert=ALL, update="title, parts, said, starts_at, ends_at"),
+    "process_beats": Grant(ALL),
+    "audit_seals": Grant(ALL),
     "limit_overrides": Grant(ALL, insert=ALL, update="ended_at"),
     "rate_limit_buckets": Grant(ALL, insert=ALL, update="count"),
 }

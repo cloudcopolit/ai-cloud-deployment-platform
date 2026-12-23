@@ -15,7 +15,7 @@ locals {
       Action   = "sts:AssumeRole"
       Resource = aws_iam_role.platform.arn
     }]
-    runner = [
+    runner = concat([
       {
         Effect   = "Allow"
         Action   = "sts:AssumeRole"
@@ -28,7 +28,12 @@ locals {
         Resource  = "arn:aws:ecs:${var.region}:${data.aws_caller_identity.this.account_id}:task/${local.name}/*"
         Condition = { ArnEquals = { "ecs:cluster" = aws_ecs_cluster.this.arn } }
       },
-    ]
+      ], var.seals_bucket == null ? [] : [{
+        # adds the daily seal of the activity logs (backend/app/deploy/sealing.py); the bucket keeps it
+        Effect   = "Allow"
+        Action   = "s3:PutObject"
+        Resource = "arn:aws:s3:::${var.seals_bucket}/seals/*"
+    }])
   }
 }
 

@@ -5,11 +5,12 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.core.switches import Part
 from app.modules.billing.prices import Prices
 from app.modules.billing.schemas import Amount, BillingDetails, InvoiceSummary, PricesRead
+from app.modules.status.schemas import AnnouncementRead
 from app.modules.teams.schemas import GITHUB_LOGIN
 from app.ops.permissions import StaffRole
 
@@ -163,6 +164,8 @@ class CustomerRead(BaseModel):
     connections: list[CustomerConnection]
     environments: list[CustomerEnvironment]
     failures: list[WorkRow]
+    # until when an owner lets support look at the team's pages
+    support_until: datetime | None
     ai_usd_30_days: float
     ai_calls_30_days: int
 
@@ -434,3 +437,33 @@ class TransferNote(Reasoned):
 
 class MoreTime(Reasoned):
     days: int = Field(..., ge=1, le=60)
+
+
+# ───────────────────────── support ─────────────────────────
+class VisitStarted(BaseModel):
+    """An address that opens the customer's pages once, within a minute."""
+
+    url: str
+
+
+# ───────────────────────── announcements ─────────────────────────
+class AnnouncementRow(AnnouncementRead):
+    created_at: datetime
+
+
+class AnnouncementMake(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["INCIDENT", "MAINTENANCE"]
+    title: str = Field(..., min_length=5, max_length=120)
+    text: str = Field(..., min_length=5, max_length=1000)
+    parts: list[str] = Field(default_factory=list, max_length=10)
+    starts_at: AwareDatetime | None = None  # now
+    ends_at: AwareDatetime | None = None
+
+
+class AnnouncementSay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(..., min_length=5, max_length=1000)
+    over: bool = False

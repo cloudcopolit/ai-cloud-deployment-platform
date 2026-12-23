@@ -52,14 +52,6 @@ class PlanOffer(BaseModel):
     a_month_like_today: Amount | None = None
 
 
-class PlanChoice(BaseModel):
-    """The version the person saw, so that nobody agrees to a price that changed meanwhile."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    price_version_id: UUID
-
-
 class LineRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -69,6 +61,49 @@ class LineRead(BaseModel):
     text: str
     how: str
     amount: Amount
+
+
+class PublicPlan(BaseModel):
+    """A plan as somebody without an account sees it."""
+
+    code: str
+    name: str
+    currency: str
+    prices: PricesRead
+    limits: PlanLimits
+
+
+class PublicPlans(BaseModel):
+    enabled: bool  # false: these are the prices we plan, and nothing is charged yet
+    plans: list[PublicPlan]
+
+
+class Usage(BaseModel):
+    """What somebody would run, for an estimate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    projects: int = Field(1, ge=1, le=200)
+    environments: int = Field(2, ge=1, le=20)  # in each project
+    aws_usd: Decimal = Field(Decimal(0), ge=0, le=1_000_000)  # a month, of all of them together
+    servers: int = Field(0, ge=0, le=200)
+
+
+class PlanEstimate(BaseModel):
+    code: str
+    name: str
+    currency: str
+    lines: list[LineRead]
+    total: Amount
+    fits: bool  # whether the plan holds this much
+
+
+class PlanChoice(BaseModel):
+    """The version the person saw, so that nobody agrees to a price that changed meanwhile."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    price_version_id: UUID
 
 
 class MonthRead(BaseModel):

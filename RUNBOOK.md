@@ -176,6 +176,8 @@ CloudPilot itself, design and prices in [ADR-060](project_context/12-decisions-a
 6. Run the workflow **Platform**, read `plan.txt` in the bucket, approve. Point the DNS records to the output `dns`. Confirm the subscription that AWS sends to the alarm address.
 7. Add the first two superadmins: run the task `cloudpilot-production-release` once with the command `python -m app.ops.staff add <github login> SUPERADMIN`.
 
+**The activity logs** are sealed once a day: the runner writes the last entry of every log into the bucket `PLATFORM_SEALS_BUCKET`, where nobody can change or delete it for 400 days (`seal_days`; choose `-var seal_mode=GOVERNANCE` for a stage that is thrown away). To see whether somebody cut the end off a log: `aws s3 sync s3://<bucket>/seals ./seals`, then `python -m app.core.seals check ./seals` with the database in reach.
+
 **Each release**: run the workflow **Platform** on `dev` and approve. To go back, run it on the older commit; a migration works with the version before it.
 
 **When an alarm comes**

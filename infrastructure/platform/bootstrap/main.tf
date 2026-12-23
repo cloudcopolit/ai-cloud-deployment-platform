@@ -257,6 +257,12 @@ resource "aws_iam_policy" "boundary" {
         Action   = "ecr:GetAuthorizationToken"
         Resource = "*"
       },
+      {
+        # add a seal, and nothing else: no reading, no deleting, no other time to keep it
+        Effect   = "Allow"
+        Action   = "s3:PutObject"
+        Resource = "${aws_s3_bucket.seals.arn}/seals/*"
+      },
     ]
   })
 }
