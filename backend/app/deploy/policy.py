@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from cloudpilot_ai.architecture.presets import (
+    ALARM_USD,
     LOG_GB_PER_MONTH,
     NLB_AVERAGE_LCU,
     cache_price_key,
@@ -48,6 +49,9 @@ ALLOWED_TYPES = frozenset(
         "aws_secretsmanager_secret",
         "aws_secretsmanager_secret_version",
         "aws_cloudwatch_log_group",
+        "aws_cloudwatch_metric_alarm",
+        "aws_sns_topic",
+        "aws_sns_topic_subscription",
         "aws_iam_role",
         "aws_iam_role_policy",
         "aws_iam_role_policy_attachment",
@@ -64,6 +68,7 @@ UNTAGGABLE = frozenset(
     {
         "aws_route",
         "aws_route_table_association",
+        "aws_sns_topic_subscription",
         "aws_lb_listener",  # tagged, but tags are optional in older ELB APIs
         "aws_cloudfront_function",
         "aws_cloudfront_origin_access_control",
@@ -277,6 +282,10 @@ def _instance(address: str) -> str:
     return address.rpartition('["')[2].removesuffix('"]')
 
 
+def _numbers_read(alarm: dict[str, Any]) -> int:
+    return sum(bool(query.get("metric")) for query in alarm.get("metric_query") or []) or 1
+
+
 def _monthly(
     resources: list[dict[str, Any]], prices: PriceTable, tasks: dict[str, int], own_secret: bool
 ) -> list[dict[str, Any]]:
@@ -348,6 +357,9 @@ def _monthly(
             * (p["cloudwatch_logs_ingest_gb"].usd + p["cloudwatch_logs_storage_gb_month"].usd),
             f"{LOG_GB_PER_MONTH:g} GB a month (assumption)",
         )
+    if alarms := by_type.get("aws_cloudwatch_metric_alarm"):
+        numbers = sum(_numbers_read(alarm) for alarm in alarms)
+        add("Alarms", numbers * ALARM_USD, f"{numbers} numbers watched x ${ALARM_USD:.2f}")
     if by_type.get("aws_cloudfront_distribution"):
         add("CloudFront", 0.0, "The first 1 TB and 10 million requests every month are free")
     return lines

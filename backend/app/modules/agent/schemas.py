@@ -33,12 +33,36 @@ class Joined(BaseModel):
     signing_key: str
 
 
+class Doing(_Strict):
+    """Averages of the last minutes, in percent of what something may use."""
+
+    cpu: float = Field(ge=0)
+    memory: float = Field(ge=0)
+    disk: float = Field(ge=0)  # now
+    down: int = Field(ge=0, le=60)  # minutes with fewer copies than there should be
+
+
+class AppDoing(_Strict):
+    services: dict[Annotated[str, Field(max_length=64)], Doing] = Field(max_length=30)
+    requests: int = Field(ge=0)
+    errors: int = Field(ge=0)
+
+
+class State(_Strict):
+    """How a server and the applications on it did lately. Compared, not kept (ADR-064)."""
+
+    server: Doing
+    apps: dict[Annotated[str, Field(max_length=16)], AppDoing] = Field(max_length=100)
+
+
 class Greeting(_Strict):
     """Sent with every look for work."""
 
     version: str = Field(max_length=32)
     # only when they changed, and once an hour
     facts: Facts | None = None
+    # once a minute, when the agent has looked long enough
+    state: State | None = None
 
 
 class Order(BaseModel):

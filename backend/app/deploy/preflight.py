@@ -11,6 +11,8 @@ from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
 from cloudpilot_ai.automation import WEB_APP, unsupported_parts
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan
 
+from app.core.config import settings as platform
+from app.deploy.onboarding import ALARMS_SINCE
 from app.models import AWSAccount, Server
 from app.modules.environments.settings import EnvironmentSettings
 
@@ -52,6 +54,30 @@ def check_server(server: Server) -> list[Finding]:
                 "SERVER_SILENT",
                 f"{server.name} has not been heard of for a while. Check that it runs and that "
                 "the service cloudpilot-agent is started.",
+            )
+        ]
+    return []
+
+
+def check_alarms(settings: EnvironmentSettings, account: AWSAccount | None) -> list[Finding]:
+    """Alarms live in the customer's account and call us, so both sides have to be ready."""
+    if account is None or not settings.alerts.resources:
+        return []
+    if not platform.api_url.startswith("https://"):
+        return [
+            Finding(
+                "ALARMS_NOT_POSSIBLE",
+                "This installation of CloudPilot has no public address that AWS could call. Turn "
+                "off the alerts about processor, memory, storage and errors.",
+            )
+        ]
+    if (account.onboarding_version or 0) < ALARMS_SINCE:
+        return [
+            Finding(
+                "ONBOARDING_OUTDATED",
+                "CloudPilot's role in your AWS account is older than the alarms you turned on. "
+                "Update the CloudPilot stack there with the current template, then check the "
+                "connection under AWS accounts.",
             )
         ]
     return []

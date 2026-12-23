@@ -146,6 +146,74 @@ type usage struct {
 	Memory float64 `json:"memory"` // percent of what it may use
 	Disk   float64 `json:"disk,omitempty"`
 	Copies int     `json:"copies,omitempty"`
+	Wanted int     `json:"wanted,omitempty"` // copies that should run
+}
+
+// State is how everything did in the last minutes. CloudPilot compares it with what the customer
+// wants to hear about.
+type State struct {
+	Server Doing               `json:"server"`
+	Apps   map[string]AppDoing `json:"apps"`
+}
+
+// AppDoing is one application.
+type AppDoing struct {
+	Services map[string]Doing `json:"services"`
+	Requests int              `json:"requests"`
+	Errors   int              `json:"errors"`
+}
+
+// Doing are averages, except for what is about the present.
+type Doing struct {
+	CPU    float64 `json:"cpu"`
+	Memory float64 `json:"memory"`
+	Disk   float64 `json:"disk"` // now
+	Down   int     `json:"down"` // minutes in which fewer copies ran than should
+}
+
+const (
+	stateMinutes = 5
+	fewest       = 3 // one busy minute is no news
+)
+
+// summarize looks at the newest minutes; nil while there are too few.
+func summarize(minutes []sample) *State {
+	if len(minutes) < fewest {
+		return nil
+	}
+	n, newest := float64(len(minutes)), minutes[len(minutes)-1]
+	state := &State{Server: Doing{Disk: newest.Server.Disk}, Apps: map[string]AppDoing{}}
+	for _, minute := range minutes {
+		state.Server.CPU += minute.Server.CPU / n
+		state.Server.Memory += minute.Server.Memory / n
+	}
+	state.Server.CPU, state.Server.Memory = round(state.Server.CPU), round(state.Server.Memory)
+	for app, now := range newest.Apps {
+		sum := AppDoing{Services: map[string]Doing{}}
+		for service := range now.Services {
+			var d Doing
+			seen := 0.0
+			for _, minute := range minutes {
+				used, ok := minute.Apps[app].Services[service]
+				if !ok {
+					continue
+				}
+				seen++
+				d.CPU, d.Memory = d.CPU+used.CPU, d.Memory+used.Memory
+				if used.Copies < used.Wanted {
+					d.Down++
+				}
+			}
+			d.CPU, d.Memory = round(d.CPU/seen), round(d.Memory/seen)
+			sum.Services[service] = d
+		}
+		for _, minute := range minutes {
+			sum.Requests += minute.Apps[app].Requests
+			sum.Errors += minute.Apps[app].Errors
+		}
+		state.Apps[app] = sum
+	}
+	return state
 }
 
 // Point is a moment and a value.

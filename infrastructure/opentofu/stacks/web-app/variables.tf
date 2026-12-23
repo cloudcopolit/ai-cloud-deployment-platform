@@ -173,3 +173,14 @@ variable "log_retention_days" {
   default     = 7
   description = "Days the application's logs are kept."
 }
+
+variable "alarms" {
+  type = object({
+    endpoint       = string
+    cpu_percent    = number
+    memory_percent = number
+    errors_percent = number
+  })
+  default     = null
+  description = "What to raise an alarm about, or null when the customer did not ask for alarms."
+}

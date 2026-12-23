@@ -13,6 +13,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.alerts.rest import came_to_rest
 from app.core import audit, metrics
 from app.core.config import settings
 from app.models import Approval, Deployment, DeploymentStep, Environment, Project
@@ -127,6 +128,7 @@ def sweep(db: Session) -> int:
         d.error_message = f"The process stopped responding while {was.lower().replace('_', ' ')}."
         d.completed_at = now()
         d.locked_by = None
+        came_to_rest(db, d)
     unwanted = _unwanted(db)
     for d in unwanted:
         close(db, d, code="CANCELLED", message="Cancelled before anything changed.")
@@ -280,6 +282,7 @@ class DeploymentJob:
         d.locked_by = None
         d.completed_at = now()
         d.error_code, d.error_message = (error[0], error[1][:2000]) if error else (None, None)
+        came_to_rest(self.db, d)
         self.db.commit()
 
     def fail(

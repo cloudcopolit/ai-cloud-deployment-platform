@@ -16,6 +16,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.alerts import site as site_checks
+from app.alerts import state as alert_state
+from app.alerts.kinds import KINDS, Kind
 from app.core.errors import BadRequest, Conflict
 from app.core.permissions import Permission, access_to, get_project_for_user
 from app.models import (
@@ -63,7 +66,9 @@ from app.servers.checks import CACHE_MB, DATABASE_MB
 def _read(db: Session, environment: Environment, project: Project, user: User) -> EnvironmentRead:
     live = live_deployment(db, environment.id)
     settings = merged(environment.size, environment.settings, {})  # type: ignore[arg-type]
-    deployed = (live.config or {}).get("settings") if live else None
+    # as if it had been saved today: settings that did not exist then have their defaults
+    then = (live.config or {}).get("settings") if live else None
+    deployed = merged(environment.size, then, {}).model_dump() if then else None  # type: ignore[arg-type]
     latest = db.scalar(
         select(Deployment)
         .where(Deployment.environment_id == environment.id)
@@ -79,7 +84,8 @@ def _read(db: Session, environment: Environment, project: Project, user: User) -
         name=environment.name,
         size=environment.size,
         settings=settings,
-        pending_settings=changed_keys(deployed, settings.model_dump()) if deployed else [],
+        pending_settings=_pending(environment, deployed, settings) if deployed else [],
+        open_alerts=alert_state.open_alerts(db, environment.id),
         has_infrastructure=applied_deployment(db, environment.id) is not None,
         protected=environment.protected,
         restricted=environment.restricted,
@@ -96,6 +102,27 @@ def _read(db: Session, environment: Environment, project: Project, user: User) -
         latest_deployment_id=latest.id if latest else None,
         latest_deployment_status=latest.status if latest else None,
     )
+
+
+def _pending(
+    environment: Environment, deployed: dict[str, Any], now: EnvironmentSettings
+) -> list[str]:
+    """What the running release does not have yet. The check from outside starts at once, and so
+    does everything about alerts on a server."""
+    at_once = "alerts." if environment.server_id is not None else "alerts.site"
+    changed = changed_keys(deployed, now.model_dump())
+    if not (now.alerts.resources or deployed["alerts"]["resources"]):
+        at_once = "alerts."
+    return [name for name in changed if not name.startswith(at_once)]
+
+
+def _watch(db: Session, environment: Environment) -> None:
+    """Start and stop what counts at once. The caller commits."""
+    wanted = merged(environment.size, environment.settings, {}).alerts  # type: ignore[arg-type]
+    site_checks.follow(db, environment, wanted.site)
+    if not wanted.resources:
+        others: tuple[Kind, ...] = tuple(kind for kind in KINDS if kind != "SITE_DOWN")
+        alert_state.close_all(db, environment.id, others)
 
 
 def _shape(db: Session, project_id: uuid.UUID) -> Shape:
@@ -230,6 +257,7 @@ def create_environment(
     place.move(
         db, environment, project, aws_account_id=data.aws_account_id, server_id=data.server_id
     )
+    _watch(db, environment)
     record(db, project, environment, user, request, "ENVIRONMENT_CREATED", {"size": data.size})
     db.commit()
     db.refresh(environment)
@@ -257,6 +285,7 @@ def update_environment(
         after = _validated(environment.size, environment.settings, data.settings)
         changes += changed_keys(before, after)
         environment.settings = after
+        _watch(db, environment)
     for switch in ("protected", "restricted", "four_eyes"):
         wanted = getattr(data, switch)
         if wanted is not None and wanted != getattr(environment, switch):
@@ -280,6 +309,8 @@ def archive_environment(
         raise Conflict("Remove the environment's domain first.")
     if environment.secret_arn:
         delete_secrets(db, environment)
+    site_checks.follow(db, environment, False)
+    alert_state.close_all(db, environment.id)
     environment.archived_at = datetime.now(UTC)
     environment.name = f"{environment.name[:11]}-{environment.id.hex[:8]}"  # frees the name
     record(db, project, environment, user, request, "ENVIRONMENT_ARCHIVED", {})

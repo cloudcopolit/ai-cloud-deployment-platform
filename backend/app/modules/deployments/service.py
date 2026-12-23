@@ -177,6 +177,7 @@ def _checked_target(
         *preflight.check_architecture(version.plan),
         *preflight.check_fit(version.plan, version.report),
         *(preflight.check_server(server) if server else preflight.check_account(account)),
+        *preflight.check_alarms(settings, account),
         *preflight.check_environment(settings, [] if allow_missing else missing),
     ]
     if findings:

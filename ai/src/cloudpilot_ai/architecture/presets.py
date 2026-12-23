@@ -22,6 +22,9 @@ CACHE_NODES = ("cache.t4g.micro", "cache.t4g.small", "cache.t4g.medium", "cache.
 
 NLB_AVERAGE_LCU = 0.2
 LOG_GB_PER_MONTH = 1.0
+# A standard CloudWatch alarm, for each number it reads; the same in the regions we price.
+# https://aws.amazon.com/cloudwatch/pricing/
+ALARM_USD = 0.10
 IMAGE_GB = 1.0
 SITE_GB = 0.5
 

@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"reflect"
+	"sync/atomic"
 	"time"
 )
 
@@ -28,7 +29,8 @@ type Agent struct {
 	log     *slog.Logger
 	sent    Facts
 	sentAt  time.Time
-	lastSaw time.Time // backups
+	lastSaw time.Time             // backups
+	state   atomic.Pointer[State] // what CloudPilot has not heard yet
 }
 
 // New is the agent of this machine.
@@ -69,8 +71,10 @@ func (a *Agent) once(ctx context.Context) (int, error) {
 		}
 	}
 	facts := a.news(ctx)
-	answer, err := a.link.work(ctx, facts)
+	state := a.state.Swap(nil)
+	answer, err := a.link.work(ctx, facts, state)
 	if err != nil {
+		a.state.CompareAndSwap(nil, state) // unless there is newer news
 		return 0, err
 	}
 	if facts != nil {
@@ -84,7 +88,9 @@ func (a *Agent) once(ctx context.Context) (int, error) {
 }
 
 // Watch remembers once a minute how everything is doing, for the charts. It needs nobody's order.
-func (a *Agent) Watch(ctx context.Context) { (&watcher{host: a.host}).run(ctx) }
+func (a *Agent) Watch(ctx context.Context) {
+	(&watcher{host: a.host}).run(ctx, func(state *State) { a.state.Store(state) })
+}
 
 // reply answers questions next to everything else: somebody waits for them.
 func (a *Agent) reply(ctx context.Context, questions []Question) {

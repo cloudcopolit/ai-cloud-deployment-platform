@@ -108,6 +108,7 @@ type watcher struct {
 	host       *Host
 	busy, idle uint64
 	read       map[string]mark // access logs of the proxy
+	recent     []sample
 }
 
 type mark struct {
@@ -115,11 +116,18 @@ type mark struct {
 	at   int64
 }
 
-func (w *watcher) run(ctx context.Context) {
+func (w *watcher) run(ctx context.Context, tell func(*State)) {
 	_, _ = w.look(ctx) // the first one only learns where the counters stand
 	for w.host.pause(ctx, lookEvery) == nil {
-		if s, err := w.look(ctx); err == nil {
-			_ = w.host.remember(s)
+		s, err := w.look(ctx)
+		if err != nil {
+			continue
+		}
+		_ = w.host.remember(s)
+		w.recent = append(w.recent, s)
+		w.recent = w.recent[max(0, len(w.recent)-stateMinutes):]
+		if state := summarize(w.recent); state != nil {
+			tell(state)
 		}
 	}
 }
@@ -127,16 +135,18 @@ func (w *watcher) run(ctx context.Context) {
 func (w *watcher) look(ctx context.Context) (sample, error) {
 	h := w.host
 	s := sample{At: h.now().UTC().Truncate(time.Second), Server: w.server(), Apps: map[string]appSample{}}
-	ids, err := h.lines(ctx, "ps", "--quiet", "--no-trunc", "--filter", "label="+labelApp)
+	// stopped ones too: that something should run and does not is what matters most
+	ids, err := h.lines(ctx, "ps", "--all", "--quiet", "--no-trunc", "--filter", "label="+labelApp)
 	if err != nil || len(ids) == 0 {
 		return s, err
 	}
 	details, err := h.docker(ctx, append([]string{"inspect", "--format",
-		`{{.Id}} {{.HostConfig.NanoCpus}} {{index .Config.Labels "` + labelApp + `"}} {{index .Config.Labels "` + labelService + `"}}`}, ids...)...)
+		`{{.Id}} {{.HostConfig.NanoCpus}} {{.State.Status}} {{.HostConfig.RestartPolicy.Name}} ` +
+			`{{index .Config.Labels "` + labelApp + `"}} {{index .Config.Labels "` + labelService + `"}}`}, ids...)...)
 	if err != nil {
 		return s, err
 	}
-	numbers, err := h.docker(ctx, append([]string{"stats", "--no-stream", "--no-trunc", "--format", "{{.ID}} {{.CPUPerc}} {{.MemPerc}}"}, ids...)...)
+	numbers, err := h.docker(ctx, "stats", "--no-stream", "--no-trunc", "--format", "{{.ID}} {{.CPUPerc}} {{.MemPerc}}")
 	if err != nil {
 		return s, err
 	}
@@ -148,10 +158,11 @@ func (w *watcher) look(ctx context.Context) (sample, error) {
 	}
 	for _, line := range strings.Split(details, "\n") {
 		f := strings.Fields(line)
-		if len(f) != 4 {
+		// a command before a release runs once and is not kept alive
+		if len(f) != 6 || f[3] != "unless-stopped" {
 			continue
 		}
-		app, service := f[2], f[3]
+		app, service := f[4], f[5]
 		if _, ok := s.Apps[app]; !ok {
 			s.Apps[app] = appSample{Services: map[string]usage{}}
 		}
@@ -161,10 +172,13 @@ func (w *watcher) look(ctx context.Context) (sample, error) {
 			share = float64(max(h.facts(ctx).CPUs, 1))
 		}
 		u := s.Apps[app].Services[service]
-		n := float64(u.Copies)
-		u.CPU = (u.CPU*n + used[f[0]][0]/share) / (n + 1)
-		u.Memory = (u.Memory*n + used[f[0]][1]) / (n + 1)
-		u.Copies++
+		u.Wanted++
+		if f[2] == "running" {
+			n := float64(u.Copies)
+			u.CPU = (u.CPU*n + used[f[0]][0]/share) / (n + 1)
+			u.Memory = (u.Memory*n + used[f[0]][1]) / (n + 1)
+			u.Copies++
+		}
 		s.Apps[app].Services[service] = u
 	}
 	for app, a := range s.Apps {

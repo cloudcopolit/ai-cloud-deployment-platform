@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.modules.agent.router import router as agent_router
+from app.modules.alerts.router import router as alerts_router
 from app.modules.analysis.router import router as analysis_router
 from app.modules.architectures.router import router as architectures_router
 from app.modules.audit.router import router as audit_router
@@ -34,6 +35,7 @@ api_router.include_router(agent_router)
 api_router.include_router(environments_router)
 api_router.include_router(deployments_router)
 api_router.include_router(observe_router)
+api_router.include_router(alerts_router)
 api_router.include_router(delivery_router)
 api_router.include_router(webhooks_router)
 api_router.include_router(llm_router)

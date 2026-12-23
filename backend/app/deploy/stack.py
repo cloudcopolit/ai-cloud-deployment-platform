@@ -10,6 +10,7 @@ from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS
 from cloudpilot_ai.contracts import ArchitecturePlan, ComponentType
 from cloudpilot_ai.deployment.stack_inputs import containers, image_owner, part, parts
 
+from app.core.config import settings as platform
 from app.models import AWSAccount, Environment, EnvironmentDomain, EnvironmentVariable, Project
 from app.modules.environments.settings import EnvironmentSettings
 
@@ -44,6 +45,13 @@ def _services(
         }
         for name, inputs in containers(plan).items()
     }
+
+
+def _alarms(wanted: EnvironmentSettings) -> dict[str, Any] | None:
+    if not wanted.alerts.resources:
+        return None
+    limits = wanted.alerts.model_dump(include={"cpu_percent", "memory_percent", "errors_percent"})
+    return {"endpoint": f"{platform.api_url}/webhooks/aws-alarms", **limits}
 
 
 def stack_variables(
@@ -93,6 +101,7 @@ def stack_variables(
         "database": _database(plan, settings),
         "cache": settings.cache.model_dump() if part(plan, ComponentType.ELASTICACHE) else None,
         "log_retention_days": settings.log_days,
+        "alarms": _alarms(settings),
     }
 
 

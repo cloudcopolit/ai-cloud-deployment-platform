@@ -112,6 +112,7 @@ func TestWhatIsSent(t *testing.T) {
 			MemoryMB: 3900, DiskTotalGB: 80.5, DiskFreeGB: 61.5, Docker: "29.1.0", Compose: "5.1.0",
 			Listeners: []Listener{{Port: 22, Process: "sshd"}, {Port: 5432, Process: "postgres"}},
 		},
+		"state":   summarize([]sample{busyMinute(0, 0), busyMinute(1, 1), busyMinute(2, 1)}),
 		"report":  map[string]any{"steps": []StepReport{{Step: "BUILD", Status: "SUCCESS", Message: "Built 1 of 1 images", Log: []string{"#1 DONE"}}}},
 		"outcome": Outcome{OK: true, Resources: []Thing{{Type: "container", Name: "web", ID: "c1"}}},
 		"answers": []Answer{
@@ -219,7 +220,7 @@ func TestAnswersOfCloudPilot(t *testing.T) {
 	_, id := examples(t)
 	id.API = server.URL
 	link := NewLink(id, "1")
-	if _, err := link.work(context.Background(), nil); err == nil || err.Error() != "CloudPilot answered with HTTP 503" {
+	if _, err := link.work(context.Background(), nil, nil); err == nil || err.Error() != "CloudPilot answered with HTTP 503" {
 		t.Fatal(err)
 	}
 	status, answer = 409, `{"error":{"message":"CloudPilot no longer waits for this work."}}`

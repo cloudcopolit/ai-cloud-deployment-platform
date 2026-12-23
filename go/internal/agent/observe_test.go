@@ -176,3 +176,26 @@ func TestTheAccessLogIsReadFromWhereItWasLeft(t *testing.T) {
 	write("three\n")
 	read("three\n")
 }
+
+func busyMinute(at, copies int) sample {
+	return sample{At: aMinute(at), Server: usage{CPU: 50, Memory: 60, Disk: float64(70 + at)}, Apps: map[string]appSample{
+		"cp-0b8f7f0e": {Services: map[string]usage{"web": {CPU: float64(10 * at), Memory: 30, Copies: copies, Wanted: 1}}, Requests: 100, Errors: at},
+	}}
+}
+
+func TestTheStateIsAboutTheLastMinutes(t *testing.T) {
+	if summarize([]sample{busyMinute(0, 1), busyMinute(1, 1)}) != nil {
+		t.Error("two minutes say nothing yet")
+	}
+	// the first minute knows nothing of a service that came later
+	first := busyMinute(0, 1)
+	first.Apps = nil
+	got := summarize([]sample{first, busyMinute(1, 0), busyMinute(2, 1)})
+	if got.Server != (Doing{CPU: 50, Memory: 60, Disk: 72}) {
+		t.Errorf("%+v", got.Server)
+	}
+	app := got.Apps["cp-0b8f7f0e"]
+	if app.Requests != 200 || app.Errors != 3 || app.Services["web"] != (Doing{CPU: 15, Memory: 30, Down: 1}) {
+		t.Errorf("%+v", app)
+	}
+}

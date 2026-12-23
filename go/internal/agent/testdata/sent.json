@@ -156,5 +156,27 @@
     ]
    }
   ]
+ },
+ "state": {
+  "server": {
+   "cpu": 50,
+   "memory": 60,
+   "disk": 72,
+   "down": 0
+  },
+  "apps": {
+   "cp-0b8f7f0e": {
+    "services": {
+     "web": {
+      "cpu": 10,
+      "memory": 30,
+      "disk": 0,
+      "down": 1
+     }
+    },
+    "requests": 300,
+    "errors": 3
+   }
+  }
  }
 }

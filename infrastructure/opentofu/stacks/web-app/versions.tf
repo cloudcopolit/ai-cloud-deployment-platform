@@ -20,6 +20,19 @@ terraform {
   backend "s3" {}
 }
 
+# CloudFront tells its numbers in us-east-1, wherever the application runs.
+provider "aws" {
+  alias  = "edge"
+  region = "us-east-1"
+
+  default_tags {
+    tags = merge(var.tags, {
+      "cloudpilot:environment-id" = var.environment_id
+      "cloudpilot:managed-by"     = "cloudpilot"
+    })
+  }
+}
+
 provider "aws" {
   region = var.region
 

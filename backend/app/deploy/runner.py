@@ -28,6 +28,7 @@ from cloudpilot_ai.architecture.pricing import load_prices
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.alerts.rest import came_to_rest
 from app.core import metrics
 from app.core.config import settings
 from app.db.session import SessionLocal
@@ -533,6 +534,7 @@ def execute(db: Session, deployment_id: uuid.UUID, action: str) -> str:
         deployment.error_message = "The AWS account is missing or no longer verified."
         deployment.locked_by = None
         deployment.completed_at = jobs.now()
+        came_to_rest(db, deployment)
         db.commit()
         return deployment.status
     job = Job(db, deployment, environment, project, action, account)
@@ -548,6 +550,7 @@ def execute(db: Session, deployment_id: uuid.UUID, action: str) -> str:
             deployment.error_message = _explain(exc)
             deployment.locked_by = None
             deployment.completed_at = jobs.now()
+            came_to_rest(db, deployment)
             db.commit()
     if deployment is None:
         return "FAILED"

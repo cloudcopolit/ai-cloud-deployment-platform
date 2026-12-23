@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import CursorResult, delete, func, text
 from sqlalchemy.orm import Session
 
-from app.models import AiCall, ApiToken, RateLimitBucket, StaffSession, TeamInvitation
+from app.models import AiCall, Alert, ApiToken, Notification, RateLimitBucket, StaffSession, TeamInvitation
 
 EVERY_S = 24 * 3600.0
 
@@ -33,6 +33,9 @@ def _old() -> dict[str, tuple[Any, Any, timedelta]]:
             timedelta(days=90),
         ),
         "staff_sessions": (StaffSession, StaffSession.expires_at, timedelta(days=90)),
+        "notifications": (Notification, Notification.created_at, timedelta(days=30)),
+        # an open one has no end yet and stays
+        "alerts": (Alert, Alert.closed_at, timedelta(days=180)),
         "ai_calls": (AiCall, AiCall.created_at, timedelta(days=400)),
     }
 

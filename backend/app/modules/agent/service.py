@@ -12,6 +12,7 @@ from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.alerts import reported
 from app.core import audit
 from app.core.config import settings
 from app.core.errors import NotFound, ServiceUnavailable, UpstreamError
@@ -77,6 +78,8 @@ def next_work(db: Session, server: Server, greeting: Greeting) -> Next:
     server.agent_version = greeting.version
     if greeting.facts is not None:
         server.facts = greeting.facts.model_dump()
+    if greeting.state is not None:
+        reported.take(db, server, greeting.state)
     db.commit()
     asked = questions_for(db, server)
     work = progress.take(db, server)
