@@ -4,6 +4,7 @@ import { StatusBadge } from '@/components/app/status-badge'
 import type { EnvironmentSize, Health } from '@/lib/api/schemas'
 import { deploymentStatus, type Tone } from '@/lib/deployments/status'
 import { cn } from '@/lib/utils'
+import { useText } from '#text'
 
 /* Production is filled, everything else is an outline: it stands out in both themes and without
    color, and leaves amber to what is wrong. */
@@ -20,6 +21,7 @@ export function DeploymentBadge({ status, moving = false }: { status: string; mo
 
 /** The name people gave it, and "production" in words when the name does not say so. */
 export function EnvironmentBadge({ name, size }: { name: string; size: EnvironmentSize }) {
+  const t = useText()
   return (
     <span
       title={`${name}: ${size} size`}
@@ -29,8 +31,8 @@ export function EnvironmentBadge({ name, size }: { name: string; size: Environme
       )}
     >
       {size === 'production' ? <ShieldAlert className="size-3.5" aria-hidden /> : null}
-      {name}
-      {size === 'production' && !/prod/i.test(name) ? <span className="font-normal">production</span> : null}
+      <bdi>{name}</bdi>
+      {size === 'production' && !/prod/i.test(name) ? <span className="font-normal">{t('production')}</span> : null}
     </span>
   )
 }

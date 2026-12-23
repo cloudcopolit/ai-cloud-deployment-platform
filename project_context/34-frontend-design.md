@@ -117,6 +117,7 @@ One component for each job. `/design/components` shows every state with invented
 | Error | what happened, what goes on working, one next step. Our code, never a provider's raw message |
 | Words | sentence case, no exclamation marks, buttons say what happens ("Destroy it", not "OK"). `…` on a button means: asks first |
 | Right to left | `start`/`end` instead of `left`/`right`; code, addresses and commits stay left to right |
+| Two languages | Texts of pages that exist in Arabic go through `t('…')` (`src/lib/text`, [ADR-086](12-decisions-adr.md)). Names that people gave stand in `<bdi>`; words that people wrote stand in `<Written>`. Arabic headings use IBM Plex Sans Arabic: Rajdhani has no Arabic letters |
 | Motion | under 200 ms, only where a state changes, off with `prefers-reduced-motion` |
 
 ### Components
@@ -190,7 +191,7 @@ Local production build of the branch, Chrome, zone Africa/Cairo. The branch also
 | Browser tests of the application on this branch | 32 of 32, including a server with the real agent and Docker |
 | Unit tests | 114 of 114 (16 new) |
 | Lint, types, contrast of the old tokens, `pnpm audit --prod` | passed |
-| Right to left | layout mirrors; checked by eye with English text, not with Arabic |
+| Right to left | layout mirrors; checked by eye with English text; since batch 4 also with Arabic on the public pages (`e2e/arabic.spec.ts`) |
 
 Script of a page, same build, without prefetching, compressed:
 

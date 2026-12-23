@@ -4,6 +4,9 @@ import { Monitor, Moon, Sun } from 'lucide-react'
 import { ThemeProvider as NextThemes, useTheme } from 'next-themes'
 import { useSyncExternalStore } from 'react'
 
+import type { Plain } from '@/lib/text/say'
+import { useText } from '#text'
+
 /** `nonce` is for pages whose policy allows no other inline script. */
 export function ThemeProvider({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
   return (
@@ -13,16 +16,17 @@ export function ThemeProvider({ children, nonce }: { children: React.ReactNode; 
   )
 }
 
-const OPTIONS = [
+const OPTIONS: { value: string; label: Plain; Icon: typeof Sun }[] = [
   { value: 'light', label: 'Light theme', Icon: Sun },
   { value: 'dark', label: 'Black theme', Icon: Moon },
   { value: 'system', label: 'System theme', Icon: Monitor }
-] as const
+]
 
 const subscribe = () => () => {}
 
 /** Three-way theme switch; rendered as a radio group so screen readers announce the choice. */
 export function ThemeToggle() {
+  const t = useText()
   const { theme, setTheme } = useTheme()
   // next-themes only knows the theme after hydration
   const mounted = useSyncExternalStore(
@@ -31,7 +35,7 @@ export function ThemeToggle() {
     () => false
   )
   return (
-    <div role="radiogroup" aria-label="Color theme" className="flex rounded-lg border p-0.5">
+    <div role="radiogroup" aria-label={t('Color theme')} className="flex rounded-lg border p-0.5">
       {OPTIONS.map(({ value, label, Icon }) => {
         const active = mounted && theme === value
         return (
@@ -40,8 +44,8 @@ export function ThemeToggle() {
             type="button"
             role="radio"
             aria-checked={active}
-            aria-label={label}
-            title={label}
+            aria-label={t(label)}
+            title={t(label)}
             onClick={() => setTheme(value)}
             className={`rounded-md p-1.5 ${active ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
           >

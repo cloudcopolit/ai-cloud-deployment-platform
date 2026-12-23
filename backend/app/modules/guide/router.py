@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 
 from app.core.dependencies import DbSession
+from app.knowledge.pages import Language
 from app.modules.auth.dependencies import CurrentUser
 from app.modules.guide import service
 from app.modules.guide.schemas import PageLink, PageRead, PassageRead
@@ -11,13 +12,13 @@ router = APIRouter(tags=["guide"])
 
 
 @router.get("/guide")
-def list_pages() -> list[PageLink]:
-    return service.list_pages()
+def list_pages(language: Language = "en") -> list[PageLink]:
+    return service.list_pages(language)
 
 
 @router.get("/guide/{slug}")
-def read_page(slug: str) -> PageRead:
-    return service.read_page(slug)
+def read_page(slug: str, language: Language = "en") -> PageRead:
+    return service.read_page(slug, language)
 
 
 @router.get("/knowledge/search")

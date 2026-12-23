@@ -79,7 +79,7 @@ A model never decides anything: it cannot change your infrastructure, and a pers
     {
       anchor: 'cookies',
       heading: 'Cookies',
-      text: `One cookie keeps you signed in: until you did nothing for an hour, and twelve hours at most. Another one protects signing in and lives for ten minutes. Your browser also remembers whether you prefer the light or the dark theme. There is no advertising, no tracking, and no analytics by others.`
+      text: `One cookie keeps you signed in: until you did nothing for an hour, and twelve hours at most. Another one protects signing in and lives for ten minutes. A third one remembers whether you read the site in English or Arabic. Your browser also remembers whether you prefer the light or the dark theme. There is no advertising, no tracking, and no analytics by others.`
     },
     {
       anchor: 'others',

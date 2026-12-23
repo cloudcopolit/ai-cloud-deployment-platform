@@ -58,7 +58,7 @@ describe('a plan, in the order a person should read it', () => {
   })
 
   it.each([
-    [[one('aws_elasticache_replication_group', 'delete')], 'This plan deletes data in 1 place. Read that first.'],
+    [[one('aws_elasticache_replication_group', 'delete')], 'This plan deletes data in one place. Read that first.'],
     [[one('aws_ecs_service', 'delete')], 'This plan removes 1 resource. No stored data is deleted.'],
     [[one('aws_lb', 'create')], 'Nothing is removed and no stored data is deleted.']
   ])('says it in one sentence', (plan, sentence) => {

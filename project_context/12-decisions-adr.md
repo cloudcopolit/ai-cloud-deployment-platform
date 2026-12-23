@@ -92,6 +92,7 @@
 | 083 | GitLab is read with the account of the member who chose the repository | Accepted |
 | 084 | Several servers of an environment are joined by a small program of our own, and change version together | Accepted |
 | 085 | An image that one registry does not hand out comes from another, by the same digest | Accepted |
+| 086 | Pages in two languages: the English sentence is its own key, and a page is offered in Arabic only when all of it is | Accepted |
 
 ---
 
@@ -751,6 +752,19 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Decision.** Where an image has a second home, the agent takes it from there when the first one refuses: official images from Docker Hub, and those of Valkey and nginx from their own names there. The digest is part of every name, so Docker takes the approved bytes or nothing, whoever hands them out. A build that failed because its base image was refused runs once more with the other home in its place; a build that failed because of the code does not.
 **Alternatives.** A registry of our own (a service to run and pay before there are customers; the third home later); asking customers for an account at Docker (something to paste); only trying again (a limit lasts for hours).
 **Consequences.** A plan shows the first home, and the container may name the second. Base images that a customer's own Dockerfile takes from elsewhere are not covered.
+
+## ADR-086 · Pages in two languages: the English sentence is its own key, and a page is offered in Arabic only when all of it is — Accepted (2026-12-23)
+**Context.** The first customers are in Egypt. Texts stood inside the pages, about 2,800 of them. Arabic also turns the page around, has six forms for a number, and mixes with names, amounts and code that go the other way.
+**Decision.**
+- *Two addresses for a page*: `/prices` and `/ar/prices`. The address decides and nothing else, so a link shows everybody the same page and search engines find both (`hreflang`, sitemap). Nobody is sent to a language by the settings of their browser. Only sign-in and invitations, which people do not choose to open, come in the language somebody read last (a cookie that holds `en` or `ar`).
+- *The English sentence is the key* (`frontend/src/lib/text`): `t('You pay for what runs')`. A page stays readable, English needs no dictionary, and a sentence that is not in the Arabic dictionary does not compile. The same goes for the values a sentence takes. The dictionary knows the forms of Arabic numbers. Only Arabic pages load it.
+- *No library.* What we need is about 80 lines; the ones we looked at bring formats, loaders and keys of their own.
+- *Whole pages or none.* Arabic now: the public pages, status, sign-in, invitations, and nine pages of the guide, those that lead from a repository to a running application and to its invoice. A page of the guide without Arabic is shown in English and says so. The signed-in product stays English: its words (plan, release, environment) have to be settled on the public pages first, by people who use them.
+- *The Arabic guide follows the English one.* Each page names the English text it was written after; when that changes, a test fails until somebody has looked at both. Search and the assistant read the English text.
+- *Texts of the API* stay English in the API. The pages translate those they know, and mark the others as English.
+- *Terms and privacy policy* stay English until the lawyer has seen them; a translation of a draft would be a second draft.
+**Alternatives.** next-intl or Lingui (good, and more than we need); keys such as `prices.title` (every page has to be read with a second file open); one build for each language (nothing to call in the pages, but two applications to run and compare); a translation by machine in the browser (wrong words on a page that asks for approval).
+**Consequences.** Whoever changes an English sentence changes its key, and the compiler asks for the Arabic. The signed-in product has about 2,500 texts to go; its shared parts (states, plans, money, moments, roles) speak Arabic already.
 
 ---
 

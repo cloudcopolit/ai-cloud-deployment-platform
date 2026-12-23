@@ -206,6 +206,15 @@
   }
 }
 
+/* Arabic letters join, so nothing may push them apart, and they reach higher and lower than Latin
+   ones. Not in a layer: this has to win over the utilities. */
+:lang(ar) {
+  letter-spacing: 0;
+}
+.font-brand:lang(ar) {
+  line-height: 1.35;
+}
+
 @layer components {
   /* Faint grid behind hero and diagram canvases. */
   .bg-grid {

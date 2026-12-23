@@ -1,4 +1,6 @@
+import type { Plain } from '@/lib/text/say'
 import { cn } from '@/lib/utils'
+import { useText } from '#text'
 
 export function Band({
   id,
@@ -8,25 +10,26 @@ export function Band({
   tinted
 }: {
   id: string
-  title: string
-  intro?: string
+  title: Plain
+  intro?: Plain
   children: React.ReactNode
   tinted?: boolean
 }) {
+  const t = useText()
   return (
     <section aria-labelledby={id} className={cn('border-t', tinted && 'bg-muted')}>
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
         <h2 id={id} className="max-w-3xl scroll-mt-24 font-brand text-4xl leading-none font-semibold text-balance sm:text-5xl">
-          {title}
+          {t(title)}
         </h2>
-        {intro ? <p className="mt-4 max-w-2xl text-lg text-muted-foreground">{intro}</p> : null}
+        {intro ? <p className="mt-4 max-w-2xl text-lg text-muted-foreground">{t(intro)}</p> : null}
         <div className="mt-10">{children}</div>
       </div>
     </section>
   )
 }
 
-const STEPS = [
+const STEPS: { title: Plain; text: Plain; result: Plain }[] = [
   {
     title: 'Connect a repository',
     text: 'CloudPilot reads the files as text and finds services, ports, databases and variables. Your code is never run to understand it.',
@@ -50,6 +53,7 @@ const STEPS = [
 ]
 
 export function HowItWorks() {
+  const t = useText()
   return (
     <Band id="how-it-works" title="How it works" intro="Four steps, and in each of them you can stop." tinted>
       <ol className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
@@ -58,9 +62,9 @@ export function HowItWorks() {
             <span className="font-brand text-2xl leading-none font-semibold text-muted-foreground" aria-hidden>
               {i + 1}
             </span>
-            <h3 className="mt-3 text-lg font-semibold">{step.title}</h3>
-            <p className="mt-2 text-base text-muted-foreground">{step.text}</p>
-            <p className="mt-auto pt-4 text-sm font-medium">{step.result}</p>
+            <h3 className="mt-3 text-lg font-semibold">{t(step.title)}</h3>
+            <p className="mt-2 text-base text-muted-foreground">{t(step.text)}</p>
+            <p className="mt-auto pt-4 text-sm font-medium">{t(step.result)}</p>
           </li>
         ))}
       </ol>
@@ -68,7 +72,7 @@ export function HowItWorks() {
   )
 }
 
-const PLACES: [string, string, string][] = [
+const PLACES: [Plain, Plain, Plain][] = [
   ['It runs as', 'Containers on AWS Fargate, behind CloudFront', 'Docker containers on your Linux machine'],
   [
     'Our way in',
@@ -86,6 +90,7 @@ const PLACES: [string, string, string][] = [
 ]
 
 export function Places() {
+  const t = useText()
   return (
     <Band
       id="places"
@@ -101,7 +106,7 @@ export function Places() {
                 AWS
               </th>
               <th role="columnheader" scope="col" className="p-4 text-start font-semibold">
-                Your server
+                {t('Your server')}
               </th>
             </tr>
           </thead>
@@ -109,11 +114,11 @@ export function Places() {
             {PLACES.map(([what, aws, server]) => (
               <tr key={what} role="row" className="max-md:block max-md:space-y-2 max-md:p-4">
                 <th role="rowheader" scope="row" className="p-4 text-start align-top font-medium max-md:block max-md:p-0">
-                  {what}
+                  {t(what)}
                 </th>
                 {[
-                  ['AWS', aws],
-                  ['Your server', server]
+                  ['AWS', t(aws)],
+                  [t('Your server'), t(server)]
                 ].map(([place, text]) => (
                   <td
                     key={place}
@@ -133,23 +138,24 @@ export function Places() {
   )
 }
 
-const CONTROL = [
+const CONTROL: [Plain, Plain][] = [
   ['A second person', 'Ask for two people where it matters. Whoever wants a release cannot approve it there.'],
   ['A budget that holds', 'A plan above the monthly budget of an environment cannot be approved.'],
   ['Secrets go one way', 'You set them and replace them. They are stored where the application runs and never shown again.'],
   ['A log that shows tampering', 'Every decision has a name, a time and the hash of the entry before it.'],
   ['The way back', 'Bring back the release before, with its image and its values, in one step.'],
   ['Nothing kept that we do not need', 'We store no source code and no AWS keys. Logs and metrics are read where they are.']
-] as const
+]
 
 export function Control() {
+  const t = useText()
   return (
     <Band id="control" title="What stays in your hands" tinted>
       <dl className="grid gap-x-12 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
         {CONTROL.map(([title, text]) => (
           <div key={title}>
-            <dt className="text-lg font-semibold">{title}</dt>
-            <dd className="mt-1.5 text-base text-muted-foreground">{text}</dd>
+            <dt className="text-lg font-semibold">{t(title)}</dt>
+            <dd className="mt-1.5 text-base text-muted-foreground">{t(text)}</dd>
           </div>
         ))}
       </dl>
@@ -157,21 +163,22 @@ export function Control() {
   )
 }
 
-const UNDERSTOOD = [
+const UNDERSTOOD: [Plain, Plain][] = [
   ['Languages', 'Node.js, Python, Go, Java, Ruby, and anything with a Dockerfile'],
   ['Kinds', 'Websites, APIs, background workers, static sites, and several of them in one repository'],
   ['Data', 'PostgreSQL, MySQL, and caches that speak the Redis protocol'],
   ['Ways to work', 'The browser, a command line, and new releases when you push']
-] as const
+]
 
 export function Understood() {
+  const t = useText()
   return (
     <Band id="understood" title="What it understands">
       <dl className="divide-y border-y">
         {UNDERSTOOD.map(([title, text]) => (
           <div key={title} className="grid gap-x-8 gap-y-1 py-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
-            <dt className="font-semibold">{title}</dt>
-            <dd className="text-muted-foreground">{text}</dd>
+            <dt className="font-semibold">{t(title)}</dt>
+            <dd className="text-muted-foreground">{t(text)}</dd>
           </div>
         ))}
       </dl>

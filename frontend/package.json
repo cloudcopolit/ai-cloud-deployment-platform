@@ -2,6 +2,12 @@
   "name": "frontend",
   "version": "0.1.0",
   "private": true,
+  "imports": {
+    "#text": {
+      "react-server": "./src/lib/text/server.ts",
+      "default": "./src/lib/text/client.tsx"
+    }
+  },
   "scripts": {
     "dev": "next dev",
     "dev:ops": "next dev ops --port 3200",

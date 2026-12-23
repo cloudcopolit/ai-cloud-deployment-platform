@@ -7,33 +7,45 @@ import { PlanSheet } from '@/components/public/plan-sheet'
 import { Control, HowItWorks, Places, Understood } from '@/components/public/sections'
 import { buttonVariants } from '@/components/ui/button'
 import { SITE, SITE_URL } from '@/lib/site'
+import { inBothLanguages } from '@/lib/text/metadata'
+import type { Say } from '@/lib/text/say'
+import { getText } from '@/lib/text/server'
 import { cn } from '@/lib/utils'
 
-export const metadata: Metadata = {
-  title: { absolute: SITE.title },
-  alternates: { canonical: '/' },
-  openGraph: { type: 'website', url: '/', siteName: SITE.name, title: SITE.title, description: SITE.description },
-  twitter: { card: 'summary_large_image', title: SITE.title, description: SITE.description }
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getText()
+  const title = t(SITE.title)
+  const description = t(SITE.description)
+  return {
+    title: { absolute: title },
+    description,
+    ...inBothLanguages(t, '/'),
+    openGraph: { type: 'website', url: t.to('/'), siteName: SITE.name, title, description },
+    twitter: { card: 'summary_large_image', title, description }
+  }
 }
 
 /** What the product is, in the form search engines read. */
-const STRUCTURED_DATA = JSON.stringify({
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: SITE.name,
-  description: SITE.description,
-  url: SITE_URL,
-  applicationCategory: 'DeveloperApplication',
-  operatingSystem: 'Web'
-})
+const structuredData = (t: Say) =>
+  JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: SITE.name,
+    description: t(SITE.description),
+    url: `${SITE_URL}${t.to('/')}`,
+    inLanguage: ['en', 'ar'],
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Web'
+  })
 
 const LARGE = 'h-12 px-5 text-base'
 
 export default async function LandingPage() {
   const nonce = (await headers()).get('x-nonce') ?? undefined
+  const t = await getText()
   return (
     <PublicFrame>
-      <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA }} />
+      <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData(t) }} />
       <main id="main" className="flex-1">
         <section aria-labelledby="top" className="relative overflow-hidden">
           <div aria-hidden className="bg-grid absolute inset-0 mask-b-from-20% mask-b-to-95% opacity-70" />
@@ -43,21 +55,24 @@ export default async function LandingPage() {
                 id="top"
                 className="font-brand text-5xl leading-[0.95] font-semibold tracking-tight text-balance sm:text-6xl xl:text-7xl"
               >
-                Know what changes in your cloud before it changes
+                {t('Know what changes in your cloud before it changes')}
               </h1>
               <p className="mt-6 max-w-xl text-lg text-muted-foreground">
-                CloudPilot reads your GitHub repository, works out what it needs to run, and writes the plan: every change, every
-                risk, the monthly price. After you approve, it deploys to your own AWS account or your own server.
+                {t(
+                  'CloudPilot reads your GitHub repository, works out what it needs to run, and writes the plan: every change, every risk, the monthly price. After you approve, it deploys to your own AWS account or your own server.'
+                )}
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Link href="/login" className={cn(buttonVariants({ size: 'lg' }), LARGE)}>
-                  Start with GitHub
+                <Link href={t.to('/login')} className={cn(buttonVariants({ size: 'lg' }), LARGE)}>
+                  {t('Start with GitHub')}
                 </Link>
-                <Link href="/guide/start" className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), LARGE)}>
-                  Read the first steps
+                <Link href={t.to('/guide/start')} className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), LARGE)}>
+                  {t('Read the first steps')}
                 </Link>
               </div>
-              <p className="mt-4 text-sm text-muted-foreground">Signing in reads your name, picture and e-mail address, nothing else.</p>
+              <p className="mt-4 text-sm text-muted-foreground">
+                {t('Signing in reads your name, picture and e-mail address, nothing else.')}
+              </p>
             </div>
             <PlanSheet />
           </div>
@@ -69,13 +84,13 @@ export default async function LandingPage() {
         <section aria-labelledby="start" className="border-t bg-foreground text-background">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-8 px-4 py-14 sm:px-6">
             <h2 id="start" className="max-w-xl font-brand text-4xl leading-none font-semibold text-balance sm:text-5xl">
-              See the plan for your own repository
+              {t('See the plan for your own repository')}
             </h2>
             <Link
-              href="/login"
+              href={t.to('/login')}
               className="inline-flex h-12 items-center rounded-lg bg-background px-5 font-medium text-foreground hover:bg-secondary focus-visible:outline-background"
             >
-              Start with GitHub
+              {t('Start with GitHub')}
             </Link>
           </div>
         </section>

@@ -12,6 +12,7 @@ import type { ApiFailure } from '@/lib/api/result'
 import { InvitationPreviewSchema, JoinedTeamSchema, type InvitationPreview } from '@/lib/api/schemas'
 import { forgetInvitation, rememberedInvitation, rememberInvitation } from '@/lib/invitation'
 import { ROLE_TEXT } from '@/lib/permissions'
+import { useText } from '#text'
 
 type State =
   | { step: 'reading' }
@@ -30,6 +31,7 @@ function takeKey(): string | null {
 }
 
 export function InvitationCard({ signedIn }: { signedIn: boolean }) {
+  const t = useText()
   const router = useRouter()
   const [state, setState] = useState<State>({ step: 'reading' })
   const [busy, setBusy] = useState(false)
@@ -65,38 +67,57 @@ export function InvitationCard({ signedIn }: { signedIn: boolean }) {
   }
 
   if (state.step === 'reading') return <Skeleton className="h-56 w-full rounded-xl" />
-  if (state.step === 'failed') return <ErrorState failure={state.failure} />
+  const heading = <h1 className="sr-only">{t('Invitation')}</h1>
+  if (state.step === 'failed')
+    return (
+      <>
+        {heading}
+        <ErrorState failure={state.failure} />
+      </>
+    )
   if (state.step === 'none')
     return (
-      <Notice tone="warning" title="This link holds no invitation">
-        Open the whole link you were sent, or ask for a new one.
-      </Notice>
+      <>
+        {heading}
+        <Notice tone="warning" title={t('This link holds no invitation')}>
+          {t('Open the whole link you were sent, or ask for a new one.')}
+        </Notice>
+      </>
     )
   if (state.step === 'sign-in')
     return (
       <section className="space-y-4 rounded-xl border p-5 sm:p-6">
-        <h1 className="font-brand text-3xl font-semibold">You are invited to a team</h1>
-        <p className="text-sm text-muted-foreground">Sign in as the person who was invited to see it.</p>
-        <Link href="/login?next=/invite" className={buttonVariants({ size: 'lg' })}>
-          Sign in
+        <h1 className="font-brand text-3xl font-semibold">{t('You are invited to a team')}</h1>
+        <p className="text-sm text-muted-foreground">{t('Sign in as the person who was invited to see it.')}</p>
+        <Link href={t.to('/login?next=/invite')} className={buttonVariants({ size: 'lg' })}>
+          {t('Sign in')}
         </Link>
       </section>
     )
   const { invitation: i, key } = state
   return (
     <section className="space-y-4 rounded-xl border p-5 sm:p-6">
-      <h1 className="font-brand text-3xl font-semibold">Join {i.team_name}</h1>
+      <h1 className="font-brand text-3xl font-semibold">{t.rich('Join {team}', { team: <bdi>{i.team_name}</bdi> })}</h1>
       <p className="text-sm">
-        {i.invited_by ?? 'Somebody'} invites {i.person} as <strong>{ROLE_TEXT[i.role].label}</strong>.{' '}
-        <span className="text-muted-foreground">{ROLE_TEXT[i.role].text}</span>
+        {t.rich('{inviter} invites {person} as {role}.', {
+          inviter: <bdi>{i.invited_by ?? t('Somebody')}</bdi>,
+          person: <bdi>{i.person}</bdi>,
+          role: <strong>{t(ROLE_TEXT[i.role].label)}</strong>
+        })}{' '}
+        <span className="text-muted-foreground">{t(ROLE_TEXT[i.role].text)}</span>
       </p>
       {i.is_you ? (
         <Button type="button" size="lg" disabled={busy} onClick={() => void accept(key)}>
-          {busy ? 'Joining…' : 'Join the team'}
+          {busy ? t('Joining…') : t('Join the team')}
         </Button>
       ) : (
-        <Notice tone="warning" title="You are signed in as somebody else">
-          This invitation is only for {i.person}. Sign out and sign in as that person, or ask for an invitation of your own.
+        <Notice tone="warning" title={t('You are signed in as somebody else')}>
+          {t.rich(
+            'This invitation is only for {person}. Sign out and sign in as that person, or ask for an invitation of your own.',
+            {
+              person: <bdi>{i.person}</bdi>
+            }
+          )}
         </Notice>
       )}
     </section>

@@ -1268,11 +1268,13 @@
    "waiting": false
   },
   "PageLink": {
+   "language": false,
    "slug": false,
    "summary": false,
    "title": false
   },
   "PageRead": {
+   "language": false,
    "sections": false,
    "slug": false,
    "summary": false,

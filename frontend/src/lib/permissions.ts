@@ -1,4 +1,5 @@
 import type { Role } from '@/lib/api/schemas'
+import type { Plain } from '@/lib/text/say'
 
 /** Names the API uses (backend/app/core/permissions.py). */
 export type Permission =
@@ -20,7 +21,7 @@ export function may(subject: { permissions: string[] | null }, permission: Permi
   return subject.permissions?.includes(permission) ?? false
 }
 
-export const ROLE_TEXT: Record<Role, { label: string; text: string }> = {
+export const ROLE_TEXT: Record<Role, { label: Plain; text: Plain }> = {
   OWNER: { label: 'Owner', text: 'Everything, including other owners and invoices.' },
   ADMIN: { label: 'Admin', text: 'Environments, connections, members and approvals.' },
   DEVELOPER: { label: 'Developer', text: 'Analyzes code, designs, plans deployments and sets variables. Does not approve.' },

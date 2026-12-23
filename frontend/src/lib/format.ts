@@ -1,3 +1,5 @@
+import type { Language } from '@/lib/text/language'
+
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 24 * 3600],
   ['month', 30 * 24 * 3600],
@@ -7,16 +9,20 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['second', 1]
 ]
 
-const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+const AGO: Record<Language, Intl.RelativeTimeFormat> = {
+  en: new Intl.RelativeTimeFormat('en', { numeric: 'auto' }),
+  // digits as in prices and code
+  ar: new Intl.RelativeTimeFormat('ar-u-nu-latn', { numeric: 'auto' })
+}
 
 /** "3 minutes ago" / "in 2 hours". Invalid input renders as an em dash, never as a guess. */
-export function formatRelative(iso: string, now: Date = new Date()): string {
+export function formatRelative(iso: string, now: Date = new Date(), language: Language = 'en'): string {
   const then = new Date(iso)
   if (Number.isNaN(then.getTime())) return '—'
   const seconds = Math.round((then.getTime() - now.getTime()) / 1000)
   for (const [unit, size] of UNITS) {
     if (Math.abs(seconds) >= size || unit === 'second') {
-      return rtf.format(Math.round(seconds / size), unit)
+      return AGO[language].format(Math.round(seconds / size), unit)
     }
   }
   return '—'

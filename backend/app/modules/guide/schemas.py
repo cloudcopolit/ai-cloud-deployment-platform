@@ -1,5 +1,7 @@
 from pydantic import BaseModel
 
+from app.knowledge.pages import Language
+
 
 class SectionRead(BaseModel):
     anchor: str
@@ -13,6 +15,8 @@ class PageLink(BaseModel):
     slug: str
     title: str
     summary: str
+    # the language of this text; English where nobody translated it yet
+    language: Language
 
 
 class PageRead(PageLink):

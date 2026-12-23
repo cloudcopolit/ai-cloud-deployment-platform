@@ -38,7 +38,13 @@ export const ActorSchema = z.object({
 export type Actor = z.infer<typeof ActorSchema>
 
 /** The guide for customers, and passages of it that answer a question. */
-export const PageLinkSchema = z.object({ slug: z.string(), title: z.string(), summary: z.string() })
+export const PageLinkSchema = z.object({
+  slug: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  /** English where nobody translated the text yet */
+  language: z.enum(['en', 'ar'])
+})
 export const GuideSectionSchema = z.object({
   anchor: z.string(),
   heading: z.string(),

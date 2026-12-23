@@ -188,7 +188,7 @@ export function LogsPanel({ environment }: { environment: Environment }) {
           }}
         >
           {logs?.more ? (
-            <div className="px-4 py-2 font-sans">
+            <div className="px-4 py-2 font-primary">
               <Button
                 type="button"
                 variant="outline"

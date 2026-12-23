@@ -1,5 +1,6 @@
 import type { AWS_ICONS } from '@/lib/aws-icons/manifest'
 import type { Deployment, PlanSummary } from '@/lib/api/schemas'
+import { ENGLISH, type Say } from '@/lib/text/say'
 
 /** An older plan says less about its resources. */
 type Resource = Pick<PlanSummary['resources'][number], 'address' | 'type' | 'action'> & Partial<PlanSummary['resources'][number]>
@@ -272,8 +273,6 @@ export function countChanges(changes: Changes): Counts {
   }
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
 /** "1 removed, 4 changed": only what there is. */
 export function countsText(counts: { removed: number; replaced: number; changed: number; added: number }): string {
   const parts = [
@@ -298,12 +297,16 @@ export function ruleText(message: string, resources: Resource[]): string {
 }
 
 /** The plan in one sentence, danger first. */
-export function planSentence(changes: Changes): string {
+export function planSentence(changes: Changes, t: Say = ENGLISH): string {
   const lost = changes.dangerous.filter((c) => c.loss?.impact === 'data').length
   const { removed, replaced, changed, added } = countChanges({ ...changes, routine: [] })
-  if (lost) return `This plan deletes data in ${plural(lost, 'place')}. Read ${lost === 1 ? 'that' : 'those'} first.`
-  if (removed + replaced)
-    return `This plan ${[removed && `removes ${plural(removed, 'resource')}`, replaced && `replaces ${plural(replaced, 'resource')}`].filter(Boolean).join(' and ')}. No stored data is deleted.`
-  if (changed + added) return 'Nothing is removed and no stored data is deleted.'
-  return 'Only the version of the application changes.'
+  if (lost === 1) return t('This plan deletes data in one place. Read that first.')
+  if (lost) return t('This plan deletes data in {count} places. Read those first.', { count: lost })
+  const losses = [
+    removed ? (removed === 1 ? t('removes 1 resource') : t('removes {count} resources', { count: removed })) : '',
+    replaced ? (replaced === 1 ? t('replaces 1 resource') : t('replaces {count} resources', { count: replaced })) : ''
+  ].filter(Boolean)
+  if (losses.length) return t('This plan {changes}. No stored data is deleted.', { changes: t.and(losses) })
+  if (changed + added) return t('Nothing is removed and no stored data is deleted.')
+  return t('Only the version of the application changes.')
 }

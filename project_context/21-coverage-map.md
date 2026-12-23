@@ -6,7 +6,7 @@
 
 | # | Stage | Built | Partial | Designed | Missing |
 |---|---|---|---|---|---|
-| 0 | Public site | Landing page that names only what works, guide with search, prices with a calculator, status page, link previews, sitemap | Terms and privacy policy as drafts | Arabic, comparison pages ([18](18-uiux-frontend-guide.md)) | |
+| 0 | Public site | Landing page that names only what works, guide with search, prices with a calculator, status page, link previews, sitemap; all of it and sign-in in Arabic too ([ADR-086](12-decisions-adr.md)) | Terms and privacy policy as drafts; nine of 18 guide pages in Arabic | Comparison pages; the signed-in product in Arabic ([18](18-uiux-frontend-guide.md)) | |
 | 1 | Connect | Teams, projects, a repository by address at GitHub or GitLab ([ADR-083](12-decisions-adr.md)), webhooks, AWS account by CloudFormation with automatic checking, a server by one command | One-click AWS connection needs the template published; GitLab not yet tried against the real one | | Bitbucket |
 | 2 | Understand | Analysis with evidence, questions with choices, several services, public submodules, warnings for LFS and committed secrets | | Requirements without a repository | |
 | 3 | Design | A site, several services, workers, PostgreSQL or MySQL, a cache; priced, editable, with the reason for each part and scored options | Other parts are drawn and priced, not deployed | Buckets, queues, schedules ([20](20-scale-rag-iac-tools.md)) | |

@@ -43,11 +43,12 @@
 | Billing: versions of prices, use noted every day, invoices, Paymob, refunds, limits; detaching, the end of a team | Works; **off by default** (`BILLING_ENABLED`) | API tests with a clock that is moved, a paid invoice in a browser through a stand-in. **Never tried with Paymob or Cost Explorer** |
 | Seals of the activity logs, support with an owner's consent, status page, public prices, advice about sizes | Works | API and browser tests. The bucket of the seals was never made |
 | MCP server: assistants of other makers look and suggest plans, with sign-in by OAuth | Works; **off by default** for each team | API tests, the official clients in TypeScript (browser suite) and Python. Not yet tried from Claude or Cursor on a public address |
+| Arabic, right to left: public pages, status, sign-in, invitations, nine pages of the guide | Works | Unit tests of the texts and addresses, a browser walk that looks for English left over, accessibility. Not yet read by a second person who speaks Arabic |
 | Closing an account, retention, threat model, drafts of terms and privacy policy | Works; the texts wait for a lawyer | API tests, browser tests |
 
 ## 3. Not built
 
-Bitbucket · a second copy of the database on another server · servers that come and go with the load · schedules, queues and buckets for customers' applications · an Arabic interface · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
+Bitbucket · a second copy of the database on another server · servers that come and go with the load · schedules, queues and buckets for customers' applications · the signed-in product in Arabic · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
 
 ## 4. Known problems
 

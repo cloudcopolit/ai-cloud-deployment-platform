@@ -2,36 +2,40 @@ import Image from 'next/image'
 
 import { Disclosure } from '@/components/app/disclosure'
 import { AWS_ICONS } from '@/lib/aws-icons/manifest'
+import { useText } from '#text'
 import type { Action, Change, Changes, Counts, Impact } from '@/lib/deployments/changes'
+import type { Plain } from '@/lib/text/say'
 import { cn } from '@/lib/utils'
 
 /* The signs of the planning tools engineers know, always next to the word. */
-export const ACTION: Record<Action, { sign: string; word: string; className: string }> = {
+export const ACTION: Record<Action, { sign: string; word: Plain; className: string }> = {
   delete: { sign: '−', word: 'Removed', className: 'text-destructive' },
   replace: { sign: '±', word: 'Replaced', className: 'text-warning' },
   update: { sign: '~', word: 'Changed', className: 'text-foreground' },
   create: { sign: '+', word: 'New', className: 'text-muted-foreground' }
 }
 
-const IMPACT: Record<Exclude<Impact, 'routine'>, { label: string; className: string }> = {
+const IMPACT: Record<Exclude<Impact, 'routine'>, { label: Plain; className: string }> = {
   data: { label: 'Deletes data', className: 'border-destructive bg-destructive/10 text-destructive' },
   outage: { label: 'Interrupts', className: 'border-warning/70 text-warning' },
   access: { label: 'Changes access', className: 'border-border-strong text-foreground' }
 }
 
 function Sign({ action, className }: { action: Action; className?: string }) {
+  const t = useText()
   const { sign, word, className: tone } = ACTION[action]
   return (
     <span className={cn('inline-flex items-baseline gap-2 text-sm font-medium', tone, className)}>
       <span aria-hidden className="w-3 text-center font-mono text-base leading-none font-semibold">
         {sign}
       </span>
-      {word}
+      {t(word)}
     </span>
   )
 }
 
 function What({ change }: { change: Change }) {
+  const t = useText()
   return (
     <span className="flex min-w-0 items-start gap-2.5">
       {change.icon ? (
@@ -41,8 +45,9 @@ function What({ change }: { change: Change }) {
       ) : null}
       <span className="min-w-0">
         <span className="block text-sm font-medium">
-          {change.title}
-          {change.name ? <span className="font-normal text-muted-foreground"> {change.name}</span> : null}
+          {t.known(change.title)}
+          {change.name ? ' ' : null}
+          {change.name ? <bdi className="font-normal text-muted-foreground">{change.name}</bdi> : null}
         </span>
         {change.address !== change.title ? (
           <span dir="ltr" className="block font-mono text-xs break-all text-muted-foreground">
@@ -56,6 +61,7 @@ function What({ change }: { change: Change }) {
 
 /** Each loss gets its own paragraph: what, what it does to people, and why. */
 export function DangerousChanges({ changes }: { changes: Change[] }) {
+  const t = useText()
   return (
     <ul className="divide-y overflow-hidden rounded-xl border">
       {changes.map((change) => {
@@ -71,10 +77,12 @@ export function DangerousChanges({ changes }: { changes: Change[] }) {
             <Sign action={change.action} />
             <div className="min-w-0 space-y-2">
               <What change={change} />
-              <p className="max-w-prose text-base">{change.loss?.text}</p>
+              <p className="max-w-prose text-base">{change.loss ? t.known(change.loss.text) : null}</p>
               {change.because.length ? (
                 <p className="text-sm text-muted-foreground">
-                  Because this setting changes: <code className="font-mono text-foreground">{change.because.join(', ')}</code>
+                  {t.rich('Because this setting changes: {settings}', {
+                    settings: <code className="font-mono text-foreground">{change.because.join(', ')}</code>
+                  })}
                 </p>
               ) : null}
             </div>
@@ -85,7 +93,7 @@ export function DangerousChanges({ changes }: { changes: Change[] }) {
                   impact.className
                 )}
               >
-                {impact.label}
+                {t(impact.label)}
               </span>
             ) : null}
           </li>
@@ -119,6 +127,7 @@ export function RoutineChanges({ changes }: { changes: Changes['routine'] }) {
 
 /** The numbers of the plan, danger first. Zero is written too: "0 removed" is an information. */
 export function ChangeCounts({ counts, className }: { counts: Counts; className?: string }) {
+  const t = useText()
   const rows: [Action, number][] = [
     ['delete', counts.removed],
     ['replace', counts.replaced],
@@ -137,7 +146,7 @@ export function ChangeCounts({ counts, className }: { counts: Counts; className?
           >
             {count}
           </span>
-          <span className="block text-xs text-muted-foreground">{ACTION[action].word}</span>
+          <span className="block text-xs text-muted-foreground">{t(ACTION[action].word)}</span>
         </li>
       ))}
     </ul>

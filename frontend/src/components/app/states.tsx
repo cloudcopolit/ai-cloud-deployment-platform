@@ -1,7 +1,10 @@
 import { AlertTriangle, CloudOff, Info, Lock, SearchX, ShieldAlert } from 'lucide-react'
 import type { ApiFailure } from '@/lib/api/result'
+import type { Plain } from '@/lib/text/say'
+import { useText } from '#text'
+import { Written } from './written'
 
-const FAILURE_COPY: Record<ApiFailure['kind'], { title: string; Icon: typeof Info }> = {
+const FAILURE_COPY: Record<ApiFailure['kind'], { title: Plain; Icon: typeof Info }> = {
   offline: { title: 'No answer', Icon: CloudOff },
   unauthenticated: { title: 'Your session has ended', Icon: Lock },
   forbidden: { title: 'Your role does not allow this', Icon: ShieldAlert },
@@ -13,16 +16,18 @@ const FAILURE_COPY: Record<ApiFailure['kind'], { title: string; Icon: typeof Inf
 
 /** Renders an API failure honestly: what happened and the safe message from the server. */
 export function ErrorState({ failure, action }: { failure: ApiFailure; action?: React.ReactNode }) {
+  const t = useText()
   const { title, Icon } =
-    failure.code === 'PLAN_LIMIT_REACHED' ? { title: 'Your plan is full', Icon: Info } : FAILURE_COPY[failure.kind]
+    failure.code === 'PLAN_LIMIT_REACHED' ? { title: 'Your plan is full' as const, Icon: Info } : FAILURE_COPY[failure.kind]
   return (
     <div role="alert" className="rounded-xl border border-destructive/50 p-4">
       <div className="flex items-start gap-3">
         <Icon className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
         <div className="min-w-0 space-y-1">
-          <p className="font-medium">{title}</p>
-          <p className="text-sm text-muted-foreground">{failure.message}</p>
-          <p className="font-mono text-xs text-muted-foreground">
+          <p className="font-medium">{t(title)}</p>
+          {/* the API speaks English; what is known here is said in the language of the page */}
+          <Written as="p" text={t.known(failure.message)} className="text-sm text-muted-foreground" />
+          <p dir="ltr" className="w-fit font-mono text-xs text-muted-foreground">
             {failure.code}
             {failure.status ? ` · HTTP ${failure.status}` : ''}
           </p>

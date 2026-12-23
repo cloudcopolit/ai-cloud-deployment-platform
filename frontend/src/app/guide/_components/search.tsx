@@ -10,9 +10,11 @@ import { Input } from '@/components/ui/input'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { PassageSchema, type Passage } from '@/lib/api/schemas'
+import { useText } from '#text'
 
 /** Finds passages of the guide. Nothing is written by a model: what is shown is what the guide says. */
 export function GuideSearch() {
+  const t = useText()
   const [found, setFound] = useState<Passage[] | null>(null)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const [busy, start] = useTransition()
@@ -33,24 +35,24 @@ export function GuideSearch() {
         <Input
           name="q"
           type="search"
-          aria-label="Search the guide"
-          placeholder="Ask a question, or paste an error code"
+          aria-label={t('Search the guide')}
+          placeholder={t('Ask a question, or paste an error code')}
           maxLength={500}
         />
         <Button type="submit" disabled={busy}>
-          {busy ? 'Searching…' : 'Search'}
+          {busy ? t('Searching…') : t('Search')}
         </Button>
       </form>
       {failure ? <ErrorState failure={failure} /> : null}
       <div aria-live="polite">
         {found === null ? null : found.length === 0 ? (
-          <p className="text-sm text-muted-foreground">The guide has nothing about this. Try other words.</p>
+          <p className="text-sm text-muted-foreground">{t('The guide has nothing about this. Try other words.')}</p>
         ) : (
-          <ol aria-label="Answers" className="space-y-3">
+          <ol dir="ltr" lang="en" aria-label={t('Answers')} className="space-y-3">
             {found.map((passage) => (
               <li key={`${passage.page}-${passage.anchor}`} className="space-y-2 rounded-xl border bg-card p-4 text-sm">
                 <Link
-                  href={`/guide/${passage.page}#${passage.anchor}`}
+                  href={t.to(`/guide/${passage.page}#${passage.anchor}`)}
                   className="font-medium underline-offset-4 hover:underline"
                 >
                   {passage.title}: {passage.heading}

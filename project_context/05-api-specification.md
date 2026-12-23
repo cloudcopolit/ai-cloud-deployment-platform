@@ -55,7 +55,7 @@ The complete list with bodies is generated from the code: [generated/api-endpoin
 | Variables | `PUT` sends changes; `null` removes one. A secret's value goes to the customer's Secrets Manager and is never returned. Saving changes nothing that runs until the next deployment |
 | Members | `POST /teams/{id}/invitations` answers with a link that is shown once and works for one person. `POST /teams/{id}/exceptions` gives one person another role in a project or an environment. A team keeps at least one owner |
 | API tokens | `Authorization: Bearer cpt_…`. Scopes: `read`, `deploy`, `variables`, `approve`. A token cannot manage members, tokens, connections or environments |
-| Guide and search | `GET /guide`, `GET /guide/{page}` for everybody; `GET /knowledge/search?q=` for people who are signed in |
+| Guide and search | `GET /guide`, `GET /guide/{page}` for everybody, with `?language=ar` for Arabic (each page says which language its text is in); `GET /knowledge/search?q=` for people who are signed in |
 | Reasons of a design | `GET /architectures/{id}/versions/{n}/reasons`: requirements with their origin, options with scores, what was left out |
 | Agent updates | `GET /agent/v1/program`: the version that is published and its folder. The agent believes the signature of the release, not this answer ([ADR-079](12-decisions-adr.md)) |
 | Servers | `POST /teams/{id}/servers` answers with the install command, shown once. `/agent/v1/*` is for the agent: signed requests, no user. An environment has `aws_account_id` or `server_id`, never both. `PATCH /environments/{id}` with `other_server_ids`: servers that run copies as well, from the next deployment on; `PATCH /servers/{id}` with `inner_address`: where they reach it ([ADR-084](12-decisions-adr.md)) |

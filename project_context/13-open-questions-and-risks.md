@@ -19,7 +19,7 @@
 | **Q-11** | Does a push to the deployment branch trigger an analysis automatically? Auto-deploy ever? | cost, safety | analysis on push optional per project; **no auto-deploy** without explicit opt-in + approval | Product | B2.3 |
 | **Q-12** | Region(s) and data residency for CloudPilot itself and for default customer deployments | latency, compliance | one region; customer region chosen per AWS account | Team | before D1 |
 | **Q-13** | Frontend contract: generate a TypeScript client from OpenAPI, and expose JSON Schema of `AnalysisReport`? | frontend/backends drift | yes, generate in CI | Frontend + Backend | B3 |
-| **Q-14** | Language of the product UI/docs (English/Arabic)? | i18n, LLM output language | English product, keep prompts and contracts English; consider Arabic UI later | Product | before frontend polish |
+| **Q-14** | Language of the product UI/docs (English/Arabic)? | i18n, LLM output language | Answered in part ([ADR-086](12-decisions-adr.md)): public pages, sign-in and the first half of the guide in both; the product, prompts and contracts English. Open: when the product follows | Product | before frontend polish |
 | **Q-15** | Licences of the Egyptian Personal Data Protection Center: as controller or processor, and a permit to move data out of Egypt (our hosting is in Frankfurt, our model provider in the United States) | launch in Egypt | Law 151/2020 with the regulations of Decree 816/2025 is enforced since 1 November 2026. Ask a lawyer before the closed beta takes real customers; `/privacy` and `/terms` are drafts until then | Owner, lawyer | the first customer |
 
 ## 2. Risk register

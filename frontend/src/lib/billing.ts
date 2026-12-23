@@ -1,4 +1,5 @@
 import type { Prices, PublicPlan } from '@/lib/api/schemas'
+import { ENGLISH, type Plain, type Say } from '@/lib/text/say'
 
 /** "$29.00", "EGP 900.00": the same way the invoices write it. */
 export function formatMoney(amount: number, currency = 'USD'): string {
@@ -13,56 +14,69 @@ export function shortMoney(amount: number, currency = 'USD'): string {
 }
 
 /** "10% of the first $1,000, 7% up to $10,000, 5% above" */
-export function shareInWords(steps: Prices['aws_share']): string {
-  return steps
-    .map((step, at) => {
+export function shareInWords(steps: Prices['aws_share'], t: Say = ENGLISH): string {
+  return t.list(
+    steps.map((step, at) => {
       const percent = `${step.percent}%`
-      if (step.up_to_usd === null) return at ? `${percent} above` : percent
-      return at ? `${percent} up to ${shortMoney(step.up_to_usd)}` : `${percent} of the first ${shortMoney(step.up_to_usd)}`
+      if (step.up_to_usd === null) return at ? t('{percent} above', { percent }) : percent
+      const limit = shortMoney(step.up_to_usd)
+      return at ? t('{percent} up to {limit}', { percent, limit }) : t('{percent} of the first {limit}', { percent, limit })
     })
-    .join(', ')
+  )
 }
-
-const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 
 export function isFree({ prices }: Pick<PublicPlan, 'prices'>): boolean {
   return !(prices.project || prices.environment || prices.server || prices.aws_share.length)
 }
 
 /** What a plan costs and holds, part by part, for the comparison of the plans. */
-export function planParts({
-  prices,
-  limits,
-  currency
-}: Pick<PublicPlan, 'prices' | 'limits' | 'currency'>): { name: string; text: string }[] {
+export function planParts(
+  { prices, limits, currency }: Pick<PublicPlan, 'prices' | 'limits' | 'currency'>,
+  t: Say = ENGLISH
+): { name: Plain; text: string }[] {
   const price = (amount: number) => shortMoney(amount, currency)
-  const free = !(prices.project || prices.environment || prices.server || prices.aws_share.length)
-  const more = limits.max_environments ? '' : `, each one more ${price(prices.environment)}`
+  const free = isFree({ prices })
+  const count = prices.ai_runs_included
+  const environments =
+    limits.max_environments === 1 ? t('1 environment') : t('{count} environments', { count: limits.max_environments ?? 0 })
+  const share = shareInWords(prices.aws_share, t)
   return [
     {
       name: 'Projects',
       text: free
-        ? count(limits.max_projects ?? 0, 'project')
-        : `${price(prices.project)} for each that runs${prices.projects_at_least ? `, at least ${prices.projects_at_least}` : ''}`
+        ? limits.max_projects === 1
+          ? t('1 project')
+          : t('{count} projects', { count: limits.max_projects ?? 0 })
+        : prices.projects_at_least
+          ? t('{price} for each that runs, at least {count}', { price: price(prices.project), count: prices.projects_at_least })
+          : t('{price} for each that runs', { price: price(prices.project) })
     },
     {
       name: 'Environments',
       text: limits.max_environments
-        ? `${count(limits.max_environments, 'environment')}${limits.production ? '' : ', no production'}`
-        : `Production and ${prices.environments_included - 1} more in each project${more}`
+        ? limits.production
+          ? environments
+          : t('{environments}, no production', { environments })
+        : t('Production and {count} more in each project, each one more {price}', {
+            count: prices.environments_included - 1,
+            price: price(prices.environment)
+          })
     },
     {
       name: 'AWS',
       text: prices.aws_share.length
-        ? `${shareInWords(prices.aws_share)} of what your applications cost there${
-            prices.aws_share_limit ? `, never more than ${price(prices.aws_share_limit)} for one environment` : ''
-          }`
-        : 'No share'
+        ? prices.aws_share_limit
+          ? t('{share} of what your applications cost there, never more than {limit} for one environment', {
+              share,
+              limit: price(prices.aws_share_limit)
+            })
+          : t('{share} of what your applications cost there', { share })
+        : t('No share')
     },
-    { name: 'Your own servers', text: prices.server ? `${price(prices.server)} for each` : 'Included' },
+    { name: 'Your own servers', text: prices.server ? t('{price} for each', { price: price(prices.server) }) : t('Included') },
     {
       name: 'Analyses with AI',
-      text: free ? `${prices.ai_runs_included} a month` : `${prices.ai_runs_included} a month for each project`
+      text: free ? t('{count} a month', { count }) : t('{count} a month for each project', { count })
     }
   ]
 }

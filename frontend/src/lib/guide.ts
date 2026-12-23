@@ -20,6 +20,19 @@ export const GUIDE_PAGES = [
   'problems'
 ] as const
 
+/** Those with a text in backend/app/knowledge/guide/ar; the others are shown in English. */
+export const GUIDE_IN_ARABIC: ReadonlySet<string> = new Set([
+  'start',
+  'analysis',
+  'design',
+  'aws',
+  'servers',
+  'variables',
+  'deploying',
+  'billing',
+  'domains'
+])
+
 /** Where the guide explains an error code; every code a customer can meet is there. */
 export function explanationOf(code: string): string {
   return `/guide/problems#${code}`

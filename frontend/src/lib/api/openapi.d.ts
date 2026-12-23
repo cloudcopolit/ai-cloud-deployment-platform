@@ -5553,6 +5553,11 @@ export interface components {
         };
         /** PageLink */
         PageLink: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ar";
             /** Slug */
             slug: string;
             /** Summary */
@@ -5562,6 +5567,11 @@ export interface components {
         };
         /** PageRead */
         PageRead: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ar";
             /** Sections */
             sections: components["schemas"]["SectionRead"][];
             /** Slug */
@@ -10011,7 +10021,9 @@ export interface operations {
     };
     list_pages_guide_get: {
         parameters: {
-            query?: never;
+            query?: {
+                language?: "en" | "ar";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10027,11 +10039,22 @@ export interface operations {
                     "application/json": components["schemas"]["PageLink"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     read_page_guide__slug__get: {
         parameters: {
-            query?: never;
+            query?: {
+                language?: "en" | "ar";
+            };
             header?: never;
             path: {
                 slug: string;

@@ -8,10 +8,12 @@ import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { PlanEstimateSchema, type PlanEstimate } from '@/lib/api/schemas'
 import { formatMoney } from '@/lib/billing'
+import type { Plain } from '@/lib/text/say'
 import { cn } from '@/lib/utils'
+import { useText } from '#text'
 import { isWhole, LIMITS, queryOf, START, type Usage } from './usage'
 
-const FIELDS: { key: keyof Usage; label: string; hint?: string }[] = [
+const FIELDS: { key: keyof Usage; label: Plain; hint?: Plain }[] = [
   { key: 'projects', label: 'Projects that run' },
   { key: 'environments', label: 'Environments in each', hint: 'Copies for pull requests do not count.' },
   { key: 'aws_usd', label: 'What AWS costs, in dollars a month', hint: 'Of all of them together. You see it before you deploy.' },
@@ -23,6 +25,7 @@ const ORDER = ['PROJECT', 'PLACES', 'ENVIRONMENT', 'AWS_SHARE', 'SERVER']
 
 /** Counted by the API, with the code that writes the invoices. */
 export function Calculator({ first }: { first: PlanEstimate[] | null }) {
+  const t = useText()
   const [usage, setUsage] = useState(START)
   const [found, setFound] = useState(first)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
@@ -55,8 +58,8 @@ export function Calculator({ first }: { first: PlanEstimate[] | null }) {
         {FIELDS.map(({ key, label, hint }) => (
           <NumberField
             key={key}
-            label={label}
-            hint={hint}
+            label={t(label)}
+            hint={hint ? t(hint) : undefined}
             value={usage[key]}
             {...LIMITS[key]}
             onChange={(value) => setUsage((old) => ({ ...old, [key]: value }))}
@@ -66,28 +69,29 @@ export function Calculator({ first }: { first: PlanEstimate[] | null }) {
       <div className="min-w-0 space-y-3">
         {failure ? <ErrorState failure={failure} /> : null}
         {found ? <Result found={found} old={query !== shown} /> : null}
-        {whole ? null : <p className="text-sm text-muted-foreground">Fill in every number to see the new amounts.</p>}
+        {whole ? null : <p className="text-sm text-muted-foreground">{t('Fill in every number to see the new amounts.')}</p>}
       </div>
     </div>
   )
 }
 
 function Result({ found, old }: { found: PlanEstimate[]; old: boolean }) {
+  const t = useText()
   const texts = new Map(found.flatMap((plan) => plan.lines.map((line) => [line.kind, line.text] as const)))
-  const kinds = ORDER.flatMap((kind) => (texts.has(kind) ? [[kind, texts.get(kind)] as const] : []))
-  const small = found.filter((plan) => !plan.fits)
+  const kinds = ORDER.flatMap((kind) => (texts.has(kind) ? [[kind, texts.get(kind) ?? ''] as const] : []))
+  const small = found.filter((plan) => !plan.fits).map((plan) => t.known(plan.name))
   return (
     <div aria-live="polite" className={cn('space-y-3 transition-opacity', old && 'opacity-60')}>
       <table className="w-full text-sm">
-        <caption className="sr-only">What each plan costs a month for these numbers</caption>
+        <caption className="sr-only">{t('What each plan costs a month for these numbers')}</caption>
         <thead>
           <tr className="border-b">
             <th scope="col" className="py-2 pe-3 text-start font-medium">
-              A month
+              {t('A month')}
             </th>
             {found.map((plan) => (
               <th key={plan.code} scope="col" className="py-2 ps-3 text-end font-medium">
-                {plan.name}
+                {t.known(plan.name)}
               </th>
             ))}
           </tr>
@@ -96,7 +100,7 @@ function Result({ found, old }: { found: PlanEstimate[]; old: boolean }) {
           {kinds.map(([kind, text]) => (
             <tr key={kind} className="border-b">
               <th scope="row" className="py-2 pe-3 text-start font-normal text-muted-foreground">
-                {text}
+                {t.known(text)}
               </th>
               {found.map((plan) => {
                 const line = plan.lines.find((one) => one.kind === kind)
@@ -110,11 +114,11 @@ function Result({ found, old }: { found: PlanEstimate[]; old: boolean }) {
           ))}
           <tr>
             <th scope="row" className="py-3 pe-3 text-start font-semibold">
-              CloudPilot, together
+              {t('CloudPilot, together')}
             </th>
             {found.map((plan) => (
               <td key={plan.code} className="py-3 ps-3 text-end text-base font-semibold whitespace-nowrap tabular-nums">
-                {plan.fits ? formatMoney(plan.total, plan.currency) : 'Too small'}
+                {plan.fits ? formatMoney(plan.total, plan.currency) : t('Too small')}
               </td>
             ))}
           </tr>
@@ -122,10 +126,14 @@ function Result({ found, old }: { found: PlanEstimate[]; old: boolean }) {
       </table>
       {small.length ? (
         <p className="text-sm text-muted-foreground">
-          {small.map((plan) => plan.name).join(' and ')} {small.length === 1 ? 'does' : 'do'} not hold so many.
+          {small.length === 1
+            ? t('{plans} does not hold so many.', { plans: small[0] })
+            : t('{plans} do not hold so many.', { plans: t.and(small) })}
         </p>
       ) : null}
-      <p className="text-sm text-muted-foreground">What you pay to AWS comes on top, on their own bill. Taxes are not in it.</p>
+      <p className="text-sm text-muted-foreground">
+        {t('What you pay to AWS comes on top, on their own bill. Taxes are not in it.')}
+      </p>
     </div>
   )
 }
