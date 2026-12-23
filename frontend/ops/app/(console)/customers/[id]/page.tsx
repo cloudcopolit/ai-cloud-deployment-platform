@@ -50,7 +50,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
       ) : null}
       {team.support_until ? (
         <Notice title="They let us look at their pages">
-          Until <Time at={team.support_until} />, half an hour at a time.
+          Until <Time at={team.support_until} show="exact" />, half an hour at a time.
         </Notice>
       ) : null}
       <Figures label="Numbers">

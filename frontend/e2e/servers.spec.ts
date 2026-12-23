@@ -46,6 +46,8 @@ test('from an install command to an application on a server, and away again', as
   const here = field(page, 'Runs on').locator('option', { hasText: 'this machine' })
   await field(page, 'Runs on').selectOption((await here.getAttribute('value')) ?? '')
   await page.getByRole('button', { name: 'Create environment' }).click()
+  // leaving before the answer would cancel it
+  await expect(page.getByRole('radio', { name: /box/ })).toBeVisible()
   const deployPage = page.url()
   await page.goto('/servers')
   await page

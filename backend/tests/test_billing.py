@@ -66,8 +66,8 @@ DETAILS = {"name": "Nile Shop LLC", "phone": "+20 100 000 0000"}
 class Clock:
     at: datetime = datetime(2027, 3, 1, 12, tzinfo=UTC)
 
-    def go(self, *day: int) -> None:
-        self.at = datetime(*day, 12, tzinfo=UTC)  # type: ignore[misc]
+    def go(self, year: int, month: int, day: int) -> None:
+        self.at = datetime(year, month, day, 12, tzinfo=UTC)
 
 
 @dataclass
@@ -1026,7 +1026,7 @@ def test_a_wrong_invoice_is_taken_back_and_written_again(owing: Shop, hire: Hire
     assert staff.post(f"/invoices/{first.id}/take-back", 200)["done"] is True
     owing.live(date(2027, 4, 4), date(2027, 4, 4))
     first, second = owing.invoices()
-    assert (first.status, second.number, second.credit) == ("VOID", 2, 10)
+    assert (first.status, second.number, second.credit) == ("VOID", 2, D(10))
     assert second.subtotal == first.subtotal
     # the credit of one that is taken back is there again
     staff.post(f"/invoices/{second.id}/take-back", 200)

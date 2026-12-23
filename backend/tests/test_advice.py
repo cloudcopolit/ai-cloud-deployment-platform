@@ -127,8 +127,9 @@ def test_nobody_there_at_night() -> None:
     [one] = advice(quiet)
     assert (one.kind, one.changes) == ("hours", [])
     assert "67% of the hours" in one.why
-    for more in ({"sleeps": True}, {"production": True}, {"billed": False}):
-        assert advice(quiet, **more) == []
+    assert advice(quiet, sleeps=True) == []
+    assert advice(quiet, production=True) == []
+    assert advice(quiet, billed=False) == []
     assert advice(series("requests", "site", 4.0, 1.0)) == []
     # an hour without a visit can be missing altogether
     seen = series("requests", "site", 4.0)

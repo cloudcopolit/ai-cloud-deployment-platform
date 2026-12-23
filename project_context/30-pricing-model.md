@@ -28,7 +28,7 @@ Members are unlimited on every plan (approvers and reviewers are never priced ou
 
 AWS bill ≈ $335/month (≈ $310 if the customer turns on dev stop), paid to AWS.
 CloudPilot: $29 (project) + $10 (third environment) + 10% × ≈ $335 ≈ $34 → **≈ $73/month**.
-Market anchors (Dec 2026): Flightcontrol paid plans from $97/month; Qovery Starter $299/month billed yearly; AWS managed service providers typically 10–25% of the AWS bill (lower at high volume).
+Market anchors (Dec 2026): Flightcontrol paid plans from $97/month; Qovery Starter $299/month billed yearly; AWS managed service providers typically 10–25% of the AWS bill (lower at high volume). **Later the same month:** Flightcontrol has been succeeded by Ravion ($5 or $30 a month for each module of an environment, no fee for the platform, preview environments at a quarter); Porter takes $13 for each vCPU and $6 for each GB. Neither takes a share of the AWS bill. Sources in the [report of batch 3](batch-reports/batch-3.md).
 
 Unit cost: measured LLM cost ≈ $0.02 per analysis on the benchmark (the old $0.50 per run assumption is conservative); builds run in the customer's account; target gross margin > 80% (verify with real runs).
 

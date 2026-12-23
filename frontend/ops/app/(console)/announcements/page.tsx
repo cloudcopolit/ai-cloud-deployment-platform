@@ -38,11 +38,11 @@ export default async function AnnouncementsPage() {
                   {row.title} <StatusBadge {...state} />
                 </h2>
                 <p className="text-muted-foreground">
-                  {row.kind === 'INCIDENT' ? 'Incident' : 'Maintenance'}, from <Time at={row.starts_at} />
+                  {row.kind === 'INCIDENT' ? 'Incident' : 'Maintenance'}, from <Time at={row.starts_at} show="exact" />
                   {row.ends_at ? (
                     <>
                       {' '}
-                      until <Time at={row.ends_at} />
+                      until <Time at={row.ends_at} show="exact" />
                     </>
                   ) : null}
                   {row.parts.length ? `. ${row.parts.map(nameOf).join(', ')}` : ''}

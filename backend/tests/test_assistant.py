@@ -44,7 +44,8 @@ class Model:
     """Says one line of its script after the other, and keeps what it was told."""
 
     def __init__(self, *script: Said, available: bool = True) -> None:
-        self.script, self.available, self.told = list(script), available, []
+        self.script, self.available = list(script), available
+        self.told: list[tuple[str, str]] = []
 
     def complete_json(self, *, task: str, system: str, user: str, schema: Any) -> LLMResponse:
         self.told.append((system, user))
@@ -74,7 +75,7 @@ def ask(world: World, question: str = "Why is it slow?", status: int = 202, **ab
 
 
 def think(world: World, model: Model) -> bool:
-    return thinker.think_once(world.db, lambda db, row: model)  # type: ignore[arg-type,return-value]
+    return thinker.think_once(world.db, lambda db, row: model)
 
 
 def answer(world: World, asked: Any, model: Model) -> Any:
