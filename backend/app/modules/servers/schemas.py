@@ -42,6 +42,7 @@ class ServerRead(BaseModel):
     online: bool
     last_seen_at: datetime | None
     agent_version: str | None
+    newer_agent: str | None  # the version somebody could update to
     address: str | None
     # its address can be reached from the internet, as far as the number tells
     public: bool

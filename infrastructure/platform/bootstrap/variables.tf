@@ -21,6 +21,23 @@ variable "apply_environment" {
   description = "GitHub environment that applies an approved plan. Give it required reviewers."
 }
 
+variable "programs_environment" {
+  type        = string
+  default     = "programs"
+  description = "GitHub environment that releases the programs for customers' machines. Give it required reviewers, and limit it to tags programs-v*."
+}
+
+variable "server_keys" {
+  type        = list(string)
+  default     = ["1"]
+  description = "Keys that sign orders for customers' servers, the newest first. To change the key, put a new name in front; take the old one away when the console shows no server that still obeys it (RUNBOOK.md, 9)."
+
+  validation {
+    condition     = length(var.server_keys) > 0 && length(var.server_keys) <= 3 && length(distinct(var.server_keys)) == length(var.server_keys)
+    error_message = "Name one key, and up to three while it is being changed."
+  }
+}
+
 variable "seal_days" {
   type        = number
   default     = 400

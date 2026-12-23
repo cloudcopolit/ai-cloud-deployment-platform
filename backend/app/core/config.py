@@ -90,14 +90,18 @@ class Settings(BaseSettings):
     deploy_runner_stale_after_s: int = Field(300, ge=60)
     deploy_job_timeout_s: int = Field(5400, ge=600)  # apply + RDS + health check
 
-    # Customers' own servers (ADR-055). `python -m app.servers.signing` makes the pair. The private
-    # key belongs in the deploy runner only; every process may know the public one.
+    # Customers' own servers (ADR-055, ADR-079). The key that signs orders belongs to the deploy
+    # runner alone: the ARN of a key in AWS KMS, or what `python -m app.servers.signing` prints.
+    # Several, with commas between them, while it is being changed: the newest first. Every
+    # process may know the public half of the newest.
     agent_signing_key: str | None = None
     agent_signing_public_key: str | None = None
     api_url: str = "http://localhost:8000"  # where agents and the command line reach this API
-    # folder with cloudpilot-agent_linux_<processor>.tar.gz, and "amd64:<sha256>,arm64:<sha256>"
+    # One release of the agent: its folder, its version, and the public key it is signed with
+    # (.github/workflows/programs-release.yml)
     agent_download_url: str | None = None
-    agent_checksums: str = ""
+    agent_version: str | None = Field(None, pattern=r"^\d+\.\d+\.\d+$")
+    programs_public_key: str | None = Field(None, pattern=r"^[A-Za-z0-9+/]+=*$")
 
     # Alerts and notifications (ADR-064). Each way to reach somebody is offered when it is set up.
     # 32 random bytes in base64: `openssl rand -base64 32`. For addresses of Slack and webhooks.

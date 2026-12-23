@@ -98,6 +98,12 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
         </p>
       ) : null}
       <Facts server={server} />
+      {server.newer_agent ? (
+        <p className="text-sm">
+          Agent {server.newer_agent} is out; this server runs {server.agent_version}. To update, run{' '}
+          <code className="text-xs">sudo cloudpilot-agent update</code> on it. What runs there goes on running.
+        </p>
+      ) : null}
       {server.problems.length ? (
         <ul className="space-y-1 text-sm">
           {server.problems.map((problem) => (

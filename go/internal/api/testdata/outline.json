@@ -15,6 +15,7 @@
   "DELETE /teams/{team_id}/support",
   "DELETE /teams/{team_id}/tokens/{token_id}",
   "GET /agent/install.sh",
+  "GET /agent/v1/program",
   "GET /agent/v1/work/{work_id}/source",
   "GET /analyses/{analysis_id}",
   "GET /analyses/{analysis_id}/activity",
@@ -887,6 +888,7 @@
    "project_id": false,
    "protected": false,
    "restricted": false,
+   "second_factor": false,
    "server_id": true,
    "server_port": true,
    "settings": false,
@@ -915,6 +917,7 @@
    "four_eyes": true,
    "protected": true,
    "restricted": true,
+   "second_factor": true,
    "server_id": true,
    "settings": true
   },
@@ -982,10 +985,15 @@
   "Greeting": {
    "facts": true,
    "state": true,
+   "trusts": false,
    "version": false
   },
   "HTTPValidationError": {
    "detail": false
+  },
+  "Handover": {
+   "public_key": false,
+   "signature": false
   },
   "Health": {
    "checked_at": true,
@@ -1175,6 +1183,7 @@
    "total": false
   },
   "Next": {
+   "handover": true,
    "order": true,
    "questions": false,
    "seconds": false
@@ -1202,7 +1211,7 @@
   },
   "Order": {
    "body": false,
-   "signature": false
+   "signatures": false
   },
   "Outcome": {
    "code": true,
@@ -1340,6 +1349,10 @@
    "project": false,
    "projects_at_least": false,
    "server": false
+  },
+  "Program": {
+   "folder": false,
+   "version": false
   },
   "ProjectCreate": {
    "description": true,
@@ -1529,6 +1542,7 @@
    "id": false,
    "last_seen_at": true,
    "name": false,
+   "newer_agent": true,
    "online": false,
    "problems": false,
    "public": false,
@@ -1670,6 +1684,7 @@
    "joined_at": false,
    "name": true,
    "role": false,
+   "second_factor": true,
    "user_id": false
   },
   "TeamRead": {

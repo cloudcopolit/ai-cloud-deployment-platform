@@ -16,7 +16,7 @@ from app.core.one_time_secrets import SERVER_JOIN, new_secret
 from app.core.permissions import Permission, require
 from app.core.switches import require_on
 from app.models import Environment, Project, Server, ServerWork, User
-from app.modules.agent.install import can_install
+from app.modules.agent.install import can_install, newer_than
 from app.modules.servers.schemas import (
     InstallCommand,
     ServerCreate,
@@ -70,6 +70,7 @@ def _read(db: Session, server: Server) -> ServerRead:
         and datetime.now(UTC) - seen < ONLINE_FOR,
         last_seen_at=seen,
         agent_version=server.agent_version,
+        newer_agent=newer_than(server.agent_version),
         address=server.public_address,
         public=is_public(server.public_address),
         facts=facts,

@@ -1,9 +1,12 @@
 package agent
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -20,7 +23,7 @@ import (
 // source and remembers what it was told. It checks every signature.
 type control struct {
 	t   *testing.T
-	key ed25519.PrivateKey
+	key *ecdsa.PrivateKey
 	url string
 
 	mu       sync.Mutex
@@ -34,10 +37,13 @@ type control struct {
 	outcomes []Outcome
 	broken   int // how many calls fail first
 	answers  chan Answer
+	program  published
+	files    map[string][]byte // what anybody may download
+	handover *Handover         // for servers that trust the key before
 }
 
 func newControl(t *testing.T) *control {
-	_, key, err := ed25519.GenerateKey(rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,14 +54,44 @@ func newControl(t *testing.T) *control {
 	return c
 }
 
-func (c *control) sign(body string) string { return encode(ed25519.Sign(c.key, []byte(body))) }
+func (c *control) sign(about, text string) string {
+	sum := sha256.Sum256([]byte(about + "\n" + text))
+	mark, err := ecdsa.SignASN1(rand.Reader, c.key, sum[:])
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return encode(mark)
+}
+
+func (c *control) public() []byte {
+	raw, err := x509.MarshalPKIXPublicKey(c.key.Public())
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return raw
+}
+
+func (c *control) trusted() string { return (&Identity{CloudPilot: c.public()}).trusts() }
+
+func (c *control) signed(body string) Signed {
+	return Signed{Body: body, Signatures: map[string]string{c.trusted(): c.sign(aboutOrder, body)}}
+}
+
+// change gives CloudPilot another key; servers hear of it with their next question.
+func (c *control) change() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	next := newControl(c.t)
+	c.handover = &Handover{PublicKey: next.public(), Signature: c.sign(aboutHandover, encode(next.public()))}
+	c.key = next.key
+}
 
 func (c *control) identity() *Identity {
 	id, err := NewIdentity(c.url)
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	id.ServerID, id.Name, id.CloudPilot = "s", "vps", c.key.Public().(ed25519.PublicKey)
+	id.ServerID, id.Name, id.CloudPilot = "s", "vps", c.public()
 	c.server = id.signer().Public().(ed25519.PublicKey)
 	return id
 }
@@ -107,10 +143,15 @@ func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Token      string `json:"token"`
 		PublicKey  string `json:"public_key"`
 		SealingKey string `json:"sealing_key"`
+		Trusts     string `json:"trusts"`
 		Facts      *Facts
 		Steps      []StepReport
 	}
 	_ = json.Unmarshal(body, &said)
+	if file, there := c.files[r.URL.Path]; there {
+		_, _ = w.Write(file)
+		return
+	}
 	if r.URL.Path == "/agent/v1/join" {
 		if said.Token != "cps_good" {
 			w.WriteHeader(http.StatusNotFound)
@@ -119,7 +160,7 @@ func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		c.server, _ = base64.StdEncoding.DecodeString(said.PublicKey)
 		c.sealing = said.SealingKey
-		_ = json.NewEncoder(w).Encode(map[string]any{"server_id": "s", "name": "vps", "signing_key": c.key.Public()})
+		_ = json.NewEncoder(w).Encode(map[string]any{"server_id": "s", "name": "vps", "signing_key": c.public()})
 		return
 	}
 	sum := sha256.Sum256(body)
@@ -135,11 +176,16 @@ func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			c.facts = append(c.facts, *said.Facts)
 		}
 		answer := map[string]any{"seconds": 0}
+		if c.handover != nil && said.Trusts != c.trusted() {
+			answer["handover"] = c.handover
+		}
 		if len(c.queue) > 0 {
-			answer["order"] = map[string]string{"body": c.queue[0], "signature": c.sign(c.queue[0])}
+			answer["order"] = c.signed(c.queue[0])
 			c.queue = c.queue[1:]
 		}
 		_ = json.NewEncoder(w).Encode(answer)
+	case r.URL.Path == "/agent/v1/program":
+		_ = json.NewEncoder(w).Encode(c.program)
 	case strings.HasSuffix(r.URL.Path, "/source"):
 		_, _ = w.Write(c.source)
 	case strings.HasSuffix(r.URL.Path, "/answer"):

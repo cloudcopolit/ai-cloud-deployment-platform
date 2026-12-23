@@ -313,6 +313,13 @@ export function SettingsForm({
               onChange={(four_eyes) => void patch({ four_eyes })}
             />
             <Option
+              title="A second factor for every approval"
+              text="Approving and destroying take a person who signed in through GitHub with two-factor authentication. Tokens cannot approve then. Only an owner can switch this off."
+              checked={e.second_factor}
+              disabled={busy || (e.second_factor && !isOwner)}
+              onChange={(second_factor) => void patch({ second_factor })}
+            />
+            <Option
               title="Restrict this environment"
               text="Variables and logs only for admins, and for people with a role in this environment."
               checked={e.restricted}

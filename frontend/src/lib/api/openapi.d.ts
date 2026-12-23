@@ -41,6 +41,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/v1/program": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Program
+         * @description For `cloudpilot-agent update`, which a person starts on the server.
+         */
+        get: operations["get_program_agent_v1_program_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/v1/questions/{question_id}/answer": {
         parameters: {
             query?: never;
@@ -4180,7 +4200,7 @@ export interface components {
             /** Url */
             url?: string | null;
             /** Your Decision */
-            your_decision?: ("allowed" | "second_person" | "not_allowed") | null;
+            your_decision?: ("allowed" | "second_person" | "second_factor" | "not_allowed") | null;
         };
         /** DeploymentStepRead */
         DeploymentStepRead: {
@@ -4492,6 +4512,8 @@ export interface components {
             protected: boolean;
             /** Restricted */
             restricted: boolean;
+            /** Second Factor */
+            second_factor: boolean;
             /** Server Id */
             server_id?: string | null;
             /** Server Port */
@@ -4557,6 +4579,8 @@ export interface components {
             protected?: boolean | null;
             /** Restricted */
             restricted?: boolean | null;
+            /** Second Factor */
+            second_factor?: boolean | null;
             /** Server Id */
             server_id?: string | null;
             /** Settings */
@@ -4728,6 +4752,8 @@ export interface components {
         Greeting: {
             facts?: components["schemas"]["Facts"] | null;
             state?: components["schemas"]["State"] | null;
+            /** Trusts */
+            trusts: string;
             /** Version */
             version: string;
         };
@@ -4735,6 +4761,16 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * Handover
+         * @description The next key of CloudPilot, signed with the one the server trusts now.
+         */
+        Handover: {
+            /** Public Key */
+            public_key: string;
+            /** Signature */
+            signature: string;
         };
         /**
          * Health
@@ -5212,6 +5248,7 @@ export interface components {
         };
         /** Next */
         Next: {
+            handover?: components["schemas"]["Handover"] | null;
             order?: components["schemas"]["Order"] | null;
             /** Questions */
             questions?: components["schemas"]["Question"][];
@@ -5269,8 +5306,10 @@ export interface components {
         Order: {
             /** Body */
             body: string;
-            /** Signature */
-            signature: string;
+            /** Signatures */
+            signatures: {
+                [key: string]: string;
+            };
         };
         /** Outcome */
         Outcome: {
@@ -5590,6 +5629,16 @@ export interface components {
             projects_at_least: number;
             /** Server */
             server: number;
+        };
+        /**
+         * Program
+         * @description The agent that is published now. The agent believes its signature, not this answer.
+         */
+        Program: {
+            /** Folder */
+            folder: string;
+            /** Version */
+            version: string;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -6102,6 +6151,8 @@ export interface components {
             last_seen_at: string | null;
             /** Name */
             name: string;
+            /** Newer Agent */
+            newer_agent: string | null;
             /** Online */
             online: boolean;
             /** Problems */
@@ -6466,6 +6517,8 @@ export interface components {
             name?: string | null;
             /** Role */
             role: string;
+            /** Second Factor */
+            second_factor?: boolean | null;
             /**
              * User Id
              * Format: uuid
@@ -6817,7 +6870,7 @@ export interface components {
              * Your Decision
              * @enum {string}
              */
-            your_decision: "allowed" | "second_person" | "not_allowed";
+            your_decision: "allowed" | "second_person" | "second_factor" | "not_allowed";
         };
         /**
          * Wish
@@ -7002,6 +7055,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Joined"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_program_agent_v1_program_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cloudpilot-server"?: string;
+                "x-cloudpilot-time"?: string;
+                "x-cloudpilot-signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Program"];
                 };
             };
             /** @description Validation Error */

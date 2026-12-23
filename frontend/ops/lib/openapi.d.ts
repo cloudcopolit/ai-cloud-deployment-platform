@@ -1382,6 +1382,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Old Key */
+            old_key: boolean;
             /** Online */
             online: boolean;
             /** Seen At */

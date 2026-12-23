@@ -2,7 +2,7 @@
 
 # Database schema
 
-63 tables.
+64 tables.
 
 ## agent_runs
 
@@ -526,6 +526,7 @@ One running copy of a project: where it runs, size, access, variables and domain
 | settings | JSONB | no |  |
 | restricted | BOOLEAN | no |  |
 | four_eyes | BOOLEAN | no |  |
+| second_factor | BOOLEAN | no |  |
 | assistant_logs | BOOLEAN | no |  |
 | delivery | JSONB | no |  |
 | previews | JSONB | no |  |
@@ -948,7 +949,7 @@ One signed order for one server. The deploy runner writes it after it has checke
 | kind | VARCHAR(16) | no |  |
 | status | VARCHAR(16) | no |  |
 | body | TEXT | no |  |
-| signature | VARCHAR(128) | no |  |
+| signatures | JSONB | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | expires_at | TIMESTAMP WITH TIME ZONE | no |  |
 | taken_at | TIMESTAMP WITH TIME ZONE | yes |  |
@@ -972,6 +973,7 @@ A machine of the customer with CloudPilot's agent on it. It proves who it is wit
 | public_key | VARCHAR(64) | yes |  |
 | sealing_key | VARCHAR(64) | yes |  |
 | agent_version | VARCHAR(32) | yes |  |
+| trusts_key | VARCHAR(16) | yes |  |
 | facts | JSONB | yes |  |
 | seen_address | VARCHAR(45) | yes |  |
 | address | VARCHAR(45) | yes |  |
@@ -1001,6 +1003,18 @@ A machine of the customer with CloudPilot's agent on it. It proves who it is wit
 | **id** | UUID | no |  |
 
 - `ck_services_ck_services_port`: port IS NULL OR (port >= 1 AND port <= 65535)
+
+## signing_handovers
+
+An older key of CloudPilot says which one follows it. Rows stay: a server that was switched off for a year finds its way from key to key.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| from_key | VARCHAR(16) | no |  |
+| public_key | VARCHAR(255) | no |  |
+| signature | VARCHAR(255) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
 
 ## site_checks
 
@@ -1249,6 +1263,7 @@ Somebody who is signed in. Kept here rather than in the cookie, so that a sessio
 | email | VARCHAR(320) | yes |  |
 | avatar_url | VARCHAR(500) | yes |  |
 | github_login | VARCHAR(39) | yes |  |
+| second_factor | BOOLEAN | yes |  |
 | closed_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |

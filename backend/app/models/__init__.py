@@ -43,7 +43,12 @@ from app.models.plan import Plan  # noqa: F401
 from app.models.project import Project  # noqa: F401
 from app.models.repository import Repository  # noqa: F401
 from app.models.seal import AuditSeal  # noqa: F401
-from app.models.server import Server, ServerQuestion, ServerWork  # noqa: F401
+from app.models.server import (  # noqa: F401
+    Server,
+    ServerQuestion,
+    ServerWork,
+    SigningHandover,
+)
 from app.models.staff import (  # noqa: F401
     LimitOverride,
     StaffAuditLog,

@@ -32,6 +32,8 @@ class EnvironmentUpdateRequest(BaseModel):
     restricted: bool | None = None
     # whoever asks for a deployment may not approve it
     four_eyes: bool | None = None
+    # approving and destroying take somebody who signed in with a second factor
+    second_factor: bool | None = None
     # the assistant may read the log lines of this environment
     assistant_logs: bool | None = None
 
@@ -90,6 +92,7 @@ class EnvironmentRead(BaseModel):
     protected: bool
     restricted: bool
     four_eyes: bool
+    second_factor: bool
     assistant_logs: bool
     # OFF: outside of its working hours, stopped until they begin
     power: Literal["ON", "STOPPING", "OFF", "STARTING"] = "ON"

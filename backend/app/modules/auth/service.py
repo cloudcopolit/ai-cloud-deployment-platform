@@ -17,6 +17,7 @@ def upsert_external_user(
     email: str | None,
     avatar_url: str | None = None,
     github_login: str | None = None,
+    second_factor: bool | None = None,
 ) -> User:
     """Create the user on first login (GitHub, Google, or Email), refresh profile on return."""
     user = db.scalar(select(User).where(User.github_user_id == external_id))
@@ -41,6 +42,7 @@ def upsert_external_user(
     if not external_id.startswith("email:") or avatar_url:
         user.avatar_url = avatar_url
 
+    user.second_factor = second_factor
     if github_login:
         user.github_login = github_login[:39]
 
@@ -92,6 +94,7 @@ def upsert_github_user(db: Session, profile: GitHubProfile) -> User:
         email=profile.email,
         avatar_url=profile.avatar_url,
         github_login=profile.login,
+        second_factor=profile.second_factor,
     )
 
 

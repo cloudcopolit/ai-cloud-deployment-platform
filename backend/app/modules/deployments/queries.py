@@ -98,6 +98,8 @@ def your_decision(
         return "not_allowed"
     if environment.four_eyes and deployment.created_by == user.id:
         return "second_person"
+    if environment.second_factor and not user.has_second_factor:
+        return "second_factor"
     return "allowed"
 
 

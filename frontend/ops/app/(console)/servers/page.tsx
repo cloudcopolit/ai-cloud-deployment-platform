@@ -40,7 +40,10 @@ export default async function ServersPage() {
               <Cell>
                 <Time at={server.seen_at} />
               </Cell>
-              <Cell className="font-mono text-xs">{server.agent_version ?? '—'}</Cell>
+              <Cell>
+                <span className="font-mono text-xs">{server.agent_version ?? '—'}</span>
+                {server.old_key ? <StatusBadge tone="warn" label="Obeys the old key" /> : null}
+              </Cell>
               <Cell>{server.system ?? '—'}</Cell>
             </tr>
           ))}

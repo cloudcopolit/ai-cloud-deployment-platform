@@ -238,6 +238,18 @@ def test_a_permission_ends_with_the_role_of_who_gave_it(world: World) -> None:
     assert settle(world)["deployment_status"] == "AWAITING_APPROVAL"
 
 
+def test_a_permission_in_advance_needs_the_second_factor_too(world: World) -> None:
+    rule(world, approval="new_versions")
+    world.environment.second_factor = True
+    world.db.commit()
+    push(world)
+    assert settle(world)["deployment_status"] == "AWAITING_APPROVAL"
+    world.owner.second_factor = True
+    world.db.commit()
+    push(world, {"app/more.py": "x = 1\n"})
+    assert settle(world)["status"] == "SUCCESS"
+
+
 def test_a_plan_that_breaks_a_rule_is_never_applied(world: World) -> None:
     rule(world, approval="within_rules")
     FakeWorkspace.break_rule = True

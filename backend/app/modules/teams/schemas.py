@@ -20,6 +20,8 @@ class TeamMemberRead(BaseModel):
     avatar_url: str | None = None
     role: str
     joined_at: datetime
+    # at their last sign-in; None: not known, or not for you to know
+    second_factor: bool | None = None
 
 
 class TeamRead(BaseModel):

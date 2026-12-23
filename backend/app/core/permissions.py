@@ -145,6 +145,17 @@ def require(
     return access
 
 
+def needs_second_factor(user: User, what: str) -> None:
+    """For environments that ask for one. GitHub is the only sign-in that tells us."""
+    if user.token is not None:
+        raise Forbidden(f"{what} takes a person who signed in with a second factor, not a token.")
+    if not user.has_second_factor:
+        raise Forbidden(
+            f"{what} takes a second factor. Turn on two-factor authentication at GitHub, then "
+            "sign in here with GitHub again."
+        )
+
+
 def get_project_for_user(
     db: Session, user: User, project_id: uuid.UUID, permission: Permission = "view"
 ) -> Project:

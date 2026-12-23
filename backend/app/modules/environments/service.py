@@ -20,7 +20,12 @@ from app.alerts import site as site_checks
 from app.alerts import state as alert_state
 from app.alerts.kinds import KINDS, Kind
 from app.core.errors import BadRequest, Conflict
-from app.core.permissions import Permission, access_to, get_project_for_user
+from app.core.permissions import (
+    Permission,
+    access_to,
+    get_project_for_user,
+    needs_second_factor,
+)
 from app.models import (
     Deployment,
     Environment,
@@ -94,6 +99,7 @@ def _read(db: Session, environment: Environment, project: Project, user: User) -
         protected=environment.protected,
         restricted=environment.restricted,
         four_eyes=environment.four_eyes,
+        second_factor=environment.second_factor,
         assistant_logs=environment.assistant_logs,
         power=environment.power,
         preview_of_id=environment.preview_of_id,
@@ -297,10 +303,13 @@ def update_environment(
     request: Request | None = None,
 ) -> EnvironmentRead:
     # an admin who could lift these alone would be the one person they protect against
-    lifted = data.protected is False or data.four_eyes is False
+    lifted = False in (data.protected, data.four_eyes, data.second_factor)
     needed: Permission = "own" if lifted else "environments"
     environment, project = environment_for(db, environment_id, user, needed)
     not_a_copy(environment)
+    if data.second_factor is not None and data.second_factor != environment.second_factor:
+        # off: or it would protect nothing. On: or whoever asked for it could not approve
+        needs_second_factor(user, f"Changing this for {environment.name}")
     changes: list[str] = []
     moved = place.move(
         db, environment, project, aws_account_id=data.aws_account_id, server_id=data.server_id
@@ -312,7 +321,7 @@ def update_environment(
         changes += changed_keys(before, after)
         environment.settings = after
         _watch(db, environment)
-    for switch in ("protected", "restricted", "four_eyes", "assistant_logs"):
+    for switch in ("protected", "restricted", "four_eyes", "second_factor", "assistant_logs"):
         wanted = getattr(data, switch)
         if wanted is not None and wanted != getattr(environment, switch):
             setattr(environment, switch, wanted)

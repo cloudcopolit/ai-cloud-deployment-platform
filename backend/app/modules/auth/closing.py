@@ -67,6 +67,7 @@ def close_account(db: Session, user: User, request: Request | None = None) -> No
     db.execute(delete(RoleOverride).where(RoleOverride.user_id == user.id))
     user.github_user_id = f"closed:{user.id.hex}"  # signing in again makes a new account
     user.name = user.email = user.avatar_url = user.github_login = None
+    user.second_factor = None
     user.closed_at = now
     db.commit()
 

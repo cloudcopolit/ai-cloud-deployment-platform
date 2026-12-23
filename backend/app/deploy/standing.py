@@ -112,6 +112,8 @@ def verdict(
         return Verdict(None, "Whoever allowed this in advance is no longer an admin here.")
     if environment.four_eyes and deployment.created_by == rule.approved_by:
         return Verdict(None, "Two people are needed here, and one person would be both.")
+    if environment.second_factor and not db.get_one(User, rule.approved_by).has_second_factor:
+        return Verdict(None, "Whoever allowed this in advance signed in without a second factor.")
     if against := _limits(rule, deployment, live, summary):
         return Verdict(None, against)
     allowed = {

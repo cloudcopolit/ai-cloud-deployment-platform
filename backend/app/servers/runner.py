@@ -112,7 +112,7 @@ def _order(job: ServerJob, kind: str, **content: Any) -> None:
             deployment_id=job.deployment.id,
             kind=kind,
             body=body,
-            signature=signing.sign(body),
+            signatures=signing.sign(body),
             created_at=jobs.now(),  # wall clock: the newest order is the one that counts
             expires_at=expires,
         )

@@ -63,6 +63,8 @@ export function WaitingPlans({ plans }: { plans: WaitingPlan[] }) {
                 </Button>
                 {plan.your_decision === 'second_person' ? (
                   <p className="text-xs text-muted-foreground">Somebody else decides</p>
+                ) : plan.your_decision === 'second_factor' ? (
+                  <p className="text-xs text-muted-foreground">Needs a second factor</p>
                 ) : null}
               </div>
             </li>

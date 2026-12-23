@@ -11,6 +11,7 @@ logger = logging.getLogger("cloudpilot.auth")
 AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
 TOKEN_URL = "https://github.com/login/oauth/access_token"  # noqa: S105 - endpoint URL, not a secret
 API_URL = "https://api.github.com"
+TWO_FACTOR = "two_factor_authentication"  # only for the person themselves, with read:user
 
 
 class GitHubError(Exception):
@@ -24,6 +25,7 @@ class GitHubProfile:
     email: str | None
     avatar_url: str | None
     login: str | None = None  # can change; good for recognizing somebody who was invited
+    second_factor: bool | None = None  # None: GitHub did not say
 
 
 def build_authorize_url(state: str) -> str:
@@ -90,4 +92,5 @@ def fetch_profile(access_token: str) -> GitHubProfile:
         email=email,
         avatar_url=data.get("avatar_url"),
         login=data["login"],
+        second_factor=twice if isinstance(twice := data.get(TWO_FACTOR), bool) else None,
     )

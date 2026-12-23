@@ -45,7 +45,7 @@ type scene struct {
 
 func newScene(t *testing.T) *scene {
 	w, _ := examples(t)
-	order, err := readOrder(&Identity{ServerID: "server-1", CloudPilot: w.CloudPilotKey}, w.Order, w.OrderSignature, time.Unix(1767225600, 0), never)
+	order, err := readOrder(&Identity{ServerID: "server-1", CloudPilot: w.CloudPilotKey}, w.order(), time.Unix(1767225600, 0), never)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -120,11 +120,20 @@ func (l *Link) join(ctx context.Context, token string, facts Facts) error {
 	return nil
 }
 
+type published struct {
+	Version string `json:"version"`
+	Folder  string `json:"folder"`
+}
+
+// published asks which agent is the newest and where it is. Its signature decides, not this answer.
+func (l *Link) published(ctx context.Context) (published, error) {
+	var answer published
+	return answer, l.call(ctx, http.MethodGet, "/agent/v1/program", nil, &answer)
+}
+
 type next struct {
-	Order *struct {
-		Body      string `json:"body"`
-		Signature string `json:"signature"`
-	} `json:"order"`
+	Handover  *Handover  `json:"handover"`
+	Order     *Signed    `json:"order"`
 	Questions []Question `json:"questions"`
 	Seconds   int        `json:"seconds"`
 }
@@ -133,7 +142,7 @@ type next struct {
 // there is nothing new.
 func (l *Link) work(ctx context.Context, facts *Facts, state *State) (next, error) {
 	var answer next
-	greeting := map[string]any{"version": l.version}
+	greeting := map[string]any{"version": l.version, "trusts": l.id.trusts()}
 	if facts != nil {
 		greeting["facts"] = facts
 	}

@@ -48,7 +48,7 @@ locals {
       "GITHUB_WEBHOOK_SECRET", "ANTHROPIC_API_KEY",
     ]
     worker  = ["GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY", "ANTHROPIC_API_KEY"]
-    runner  = ["AGENT_SIGNING_KEY"] # nobody else may have it: customers' servers obey it
+    runner  = []
     ops-api = ["OPS_GITHUB_CLIENT_ID", "OPS_GITHUB_CLIENT_SECRET"]
   }
   app_secret = {

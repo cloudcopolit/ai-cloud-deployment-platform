@@ -35,7 +35,7 @@ locals {
   ops_url  = module.ops_site.url
 
   # the settings every process of the backend reads; the ones it does not use say so
-  backend = {
+  backend = merge({
     ENVIRONMENT           = "production"
     METRICS_ENABLED       = "true"
     RUN_MIGRATIONS        = "false"
@@ -46,7 +46,9 @@ locals {
     TRUSTED_PROXIES       = aws_vpc.this.cidr_block
     PLATFORM_EGRESS_CIDRS = "${aws_eip.outgoing.public_ip}/32"
     CLOUDPILOT_AWS_REGION = var.region
-  }
+    }, length(var.server_keys) == 0 ? {} : {
+    AGENT_SIGNING_PUBLIC_KEY = data.aws_kms_public_key.servers[0].public_key
+  })
   no_sign_in = {
     GITHUB_CLIENT_ID     = "not-used"
     GITHUB_CLIENT_SECRET = "not-used"
@@ -83,7 +85,10 @@ locals {
         HTTPS_PROXY = local.internal["proxy"]
         HTTP_PROXY  = local.internal["proxy"]
         NO_PROXY    = "169.254.170.2,localhost,127.0.0.1" # the task's own identity
-      }, var.seals_bucket == null ? {} : { SEALS_BUCKET = var.seals_bucket })
+        },
+        var.seals_bucket == null ? {} : { SEALS_BUCKET = var.seals_bucket },
+        length(var.server_keys) == 0 ? {} : { AGENT_SIGNING_KEY = join(",", var.server_keys) },
+      )
       secrets = merge(local.database_secret, local.app_secret["runner"])
     }
     ops = {

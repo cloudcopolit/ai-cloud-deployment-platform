@@ -15,6 +15,7 @@
 |---|---|---|---|
 | GET | `/agent/install.sh` |  | Installs the agent; the one-time key is its argument. |
 | POST | `/agent/v1/join` | JoinRequest | Join |
+| GET | `/agent/v1/program` |  | For `cloudpilot-agent update`, which a person starts on the server. |
 | POST | `/agent/v1/questions/{question_id}/answer` | Answer | Answer Question |
 | POST | `/agent/v1/work` | Greeting | Says that the server is there, and answers with an order or with when to ask again. |
 | POST | `/agent/v1/work/{work_id}/outcome` | Outcome | Finish Work |

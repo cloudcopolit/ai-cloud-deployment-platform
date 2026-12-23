@@ -11,6 +11,9 @@ mock_provider "aws" {
   mock_data "aws_ec2_managed_prefix_list" {
     defaults = { id = "pl-0000000000000000a" }
   }
+  mock_data "aws_kms_public_key" {
+    defaults = { public_key = "MFkw" }
+  }
   mock_resource "aws_lb" {
     defaults = {
       arn      = "arn:aws:elasticloadbalancing:eu-central-1:111122223333:loadbalancer/net/cloudpilot/0"
@@ -67,6 +70,7 @@ variables {
   monthly_budget_usd       = 500
   app_secret_arn           = "arn:aws:secretsmanager:eu-central-1:111122223333:secret:app"
   permissions_boundary_arn = "arn:aws:iam::111122223333:policy/cloudpilot-platform-boundary"
+  server_keys              = ["arn:aws:kms:eu-central-1:111122223333:key/2a2a2a2a-0000-4000-8000-000000000002", "arn:aws:kms:eu-central-1:111122223333:key/1a1a1a1a-0000-4000-8000-000000000001"]
   images = {
     api      = "r/api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
     runner   = "r/runner@sha256:0000000000000000000000000000000000000000000000000000000000000000"
@@ -80,8 +84,16 @@ run "each_process_gets_its_own_secrets_and_no_others" {
   command = plan
 
   assert {
-    condition     = [for name, service in local.services : name if contains(keys(service.secrets), "AGENT_SIGNING_KEY")] == ["runner"]
-    error_message = "Customers' servers obey this key: only the runner may have it."
+    condition     = [for name, service in local.services : name if contains(keys(service.environment), "AGENT_SIGNING_KEY")] == ["runner"]
+    error_message = "Only the runner is told which key signs orders for customers' servers."
+  }
+  assert {
+    condition     = [for name, statements in local.task_permissions : name if strcontains(jsonencode(statements), "kms:Sign")] == ["runner"]
+    error_message = "Customers' servers obey this key: only the runner may use it."
+  }
+  assert {
+    condition     = local.services["api"].environment["AGENT_SIGNING_PUBLIC_KEY"] == "MFkw"
+    error_message = "Servers that join are told the public half of the newest key."
   }
   assert {
     condition     = length(local.services["frontend"].secrets) + length(local.services["ops"].secrets) + length(local.services["proxy"].secrets) == 0

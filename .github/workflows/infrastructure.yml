@@ -182,14 +182,25 @@ jobs:
           docker run -d --name proxy --network egress-ci cloudpilot-egress-proxy:ci
           sleep 2
 
-      # *.amazonaws.com goes through; anything else is refused.
+      # A service goes through. Another host does not, and neither does a name under amazonaws.com
+      # that everybody can have. backend/tests/test_egress_proxy.py checks the whole list.
       - name: Allowed and refused destinations
         run: |
           curl_via() {
-            docker run --rm --network egress-ci               curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69               -s -o /dev/null -m 20 -w "%{http_code}" -x http://proxy:3128 "$1" || true
+            docker run --rm --network egress-ci \
+              curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69 \
+              -s -o /dev/null -m 20 -w "%{http_connect}" -x http://proxy:3128 "https://$1/" || true
           }
-          sts=$(curl_via https://sts.amazonaws.com/)
-          other=$(curl_via https://example.com/)
-          echo "sts.amazonaws.com -> ${sts}; example.com -> ${other}"
-          test "$sts" != "000"
-          test "$other" = "000"
+          failed=0
+          expect() { # what the proxy answers, and the host
+            got=$(curl_via "$2")
+            echo "$2 -> $got"
+            [ "$got" = "$1" ] || failed=1
+          }
+          expect 200 sts.amazonaws.com
+          expect 200 sts.eu-central-1.amazonaws.com
+          expect 403 example.com
+          expect 403 s3.eu-central-1.amazonaws.com
+          expect 403 somebody.s3.eu-central-1.amazonaws.com
+          expect 403 ec2-203-0-113-7.compute-1.amazonaws.com
+          exit $failed

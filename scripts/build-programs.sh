@@ -1,9 +1,11 @@
 #!/bin/sh
-# Build the programs for other people's machines into go/dist, with one file of checksums.
-# The same source and version give the same bytes.
+# Build the programs for other people's machines into go/dist, with one list of their fingerprints.
+# The same source, version and key give the same bytes. The release workflow signs the list; the
+# installer and `cloudpilot-agent update` read it (go/internal/release).
 #
 #   scripts/build-programs.sh 0.1.0
 #   CLOUDPILOT_API_URL=https://… scripts/build-programs.sh 0.1.0     address the program knows by itself
+#   PROGRAMS_PUBLIC_KEY=… scripts/build-programs.sh 0.1.0            key the agent expects its next version to be signed with
 set -eu
 VERSION=${1:?Name the version, for example 0.1.0}
 API=${CLOUDPILOT_API_URL:-}
@@ -29,10 +31,13 @@ for system in linux darwin windows; do
     done
 done
 # the agent: no version in the name, because the install script asks for the same name every time
-LINKED=""
+LINKED="-X main.releaseKey=${PROGRAMS_PUBLIC_KEY:-}"
 for processor in amd64 arm64; do
     build cloudpilot-agent linux $processor "cloudpilot-agent_linux_$processor"
 done
 cd dist
-sha256sum ./*.tar.gz | sed 's# \./# #' >checksums.txt
+{
+    echo "# CloudPilot programs $VERSION"
+    sha256sum ./*.tar.gz | sed 's# \./# #'
+} >checksums.txt
 cat checksums.txt

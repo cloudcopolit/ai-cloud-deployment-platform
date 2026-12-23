@@ -35,6 +35,8 @@ class Server(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     public_key: Mapped[str | None] = mapped_column(String(64))
     sealing_key: Mapped[str | None] = mapped_column(String(64))
     agent_version: Mapped[str | None] = mapped_column(String(32))
+    # name of the key of CloudPilot that this server obeys (app/servers/signing.py)
+    trusts_key: Mapped[str | None] = mapped_column(String(16))
     # Facts: system, size, disk, Docker, open ports. Never file contents or values.
     facts: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # where its requests come from, and the address people use when that differs (NAT)
@@ -49,6 +51,18 @@ class Server(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     @property
     def public_address(self) -> str | None:
         return self.address or self.seen_address
+
+
+class SigningHandover(UUIDPrimaryKeyMixin, Base):
+    """An older key of CloudPilot says which one follows it. Rows stay: a server that was switched
+    off for a year finds its way from key to key."""
+
+    __tablename__ = "signing_handovers"
+
+    from_key: Mapped[str] = mapped_column(String(16), unique=True)
+    public_key: Mapped[str] = mapped_column(String(255))
+    signature: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ServerWork(UUIDPrimaryKeyMixin, Base):
@@ -73,7 +87,8 @@ class ServerWork(UUIDPrimaryKeyMixin, Base):
     status: Mapped[str] = mapped_column(String(16), default="QUEUED", server_default="QUEUED")
     # exactly the text that was signed
     body: Mapped[str] = mapped_column(Text)
-    signature: Mapped[str] = mapped_column(String(128))
+    # by the name of the key; two while the key is being changed
+    signatures: Mapped[dict[str, str]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -52,14 +52,19 @@ def _read(member: TeamMember, user: User) -> TeamMemberRead:
 
 
 def list_team_members(db: Session, team_id: UUID, user: User) -> list[TeamMemberRead]:
-    require(db, user, team_id)
+    manages = "members" in require(db, user, team_id).permissions
     rows = db.execute(
         select(TeamMember, User)
         .join(User, User.id == TeamMember.user_id)
         .where(TeamMember.team_id == team_id)
         .order_by(TeamMember.joined_at, User.id)
     )
-    return [_read(member, person) for member, person in rows]
+    return [
+        _read(member, person).model_copy(
+            update={"second_factor": person.second_factor if manages else None}
+        )
+        for member, person in rows
+    ]
 
 
 def change_role(

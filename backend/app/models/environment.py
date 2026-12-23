@@ -65,6 +65,10 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # whoever asks for a deployment may not approve it
     four_eyes: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # approving and destroying take somebody who signed in with a second factor
+    second_factor: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # the assistant may read log lines of this environment, which may hold data of visitors
     assistant_logs: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")

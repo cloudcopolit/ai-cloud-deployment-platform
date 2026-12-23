@@ -81,8 +81,15 @@ func (a *Agent) once(ctx context.Context) (int, error) {
 		a.sent, a.sentAt = *facts, a.host.now()
 	}
 	a.reply(ctx, answer.Questions)
+	if answer.Handover != nil { // before the order, which may be signed with the next key only
+		if err := a.host.follow(a.id, *answer.Handover); err != nil {
+			a.log.Error("the key of CloudPilot was not changed", "error", err)
+		} else {
+			a.log.Info("CloudPilot has a new key", "trusts", a.id.trusts())
+		}
+	}
 	if answer.Order != nil {
-		a.carryOut(ctx, answer.Order.Body, answer.Order.Signature)
+		a.carryOut(ctx, *answer.Order)
 	}
 	return answer.Seconds, nil
 }
@@ -117,8 +124,8 @@ func (a *Agent) news(ctx context.Context) *Facts {
 }
 
 // carryOut checks an order and does it. Whatever happens, CloudPilot hears how it ended.
-func (a *Agent) carryOut(ctx context.Context, body, signature string) {
-	order, err := readOrder(a.id, body, signature, a.host.now(), a.host.wasDone)
+func (a *Agent) carryOut(ctx context.Context, sent Signed) {
+	order, err := readOrder(a.id, sent, a.host.now(), a.host.wasDone)
 	if err != nil {
 		a.log.Error("an order was refused", "error", err)
 		if order != nil && order.ID != "" { // signed, but not to be done

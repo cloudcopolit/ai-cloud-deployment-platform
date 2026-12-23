@@ -1,1 +1,5 @@
-(^|\.)amazonaws\.com$
+^checkip\.amazonaws\.com$
+^(cloudfront|iam|sts)\.amazonaws\.com$
+^(acm|api\.ecr|application-autoscaling|ce|codebuild|ec2|ecs|elasticache|elasticloadbalancing|kms|logs|monitoring|rds|secretsmanager|servicequotas|sns|sts|tagging)\.[a-z]{2}(-[a-z]+)+-[0-9]+\.amazonaws\.com$
+^cloudpilot-(state|sites)-[0-9]{12}-[0-9a-f]{8}\.s3(\.[a-z]{2}(-[a-z]+)+-[0-9]+)?\.amazonaws\.com$
+^cloudpilot-platform-seals-[0-9]{12}\.s3(\.[a-z]{2}(-[a-z]+)+-[0-9]+)?\.amazonaws\.com$

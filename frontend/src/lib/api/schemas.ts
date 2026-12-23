@@ -558,6 +558,7 @@ export const ServerSchema = z.object({
   online: z.boolean(),
   last_seen_at: z.string().nullable(),
   agent_version: z.string().nullable(),
+  newer_agent: z.string().nullable(),
   address: z.string().nullable(),
   /** the internet can reach its address, as far as the number tells */
   public: z.boolean(),
@@ -654,6 +655,7 @@ export const EnvironmentSchema = z.object({
   protected: z.boolean(),
   restricted: z.boolean(),
   four_eyes: z.boolean(),
+  second_factor: z.boolean(),
   assistant_logs: z.boolean(),
   // OFF: outside of its working hours
   power: PowerSchema,
@@ -801,8 +803,9 @@ export const PlanSummarySchema = z.object({
 })
 export type PlanSummary = z.infer<typeof PlanSummarySchema>
 
-/** second_person: the reader asked for it, and this environment wants somebody else to decide */
-export const YourDecisionSchema = z.enum(['allowed', 'second_person', 'not_allowed'])
+/** second_person: the reader asked for it, and this environment wants somebody else to decide.
+ *  second_factor: it wants somebody who signed in with a second factor */
+export const YourDecisionSchema = z.enum(['allowed', 'second_person', 'second_factor', 'not_allowed'])
 
 export const DeploymentSchema = DeploymentSummarySchema.extend({
   repository_id: z.string(),
@@ -1034,7 +1037,8 @@ export const TeamMemberSchema = z.object({
   email: z.string().nullable(),
   avatar_url: z.string().nullable(),
   role: RoleSchema,
-  joined_at: z.string()
+  joined_at: z.string(),
+  second_factor: z.boolean().nullable()
 })
 export type TeamMember = z.infer<typeof TeamMemberSchema>
 

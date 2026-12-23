@@ -15,14 +15,17 @@ import (
 
 // wire holds messages written by CloudPilot's own code (backend/tests/test_agent_wire.py).
 type wire struct {
-	ServerSeed       []byte `json:"server_seed"`
-	SealingSeed      []byte `json:"sealing_seed"`
-	CloudPilotKey    []byte `json:"signed_by"`
-	Secret           string `json:"secret"`
-	Order            string `json:"order"`
-	OrderSignature   string `json:"order_signature"`
-	RequestSignature string `json:"request_signature"`
+	ServerSeed       []byte            `json:"server_seed"`
+	SealingSeed      []byte            `json:"sealing_seed"`
+	CloudPilotKey    []byte            `json:"signed_by"`
+	Secret           string            `json:"secret"`
+	Order            string            `json:"order"`
+	FollowedBy       Handover          `json:"followed_by"`
+	Signatures       map[string]string `json:"order_signatures"`
+	RequestSignature string            `json:"request_signature"`
 }
+
+func (w wire) order() Signed { return Signed{Body: w.Order, Signatures: w.Signatures} }
 
 func examples(t *testing.T) (wire, *Identity) {
 	t.Helper()
@@ -37,7 +40,7 @@ func never(string) bool { return false }
 
 func TestAnOrderFromCloudPilotIsUnderstood(t *testing.T) {
 	w, id := examples(t)
-	order, err := readOrder(id, w.Order, w.OrderSignature, time.Unix(1767225600, 0), never)
+	order, err := readOrder(id, w.order(), time.Unix(1767225600, 0), never)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,23 +65,24 @@ func TestAnOrderFromCloudPilotIsUnderstood(t *testing.T) {
 func TestOrdersThatAreRefused(t *testing.T) {
 	w, id := examples(t)
 	now := time.Unix(1767225600, 0)
-	refuse := func(why string, id *Identity, body, signature string, at time.Time, done func(string) bool) {
+	refuse := func(why string, id *Identity, sent Signed, at time.Time, done func(string) bool) {
 		t.Helper()
-		if _, err := readOrder(id, body, signature, at, done); err == nil || !strings.Contains(err.Error(), why) {
+		if _, err := readOrder(id, sent, at, done); err == nil || !strings.Contains(err.Error(), why) {
 			t.Errorf("wanted %q, got %v", why, err)
 		}
 	}
-	refuse("not signed", id, strings.Replace(w.Order, "DEPLOY", "DEPLAY", 1), w.OrderSignature, now, never)
-	refuse("not signed", id, w.Order, "AAAA", now, never)
-	refuse("not signed", id, w.Order, "%", now, never)
+	refuse("not signed", id, Signed{strings.Replace(w.Order, "DEPLOY", "DEPLAY", 1), w.Signatures}, now, never)
+	for _, wrong := range []string{"AAAA", "%", "", w.FollowedBy.Signature} {
+		refuse("not signed", id, Signed{w.Order, map[string]string{id.trusts(): wrong}}, now, never)
+	}
+	refuse("not signed", id, Signed{Body: w.Order}, now, never)
 	other := *id
 	other.ServerID = "server-2"
-	refuse("another server", &other, w.Order, w.OrderSignature, now, never)
-	refuse("too old", id, w.Order, w.OrderSignature, time.Unix(4102444801, 0), never)
-	refuse("already", id, w.Order, w.OrderSignature, now, func(string) bool { return true })
+	refuse("another server", &other, w.order(), now, never)
+	refuse("too old", id, w.order(), time.Unix(4102444801, 0), never)
+	refuse("already", id, w.order(), now, func(string) bool { return true })
 
 	c := newControl(t)
-	sign := func(body string) (string, string) { return body, c.sign(body) }
 	mine := c.identity()
 	for why, order := range map[string]string{
 		"cannot be read":           `{`,
@@ -86,8 +90,38 @@ func TestOrdersThatAreRefused(t *testing.T) {
 		"names no environment":     `{"id":"1","server_id":"s","kind":"DESTROY","app":"../etc","expires_at":4102444800}`,
 		"not the one that was app": `{"id":"1","server_id":"s","kind":"DEPLOY","plan":"{}","plan_hash":"00","expires_at":4102444800}`,
 	} {
-		body, signature := sign(order)
-		refuse(why, mine, body, signature, now, never)
+		refuse(why, mine, c.signed(order), now, never)
+	}
+}
+
+func TestTheKeyOfCloudPilotIsChangedOnlyByItself(t *testing.T) {
+	w, id := examples(t)
+	now := time.Unix(1767225600, 0)
+	first := id.trusts()
+	for _, next := range []Handover{
+		{PublicKey: w.FollowedBy.PublicKey, Signature: w.Signatures[first]},
+		{PublicKey: w.CloudPilotKey, Signature: w.FollowedBy.Signature},
+		{},
+	} {
+		if err := id.follow(next); err == nil || id.trusts() != first {
+			t.Errorf("followed %+v: %v", next, err)
+		}
+	}
+	if err := id.follow(w.FollowedBy); err != nil || id.trusts() == first {
+		t.Fatal(err)
+	}
+	// signed with both, so the order is as good as before; with the old key alone it is not
+	if _, err := readOrder(id, w.order(), now, never); err != nil {
+		t.Fatal(err)
+	}
+	old := map[string]string{first: w.Signatures[first], id.trusts(): w.Signatures[first]}
+	if _, err := readOrder(id, Signed{w.Order, old}, now, never); err == nil {
+		t.Fatal("the old key still counts")
+	}
+	c := newControl(t)
+	mine := c.identity()
+	if err := mine.follow(Handover{PublicKey: []byte("x"), Signature: c.sign(aboutHandover, encode([]byte("x")))}); err == nil {
+		t.Fatal("followed something that is no key")
 	}
 }
 
@@ -141,7 +175,7 @@ func TestWhatIsSent(t *testing.T) {
 
 func TestAPlanCannotAskForMoreThanItMay(t *testing.T) {
 	w, id := examples(t)
-	order, err := readOrder(id, w.Order, w.OrderSignature, time.Unix(1767225600, 0), never)
+	order, err := readOrder(id, w.order(), time.Unix(1767225600, 0), never)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +228,7 @@ func TestAnIdentityIsPrivate(t *testing.T) {
 	if _, err := LoadIdentity(path); err == nil || !strings.Contains(err.Error(), "damaged") {
 		t.Fatal("an identity without a place at CloudPilot:", err)
 	}
-	id.ServerID, id.CloudPilot = "s", make([]byte, 32)
+	id.ServerID, id.CloudPilot = "s", newControl(t).public()
 	if err := writeJSON(path, id); err != nil {
 		t.Fatal(err)
 	}

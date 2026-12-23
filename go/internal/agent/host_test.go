@@ -5,6 +5,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/ecdsa"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -199,7 +204,7 @@ func TestProgramsAreStarted(t *testing.T) {
 
 func examplePlan(t *testing.T) *Plan {
 	w, id := examples(t)
-	order, err := readOrder(id, w.Order, w.OrderSignature, time.Unix(1767225600, 0), never)
+	order, err := readOrder(id, w.order(), time.Unix(1767225600, 0), never)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +489,7 @@ func TestABackupIsPutBack(t *testing.T) {
 	if err := m.Backup(ctx, "shop", &said); err == nil {
 		t.Error("that is not the name of an environment")
 	}
-	if err := writeJSON(filepath.Join(m.root, identity), Identity{API: "https://a", ServerID: "s", Name: "vps", Key: make([]byte, 32), CloudPilot: make([]byte, 32)}); err != nil {
+	if err := writeJSON(filepath.Join(m.root, identity), Identity{API: "https://a", ServerID: "s", Name: "vps", Key: make([]byte, 32), CloudPilot: newControl(t).public()}); err != nil {
 		t.Fatal(err)
 	}
 	m.answers["docker ps --quiet"] = "a\nb\n"
@@ -560,6 +565,36 @@ func TestAnOrderIsDoneOnce(t *testing.T) {
 	m.write(folder+"/orders.json", "{")
 	if !m.wasDone("anything") {
 		t.Fatal("without its list the agent does nothing")
+	}
+}
+
+func TestANewKeyOfCloudPilotIsKeptAndObeyed(t *testing.T) {
+	m, c := newMachine(t), newControl(t)
+	m.now = time.Now
+	id := c.identity()
+	a := New(m.Host, id, "1", quiet())
+	c.change()
+	c.order(map[string]any{"kind": "DESTROY", "app": "cp-0b8f7f0e"}) // signed with the new key only
+	if _, err := a.once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if outcome, _ := c.last(); !outcome.OK {
+		t.Fatalf("%+v", outcome)
+	}
+	kept, err := m.Identity()
+	if err != nil || kept.trusts() != id.trusts() || !bytes.Equal(kept.CloudPilot, c.public()) {
+		t.Fatal(kept, err)
+	}
+	// somebody between here and CloudPilot offers a key of their own
+	c.mu.Lock()
+	c.key = newControl(t).key
+	c.handover = &Handover{PublicKey: c.public(), Signature: c.sign(aboutHandover, encode(c.public()))}
+	c.mu.Unlock()
+	if _, err := a.once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if id.trusts() != kept.trusts() {
+		t.Fatal("followed a stranger")
 	}
 }
 
@@ -671,6 +706,63 @@ func TestJoiningAndLeaving(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := (&machine{Host: &Host{root: t.TempDir()}}).Status(ctx, &said); err != ErrNotJoined {
+		t.Fatal(err)
+	}
+}
+
+// ───────────────────────── the next version ─────────────────────────
+
+func TestTheAgentIsReplacedOnlyByANewerOneOfCloudPilot(t *testing.T) {
+	m, c, ctx := newMachine(t), newControl(t), context.Background()
+	id := c.identity()
+	if err := writeJSON(filepath.Join(m.root, identity), id); err != nil {
+		t.Fatal(err)
+	}
+	m.write(program, "old")
+	content := func() string {
+		raw, err := os.ReadFile(filepath.Join(m.root, program))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+
+	var packed, said bytes.Buffer
+	zipped := gzip.NewWriter(&packed)
+	files := tar.NewWriter(zipped)
+	_ = files.WriteHeader(&tar.Header{Name: "cloudpilot-agent", Typeflag: tar.TypeReg, Size: 3})
+	_, _ = files.Write([]byte("new"))
+	_ = errors.Join(files.Close(), zipped.Close())
+	archive := "cloudpilot-agent_linux_" + runtime.GOARCH + ".tar.gz"
+	sum := sha256.Sum256(packed.Bytes())
+	list := "# CloudPilot programs 0.2.0\n" + hex.EncodeToString(sum[:]) + "  " + archive + "\n"
+	whole := sha256.Sum256([]byte(list))
+	mark, err := ecdsa.SignASN1(rand.Reader, c.key, whole[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.program = published{Version: "0.2.0", Folder: c.url + "/release"}
+	c.files = map[string][]byte{"/release/checksums.txt": []byte(list), "/release/checksums.txt.sig": mark, "/release/" + archive: packed.Bytes()}
+
+	stranger := encode(newControl(t).public())
+	if err := m.Update(ctx, stranger, "0.1.0", &said); err == nil || !strings.Contains(err.Error(), "nothing was changed") || content() != "old" {
+		t.Fatal(err)
+	}
+	key := encode(c.public())
+	for _, now := range []string{"0.2.0", "0.10.0"} {
+		if err := m.Update(ctx, key, now, &said); err != nil || content() != "old" || !strings.Contains(said.String(), now+" is the newest") {
+			t.Fatal(err, said.String())
+		}
+	}
+	if err := m.Update(ctx, key, "0.1.0", &said); err != nil || content() != "new" || !m.did("systemctl restart cloudpilot-agent") {
+		t.Fatal(err, content())
+	}
+	info, err := os.Stat(filepath.Join(m.root, program))
+	if err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatal(info, err)
+	}
+	m.fail["systemctl restart"] = true
+	if err := m.Update(ctx, key, "0.1.0", &said); err == nil || !strings.Contains(err.Error(), "did not start") {
 		t.Fatal(err)
 	}
 }

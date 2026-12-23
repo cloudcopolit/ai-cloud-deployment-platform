@@ -8,8 +8,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
+	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/release"
 	"github.com/cloudcopolit/ai-cloud-deployment-platform/go/internal/web"
 )
 
@@ -53,6 +55,19 @@ func isMissing(err error) bool { return errors.Is(err, fs.ErrNotExist) }
 // Identity reads who this server is.
 func (h *Host) Identity() (*Identity, error) { return LoadIdentity(filepath.Join(h.root, identity)) }
 
+// follow keeps the next key of CloudPilot on the disk before anything signed with it is believed.
+func (h *Host) follow(id *Identity, next Handover) error {
+	changed := *id
+	if err := changed.follow(next); err != nil {
+		return err
+	}
+	if err := writeJSON(filepath.Join(h.root, identity), &changed); err != nil {
+		return err
+	}
+	id.CloudPilot = changed.CloudPilot
+	return nil
+}
+
 // Join connects this server with the one-time key of the install command and starts the service.
 func (h *Host) Join(ctx context.Context, api, token, version string, say io.Writer) error {
 	address, err := web.Address(api)
@@ -69,6 +84,9 @@ func (h *Host) Join(ctx context.Context, api, token, version string, say io.Writ
 	if err := NewLink(id, version).join(ctx, token, h.facts(ctx)); err != nil {
 		return err
 	}
+	if _, err := keyOf(id.CloudPilot); err != nil {
+		return err
+	}
 	if err := writeJSON(filepath.Join(h.root, identity), id); err != nil {
 		return err
 	}
@@ -83,6 +101,36 @@ func (h *Host) Join(ctx context.Context, api, token, version string, say io.Writ
 		return fmt.Errorf("the server is connected, but its service did not start: %w", err)
 	}
 	fmt.Fprintf(say, "Connected as %s. You can go back to CloudPilot.\n", id.Name)
+	return nil
+}
+
+// Update puts the published agent in the place of this one, after it proved to be CloudPilot's and
+// newer. The key for that was built into the agent that runs now.
+func (h *Host) Update(ctx context.Context, key, version string, say io.Writer) error {
+	id, err := h.Identity()
+	if err != nil {
+		return err
+	}
+	published, err := NewLink(id, version).published(ctx)
+	if err != nil {
+		return err
+	}
+	if !release.Newer(published.Version, version) {
+		fmt.Fprintf(say, "Version %s is the newest.\n", version)
+		return nil
+	}
+	archive := "cloudpilot-agent_linux_" + runtime.GOARCH + ".tar.gz"
+	fresh, err := release.Program(ctx, key, published.Folder, published.Version, archive, "cloudpilot-agent")
+	if err != nil {
+		return fmt.Errorf("nothing was changed: %w", err)
+	}
+	if err := writeFile(filepath.Join(h.root, program), fresh, 0o755); err != nil {
+		return err
+	}
+	if err := h.run(ctx, nil, nil, "systemctl", "restart", service); err != nil {
+		return fmt.Errorf("the new agent is in place, but its service did not start: %w", err)
+	}
+	fmt.Fprintf(say, "Updated from %s to %s. Applications went on running.\n", version, published.Version)
 	return nil
 }
 

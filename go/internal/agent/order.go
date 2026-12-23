@@ -1,9 +1,7 @@
 package agent
 
 import (
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -29,15 +27,20 @@ type Order struct {
 	FinalBackup bool   `json:"final_backup"`
 }
 
+// Signed is an order on its way: its text, and signatures by the name of the key.
+type Signed struct {
+	Body       string            `json:"body"`
+	Signatures map[string]string `json:"signatures"`
+}
+
 // readOrder believes nothing before the signature: not from CloudPilot's deploy runner, not for
 // this server, too old, already done, or a plan that is not the approved one are all refused.
-func readOrder(id *Identity, body, signature string, now time.Time, done func(string) bool) (*Order, error) {
-	mark, err := base64.StdEncoding.DecodeString(signature)
-	if err != nil || !ed25519.Verify(id.CloudPilot, []byte(body), mark) {
+func readOrder(id *Identity, sent Signed, now time.Time, done func(string) bool) (*Order, error) {
+	if !id.signed(aboutOrder, sent.Body, sent.Signatures[id.trusts()]) {
 		return nil, errors.New("the order is not signed by CloudPilot")
 	}
 	var order Order
-	if err := json.Unmarshal([]byte(body), &order); err != nil {
+	if err := json.Unmarshal([]byte(sent.Body), &order); err != nil {
 		return nil, fmt.Errorf("the order cannot be read: %w", err)
 	}
 	switch {

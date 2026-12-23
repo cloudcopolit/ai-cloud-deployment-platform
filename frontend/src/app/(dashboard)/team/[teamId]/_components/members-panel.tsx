@@ -65,6 +65,16 @@ export function MembersPanel({ team, myId, members }: { team: Team; myId: string
                 ROLE_TEXT[m.role].label
               )
           },
+          ...(manages
+            ? [
+                {
+                  id: 'factor',
+                  header: 'Second factor',
+                  by: (m: TeamMember) => String(m.second_factor),
+                  cell: (m: TeamMember) => (m.second_factor === null ? 'Not known' : m.second_factor ? 'On' : 'Off')
+                }
+              ]
+            : []),
           { id: 'since', header: 'Since', by: (m) => m.joined_at, cell: (m) => <Time at={m.joined_at} /> },
           {
             id: 'leave',
@@ -115,6 +125,11 @@ export function MembersPanel({ team, myId, members }: { team: Team; myId: string
         <p className="mt-2 text-sm text-muted-foreground">
           A role counts for the whole team. A project or an environment can have exceptions.
         </p>
+        {manages ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Whether somebody has a second factor is what GitHub said when they last signed in. Google does not say.
+          </p>
+        ) : null}
       </Disclosure>
     </Section>
   )

@@ -286,7 +286,7 @@ services:
       interval: 5s
       retries: 20
 
-  # The runner's only way out: *.amazonaws.com and nothing else (docker/egress-proxy).
+  # The runner's only way out: the AWS services it has a use for (docker/egress-proxy).
   egress-proxy:
     build: ./docker/egress-proxy
     container_name: cloudpilot-egress-proxy
