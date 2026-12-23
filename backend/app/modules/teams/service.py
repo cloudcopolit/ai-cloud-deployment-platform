@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import Request
@@ -7,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.permissions import Access, access_to, require
-from app.models import Plan, Project, Subscription, Team, TeamMember, User
+from app.models import Project, Team, TeamMember, User
+from app.modules.billing.catalog import begin_free
 from app.modules.teams.limits import plan_of
 from app.modules.teams.schemas import TeamCreate, TeamRead, TeamUpdate
 
@@ -58,19 +58,7 @@ def create_team(db: Session, user: User, data: TeamCreate) -> TeamRead:
     db.add(team)
     db.flush()
     db.add(TeamMember(team_id=team.id, user_id=user.id, role="OWNER"))
-    free_plan = db.scalar(select(Plan).where(Plan.code == "FREE"))
-    if free_plan:
-        now = datetime.now(UTC)
-        db.add(
-            Subscription(
-                team_id=team.id,
-                plan_id=free_plan.id,
-                status="ACTIVE",
-                price_at_subscription=free_plan.monthly_price,
-                started_at=now,
-                current_period_start=now,
-            )
-        )
+    begin_free(db, team.id)
     db.commit()
     db.refresh(team)
     return _read(db, team, access_to(db, user, team.id))

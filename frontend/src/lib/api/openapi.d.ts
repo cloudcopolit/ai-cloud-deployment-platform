@@ -593,6 +593,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/aws-accounts/{account_id}/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Read Costs */
+        put: operations["read_costs_aws_accounts__account_id__costs_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/aws-accounts/{account_id}/onboarding": {
         parameters: {
             query?: never;
@@ -838,6 +855,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/environments/{environment_id}/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach Environment */
+        post: operations["attach_environment_environments__environment_id__attach_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/environments/{environment_id}/awake": {
         parameters: {
             query?: never;
@@ -915,6 +949,26 @@ export interface paths {
          * @description Removes the environment's infrastructure and proves that nothing is left.
          */
         post: operations["destroy_environment_environments__environment_id__destroy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/detach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Detach Environment
+         * @description It goes on running, and CloudPilot no longer looks after it or charges for it.
+         */
+        post: operations["detach_environment_environments__environment_id__detach_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1281,6 +1335,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invoices/{invoice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Invoice */
+        get: operations["read_invoice_invoices__invoice_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invoices/{invoice_id}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay
+         * @description The address of the payment provider's page for this invoice.
+         */
+        post: operations["pay_invoices__invoice_id__pay_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/knowledge/search": {
         parameters: {
             query?: never;
@@ -1480,6 +1571,23 @@ export interface paths {
          * @description Queues the build and the plan. Nothing in AWS runs until the plan is approved and applied.
          */
         post: operations["create_deployment_projects__project_id__deployments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/detached": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Detached */
+        get: operations["list_detached_projects__project_id__detached_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1852,6 +1960,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Billing
+         * @description The plan, this month until now, the limits the team set, and its invoices.
+         */
+        get: operations["read_billing_teams__team_id__billing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/billing/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Details */
+        put: operations["set_details_teams__team_id__billing_details_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/billing/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Limits */
+        put: operations["set_limits_teams__team_id__billing_limits_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/channels": {
         parameters: {
             query?: never;
@@ -1864,6 +2026,46 @@ export interface paths {
         put?: never;
         /** Add Channel */
         post: operations["add_channel_teams__team_id__channels_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Team
+         * @description The end of the team for everybody. If there is a last invoice, it has to be paid first.
+         */
+        post: operations["close_team_teams__team_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/closing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Closing Takes
+         * @description What has to be destroyed, detached or paid before the team can end.
+         */
+        get: operations["what_closing_takes_teams__team_id__closing_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1982,6 +2184,27 @@ export interface paths {
         head?: never;
         /** Change Member Role */
         patch: operations["change_member_role_teams__team_id__members__user_id__patch"];
+        trace?: never;
+    };
+    "/teams/{team_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose Plan
+         * @description From today on. It is refused while more runs than the plan holds: nothing that runs is ever
+         *     stopped by a plan.
+         */
+        put: operations["choose_plan_teams__team_id__plan_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/teams/{team_id}/projects": {
@@ -2112,6 +2335,26 @@ export interface paths {
          * @description Authenticated by HMAC signature, not by cookie (exempt from the Origin check).
          */
         post: operations["github_webhook_webhooks_github_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/payments/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Payment Message
+         * @description What came of a payment. Only a message with the provider's signature counts.
+         */
+        post: operations["payment_message_webhooks_payments__name__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2735,6 +2978,14 @@ export interface components {
             /** Questions */
             questions?: components["schemas"]["Question"][];
         };
+        /** AttachedRead */
+        AttachedRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** Attention */
         Attention: {
             /** Deployment Id */
@@ -2832,6 +3083,43 @@ export interface components {
              */
             hours: number;
         };
+        /** BillingDetails */
+        BillingDetails: {
+            /** Address */
+            address?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Phone */
+            phone?: string | null;
+            /** Tax Id */
+            tax_id?: string | null;
+        };
+        /** BillingRead */
+        BillingRead: {
+            /** Accounts */
+            accounts: components["schemas"]["CostAccount"][];
+            /** Credit */
+            credit: number;
+            details: components["schemas"]["BillingDetails"];
+            /** Enabled */
+            enabled: boolean;
+            /** Invoices */
+            invoices: components["schemas"]["InvoiceSummary"][];
+            limits: components["schemas"]["SpendingLimits-Output"];
+            /** May Change */
+            may_change: boolean;
+            month: components["schemas"]["MonthRead"] | null;
+            /** Plan */
+            plan: string | null;
+            /** Plan Name */
+            plan_name: string | null;
+            /** Plans */
+            plans: components["schemas"]["PlanOffer"][];
+            runs: components["schemas"]["RunsRead"];
+            spend: components["schemas"]["SpendRead"];
+            /** Unpaid Since */
+            unpaid_since: string | null;
+        };
         /** BranchRead */
         BranchRead: {
             /**
@@ -2850,6 +3138,15 @@ export interface components {
              * Format: uuid
              */
             repository_id: string;
+        };
+        /** Buyer */
+        Buyer: {
+            /** Address */
+            address?: string | null;
+            /** Name */
+            name: string;
+            /** Tax Id */
+            tax_id?: string | null;
         };
         /** CacheSettings */
         CacheSettings: {
@@ -2880,7 +3177,7 @@ export interface components {
              *       "failures"
              *     ]
              */
-            topics: ("alerts" | "approvals" | "failures" | "releases")[];
+            topics: ("alerts" | "approvals" | "failures" | "releases" | "billing")[];
             /** Url */
             url?: string | null;
         };
@@ -2912,7 +3209,7 @@ export interface components {
             /** Signing Key */
             signing_key?: string | null;
             /** Topics */
-            topics: ("alerts" | "approvals" | "failures" | "releases")[];
+            topics: ("alerts" | "approvals" | "failures" | "releases" | "billing")[];
             /** User Id */
             user_id: string | null;
         };
@@ -2942,14 +3239,14 @@ export interface components {
             /** Project Id */
             project_id: string | null;
             /** Topics */
-            topics: ("alerts" | "approvals" | "failures" | "releases")[];
+            topics: ("alerts" | "approvals" | "failures" | "releases" | "billing")[];
             /** User Id */
             user_id: string | null;
         };
         /** ChannelUpdate */
         ChannelUpdate: {
             /** Topics */
-            topics: ("alerts" | "approvals" | "failures" | "releases")[];
+            topics: ("alerts" | "approvals" | "failures" | "releases" | "billing")[];
         };
         /** ChannelsRead */
         ChannelsRead: {
@@ -2957,6 +3254,24 @@ export interface components {
             available: ("EMAIL" | "SLACK" | "WEBHOOK")[];
             /** Channels */
             channels: components["schemas"]["ChannelRead"][];
+        };
+        /** Closed */
+        Closed: {
+            /** Closed */
+            closed: boolean;
+            /** Invoice Id */
+            invoice_id?: string | null;
+        };
+        /** ClosingRead */
+        ClosingRead: {
+            /** Aws Accounts */
+            aws_accounts: string[];
+            /** Open Invoices */
+            open_invoices: components["schemas"]["InvoiceSummary"][];
+            /** Servers */
+            servers: string[];
+            /** Still There */
+            still_there: components["schemas"]["StillThere"][];
         };
         /** CommitRead */
         CommitRead: {
@@ -2986,6 +3301,25 @@ export interface components {
             repository_id: string;
             /** Sha */
             sha: string;
+        };
+        /**
+         * CostAccount
+         * @description An AWS account, and whether CloudPilot reads there what its resources really cost.
+         */
+        CostAccount: {
+            /** Aws Account Id */
+            aws_account_id: string;
+            /** Costs Error */
+            costs_error: string | null;
+            /** Costs Read At */
+            costs_read_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reads Costs */
+            reads_costs: boolean;
         };
         /** Criterion */
         Criterion: {
@@ -3458,6 +3792,28 @@ export interface components {
         DestroyRequest: {
             /** Confirm */
             confirm: string;
+        };
+        /** DetachRequest */
+        DetachRequest: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * DetachedRead
+         * @description An environment that goes on without CloudPilot, and where its owner finds its parts.
+         */
+        DetachedRead: {
+            /** Detached At */
+            detached_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kept */
+            kept: string[];
+            /** Name */
+            name: string;
         };
         /** DevLoginRequest */
         DevLoginRequest: {
@@ -4061,6 +4417,116 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** InvoiceRead */
+        InvoiceRead: {
+            /** Bank Details */
+            bank_details: string | null;
+            buyer: components["schemas"]["Buyer"];
+            /** Can Pay Online */
+            can_pay_online: boolean;
+            /** Credit */
+            credit: number;
+            /** Currency */
+            currency: string;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Issued At
+             * Format: date-time
+             */
+            issued_at: string;
+            /** Lines */
+            lines: components["schemas"]["LineRead"][];
+            /** Name */
+            name: string;
+            /** Paid At */
+            paid_at: string | null;
+            /** Payments */
+            payments: components["schemas"]["PaymentRead"][];
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /** Plan Name */
+            plan_name: string;
+            /** Seller */
+            seller: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OPEN" | "PAID" | "VOID";
+            /** Subtotal */
+            subtotal: number;
+            /** Tax */
+            tax: number;
+            /** Tax Percent */
+            tax_percent: number;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Total */
+            total: number;
+            /** Void Reason */
+            void_reason: string | null;
+        };
+        /** InvoiceSummary */
+        InvoiceSummary: {
+            /** Currency */
+            currency: string;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Issued At
+             * Format: date-time
+             */
+            issued_at: string;
+            /** Name */
+            name: string;
+            /** Paid At */
+            paid_at: string | null;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OPEN" | "PAID" | "VOID";
+            /** Total */
+            total: number;
+        };
         /** JoinRequest */
         JoinRequest: {
             facts: components["schemas"]["Facts"];
@@ -4099,6 +4565,21 @@ export interface components {
             name: string;
             /** Reason */
             reason: string;
+        };
+        /** LineRead */
+        LineRead: {
+            /** Amount */
+            amount: number;
+            /** How */
+            how: string;
+            /** Kind */
+            kind: string;
+            /** Project */
+            project?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /** Text */
+            text: string;
         };
         /** Listener */
         Listener: {
@@ -4176,6 +4657,28 @@ export interface components {
              * @enum {integer}
              */
             hours: 1 | 6 | 24 | 72 | 168;
+        };
+        /**
+         * MonthRead
+         * @description What this month comes to until now.
+         */
+        MonthRead: {
+            /** Currency */
+            currency: string;
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            /** Lines */
+            lines: components["schemas"]["LineRead"][];
+            /** Total */
+            total: number;
         };
         /** Next */
         Next: {
@@ -4305,6 +4808,35 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** PaymentPage */
+        PaymentPage: {
+            /** Url */
+            url: string;
+        };
+        /** PaymentRead */
+        PaymentRead: {
+            /** Amount */
+            amount: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Provider */
+            provider: string;
+            /**
+             * Refunded
+             * @default 0
+             */
+            refunded: number;
+            /** Settled At */
+            settled_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "STARTED" | "PAID" | "FAILED";
+        };
         /** PipelineRepository */
         PipelineRepository: {
             /** Default Branch */
@@ -4349,6 +4881,52 @@ export interface components {
             repositories: components["schemas"]["PipelineRepository"][];
             /** Trusts */
             trusts: components["schemas"]["TrustRead"][];
+        };
+        /**
+         * PlanChoice
+         * @description The version the person saw, so that nobody agrees to a price that changed meanwhile.
+         */
+        PlanChoice: {
+            /**
+             * Price Version Id
+             * Format: uuid
+             */
+            price_version_id: string;
+        };
+        /**
+         * PlanLimits
+         * @description None: as many as you want.
+         */
+        PlanLimits: {
+            /** Max Environments */
+            max_environments?: number | null;
+            /** Max Projects */
+            max_projects?: number | null;
+            /**
+             * Production
+             * @default true
+             */
+            production: boolean;
+        };
+        /** PlanOffer */
+        PlanOffer: {
+            /** A Month Like Today */
+            a_month_like_today?: number | null;
+            /** Code */
+            code: string;
+            /** Currency */
+            currency: string;
+            /** Current */
+            current: boolean;
+            limits: components["schemas"]["PlanLimits"];
+            /** Name */
+            name: string;
+            /**
+             * Price Version Id
+             * Format: uuid
+             */
+            price_version_id: string;
+            prices: components["schemas"]["PricesRead"];
         };
         /** PreviewRead */
         PreviewRead: {
@@ -4429,6 +5007,27 @@ export interface components {
             /** Repository */
             repository?: string | null;
             rule: components["schemas"]["PreviewRule"];
+        };
+        /** PricesRead */
+        PricesRead: {
+            /** Ai Run */
+            ai_run: number;
+            /** Ai Runs Included */
+            ai_runs_included: number;
+            /** Aws Share */
+            aws_share: components["schemas"]["app__modules__billing__schemas__StepRead"][];
+            /** Aws Share Limit */
+            aws_share_limit: number | null;
+            /** Environment */
+            environment: number;
+            /** Environments Included */
+            environments_included: number;
+            /** Project */
+            project: number;
+            /** Projects At Least */
+            projects_at_least: number;
+            /** Server */
+            server: number;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -4588,12 +5187,17 @@ export interface components {
              */
             status: "QUEUED" | "THINKING" | "LOOKING" | "DONE" | "FAILED";
             /** Steps */
-            steps: components["schemas"]["StepRead"][];
+            steps: components["schemas"]["app__modules__assistant__schemas__StepRead"][];
             /**
              * Thread Id
              * Format: uuid
              */
             thread_id: string;
+        };
+        /** ReadCosts */
+        ReadCosts: {
+            /** On */
+            on: boolean;
         };
         /**
          * Reading
@@ -4780,6 +5384,13 @@ export interface components {
              */
             deployment_id: string;
         };
+        /** RunsRead */
+        RunsRead: {
+            /** Included */
+            included: number | null;
+            /** Made */
+            made: number;
+        };
         /** Score */
         Score: {
             /**
@@ -4942,12 +5553,52 @@ export interface components {
              *       "failures"
              *     ]
              */
-            topics: ("alerts" | "approvals" | "failures" | "releases")[];
+            topics: ("alerts" | "approvals" | "failures" | "releases" | "billing")[];
         };
         /** SlackStart */
         SlackStart: {
             /** Url */
             url: string;
+        };
+        /**
+         * SpendRead
+         * @description What everything CloudPilot looks after costs at AWS this month, in dollars.
+         */
+        SpendRead: {
+            /** Expected */
+            expected: number;
+            /** So Far */
+            so_far: number;
+        };
+        /** SpendingLimits */
+        "SpendingLimits-Input": {
+            /**
+             * Budget Stops
+             * @default false
+             */
+            budget_stops: boolean;
+            /** Budget Usd */
+            budget_usd?: number | string | null;
+            /**
+             * Extra Ai Runs
+             * @default 0
+             */
+            extra_ai_runs: number;
+        };
+        /** SpendingLimits */
+        "SpendingLimits-Output": {
+            /**
+             * Budget Stops
+             * @default false
+             */
+            budget_stops: boolean;
+            /** Budget Usd */
+            budget_usd?: number | null;
+            /**
+             * Extra Ai Runs
+             * @default 0
+             */
+            extra_ai_runs: number;
         };
         /**
          * State
@@ -4959,26 +5610,6 @@ export interface components {
                 [key: string]: components["schemas"]["AppDoing"];
             };
             server: components["schemas"]["Doing"];
-        };
-        /**
-         * StepRead
-         * @description What the assistant looked at, in words. What was found is not kept.
-         */
-        StepRead: {
-            /**
-             * Failed
-             * @default false
-             */
-            failed: boolean;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "environment" | "application" | "alerts" | "deployments" | "deployment" | "logs" | "metrics" | "overview" | "guide";
-            /** Number */
-            number: number;
-            /** Text */
-            text: string;
         };
         /** StepReport */
         StepReport: {
@@ -4996,6 +5627,28 @@ export interface components {
              * @enum {string}
              */
             step: "APPLY" | "BUILD" | "RELEASE" | "ROLLOUT" | "HEALTH_CHECK" | "DESTROY" | "VERIFY_CLEAN";
+        };
+        /**
+         * StillThere
+         * @description An environment that has to be destroyed or detached before the team can end.
+         */
+        StillThere: {
+            /** Environment */
+            environment: string;
+            /**
+             * Environment Id
+             * Format: uuid
+             */
+            environment_id: string;
+            /** Moving */
+            moving: boolean;
+            /** Project */
+            project: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
         };
         /** SuggestedChange */
         SuggestedChange: {
@@ -5091,6 +5744,11 @@ export interface components {
             target_name?: string | null;
             /** Target Type */
             target_type: string;
+        };
+        /** TeamClose */
+        TeamClose: {
+            /** Name */
+            name: string;
         };
         /** TeamCreate */
         TeamCreate: {
@@ -5525,6 +6183,33 @@ export interface components {
              * @default us-east-1
              */
             region: string;
+        };
+        /**
+         * StepRead
+         * @description What the assistant looked at, in words. What was found is not kept.
+         */
+        app__modules__assistant__schemas__StepRead: {
+            /**
+             * Failed
+             * @default false
+             */
+            failed: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "environment" | "application" | "alerts" | "deployments" | "deployment" | "logs" | "metrics" | "overview" | "guide";
+            /** Number */
+            number: number;
+            /** Text */
+            text: string;
+        };
+        /** StepRead */
+        app__modules__billing__schemas__StepRead: {
+            /** Percent */
+            percent: number;
+            /** Up To Usd */
+            up_to_usd: number | null;
         };
     };
     responses: never;
@@ -6590,6 +7275,41 @@ export interface operations {
             };
         };
     };
+    read_costs_aws_accounts__account_id__costs_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadCosts"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostAccount"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_onboarding_aws_accounts__account_id__onboarding_get: {
         parameters: {
             query?: never;
@@ -7098,6 +7818,37 @@ export interface operations {
             };
         };
     };
+    attach_environment_environments__environment_id__attach_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachedRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     stay_awake_environments__environment_id__awake_post: {
         parameters: {
             query?: never;
@@ -7287,6 +8038,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeploymentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detach_environment_environments__environment_id__detach_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DetachRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetachedRead"];
                 };
             };
             /** @description Validation Error */
@@ -8114,6 +8900,68 @@ export interface operations {
             };
         };
     };
+    read_invoice_invoices__invoice_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pay_invoices__invoice_id__pay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invoice_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_knowledge_knowledge_search_get: {
         parameters: {
             query: {
@@ -8499,6 +9347,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeploymentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_detached_projects__project_id__detached_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetachedRead"][];
                 };
             };
             /** @description Validation Error */
@@ -9422,6 +10301,107 @@ export interface operations {
             };
         };
     };
+    read_billing_teams__team_id__billing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_details_teams__team_id__billing_details_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingDetails"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_limits_teams__team_id__billing_limits_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimits-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_channels_teams__team_id__channels_get: {
         parameters: {
             query?: never;
@@ -9475,6 +10455,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChannelCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_team_teams__team_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamClose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Closed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    what_closing_takes_teams__team_id__closing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosingRead"];
                 };
             };
             /** @description Validation Error */
@@ -9764,6 +10810,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamMemberRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    choose_plan_teams__team_id__plan_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingRead"];
                 };
             };
             /** @description Validation Error */
@@ -10080,6 +11161,43 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    payment_message_webhooks_payments__name__post: {
+        parameters: {
+            query?: {
+                hmac?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

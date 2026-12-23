@@ -36,6 +36,7 @@ from app.db.session import SessionLocal
 from app.deploy import (
     aws,
     build,
+    costs,
     delivery,
     jobs,
     policy,
@@ -57,6 +58,7 @@ from app.models import (
     InfrastructureResource,
     Project,
 )
+from app.modules.billing import budget
 from app.servers import runner as on_server
 from app.servers import signing
 
@@ -275,17 +277,20 @@ def run_plan(job: Job) -> None:
         return
     summary = policy.summarize(plan_json)
     cost = policy.plan_cost(plan_json, load_prices(job.region))
-    budget = min(float(job.config["monthly_budget_usd"]), settings.deploy_monthly_cost_cap_usd)
+    most = min(float(job.config["monthly_budget_usd"]), settings.deploy_monthly_cost_cap_usd)
     checks = policy.check_plan(
         plan_json,
         region=job.region,
         environment_id=str(job.environment.id),
         private=bool(job.variables.get("allowed_cidrs")),
         cost=cost,
-        monthly_budget=budget,
+        monthly_budget=most,
     )
     if room := quotas.network_room(session, plan_json, job.region):
         checks.append(room)
+    monthly = float(cost["monthly_total"])
+    if said := budget.allows(job.db, job.project.team_id, job.environment.id, monthly):
+        checks.append(policy.Check("team_budget", *said))
     d.plan_hash = plan_hash
     d.plan_summary = {
         **summary.counts(),
@@ -614,6 +619,16 @@ def _keep_hours(db: Session) -> bool:
         return False
 
 
+def _read_costs(db: Session) -> bool:
+    """What our resources cost in one account, once a day where the team wants that."""
+    try:
+        return costs.step(db)
+    except Exception:
+        logger.exception("costs could not be read")
+        db.rollback()
+        return False
+
+
 def _start_delivery(db: Session) -> bool:
     try:
         return delivery.replan_next(db) or delivery.start_next(db)
@@ -631,7 +646,7 @@ def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None)
             on_server.sweep(db)
             claimed = jobs.claim(db, runner_id, jobs.RUNNER_JOBS)
             # new code becomes a deployment; its build is the next job
-            if claimed is None and (_keep_hours(db) or _start_delivery(db)):
+            if claimed is None and (_keep_hours(db) or _start_delivery(db) or _read_costs(db)):
                 continue
         if claimed is None:
             stop.wait(poll_s)

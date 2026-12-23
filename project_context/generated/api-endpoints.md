@@ -97,6 +97,19 @@
 | POST | `/teams/{team_id}/aws-accounts` | AWSAccountConnectRequest | Connect Aws Account To Team |
 | GET | `/teams/{team_id}/aws-accounts` |  | Get Team Aws Accounts |
 
+## billing
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| PUT | `/aws-accounts/{account_id}/costs` | ReadCosts | Read Costs |
+| GET | `/invoices/{invoice_id}` |  | Read Invoice |
+| POST | `/invoices/{invoice_id}/pay` |  | The address of the payment provider's page for this invoice. |
+| GET | `/teams/{team_id}/billing` |  | The plan, this month until now, the limits the team set, and its invoices. |
+| PUT | `/teams/{team_id}/billing/details` | BillingDetails | Set Details |
+| PUT | `/teams/{team_id}/billing/limits` | SpendingLimits-Input | Set Limits |
+| PUT | `/teams/{team_id}/plan` | PlanChoice | From today on. It is refused while more runs than the plan holds: nothing that runs is ever stopped by a plan. |
+| POST | `/webhooks/payments/{name}` |  | What came of a payment. Only a message with the provider's signature counts. |
+
 ## delivery
 
 | Method | Path | Body | What it does |
@@ -128,6 +141,8 @@
 | GET | `/environments/{environment_id}` |  | Get Environment |
 | PATCH | `/environments/{environment_id}` | EnvironmentUpdateRequest | Partial change of the settings. It reaches AWS with the next approved deployment. |
 | DELETE | `/environments/{environment_id}` |  | Archive Environment |
+| POST | `/environments/{environment_id}/attach` |  | Attach Environment |
+| POST | `/environments/{environment_id}/detach` | DetachRequest | It goes on running, and CloudPilot no longer looks after it or charges for it. |
 | GET | `/environments/{environment_id}/domain` |  | Read Domain |
 | POST | `/environments/{environment_id}/domain` | DomainRequest | Set Domain |
 | DELETE | `/environments/{environment_id}/domain` |  | Remove Domain |
@@ -135,6 +150,7 @@
 | POST | `/environments/{environment_id}/estimate` | EstimateRequest | Price of a change of the settings; nothing is saved. |
 | GET | `/environments/{environment_id}/variables` |  | Read Variables |
 | PUT | `/environments/{environment_id}/variables` | VariablesUpdateRequest | Secret values go straight to the customer's AWS Secrets Manager; only names are stored. |
+| GET | `/projects/{project_id}/detached` |  | List Detached |
 | GET | `/projects/{project_id}/environment-sizes` |  | List Sizes |
 | GET | `/projects/{project_id}/environments` |  | List Environments |
 | POST | `/projects/{project_id}/environments` | EnvironmentCreateRequest | Create Environment |
@@ -232,6 +248,8 @@
 | POST | `/teams` | TeamCreate | Create New Team |
 | GET | `/teams/{team_id}` |  | Get Team By Id |
 | PATCH | `/teams/{team_id}` | TeamUpdate | Update Team By Id |
+| POST | `/teams/{team_id}/close` | TeamClose | The end of the team for everybody. If there is a last invoice, it has to be paid first. |
+| GET | `/teams/{team_id}/closing` |  | What has to be destroyed, detached or paid before the team can end. |
 | GET | `/teams/{team_id}/exceptions` |  | Members with another role in one project or environment. |
 | POST | `/teams/{team_id}/exceptions` | ExceptionCreate | Add Role Exception |
 | DELETE | `/teams/{team_id}/exceptions/{exception_id}` |  | Remove Role Exception |

@@ -20,8 +20,14 @@ from app.jobs.gateway import GitHubRepositoryGateway
 from app.jobs.queue import Finish, finish, heartbeat
 from app.jobs.sink import DbEventSink
 from app.models import Commit, Project, Repository, RepositoryAnalysis
+from app.modules.billing import runs
 
 logger = logging.getLogger("cloudpilot.worker")
+OUT_OF_RUNS = {
+    "code": "AI_RUNS_USED_UP",
+    "message": "The runs with AI of your plan are used up for this month, so rules alone made this "
+    "report. An owner can add more under Team, Billing.",
+}
 
 
 class _Flag:
@@ -73,7 +79,8 @@ def execute(
             return None
         try:
             request, repo, project = _build_request(db, job)
-            llm = gateway_for(db, project.team_id, sessions=session_factory)
+            out_of_runs = not runs.may_use_ai(db, project.team_id)
+            llm = gateway_for(db, project.team_id, analysis_id=job.id, sessions=session_factory)
         except (LookupError, ValueError) as exc:
             finish(
                 db,
@@ -130,7 +137,10 @@ def execute(
         status=outcome.status.value,
         error_code=error.code.value if error else None,
         error_message=error.message if error else None,
-        warnings=[w.model_dump(mode="json") for w in outcome.warnings],
+        warnings=[
+            *(w.model_dump(mode="json") for w in outcome.warnings),
+            *([OUT_OF_RUNS] if out_of_runs else []),
+        ],
     )
     with session_factory() as db:
         if not finish(db, job_id, worker_id, result):

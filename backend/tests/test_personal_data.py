@@ -103,7 +103,7 @@ def test_nobody_leaves_a_running_application_behind(
     world.deploy()
     refused = client.delete("/auth/me", headers=world.h)
     assert refused.status_code == 409
-    assert "Destroy them first" in refused.json()["error"]["message"]
+    assert "Destroy or detach them first" in refused.json()["error"]["message"]
 
 
 def test_a_token_cannot_close_an_account(client: TestClient, db_session: Session) -> None:

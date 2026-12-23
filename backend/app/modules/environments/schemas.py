@@ -114,6 +114,25 @@ class EnvironmentRead(BaseModel):
     latest_deployment_status: str | None = None
 
 
+class DetachRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(max_length=64)  # typed by the person, as for destroying
+
+
+class DetachedRead(BaseModel):
+    """An environment that goes on without CloudPilot, and where its owner finds its parts."""
+
+    id: UUID
+    name: str
+    detached_at: datetime | None
+    kept: list[str]
+
+
+class AttachedRead(BaseModel):
+    id: UUID
+
+
 # ───────────────────────── variables ─────────────────────────
 class VariableWrite(BaseModel):
     name: str = Field(..., pattern=VARIABLE_NAME)

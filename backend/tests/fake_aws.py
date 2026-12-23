@@ -78,7 +78,7 @@ class FakeAWS:
         self.rollout = "COMPLETED"
         self.enforce_external_id = True
         self.bucket_ok = True
-        self.onboarding_version = "3"
+        self.onboarding_version = "4"
         self.fail: dict[str, str] = {}  # action -> error code
         self.unhealthy: set[str] = set()  # services whose new version never works
         self.services: dict[str, dict[str, Any]] = {}  # ECS
@@ -86,6 +86,7 @@ class FakeAWS:
         self.suspended: dict[str, bool] = {}  # scalable target -> whether scaling sleeps
         self.networks, self.network_quota = 1, 5
         self.said: list[tuple[float, str, str]] = []  # when, stream, text of a log line
+        self.costs: dict[tuple[str, str], float] = {}  # (day, value of our tag) -> dollars
         self.numbers: dict[str, list[tuple[datetime, float]]] = {}  # metric -> its points
 
     def service_named(self, name: str) -> dict[str, Any]:
@@ -210,6 +211,26 @@ class FakeClient:
 
     def _sts__get_caller_identity(self, aws: FakeAWS) -> dict[str, str]:
         return {"Account": ACCOUNT, "Arn": f"arn:aws:sts::{ACCOUNT}:assumed-role/cloudpilot/x"}
+
+    # ───────────── cost explorer
+    def _ce__get_cost_and_usage(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        assert self._region == "us-east-1"
+        period, [group] = kw["TimePeriod"], kw["GroupBy"]
+        days: dict[str, list[dict[str, Any]]] = {}
+        for (day, value), usd in aws.costs.items():
+            if period["Start"] <= day < period["End"]:
+                amount = {"Amount": str(usd), "Unit": "USD"}
+                key = f"{group['Key']}${value}"
+                days.setdefault(day, []).append(
+                    {"Keys": [key], "Metrics": {"UnblendedCost": amount}}
+                )
+        found = [
+            {"TimePeriod": {"Start": day}, "Groups": groups} for day, groups in sorted(days.items())
+        ]
+        # one day on each page
+        at = int(kw.get("NextPageToken", 0))
+        more = {"NextPageToken": str(at + 1)} if at + 1 < len(found) else {}
+        return {"ResultsByTime": found[at : at + 1], **more}
 
     # ───────────── s3
     def _s3__head_bucket(self, aws: FakeAWS, Bucket: str) -> None:

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Literal, get_args
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ServiceUnavailable
@@ -72,5 +72,6 @@ def require_on(db: Session, part: Part, team_id: UUID) -> None:
 
 
 def is_paused(db: Session, team_id: UUID) -> bool:
-    """Staff stopped new work of this team."""
-    return db.scalar(select(Team.paused_at).where(Team.id == team_id)) is not None
+    """New work of this team waits: staff stopped it, or an invoice is late."""
+    waits = or_(Team.paused_at.is_not(None), Team.unpaid_since.is_not(None))
+    return db.scalar(select(Team.id).where(Team.id == team_id, waits)) is not None

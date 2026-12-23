@@ -44,6 +44,7 @@
   "GET /guide",
   "GET /guide/{slug}",
   "GET /health/db",
+  "GET /invoices/{invoice_id}",
   "GET /knowledge/search",
   "GET /meta",
   "GET /network/egress-ip",
@@ -53,6 +54,7 @@
   "GET /projects/{project_id}/analyses",
   "GET /projects/{project_id}/architectures",
   "GET /projects/{project_id}/deployments",
+  "GET /projects/{project_id}/detached",
   "GET /projects/{project_id}/environment-sizes",
   "GET /projects/{project_id}/environments",
   "GET /projects/{project_id}/previews",
@@ -70,7 +72,9 @@
   "GET /teams/{team_id}/audit/export",
   "GET /teams/{team_id}/audit/verification",
   "GET /teams/{team_id}/aws-accounts",
+  "GET /teams/{team_id}/billing",
   "GET /teams/{team_id}/channels",
+  "GET /teams/{team_id}/closing",
   "GET /teams/{team_id}/exceptions",
   "GET /teams/{team_id}/invitations",
   "GET /teams/{team_id}/members",
@@ -106,9 +110,11 @@
   "POST /deployments/{deployment_id}/approve",
   "POST /deployments/{deployment_id}/cancel",
   "POST /deployments/{deployment_id}/promote",
+  "POST /environments/{environment_id}/attach",
   "POST /environments/{environment_id}/awake",
   "POST /environments/{environment_id}/deliveries",
   "POST /environments/{environment_id}/destroy",
+  "POST /environments/{environment_id}/detach",
   "POST /environments/{environment_id}/domain",
   "POST /environments/{environment_id}/end",
   "POST /environments/{environment_id}/estimate",
@@ -120,6 +126,7 @@
   "POST /environments/{environment_id}/rollback",
   "POST /invitations/accept",
   "POST /invitations/preview",
+  "POST /invoices/{invoice_id}/pay",
   "POST /pipelines/sign-in",
   "POST /projects/{project_id}/archive",
   "POST /projects/{project_id}/deployments",
@@ -131,6 +138,7 @@
   "POST /teams",
   "POST /teams/{team_id}/aws-accounts",
   "POST /teams/{team_id}/channels",
+  "POST /teams/{team_id}/close",
   "POST /teams/{team_id}/exceptions",
   "POST /teams/{team_id}/invitations",
   "POST /teams/{team_id}/projects",
@@ -139,11 +147,16 @@
   "POST /teams/{team_id}/tokens",
   "POST /webhooks/aws-alarms",
   "POST /webhooks/github",
+  "POST /webhooks/payments/{name}",
+  "PUT /aws-accounts/{account_id}/costs",
   "PUT /environments/{environment_id}/delivery",
   "PUT /environments/{environment_id}/hours",
   "PUT /environments/{environment_id}/previews",
   "PUT /environments/{environment_id}/variables",
-  "PUT /repositories/{repo_id}/deployment-branch"
+  "PUT /repositories/{repo_id}/deployment-branch",
+  "PUT /teams/{team_id}/billing/details",
+  "PUT /teams/{team_id}/billing/limits",
+  "PUT /teams/{team_id}/plan"
  ],
  "schemas": {
   "AWSAccountConnectRequest": {
@@ -375,6 +388,9 @@
   "Asked": {
    "questions": false
   },
+  "AttachedRead": {
+   "id": false
+  },
   "Attention": {
    "deployment_id": true,
    "environment": false,
@@ -413,12 +429,39 @@
   "AwakeRequest": {
    "hours": false
   },
+  "BillingDetails": {
+   "address": true,
+   "name": true,
+   "phone": true,
+   "tax_id": true
+  },
+  "BillingRead": {
+   "accounts": false,
+   "credit": false,
+   "details": false,
+   "enabled": false,
+   "invoices": false,
+   "limits": false,
+   "may_change": false,
+   "month": true,
+   "plan": true,
+   "plan_name": true,
+   "plans": false,
+   "runs": false,
+   "spend": false,
+   "unpaid_since": true
+  },
   "BranchRead": {
    "id": false,
    "is_default": false,
    "is_deployment_branch": false,
    "name": false,
    "repository_id": false
+  },
+  "Buyer": {
+   "address": true,
+   "name": false,
+   "tax_id": true
   },
   "CacheSettings": {
    "node_type": false,
@@ -461,6 +504,16 @@
    "available": false,
    "channels": false
   },
+  "Closed": {
+   "closed": false,
+   "invoice_id": true
+  },
+  "ClosingRead": {
+   "aws_accounts": false,
+   "open_invoices": false,
+   "servers": false,
+   "still_there": false
+  },
   "CommitRead": {
    "author_name": true,
    "branch_id": false,
@@ -469,6 +522,13 @@
    "message": false,
    "repository_id": false,
    "sha": false
+  },
+  "CostAccount": {
+   "aws_account_id": false,
+   "costs_error": true,
+   "costs_read_at": true,
+   "id": false,
+   "reads_costs": false
   },
   "Criterion": {
    "id": false,
@@ -642,6 +702,15 @@
   },
   "DestroyRequest": {
    "confirm": false
+  },
+  "DetachRequest": {
+   "name": false
+  },
+  "DetachedRead": {
+   "detached_at": true,
+   "id": false,
+   "kept": false,
+   "name": false
   },
   "DevLoginRequest": {
    "github_user_id": false
@@ -885,6 +954,43 @@
    "id": false,
    "role": false
   },
+  "InvoiceRead": {
+   "bank_details": true,
+   "buyer": false,
+   "can_pay_online": false,
+   "credit": false,
+   "currency": false,
+   "due_at": false,
+   "id": false,
+   "issued_at": false,
+   "lines": false,
+   "name": false,
+   "paid_at": true,
+   "payments": false,
+   "period_end": false,
+   "period_start": false,
+   "plan_name": false,
+   "seller": false,
+   "status": false,
+   "subtotal": false,
+   "tax": false,
+   "tax_percent": false,
+   "team_id": false,
+   "total": false,
+   "void_reason": true
+  },
+  "InvoiceSummary": {
+   "currency": false,
+   "due_at": false,
+   "id": false,
+   "issued_at": false,
+   "name": false,
+   "paid_at": true,
+   "period_end": false,
+   "period_start": false,
+   "status": false,
+   "total": false
+  },
   "JoinRequest": {
    "facts": false,
    "public_key": false,
@@ -903,6 +1009,14 @@
   "LeftOut": {
    "name": false,
    "reason": false
+  },
+  "LineRead": {
+   "amount": false,
+   "how": false,
+   "kind": false,
+   "project": true,
+   "project_id": true,
+   "text": false
   },
   "Listener": {
    "port": false,
@@ -934,6 +1048,13 @@
   },
   "MetricsRequest": {
    "hours": false
+  },
+  "MonthRead": {
+   "currency": false,
+   "first": false,
+   "last": false,
+   "lines": false,
+   "total": false
   },
   "Next": {
    "order": true,
@@ -999,6 +1120,17 @@
    "text": false,
    "title": false
   },
+  "PaymentPage": {
+   "url": false
+  },
+  "PaymentRead": {
+   "amount": false,
+   "created_at": false,
+   "provider": false,
+   "refunded": false,
+   "settled_at": true,
+   "status": false
+  },
   "PipelineRepository": {
    "default_branch": false,
    "id": false,
@@ -1018,6 +1150,24 @@
    "reference": false,
    "repositories": false,
    "trusts": false
+  },
+  "PlanChoice": {
+   "price_version_id": false
+  },
+  "PlanLimits": {
+   "max_environments": true,
+   "max_projects": true,
+   "production": false
+  },
+  "PlanOffer": {
+   "a_month_like_today": true,
+   "code": false,
+   "currency": false,
+   "current": false,
+   "limits": false,
+   "name": false,
+   "price_version_id": false,
+   "prices": false
   },
   "PreviewRead": {
    "copy_of": false,
@@ -1047,6 +1197,17 @@
    "previews": false,
    "repository": true,
    "rule": false
+  },
+  "PricesRead": {
+   "ai_run": false,
+   "ai_runs_included": false,
+   "aws_share": false,
+   "aws_share_limit": true,
+   "environment": false,
+   "environments_included": false,
+   "project": false,
+   "projects_at_least": false,
+   "server": false
   },
   "ProjectCreate": {
    "description": true,
@@ -1103,6 +1264,9 @@
    "status": false,
    "steps": false,
    "thread_id": false
+  },
+  "ReadCosts": {
+   "on": false
   },
   "Reading": {
    "id": true,
@@ -1170,6 +1334,10 @@
    "by": false,
    "commit_sha": false,
    "deployment_id": false
+  },
+  "RunsRead": {
+   "included": true,
+   "made": false
   },
   "Score": {
    "criterion": false,
@@ -1242,21 +1410,36 @@
   "SlackStart": {
    "url": false
   },
+  "SpendRead": {
+   "expected": false,
+   "so_far": false
+  },
+  "SpendingLimits-Input": {
+   "budget_stops": false,
+   "budget_usd": true,
+   "extra_ai_runs": false
+  },
+  "SpendingLimits-Output": {
+   "budget_stops": false,
+   "budget_usd": true,
+   "extra_ai_runs": false
+  },
   "State": {
    "apps": false,
    "server": false
-  },
-  "StepRead": {
-   "failed": false,
-   "kind": false,
-   "number": false,
-   "text": false
   },
   "StepReport": {
    "log": false,
    "message": true,
    "status": false,
    "step": false
+  },
+  "StillThere": {
+   "environment": false,
+   "environment_id": false,
+   "moving": false,
+   "project": false,
+   "project_id": false
   },
   "SuggestedChange": {
    "after": false,
@@ -1292,6 +1475,9 @@
    "target_id": true,
    "target_name": true,
    "target_type": false
+  },
+  "TeamClose": {
+   "name": false
   },
   "TeamCreate": {
    "name": false
@@ -1441,6 +1627,16 @@
    "monthly_data_growth_gb": false,
    "peak_to_avg_ratio": false,
    "region": false
+  },
+  "app__modules__assistant__schemas__StepRead": {
+   "failed": false,
+   "kind": false,
+   "number": false,
+   "text": false
+  },
+  "app__modules__billing__schemas__StepRead": {
+   "percent": false,
+   "up_to_usd": true
   }
  }
 }

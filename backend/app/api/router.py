@@ -8,6 +8,7 @@ from app.modules.assistant.router import router as assistant_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.aws_accounts.router import router as aws_accounts_router
+from app.modules.billing.router import router as billing_router
 from app.modules.delivery.router import router as delivery_router
 from app.modules.deployments.router import router as deployments_router
 from app.modules.environments.router import router as environments_router
@@ -41,6 +42,7 @@ api_router.include_router(environments_router)
 api_router.include_router(pipelines_router)
 api_router.include_router(previews_router)
 api_router.include_router(hours_router)
+api_router.include_router(billing_router)
 api_router.include_router(deployments_router)
 api_router.include_router(observe_router)
 api_router.include_router(alerts_router)

@@ -194,7 +194,7 @@ def test_the_release_step_prepares_an_empty_database(
         assert wait.is_current(connect_to(new_database))
         with connect_to(url).connect() as connection:
             plans = connection.scalars(text("SELECT code FROM plans ORDER BY code")).all()
-            assert plans == ["FREE", "STANDARD"]
+            assert plans == ["AGENCY", "FREE", "PRO"]
         with connect_to(url).connect() as connection, pytest.raises(ProgrammingError):
             connection.execute(text("SELECT * FROM environment_variables"))
         with pytest.raises(OperationalError):

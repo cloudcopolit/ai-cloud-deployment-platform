@@ -30,6 +30,8 @@ from app.models import (
     TeamMember,
     User,
 )
+from app.modules.billing import runs
+from app.modules.teams.limits import OVERRIDES
 from app.ops import work
 from app.ops.permissions import require
 from app.ops.record import record
@@ -45,8 +47,6 @@ from app.ops.schemas import (
     WorkRow,
 )
 
-# the limits that the product asks for; anything else would be a number without an effect
-LIMITS = ("max_projects", "max_team_members")
 LOOK_IS_NOTED_FOR = timedelta(hours=1)
 
 
@@ -178,25 +178,38 @@ def _limits(db: Session, team_id: uuid.UUID, plan: Plan | None) -> list[Customer
             )
         )
     }
+    by_project = (
+        select(func.count().label("n"))
+        .select_from(Environment)
+        .join(Project, Project.id == Environment.project_id)
+        .where(
+            Project.team_id == team_id,
+            Environment.archived_at.is_(None),
+            Environment.preview_of_id.is_(None),
+        )
+        .group_by(Environment.project_id)
+        .subquery()
+    )
     used = {
         "max_projects": db.scalar(
             select(func.count())
             .select_from(Project)
             .where(Project.team_id == team_id, Project.status == "ACTIVE")
         ),
-        "max_team_members": db.scalar(
-            select(func.count()).select_from(TeamMember).where(TeamMember.team_id == team_id)
-        ),
+        "max_environments": db.scalar(select(func.max(by_project.c.n))) or 0,
+        "ai_runs": runs.this_month(db, team_id),
     }
+    planned = dict(plan.limits or {}) if plan else {}
+    planned["ai_runs"] = runs.of_the_plan(db, team_id)
     return [
         CustomerLimit(
             key=key,
-            plan=(plan.limits or {}).get(key) if plan else None,
+            plan=planned.get(key),
             override=overrides[key].value if key in overrides else None,
             until=overrides[key].until if key in overrides else None,
             used=used[key],
         )
-        for key in LIMITS
+        for key in OVERRIDES
     ]
 
 
@@ -343,8 +356,8 @@ def _end_override(db: Session, team_id: uuid.UUID, key: str) -> bool:
 def set_limit(db: Session, staff: StaffUser, team_id: uuid.UUID, data: LimitSet) -> None:
     require(staff, "limits")
     team = _team(db, team_id, lock=True)
-    if data.key not in LIMITS:
-        raise BadRequest("There is no such limit.", details={"known": list(LIMITS)})
+    if data.key not in OVERRIDES:
+        raise BadRequest("There is no such limit.", details={"known": list(OVERRIDES)})
     _end_override(db, team.id, data.key)
     until = _now() + timedelta(days=data.days)
     db.add(

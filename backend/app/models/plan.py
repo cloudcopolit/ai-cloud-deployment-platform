@@ -10,7 +10,7 @@ from app.models.type import UUIDPrimaryKeyMixin
 
 
 class Plan(UUIDPrimaryKeyMixin, Base):
-    """Catalog of subscription plans (FREE, STANDARD)."""
+    """The plans (FREE, PRO, AGENCY) and their limits; what they cost is in price_versions."""
 
     __tablename__ = "plans"
     __table_args__ = (

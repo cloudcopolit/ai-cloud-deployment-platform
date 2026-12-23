@@ -1,11 +1,11 @@
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.models import Plan, Project, Subscription, Team, TeamMember, User
+from app.modules.billing.catalog import seed_plans
 
 
 def get_or_create(db: Session, model, lookup: dict, defaults: dict | None = None):
@@ -19,31 +19,7 @@ def get_or_create(db: Session, model, lookup: dict, defaults: dict | None = None
 
 
 def seed_reference_data(db: Session) -> dict[str, Plan]:
-    free = get_or_create(
-        db,
-        Plan,
-        {"code": "FREE"},
-        {
-            "name": "Free",
-            "monthly_price": Decimal("0.00"),
-            "limits": {"max_projects": 1, "max_team_members": 3, "max_deployments_per_month": 10},
-        },
-    )
-    standard = get_or_create(
-        db,
-        Plan,
-        {"code": "STANDARD"},
-        {
-            "name": "Standard",
-            "monthly_price": Decimal("29.00"),
-            "limits": {
-                "max_projects": 10,
-                "max_team_members": 10,
-                "max_deployments_per_month": 200,
-            },
-        },
-    )
-    return {"FREE": free, "STANDARD": standard}
+    return seed_plans(db)
 
 
 def seed_dev_data(db: Session, plans: dict[str, Plan]) -> None:
@@ -80,6 +56,7 @@ def seed_dev_data(db: Session, plans: dict[str, Plan]) -> None:
             "current_period_end": now + timedelta(days=30),
         },
     )
+    seed_plans(db)  # gives this subscription its prices
 
     get_or_create(
         db,

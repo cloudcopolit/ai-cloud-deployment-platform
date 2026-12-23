@@ -11,19 +11,26 @@ from app.core.config import settings
 from app.core.dependencies import DbSession
 from app.core.ratelimit import client_ip
 from app.core.switches import Part
-from app.ops import customers, github_org, platform, staff, switches, work
+from app.ops import billing, changes, customers, github_org, platform, staff, switches, work
 from app.ops.schemas import (
     AiRead,
+    BillingOverview,
     ChangeRead,
+    CreditGive,
+    CustomerBilling,
     CustomerPage,
     CustomerRead,
     Decision,
     LimitSet,
     LogCheck,
     Me,
+    MoreTime,
     Outcome,
     Overview,
+    PricesPropose,
+    PriceVersionRead,
     Reasoned,
+    RefundAsk,
     ServerRow,
     StaffAdd,
     StaffChangeRole,
@@ -31,6 +38,7 @@ from app.ops.schemas import (
     StaffRead,
     SwitchRead,
     SwitchSet,
+    TransferNote,
     WorkKind,
     WorkRead,
     WorkRow,
@@ -192,6 +200,54 @@ def retry_work(kind: WorkKind, work_id: UUID, data: Reasoned, db: DbSession, per
     work.retry(db, person, kind, work_id, data.reason)
 
 
+# ───────────────────────── billing ─────────────────────────
+@router.get("/billing", tags=["billing"])
+def billing_overview(db: DbSession, person: Staff) -> BillingOverview:
+    return billing.overview(db, person)
+
+
+@router.get("/customers/{team_id}/billing", tags=["billing"])
+def customer_billing(team_id: UUID, db: DbSession, person: Staff) -> CustomerBilling:
+    return billing.of_customer(db, person, team_id)
+
+
+@router.post("/customers/{team_id}/credit", tags=["billing"])
+def give_credit(team_id: UUID, data: CreditGive, db: DbSession, person: Staff) -> Outcome:
+    return billing.give_credit(db, person, team_id, data)
+
+
+@router.post("/payments/{payment_id}/refund", tags=["billing"])
+def ask_refund(payment_id: UUID, data: RefundAsk, db: DbSession, person: Staff) -> Outcome:
+    return billing.ask_refund(db, person, payment_id, data)
+
+
+@router.post("/invoices/{invoice_id}/transfer", tags=["billing"])
+def note_transfer(invoice_id: UUID, data: TransferNote, db: DbSession, person: Staff) -> Outcome:
+    return billing.note_transfer(db, person, invoice_id, data)
+
+
+@router.post("/invoices/{invoice_id}/take-back", tags=["billing"])
+def take_back(invoice_id: UUID, data: Reasoned, db: DbSession, person: Staff) -> Outcome:
+    return billing.take_back(db, person, invoice_id, data.reason)
+
+
+@router.post(
+    "/invoices/{invoice_id}/more-time", status_code=status.HTTP_204_NO_CONTENT, tags=["billing"]
+)
+def more_time(invoice_id: UUID, data: MoreTime, db: DbSession, person: Staff) -> None:
+    billing.more_time(db, person, invoice_id, data)
+
+
+@router.get("/prices", tags=["billing"])
+def list_prices(db: DbSession, person: Staff) -> list[PriceVersionRead]:
+    return billing.list_prices(db, person)
+
+
+@router.post("/prices", tags=["billing"])
+def propose_prices(data: PricesPropose, db: DbSession, person: Staff) -> Outcome:
+    return billing.propose_prices(db, person, data)
+
+
 # ───────────────────────── staff ─────────────────────────
 @router.get("/staff", tags=["staff"])
 def list_staff(db: DbSession, person: Staff) -> list[StaffRead]:
@@ -217,14 +273,14 @@ def remove_staff(
 
 @router.get("/changes", tags=["staff"])
 def list_changes(db: DbSession, person: Staff) -> list[ChangeRead]:
-    return staff.list_changes(db, person)
+    return changes.list_changes(db, person)
 
 
 @router.post(
     "/changes/{change_id}/decision", status_code=status.HTTP_204_NO_CONTENT, tags=["staff"]
 )
 def decide(change_id: UUID, data: Decision, db: DbSession, person: Staff) -> None:
-    staff.decide(db, person, change_id, data.agree)
+    changes.decide(db, person, change_id, data.agree)
 
 
 @router.get("/log", tags=["staff"])

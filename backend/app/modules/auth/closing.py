@@ -16,21 +16,17 @@ from app.core.errors import Conflict
 from app.deploy.live import live_deployments
 from app.models import (
     ApiToken,
-    AWSAccount,
     Deployment,
     Project,
     RoleOverride,
-    Server,
     Team,
-    TeamInvitation,
     TeamMember,
     User,
 )
 from app.models.deployment import IN_PROGRESS
 from app.modules.assistant import service as assistant
 from app.modules.auth import sessions
-
-NOBODY_LEFT = "Everybody has left this team."
+from app.modules.teams import closing
 
 
 def close_account(db: Session, user: User, request: Request | None = None) -> None:
@@ -63,7 +59,7 @@ def close_account(db: Session, user: User, request: Request | None = None) -> No
         )
         db.delete(member)
         if team.id in alone:
-            _close_team(db, team, now)
+            closing.close_down(db, team, now)
     db.execute(
         update(ApiToken)
         .where(ApiToken.user_id == user.id, ApiToken.revoked_at.is_(None))
@@ -106,26 +102,11 @@ def _keeps(db: Session, member: TeamMember, team: Team, *, alone: bool) -> str |
     if running or moving:
         return (
             f"{team.name} still has applications that run or are being deployed. "
-            "Destroy them first: nobody else could do it for you."
+            "Destroy or detach them first: nobody else could do it for you."
+        )
+    if closing.owes(db, team.id):
+        return (
+            f"{team.name} has a plan that costs something. Close the team first, on its page: "
+            "there may be a last invoice."
         )
     return None
-
-
-def _close_team(db: Session, team: Team, now: datetime) -> None:
-    """Nobody is left who could work with it, so nothing of it may work either."""
-    team.paused_at, team.paused_reason = now, NOBODY_LEFT
-    tell.stop_telling(db, team_id=team.id)
-    db.execute(update(Project).where(Project.team_id == team.id).values(status="ARCHIVED"))
-    db.execute(
-        update(AWSAccount).where(AWSAccount.team_id == team.id).values(status="DISCONNECTED")
-    )
-    db.execute(
-        update(Server)
-        .where(Server.team_id == team.id, Server.status != "REVOKED")
-        .values(status="REVOKED", revoked_at=now, join_token_hash=None, join_expires_at=None)
-    )
-    db.execute(
-        update(TeamInvitation)
-        .where(TeamInvitation.team_id == team.id, TeamInvitation.accepted_at.is_(None))
-        .values(revoked_at=now)
-    )

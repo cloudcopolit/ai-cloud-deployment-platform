@@ -20,7 +20,16 @@ from app.db.session import SessionLocal
 from app.deploy import jobs as deploy_jobs
 from app.deploy.runner import keep_alive
 from app.integrations.github_app import GitHubClient, get_github_client
-from app.jobs import assistant, delivery, deployments, housekeeping, previews, watch, watcher
+from app.jobs import (
+    assistant,
+    billing,
+    delivery,
+    deployments,
+    housekeeping,
+    previews,
+    watch,
+    watcher,
+)
 from app.jobs.queue import claim_next, sweep
 from app.jobs.runner import execute
 from app.knowledge.store import embed_missing
@@ -78,11 +87,27 @@ def _embed_knowledge() -> None:
         logger.warning("knowledge_not_embedded", extra={"context": {"reason": exc.message}})
 
 
+def _keep_books() -> None:
+    try:
+        with SessionLocal() as db:
+            billing.keep_books(db)
+    except Exception:  # in an hour, from what is there
+        logger.exception("billing_crashed")
+
+
+def _give_back() -> None:
+    try:
+        with SessionLocal() as db:
+            billing.give_back(db)
+    except Exception:
+        logger.exception("refunds_crashed")
+
+
 def run(stop: threading.Event, *, once: bool = False) -> int:
     """Main loop. With once=True, processes at most one job (used by tests). Returns jobs run."""
     me = worker_id()
     github = get_github_client()
-    last_sweep = last_tidied = float("-inf")
+    last_sweep = last_tidied = last_books = float("-inf")
     processed = 0
     logger.info("worker_started", extra={"context": {"worker_id": me}})
     while not stop.is_set():
@@ -97,11 +122,15 @@ def run(stop: threading.Event, *, once: bool = False) -> int:
             _embed_knowledge()
             with SessionLocal() as db:
                 watch.tell(db)
+            _give_back()
             last_sweep = time.monotonic()
         if time.monotonic() - last_tidied >= housekeeping.EVERY_S:
             with SessionLocal() as db:
                 logger.info("tidied", extra={"context": housekeeping.tidy(db)})
             last_tidied = time.monotonic()
+        if time.monotonic() - last_books >= billing.EVERY_S:
+            _keep_books()
+            last_books = time.monotonic()
         if _run_deployment_step(me, github):
             processed += 1
             if once:

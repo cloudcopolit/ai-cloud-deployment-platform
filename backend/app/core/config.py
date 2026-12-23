@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -105,6 +106,22 @@ class Settings(BaseSettings):
     mail_from: str | None = None  # "CloudPilot <alerts@example.com>"
     slack_client_id: str | None = None
     slack_client_secret: str | None = None
+
+    # Billing (ADR-071, ADR-072). Off: no plan can be chosen, no invoice is written, and nobody is
+    # stopped by the limits that only make sense when there is a plan with more.
+    billing_enabled: bool = False
+    billing_seller: str = ""  # who writes the invoices: name, address, tax number
+    billing_tax_percent: Decimal = Field(Decimal(0), ge=0, le=100)
+    billing_bank_details: str = ""  # shown on open invoices; empty: no bank transfers
+    # what one person of the staff may give back or give away alone, in dollars
+    billing_alone_up_to_usd: Decimal = Field(Decimal(100), ge=0)
+    # The payment page (Paymob). Needed by the API, and the secret key by the worker for refunds.
+    paymob_url: str = "https://accept.paymob.com"  # it differs per country
+    paymob_public_key: str | None = None
+    paymob_secret_key: str | None = None
+    paymob_hmac_secret: str | None = None
+    paymob_integrations: str = ""  # ids of the ways to pay, comma-separated
+    paymob_currency: str = "EGP"  # of these integrations; only invoices in it are paid there
 
     # Rate limits (ADR-031)
     rate_limit_enabled: bool = True

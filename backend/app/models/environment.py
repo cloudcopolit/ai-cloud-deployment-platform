@@ -107,6 +107,8 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # put away although it runs: from then on its owner looks after it without CloudPilot
+    detached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class EnvironmentVariable(UUIDPrimaryKeyMixin, TimestampMixin, Base):

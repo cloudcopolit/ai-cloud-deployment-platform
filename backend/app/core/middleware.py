@@ -15,7 +15,8 @@ MAX_BODY_BYTES = 2_000_000  # the largest honest request is a report of an agent
 CSRF_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # Server-to-server endpoints authenticated by a signature instead of a cookie.
 ORIGIN_EXEMPT_PATHS = {"/webhooks/github", "/webhooks/aws-alarms", "/pipelines/sign-in"}
-ORIGIN_EXEMPT_PREFIX = "/agent/v1/"
+# they prove who they are with a key or a signature of their own
+ORIGIN_EXEMPT_PREFIXES = ("/agent/v1/", "/webhooks/payments/")
 
 
 def _origin_from_url(candidate: str | None) -> str | None:
@@ -66,7 +67,7 @@ class OriginSecurityMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        exempt = path in ORIGIN_EXEMPT_PATHS or path.startswith(ORIGIN_EXEMPT_PREFIX)
+        exempt = path in ORIGIN_EXEMPT_PATHS or path.startswith(ORIGIN_EXEMPT_PREFIXES)
         signed = exempt and self._only_origin is None
         if request.method in CSRF_METHODS and not signed:
             if self._only_origin is None and _has_a_key_of_ours(

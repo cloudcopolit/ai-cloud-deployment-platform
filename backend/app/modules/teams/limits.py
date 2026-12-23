@@ -1,14 +1,19 @@
-"""What a team's plan allows."""
+"""What a team's plan allows. A limit stops something new; what exists goes on as it is, also after
+the plan changed (ADR-071)."""
 
 from datetime import UTC, datetime
 from uuid import UUID
 
 from cloudpilot_ai.words import counted
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.errors import QuotaExceeded
-from app.models import LimitOverride, Plan, Subscription
+from app.models import Environment, LimitOverride, Plan, Subscription
+
+# what staff can change for one team, for a while; "ai_runs" is app.modules.billing.runs'
+OVERRIDES = ("max_projects", "max_environments", "ai_runs")
 
 
 def plan_of(db: Session, team_id: UUID) -> Plan | None:
@@ -45,3 +50,24 @@ def check_limit(db: Session, team_id: UUID, limit: str, current: int, noun: str)
             f"The plan {plan.name} holds {counted(most, noun)}, and there is no room for one more.",
             details={"limit": most, "current": current},
         )
+
+
+def check_environment(db: Session, team_id: UUID, project_id: UUID, size: str) -> None:
+    """One more environment, unless nobody can choose a plan with more yet."""
+    if not settings.billing_enabled:
+        return
+    plan = plan_of(db, team_id)
+    if plan is not None and size == "production" and plan.limits.get("production") is False:
+        raise QuotaExceeded(
+            f"The plan {plan.name} has no production environment. Make it a staging environment, "
+            "or choose another plan.",
+            details={"limit": "production"},
+        )
+    there = db.scalar(
+        select(func.count()).where(
+            Environment.project_id == project_id,
+            Environment.archived_at.is_(None),
+            Environment.preview_of_id.is_(None),
+        )
+    )
+    check_limit(db, team_id, "max_environments", there or 0, "environment of a project")

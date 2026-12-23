@@ -12,6 +12,17 @@ from app.models.architecture import Architecture, ArchitectureVersion  # noqa: F
 from app.models.assistant import AssistantNote, AssistantQuestion  # noqa: F401
 from app.models.audit import AuditLog, RateLimitBucket  # noqa: F401
 from app.models.aws_account import AWSAccount  # noqa: F401
+from app.models.billing import (  # noqa: F401
+    BillingAccount,
+    Credit,
+    Invoice,
+    InvoiceLine,
+    Payment,
+    PaymentEvent,
+    PriceVersion,
+    Refund,
+    UsageDay,
+)
 from app.models.branch import Branch  # noqa: F401
 from app.models.commit import Commit  # noqa: F401
 from app.models.delivery import Delivery  # noqa: F401

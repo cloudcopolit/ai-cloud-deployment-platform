@@ -10,6 +10,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -48,3 +49,7 @@ class AWSAccount(UUIDPrimaryKeyMixin, Base):
     verification_message: Mapped[str | None] = mapped_column(Text)
     # version of the onboarding stack found in the customer's account at the last verification
     onboarding_version: Mapped[int | None] = mapped_column(Integer)
+    # read once a day what our resources really cost there; every read costs the customer a cent
+    reads_costs: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    costs_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    costs_error: Mapped[str | None] = mapped_column(String(300))  # why it did not work

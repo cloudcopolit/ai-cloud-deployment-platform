@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.permissions import TeamRole
+from app.modules.billing.schemas import InvoiceSummary
 
 GITHUB_LOGIN = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"
 EMAIL = r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$"
@@ -139,3 +140,33 @@ class InvitationPreview(BaseModel):
 
 class JoinedTeam(BaseModel):
     team_id: UUID
+
+
+# ───────────────────────── the end ─────────────────────────
+class StillThere(BaseModel):
+    """An environment that has to be destroyed or detached before the team can end."""
+
+    project_id: UUID
+    project: str
+    environment_id: UUID
+    environment: str
+    moving: bool  # a deployment is on its way
+
+
+class ClosingRead(BaseModel):
+    still_there: list[StillThere]
+    open_invoices: list[InvoiceSummary]
+    servers: list[str]
+    aws_accounts: list[str]
+
+
+class TeamClose(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(max_length=255)  # typed by the person
+
+
+class Closed(BaseModel):
+    closed: bool
+    # the last invoice, to be paid first
+    invoice_id: UUID | None = None

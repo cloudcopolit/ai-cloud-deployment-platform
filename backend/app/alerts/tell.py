@@ -20,6 +20,10 @@ _TOPIC: dict[str, Topic] = {
     "APPROVAL_NEEDED": "approvals",
     "DEPLOYMENT_FAILED": "failures",
     "DEPLOYMENT_DONE": "releases",
+    "INVOICE_READY": "billing",
+    "INVOICE_DUE": "billing",
+    "INVOICE_LATE": "billing",
+    "BUDGET": "billing",
 }
 
 
@@ -58,6 +62,22 @@ def _tell(
                 channel_id=channel.id, environment_id=environment.id, event=event, message=message
             )
         )
+
+
+def about_team(db: Session, team_id: uuid.UUID, event: str, message: dict[str, str]) -> None:
+    """Something that concerns the team and no single environment. The caller commits."""
+    channels = db.scalars(
+        select(NotificationChannel).where(
+            NotificationChannel.team_id == team_id,
+            NotificationChannel.removed_at.is_(None),
+            NotificationChannel.project_id.is_(None),
+            NotificationChannel.topics.contains([_TOPIC[event]]),
+            # those who may pay get a mail anyway, and nobody else reads about money by mail
+            NotificationChannel.kind != "EMAIL",
+        )
+    )
+    for channel in channels:
+        db.add(Notification(channel_id=channel.id, event=event, message=message))
 
 
 def alert(db: Session, environment: Environment, event: str, text: str) -> None:

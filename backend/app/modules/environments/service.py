@@ -58,6 +58,7 @@ from app.modules.environments.settings import (
 )
 from app.modules.environments.variables import delete_secrets, newest_report
 from app.modules.previews.schemas import PullRequest
+from app.modules.teams.limits import check_environment
 from app.servers.checks import CACHE_MB, DATABASE_MB
 
 # ───────────────────────── access ─────────────────────────
@@ -260,6 +261,7 @@ def create_environment(
     request: Request | None = None,
 ) -> EnvironmentRead:
     project = get_project_for_user(db, user, project_id, "environments")
+    check_environment(db, project.team_id, project.id, data.size)
     environment = Environment(
         id=uuid.uuid4(),
         project_id=project.id,
@@ -274,7 +276,9 @@ def create_environment(
         db.flush()
     except IntegrityError:
         db.rollback()
-        raise Conflict(f"This project already has an environment named {data.name}.") from None
+        raise Conflict(
+            f"This project already has an environment named {data.name}, or detached one."
+        ) from None
     place.move(
         db, environment, project, aws_account_id=data.aws_account_id, server_id=data.server_id
     )
@@ -345,10 +349,10 @@ def archive_environment(
     db.commit()
 
 
-def put_away(db: Session, environment: Environment) -> None:
-    """Its history stays, and its name is free. The caller checked that nothing is left of it, and
-    commits."""
+def put_away(db: Session, environment: Environment, *, name: str | None = None) -> None:
+    """Its history stays, and its name is free unless it keeps it. The caller checked that nothing
+    of it needs us any more, and commits."""
     site_checks.follow(db, environment, False)
     alert_state.close_all(db, environment.id)
     environment.archived_at = datetime.now(UTC)
-    environment.name = f"{environment.name[:11]}-{environment.id.hex[:8]}"
+    environment.name = name or f"{environment.name[:11]}-{environment.id.hex[:8]}"
