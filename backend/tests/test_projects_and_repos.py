@@ -6,9 +6,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
-from app.core.security import ACCESS_COOKIE, create_access_token
+from app.core.security import ACCESS_COOKIE
 from app.models import Plan, Repository, Subscription, Team, TeamMember, User
-from tests.factories import headers_for, make_project, make_team, make_user
+from tests.factories import headers_for, make_project, make_team, make_user, session_key
 
 FRONTEND = "http://localhost:3000"
 
@@ -65,8 +65,7 @@ def setup_team(db_session: Session, owner_user: User, member_user: User) -> Team
 
 
 def auth_client(client: TestClient, user: User) -> TestClient:
-    token = create_access_token(user.id)
-    client.cookies.set(ACCESS_COOKIE, token)
+    client.cookies.set(ACCESS_COOKIE, session_key(user))
     return client
 
 

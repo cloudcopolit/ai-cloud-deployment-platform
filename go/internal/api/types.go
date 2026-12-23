@@ -80,6 +80,7 @@ type Deployment struct {
 	Plan         *struct {
 		Add       int               `json:"add"`
 		Change    int               `json:"change"`
+		Replace   int               `json:"replace"`
 		Destroy   int               `json:"destroy"`
 		Resources []PlannedResource `json:"resources"`
 	} `json:"plan_summary"`
@@ -117,6 +118,36 @@ type NewVariable struct {
 	Name  string `json:"name"`
 	Kind  string `json:"kind"`
 	Value string `json:"value"`
+}
+
+// LogLine is one line an application wrote.
+type LogLine struct {
+	At      time.Time `json:"at"`
+	Service string    `json:"service"`
+	Copy    string    `json:"copy_id"`
+	Text    string    `json:"text"`
+}
+
+type Logs struct {
+	Lines []LogLine `json:"lines"`
+	More  bool      `json:"more"`
+}
+
+// Reading is what an application said. A server is asked with its next call: until then the
+// answer is WAITING and is collected under its ID.
+type Reading struct {
+	State   string  `json:"state"`
+	ID      *string `json:"id"`
+	Logs    *Logs   `json:"logs"`
+	Message *string `json:"message"`
+}
+
+// LogsRequest says which lines. What is empty is left to CloudPilot.
+type LogsRequest struct {
+	Service string     `json:"service,omitempty"`
+	Since   *time.Time `json:"since,omitempty"`
+	Search  string     `json:"search,omitempty"`
+	Limit   int        `json:"limit,omitempty"`
 }
 
 func read[T any](ctx context.Context, c *Client, path string) (T, error) {
@@ -210,4 +241,13 @@ func (c *Client) Variables(ctx context.Context, environment string) (Variables, 
 func (c *Client) ChangeVariables(ctx context.Context, environment string, set []NewVariable, remove []string) (Variables, error) {
 	body := map[string]any{"set": append([]NewVariable{}, set...), "remove": append([]string{}, remove...)}
 	return send[Variables](ctx, c, http.MethodPut, "/environments/"+environment+"/variables", body)
+}
+
+func (c *Client) Logs(ctx context.Context, environment string, wanted LogsRequest) (Reading, error) {
+	return send[Reading](ctx, c, http.MethodPost, "/environments/"+environment+"/logs", wanted)
+}
+
+// Collect reads the answer of a server, once it is there.
+func (c *Client) Collect(ctx context.Context, reading string) (Reading, error) {
+	return read[Reading](ctx, c, "/readings/"+reading)
 }

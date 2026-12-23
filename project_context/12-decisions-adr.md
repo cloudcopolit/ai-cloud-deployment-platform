@@ -162,7 +162,7 @@
 1. `cloudpilot_ai.llm.MultiProviderGateway` tries providers in `LLM_PROVIDER_PRIORITY` order and falls through on auth/rate-limit/timeout/outage/refusal. Anthropic uses the official `anthropic` SDK (`models.list()` filtered to structured-output-capable models, `messages.parse` with a Pydantic schema); OpenAI and xAI use their OpenAI-compatible REST API (`/models`, `/chat/completions` JSON mode); Gemini its REST API (`models`, `generateContent` with a JSON mime type).
 2. Models are discovered from each provider's list-models endpoint; a preference policy picks one (Anthropic: newest Opus, then Sonnet; OpenAI/xAI: newest general chat model; Gemini: highest stable Pro). `LLM_MODEL_<PROVIDER>` may pin one, honored only if listed.
 3. Prompts are redacted at the gateway (same secret patterns as the analyzer) and capped at 24,000 characters; output must validate (extra fields forbidden), one repair attempt, then `LLM_INVALID_OUTPUT`. Per-job budget: 6 calls / 60,000 tokens by default. Cost is reported only when `LLM_PRICE_<PROVIDER>` is set; otherwise "unknown", never $0.
-4. A provider without a key is never called and is reported MOCKED-ONLY (`GET /llm/providers`, `python -m app.llm_health`).
+4. A provider without a key is never called and is reported MOCKED-ONLY (`python -m app.llm_health`).
 5. What is sent (Q-2): only for services whose kind or port the detectors could not determine, at most 4 redacted excerpts of at most 3,000 characters per service, framed as untrusted data. Answers apply only if they cite a file that was shown; an LLM failure leaves the question for the user.
 **Consequences.** Deterministic analysis is complete without any key. The retention/privacy statement for the chosen provider is still the owner's to publish (HANDOFF).
 
@@ -420,6 +420,54 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - *Terms and privacy policy are code*, next to the software they describe, published with the word "draft" until a lawyer has read them and `IN_FORCE_SINCE` has a date.
 **Alternatives.** Delete the rows (breaks the chain of the log and the history of a team); answer requests by hand only (slow, and forgotten); a generated policy from a template service (describes some other product).
 **Consequences.** A closed team keeps its projects and reports without a person attached; deleting those comes with billing in batch 3. The address and browser of an approval stay in the log for as long as the team exists; a lawyer has to confirm that.
+
+## ADR-063 · Logs and metrics are read where the application runs; CloudPilot keeps none — Accepted (2026-12-23)
+**Context.** Customers saw whether a deployment worked and nothing afterwards. Logs hold whatever an application writes, often personal data and sometimes secrets. Competitors that host the applications store them; our customers' applications run in their own account or on their own server.
+**Decision.**
+- *Read when somebody looks.* On AWS from CloudWatch with a session that can read the environment's one log group, or numbers, and nothing else. From a server by asking its agent.
+- *A question to a server is not an order.* It travels with the answer to the agent's own calls, also while the agent works, and has no signature of the runner: it changes nothing, and the agent answers only about applications CloudPilot runs there. While somebody looks, the agent asks every three seconds.
+- *Answers of a server pass through an unlogged table*: it is in no backup and no replica, an answer is deleted when it is read, and after five minutes in any case.
+- *The newest lines first.* CloudWatch reads forward from the oldest, so the API looks at the last minute, then at spans four times as long each, and stops after 12 calls.
+- *The agent keeps numbers on the server*: once a minute, for eight days, as text. The proxy's access log holds status and duration, never who asked for what.
+- *The same shapes for both*, so the page, the command line and later the assistant do not know where an application runs.
+- *In a restricted environment* the activity log notes once an hour who read logs.
+**Alternatives.** Shipping logs to a store of our own (search over everything and longer history; but the customer's data would leave the account, and storing it is the largest cost of a product like this); CloudWatch Logs Insights (better queries, costs per GB scanned from the customer's bill, answers after seconds; worth adding as an explicit action); live tail of CloudWatch ($0.01 a minute and a connection for each viewer; asking again every five seconds is free); Prometheus and Loki on the server (hundreds of MB of memory on machines that have one or two GB); a tunnel to the server (an open connection per server, and a way in).
+**Consequences.** Search is by text within a time, not across environments. Lines of an application that floods its log are cut to the newest. Accounts connected with an older template have to update it for metrics; the message says so. Alerts (next) cannot be computed from data we do not have: they become CloudWatch alarms in the customer's account and a check on the server.
+
+## ADR-064 · An alert is a state that somebody can stop hearing about, and nothing is watched unasked — Accepted (2026-12-23)
+**Context.** Customers learned from their visitors that an application was down. CloudPilot keeps no metrics (ADR-063), so it cannot compute alerts from its own data, and every alarm in an AWS account costs the customer money.
+**Decision.**
+- *Off until somebody turns it on, per environment.* The check from outside counts at once. Processor, memory, storage and errors are alarms in the customer's AWS account, so they come with the next plan, with their price in it. On a server the agent compares once a minute and says what it saw.
+- *One row while something is wrong* (`alerts`, at most one open for the same thing). Whoever finds out says "wrong" or "fine"; only a change is told. What comes and goes three times within an hour is shown and no longer sent.
+- *Three bad answers in a row are down, two good ones are up.* The check opens the public address like a visitor, from the worker, and only at public addresses.
+- *Alarms reach us through a topic in the customer's account.* We accept a message when Amazon signed it, its certificate comes from the region of the topic, it is less than an hour old, and the topic is the one of an environment in that account.
+- *A message is a row written in the same transaction as what it tells about*; a worker sends it, tries four more times within 45 minutes and gives up. A webhook is signed (HMAC with a time), so the receiver knows who sent it.
+- *Nobody pastes a key.* Slack is connected with its own consent page and one permission (`incoming-webhook`); e-mail goes to members of the team only. Addresses of channels are encrypted with `CHANNEL_KEY` and bound to their channel.
+**Alternatives.** Our own metrics store (ADR-063); a synthetic canary in the customer's account (twelve dollars a month for one check a minute); e-mail to any address (a way to send mail to strangers); PagerDuty and Opsgenie at once (a signed webhook reaches both).
+**Consequences.** Our workers have to be awake for the check from outside: `/metrics` counts how late it is. Accounts connected with an older template have to update it before alarms can be turned on. A lost `CHANNEL_KEY` means connecting Slack and webhooks again.
+
+## ADR-065 · A session is a row that can be ended, not a signed text — Accepted (2026-12-23)
+**Context.** Signing in gave out a JWT for 24 hours that nobody could take back. After it ended, a page sent people to the sign-in while the cookie sent them back: a loop. Somebody who had written something lost it.
+**Decision.**
+- *A random key in an HttpOnly cookie, its SHA-256 in `user_sessions`.* A session ends after an hour without activity and after twelve hours in any case (the owner chose both), at sign-out, for every device with "Sign out everywhere", and when an account is closed.
+- *A page that refreshes itself is not activity*: those requests carry `X-Background` and do not prolong a session.
+- *A link leads to its page.* The page somebody wanted travels in the state cookie of the sign-in, and only addresses of ours are followed.
+- *An API that does not answer signs nobody out.* The cookie is cleared only when the API says that it is worth nothing.
+- *A session that ends on an open page asks again on that page.* Requests wait, the same person signs in in a small window, and the same requests are sent once more.
+- *Only scripts with the nonce of that answer run* (`frontend/src/proxy.ts`). So no page is prepared in advance (`cacheComponents` is off): a prepared script has no nonce.
+**Alternatives.** Short JWTs with a refresh token (two secrets, and still a list to take them back); a longer time without activity (these pages change production); hashes of scripts instead of a nonce (Next.js streams data in scripts that differ in each answer).
+**Consequences.** One more indexed read per request. Pages are drawn on the server for each visit. Everybody signs in once after the release that brings this. `style-src` still allows inline styles; charts and diagrams position things with them.
+
+## ADR-066 · Pages say who did something, and what a plan replaces — Accepted (2026-12-23)
+**Context.** People saw ids where names belong; a token and a standing rule looked like the person they belong to; a rejection had no reason; a resource that is replaced was counted as one that is added and one that is removed, so nobody saw that data is lost.
+**Decision.**
+- *An actor is a person, a token of a person, a rule of a person, or CloudPilot.* The log keeps the name of the token in its chain of hashes.
+- *Every member sees who approved and when, also in a restricted environment; the reason only with the right to see details* (the owner's choice).
+- *A rejection has a reason in words.*
+- *Removed, replaced, changed and new are four numbers.* A replacement names the settings that force it, never their values. Losing data needs a second tick.
+- *One request answers the first page* (`GET /overview`): plans that wait and whether the reader may decide, what needs a look, and each environment with its health. Health is what somebody saw: without a check from outside it says "Not watched", never "Healthy".
+**Alternatives.** Asking for names one by one in the browser (many requests, and ids of strangers in answers); showing a health that is assumed from the last deployment.
+**Consequences.** Older entries of the log have no name of a token. `GET /overview` shows at most 200 environments.
 
 ---
 

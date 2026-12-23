@@ -7,6 +7,7 @@ import {
   ApiTokenSchema,
   AuditActionsSchema,
   AuditPageSchema,
+  ChannelsSchema,
   InvitationSchema,
   ProjectSchema,
   RoleExceptionSchema,
@@ -15,34 +16,37 @@ import {
 } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { may, ROLE_TEXT } from '@/lib/permissions'
-import { getCurrentUser } from '@/lib/session'
+import { whoIsThis } from '@/lib/session'
 import { TeamTabs } from './_components/team-tabs'
+import { TEAM_TABS } from './_components/tab-names'
 
 export const metadata = { title: 'Members and access' }
 
 type Params = Promise<{ teamId: string }>
+type Search = Promise<{ tab?: string }>
 
-export default function TeamPage({ params }: { params: Params }) {
+export default function TeamPage({ params, searchParams }: { params: Params; searchParams: Search }) {
   return (
-    <Suspense fallback={<Skeleton className="h-96 w-full rounded-2xl" />}>
-      <TeamContent params={params} />
+    <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
+      <TeamContent params={params} searchParams={searchParams} />
     </Suspense>
   )
 }
 
-async function TeamContent({ params }: { params: Params }) {
-  const { teamId } = await params
+async function TeamContent({ params, searchParams }: { params: Params; searchParams: Search }) {
+  const [{ teamId }, { tab = 'members' }] = await Promise.all([params, searchParams])
   const path = `/teams/${teamId}`
-  const [team, user] = await Promise.all([apiGet(path, TeamSchema), getCurrentUser()])
+  const [team, who] = await Promise.all([apiGet(path, TeamSchema), whoIsThis()])
   if (!team.ok) return <ErrorState failure={team} />
   const manages = may(team.data, 'members')
   const reads = may(team.data, 'audit')
-  const [members, tokens, invitations, exceptions, projects, audit, actions] = await Promise.all([
+  const [members, tokens, channels, projects, invitations, exceptions, audit, actions] = await Promise.all([
     apiGet(`${path}/members`, TeamMemberSchema.array()),
     apiGet(`${path}/tokens`, ApiTokenSchema.array()),
+    apiGet(`${path}/channels`, ChannelsSchema),
+    apiGet(`${path}/projects`, ProjectSchema.array()),
     manages ? apiGet(`${path}/invitations`, InvitationSchema.array()) : null,
     manages ? apiGet(`${path}/exceptions`, RoleExceptionSchema.array()) : null,
-    manages ? apiGet(`${path}/projects`, ProjectSchema.array()) : null,
     reads ? apiGet(`${path}/audit`, AuditPageSchema) : null,
     reads ? apiGet(`${path}/audit/actions`, AuditActionsSchema) : null
   ])
@@ -51,21 +55,19 @@ async function TeamContent({ params }: { params: Params }) {
 
   return (
     <>
-      <PageHeader
-        title={team.data.name}
-        crumbs={[{ label: 'Overview', href: '/dashboard' }, { label: team.data.name }]}
-        description={`Your role: ${own.label}. ${own.text}`}
-      />
+      <PageHeader title={team.data.name} description={`Your role: ${own.label}. ${own.text}`} />
       <TeamTabs
         team={team.data}
-        myId={user?.id ?? ''}
+        myId={who.state === 'in' ? who.user.id : ''}
         members={members.data}
         tokens={tokens.ok ? tokens.data : []}
         invitations={invitations?.ok ? invitations.data : []}
         exceptions={exceptions?.ok ? exceptions.data : []}
-        projects={projects?.ok ? projects.data : []}
+        projects={projects.ok ? projects.data : []}
+        channels={channels.ok ? channels.data : null}
         audit={audit?.ok ? audit.data : null}
         actions={actions?.ok ? actions.data.actions : []}
+        initialTab={(TEAM_TABS as readonly string[]).includes(tab) ? tab : 'members'}
       />
     </>
   )

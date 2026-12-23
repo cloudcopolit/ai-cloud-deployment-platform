@@ -20,6 +20,8 @@ What your applications do with the data of your own customers is your responsibi
       heading: 'Your account',
       text: `When you sign in with GitHub or Google we receive your identifier there, your name, e-mail address, picture, and GitHub login. We ask for nothing else, and the key we receive for that moment is not stored.
 
+For every sign-in we keep when it was, when it was last used and when it ended, and only a fingerprint of the key in your browser.
+
 If somebody invites you by e-mail address, we keep that address until 30 days after the invitation was used, was withdrawn or ended.`
     },
     {
@@ -39,7 +41,14 @@ We never ask for passwords or access keys of AWS. You create a role that only Cl
     {
       anchor: 'infrastructure',
       heading: 'Your infrastructure',
-      text: `We keep the number of your AWS account, the list of what CloudPilot created there, its settings and estimated price. For a server of yours: its name, address, operating system, size, and when it was last heard of.`
+      text: `We keep the number of your AWS account, the list of what CloudPilot created there, its settings and estimated price. For a server of yours: its name, address, operating system, size, and when it was last heard of.
+
+Where your team turned alerts on, we open the application from outside once a minute and keep the last answer, and what was wrong and for how long.`
+    },
+    {
+      anchor: 'messages',
+      heading: 'Messages',
+      text: `CloudPilot writes to you about your applications only if you or your team turned it on, and never to advertise. A message names the project and the environment and says what happened. The address of a Slack channel or a webhook is a key, so we keep it encrypted, and forget it when you remove the channel.`
     },
     {
       anchor: 'use',
@@ -62,7 +71,7 @@ A model never decides anything: it cannot change your infrastructure, and a pers
     {
       anchor: 'cookies',
       heading: 'Cookies',
-      text: `One cookie keeps you signed in for 30 minutes, another one protects signing in and lives for ten minutes. Your browser also remembers whether you prefer the light or the dark theme. There is no advertising, no tracking, and no analytics by others.`
+      text: `One cookie keeps you signed in: until you did nothing for an hour, and twelve hours at most. Another one protects signing in and lives for ten minutes. Your browser also remembers whether you prefer the light or the dark theme. There is no advertising, no tracking, and no analytics by others.`
     },
     {
       anchor: 'others',
@@ -71,6 +80,8 @@ A model never decides anything: it cannot change your infrastructure, and a pers
 - **GitHub** tells us who you are and gives us your repositories, within the limits you set there.
 - **Google** tells us who you are, if you sign in with it.
 - **Anthropic** receives the excerpts described above, in the United States.
+- **[e-mail provider]** delivers our messages and sees your e-mail address and their text.
+- **Slack**, or the service behind a webhook, receives the messages your team wants to have there.
 - **[payment provider]** receives what is needed for a payment. We never see the number of your card.
 
 We sell nothing to anybody. We hand data to authorities only when a law obliges us, and tell you unless it forbids that.`
@@ -85,9 +96,12 @@ We sell nothing to anybody. We hand data to authorities only when a law obliges 
       heading: 'How long we keep it',
       text: `- Name, e-mail address, picture and login: until you close your account.
 - Invitations: 30 days after they were used, withdrawn or ended.
+- Sign-ins: 30 days after they ended.
+- Messages about your applications: 30 days. Alerts: 180 days after they were over.
 - Tokens of the command line, of which we only have a fingerprint: 90 days after they ended.
 - Counters that protect against floods of requests, by address: one day.
 - Technical log of requests: 30 days.
+- Lines of an application's log on its way from your server to the page you opened: five minutes at most. Logs and metrics otherwise stay where the application runs.
 - How much a language model was used: 400 days.
 - Projects, designs, deployments and the activity log: as long as the team exists.
 - Copies for emergencies: 14 days longer than the original.`

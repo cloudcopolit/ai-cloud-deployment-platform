@@ -41,6 +41,10 @@ func TestTypesMatchTheAPI(t *testing.T) {
 		"VariablesRead":         Variables{},
 		"VariableRead":          Variable{},
 		"VariableWrite":         NewVariable{},
+		"LogsRequest":           LogsRequest{},
+		"Reading":               Reading{},
+		"Logs":                  Logs{},
+		"LogLine":               LogLine{},
 	} {
 		fields, known := schemas[schema]
 		if !known {
@@ -50,11 +54,11 @@ func TestTypesMatchTheAPI(t *testing.T) {
 		kind := reflect.TypeOf(value)
 		for i := range kind.NumField() {
 			field := kind.Field(i)
-			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
 			nullable, exists := fields[name]
 			if !exists {
 				t.Errorf("%s has no field %q", schema, name)
-			} else if nullable && field.Type.Kind() != reflect.Pointer {
+			} else if nullable && field.Type.Kind() != reflect.Pointer && options != "omitempty" {
 				t.Errorf("%s.%s can be null, so %s has to be a pointer", schema, name, field.Name)
 			}
 		}

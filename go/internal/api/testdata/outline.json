@@ -1,6 +1,7 @@
 {
  "routes": [
   "DELETE /auth/me",
+  "DELETE /channels/{channel_id}",
   "DELETE /environments/{environment_id}",
   "DELETE /environments/{environment_id}/domain",
   "DELETE /servers/{server_id}",
@@ -26,6 +27,7 @@
   "GET /deployments/{deployment_id}",
   "GET /deployments/{deployment_id}/audit",
   "GET /environments/{environment_id}",
+  "GET /environments/{environment_id}/alerts",
   "GET /environments/{environment_id}/delivery",
   "GET /environments/{environment_id}/domain",
   "GET /environments/{environment_id}/estimate",
@@ -35,9 +37,9 @@
   "GET /guide/{slug}",
   "GET /health/db",
   "GET /knowledge/search",
-  "GET /llm/providers",
   "GET /meta",
   "GET /network/egress-ip",
+  "GET /overview",
   "GET /projects",
   "GET /projects/{project_id}",
   "GET /projects/{project_id}/analyses",
@@ -46,6 +48,7 @@
   "GET /projects/{project_id}/environment-sizes",
   "GET /projects/{project_id}/environments",
   "GET /projects/{project_id}/repositories",
+  "GET /readings/{reading_id}",
   "GET /repositories/{repo_id}",
   "GET /repositories/{repo_id}/analyses",
   "GET /repositories/{repo_id}/branches",
@@ -58,18 +61,21 @@
   "GET /teams/{team_id}/audit/export",
   "GET /teams/{team_id}/audit/verification",
   "GET /teams/{team_id}/aws-accounts",
+  "GET /teams/{team_id}/channels",
   "GET /teams/{team_id}/exceptions",
   "GET /teams/{team_id}/invitations",
   "GET /teams/{team_id}/members",
   "GET /teams/{team_id}/projects",
   "GET /teams/{team_id}/servers",
   "GET /teams/{team_id}/tokens",
+  "PATCH /channels/{channel_id}",
   "PATCH /environments/{environment_id}",
   "PATCH /projects/{project_id}",
   "PATCH /servers/{server_id}",
   "PATCH /teams/{team_id}",
   "PATCH /teams/{team_id}/members/{user_id}",
   "POST /agent/v1/join",
+  "POST /agent/v1/questions/{question_id}/answer",
   "POST /agent/v1/work",
   "POST /agent/v1/work/{work_id}/outcome",
   "POST /agent/v1/work/{work_id}/report",
@@ -81,7 +87,9 @@
   "POST /auth/dev-login",
   "POST /auth/email-login",
   "POST /auth/logout",
+  "POST /auth/logout-everywhere",
   "POST /aws-accounts/{account_id}/verify",
+  "POST /channels/{channel_id}/test",
   "POST /deployments/{deployment_id}/apply",
   "POST /deployments/{deployment_id}/approve",
   "POST /deployments/{deployment_id}/cancel",
@@ -90,6 +98,8 @@
   "POST /environments/{environment_id}/destroy",
   "POST /environments/{environment_id}/domain",
   "POST /environments/{environment_id}/estimate",
+  "POST /environments/{environment_id}/logs",
+  "POST /environments/{environment_id}/metrics",
   "POST /environments/{environment_id}/rollback",
   "POST /invitations/accept",
   "POST /invitations/preview",
@@ -102,11 +112,14 @@
   "POST /servers/{server_id}/install-command",
   "POST /teams",
   "POST /teams/{team_id}/aws-accounts",
+  "POST /teams/{team_id}/channels",
   "POST /teams/{team_id}/exceptions",
   "POST /teams/{team_id}/invitations",
   "POST /teams/{team_id}/projects",
   "POST /teams/{team_id}/servers",
+  "POST /teams/{team_id}/slack",
   "POST /teams/{team_id}/tokens",
+  "POST /webhooks/aws-alarms",
   "POST /webhooks/github",
   "PUT /environments/{environment_id}/delivery",
   "PUT /environments/{environment_id}/variables",
@@ -143,6 +156,12 @@
    "status": false,
    "terminal": false
   },
+  "Actor": {
+   "kind": false,
+   "name": true,
+   "token": true,
+   "you": false
+  },
   "AgentRunRead": {
    "agent_type": false,
    "completed_at": true,
@@ -169,6 +188,28 @@
    "status": false,
    "step_order": false,
    "task_type": false
+  },
+  "AlertRead": {
+   "closed_at": true,
+   "id": false,
+   "kind": false,
+   "message": false,
+   "opened_at": false,
+   "status": false,
+   "subject": false
+  },
+  "AlertSettings": {
+   "cpu_percent": false,
+   "errors_percent": false,
+   "memory_percent": false,
+   "resources": false,
+   "site": false
+  },
+  "AlertsRead": {
+   "open": false,
+   "past": false,
+   "site": true,
+   "waits_for_deployment": false
   },
   "AnalysisCreate": {
    "branch": true,
@@ -198,8 +239,18 @@
    "user_answers": false,
    "warnings": false
   },
+  "Answer": {
+   "error": false,
+   "logs": true,
+   "metrics": true
+  },
   "AnswersCreate": {
    "answers": false
+  },
+  "AppDoing": {
+   "errors": false,
+   "requests": false,
+   "services": false
   },
   "ApprovalDecisionRequest": {
    "decision": false,
@@ -208,6 +259,7 @@
   },
   "ApprovalRead": {
    "approved_by": true,
+   "by": true,
    "consumed_at": true,
    "decided_at": true,
    "deployment_id": true,
@@ -280,11 +332,24 @@
    "status": false,
    "version_number": false
   },
+  "Asked": {
+   "questions": false
+  },
+  "Attention": {
+   "deployment_id": true,
+   "environment": false,
+   "kind": false,
+   "project_id": false,
+   "project_name": false,
+   "since": false,
+   "text": false
+  },
   "AuditActions": {
    "actions": false
   },
   "AuditEntryRead": {
    "action": false,
+   "actor": true,
    "actor_user_id": true,
    "created_at": false,
    "details": false,
@@ -315,6 +380,43 @@
   "CacheSettings": {
    "node_type": false,
    "standby": false
+  },
+  "ChannelCreate": {
+   "kind": false,
+   "name": true,
+   "project_id": true,
+   "topics": false,
+   "url": true
+  },
+  "ChannelCreated": {
+   "created_at": false,
+   "id": false,
+   "kind": false,
+   "last_error": true,
+   "last_sent_at": true,
+   "name": false,
+   "project_id": true,
+   "signing_key": true,
+   "topics": false,
+   "user_id": true
+  },
+  "ChannelRead": {
+   "created_at": false,
+   "id": false,
+   "kind": false,
+   "last_error": true,
+   "last_sent_at": true,
+   "name": false,
+   "project_id": true,
+   "topics": false,
+   "user_id": true
+  },
+  "ChannelUpdate": {
+   "topics": false
+  },
+  "ChannelsRead": {
+   "available": false,
+   "channels": false
   },
   "CommitRead": {
    "author_name": true,
@@ -443,6 +545,7 @@
    "promoted_from_id": true,
    "region": true,
    "repository_id": false,
+   "requested_by": false,
    "resources": false,
    "rollback_target_id": true,
    "rolled_back_from_id": true,
@@ -456,7 +559,8 @@
    "steps": false,
    "terminal": false,
    "trigger_type": false,
-   "url": true
+   "url": true,
+   "your_decision": true
   },
   "DeploymentStepRead": {
    "completed_at": true,
@@ -481,6 +585,7 @@
    "kind": false,
    "monthly_cost_usd": true,
    "project_id": false,
+   "requested_by": false,
    "status": false,
    "terminal": false
   },
@@ -503,6 +608,12 @@
    "purpose": false,
    "type": false,
    "value": false
+  },
+  "Doing": {
+   "cpu": false,
+   "disk": false,
+   "down": false,
+   "memory": false
   },
   "DomainRead": {
    "name": false,
@@ -528,6 +639,20 @@
    "settings": false,
    "size": false
   },
+  "EnvironmentOverview": {
+   "environment": false,
+   "health": false,
+   "monthly_usd": true,
+   "on": true,
+   "open_alerts": false,
+   "open_deployment_id": true,
+   "open_deployment_status": true,
+   "project_id": false,
+   "project_name": false,
+   "release": true,
+   "team_id": false,
+   "url": true
+  },
   "EnvironmentRead": {
    "aws_account_id": true,
    "created_at": false,
@@ -538,6 +663,7 @@
    "latest_deployment_status": true,
    "live_deployment_id": true,
    "name": false,
+   "open_alerts": false,
    "pending_settings": false,
    "permissions": false,
    "project_id": false,
@@ -552,6 +678,7 @@
   },
   "EnvironmentSettings": {
    "access": false,
+   "alerts": false,
    "allowed_cidrs": false,
    "cache": false,
    "cpu": false,
@@ -635,10 +762,17 @@
   },
   "Greeting": {
    "facts": true,
+   "state": true,
    "version": false
   },
   "HTTPValidationError": {
    "detail": false
+  },
+  "Health": {
+   "checked_at": true,
+   "result": true,
+   "since": true,
+   "state": false
   },
   "ImageSource": {
    "image_uri": false,
@@ -714,11 +848,36 @@
    "port": false,
    "process": false
   },
+  "LogLine": {
+   "at": false,
+   "copy_id": false,
+   "service": false,
+   "text": false
+  },
+  "Logs": {
+   "lines": false,
+   "more": false
+  },
+  "LogsRequest": {
+   "limit": false,
+   "search": true,
+   "service": true,
+   "since": true,
+   "until": true
+  },
   "MemberUpdate": {
    "role": false
   },
+  "Metrics": {
+   "series": false,
+   "step_s": false
+  },
+  "MetricsRequest": {
+   "hours": false
+  },
   "Next": {
    "order": true,
+   "questions": false,
    "seconds": false
   },
   "OnboardingRead": {
@@ -754,6 +913,12 @@
    "remaining": false,
    "resources": false
   },
+  "OverviewRead": {
+   "attention": false,
+   "environments": false,
+   "recent": false,
+   "waiting": false
+  },
   "PageLink": {
    "slug": false,
    "summary": false,
@@ -778,10 +943,16 @@
    "description": true,
    "name": false
   },
+  "ProjectEnvironment": {
+   "id": false,
+   "name": false,
+   "size": false
+  },
   "ProjectRead": {
    "created_at": false,
    "deployment_count": false,
    "description": true,
+   "environments": false,
    "id": false,
    "name": false,
    "permissions": true,
@@ -798,6 +969,35 @@
   "PromoteDeploymentRequest": {
    "allow_missing_variables": false,
    "environment_id": false
+  },
+  "Question": {
+   "id": false,
+   "kind": false,
+   "question": false
+  },
+  "Reading": {
+   "id": true,
+   "logs": true,
+   "message": true,
+   "metrics": true,
+   "state": false
+  },
+  "RecentDeployment": {
+   "commit_sha": false,
+   "completed_at": true,
+   "created_at": false,
+   "created_by": true,
+   "environment": false,
+   "error_code": true,
+   "error_message": true,
+   "id": false,
+   "kind": false,
+   "monthly_cost_usd": true,
+   "project_id": false,
+   "project_name": false,
+   "requested_by": false,
+   "status": false,
+   "terminal": false
   },
   "Report": {
    "steps": false
@@ -836,6 +1036,12 @@
   "RollbackDeploymentRequest": {
    "target_deployment_id": true
   },
+  "RunningRelease": {
+   "at": false,
+   "by": false,
+   "commit_sha": false,
+   "deployment_id": false
+  },
   "Score": {
    "criterion": false,
    "points": false,
@@ -846,6 +1052,12 @@
    "codes": false,
    "heading": false,
    "text": false
+  },
+  "Series": {
+   "name": false,
+   "of": false,
+   "points": false,
+   "unit": false
   },
   "ServerCreate": {
    "name": false
@@ -885,10 +1097,25 @@
    "memory": false,
    "min_tasks": false
   },
+  "SiteCheckRead": {
+   "checked_at": true,
+   "result": true
+  },
   "SizeRead": {
    "monthly_usd": false,
    "settings": false,
    "size": false
+  },
+  "SlackRequest": {
+   "project_id": true,
+   "topics": false
+  },
+  "SlackStart": {
+   "url": false
+  },
+  "State": {
+   "apps": false,
+   "server": false
   },
   "StepReport": {
    "log": false,
@@ -899,6 +1126,7 @@
   "TeamAuditEntry": {
    "action": false,
    "actor_name": true,
+   "actor_token": true,
    "actor_user_id": true,
    "created_at": false,
    "details": false,
@@ -1005,6 +1233,27 @@
   "VariablesUpdateRequest": {
    "remove": false,
    "set": false
+  },
+  "WaitingPlan": {
+   "access": false,
+   "commit_sha": false,
+   "completed_at": true,
+   "created_at": false,
+   "created_by": true,
+   "environment": false,
+   "error_code": true,
+   "error_message": true,
+   "id": false,
+   "kind": false,
+   "monthly_change": true,
+   "monthly_cost_usd": true,
+   "plan_summary": true,
+   "project_id": false,
+   "project_name": false,
+   "requested_by": false,
+   "status": false,
+   "terminal": false,
+   "your_decision": false
   },
   "WorkloadProfileInput": {
    "availability_target": false,

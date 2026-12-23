@@ -1,4 +1,117 @@
 {
+ "answers": [
+  {
+   "logs": {
+    "lines": [
+     {
+      "at": "2026-01-01T00:00:00Z",
+      "service": "web",
+      "copy_id": "0123abcd",
+      "text": "listening"
+     }
+    ],
+    "more": false
+   }
+  },
+  {
+   "metrics": {
+    "step_s": 60,
+    "series": [
+     {
+      "name": "cpu",
+      "of": "server",
+      "unit": "percent",
+      "points": [
+       [
+        "2026-01-01T00:00:00Z",
+        3
+       ]
+      ]
+     },
+     {
+      "name": "disk_used",
+      "of": "server",
+      "unit": "percent",
+      "points": [
+       [
+        "2026-01-01T00:00:00Z",
+        20
+       ]
+      ]
+     },
+     {
+      "name": "memory",
+      "of": "server",
+      "unit": "percent",
+      "points": [
+       [
+        "2026-01-01T00:00:00Z",
+        40
+       ]
+      ]
+     },
+     {
+      "name": "errors",
+      "of": "site",
+      "unit": "percent",
+      "points": [
+       [
+        "2026-01-01T00:00:00Z",
+        1
+       ]
+      ]
+     },
+     {
+      "name": "latency",
+      "of": "site",
+      "unit": "milliseconds",
+      "points": [
+       [
+        "2026-01-01T00:00:00Z",
+        41
+       ]
+      ]
+     },
+     {
+      "name": "requests",
+      "of": "site",
+      "unit": "per_minute",
+      "points": [
+       [
+        "2026-01-01T00:00:00Z",
+        200
+       ]
+      ]
+     },
+     {
+      "name": "cpu",
+      "of": "web",
+      "unit": "percent",
+      "points": [
+       [
+        "2026-01-01T00:00:00Z",
+        12.5
+       ]
+      ]
+     },
+     {
+      "name": "memory",
+      "of": "web",
+      "unit": "percent",
+      "points": [
+       [
+        "2026-01-01T00:00:00Z",
+        30
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "error": "this is not an application of CloudPilot"
+  }
+ ],
  "facts": {
   "hostname": "vps-1",
   "os": "ubuntu",
@@ -43,5 +156,27 @@
     ]
    }
   ]
+ },
+ "state": {
+  "server": {
+   "cpu": 50,
+   "memory": 60,
+   "disk": 72,
+   "down": 0
+  },
+  "apps": {
+   "cp-0b8f7f0e": {
+    "services": {
+     "web": {
+      "cpu": 10,
+      "memory": 30,
+      "disk": 0,
+      "down": 1
+     }
+    },
+    "requests": 300,
+    "errors": 3
+   }
+  }
  }
 }

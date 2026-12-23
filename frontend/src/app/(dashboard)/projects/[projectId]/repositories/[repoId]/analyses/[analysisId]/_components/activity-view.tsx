@@ -4,11 +4,12 @@ import { useState } from 'react'
 import { Check, ChevronRight, Loader2, Minus, X } from 'lucide-react'
 
 import { AgentAvatar, AgentPortrait } from '@/components/agents/agent-avatar'
-import { StatusBadge } from '@/components/app/status-badge'
+import { JobBadge } from '@/components/app/status-badge'
+import { StepProgress, type StepState } from '@/components/app/step-progress'
 import { SpriteIcon } from '@/components/brand/icons'
 import { AGENTS, agentFor } from '@/lib/agents'
 import { AGENT_PLANS, ANALYSIS_PLAN, stepCopy, summarizeStep } from '@/lib/agent-steps'
-import type { AgentRun, AgentTask, JobStatus } from '@/lib/api/schemas'
+import type { AgentRun, AgentTask } from '@/lib/api/schemas'
 import { formatDuration } from '@/lib/format'
 import { useNow } from '@/lib/use-now'
 import { cn } from '@/lib/utils'
@@ -17,6 +18,7 @@ import { cn } from '@/lib/utils'
 type Row = { key: string; type: string; task: AgentTask | null }
 
 const OPEN = new Set(['QUEUED', 'RUNNING'])
+const PROGRESS: Record<string, StepState> = { SUCCESS: 'done', SKIPPED: 'done', FAILED: 'failed', RUNNING: 'running' }
 
 function rowsFor(run: AgentRun): Row[] {
   const rows: Row[] = [...run.tasks]
@@ -38,10 +40,10 @@ function elapsedMs(startedAt: string | null, completedAt: string | null, now: nu
 /** The model an agent used, or that it used none. Plain words, no decoration. */
 function modelText(run: AgentRun): string {
   const u = run.usage
-  if (!u || (!u.calls && !u.model)) return 'No language model used (deterministic)'
+  if (!u || (!u.calls && !u.model)) return 'By fixed rules, without a language model'
   const tokens = u.input_tokens + u.output_tokens
   return [
-    u.mocked ? 'MOCKED' : null,
+    u.mocked ? 'a stand-in, not a real model' : null,
     `${u.provider ?? 'provider ?'} / ${u.model ?? run.model ?? 'model ?'}`,
     `${u.calls} call${u.calls === 1 ? '' : 's'}`,
     `${tokens.toLocaleString('en-US')} tokens`,
@@ -96,18 +98,18 @@ const STATE_WORD: Record<string, string> = {
 /** The raw step record, as a terminal-style block (plain text, never HTML). */
 function StepDetails({ task }: { task: AgentTask }) {
   return (
-    <div className="mt-2 overflow-x-auto rounded-lg bg-black p-3 font-mono text-xs leading-relaxed text-zinc-200 ring-1 ring-white/10">
-      <p className="text-zinc-400">
+    <div className="mt-2 overflow-x-auto rounded-lg border bg-muted p-3 font-mono text-xs leading-relaxed">
+      <p className="text-muted-foreground">
         $ step {task.step_order} · {task.task_type} · {task.status.toLowerCase()} · {formatDuration(task.duration_ms)}
       </p>
       {task.output && Object.keys(task.output).length ? (
         <>
-          <p className="mt-2 text-zinc-400">← output</p>
+          <p className="mt-2 text-muted-foreground">← output</p>
           <pre className="whitespace-pre-wrap break-words">{JSON.stringify(task.output, null, 2)}</pre>
         </>
       ) : null}
       {task.error_message ? (
-        <p className="mt-2 text-red-300">
+        <p className="mt-2 text-destructive">
           ✕ {task.error_code}: {task.error_message}
         </p>
       ) : null}
@@ -132,7 +134,7 @@ function StepRow({ row, runOpen, last, now }: { row: Row; runOpen: boolean; last
       <span
         className={cn(
           'min-w-0 truncate text-sm',
-          running && 'shimmer-text font-medium',
+          running && 'font-medium',
           state === 'SUCCESS' && 'text-foreground',
           (state === 'PLANNED' || state === 'NOT_RUN' || state === 'SKIPPED') && 'text-muted-foreground',
           state === 'FAILED' && 'font-medium text-destructive'
@@ -142,7 +144,7 @@ function StepRow({ row, runOpen, last, now }: { row: Row; runOpen: boolean; last
         {running ? '…' : ''}
       </span>
       <span className="sr-only">({STATE_WORD[state] ?? state.toLowerCase()})</span>
-      <span className="ml-auto shrink-0 pl-3 font-mono text-xs text-muted-foreground tabular-nums">
+      <span className="ms-auto shrink-0 ps-3 font-mono text-xs text-muted-foreground tabular-nums">
         {time !== null ? formatDuration(time) : state === 'NOT_RUN' ? 'not run' : ''}
       </span>
       {expandable ? (
@@ -157,9 +159,9 @@ function StepRow({ row, runOpen, last, now }: { row: Row; runOpen: boolean; last
   )
 
   return (
-    <li className="relative pl-9">
-      {!last ? <span aria-hidden className="absolute bottom-[-0.75rem] left-3 top-7 w-px bg-border" /> : null}
-      <span className="absolute left-0 top-0.5">
+    <li className="relative ps-9">
+      {!last ? <span aria-hidden className="absolute bottom-[-0.75rem] start-3 top-7 w-px bg-border" /> : null}
+      <span className="absolute start-0 top-0.5">
         <StepIcon state={state} />
       </span>
       {expandable ? (
@@ -167,7 +169,7 @@ function StepRow({ row, runOpen, last, now }: { row: Row; runOpen: boolean; last
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted/60"
+          className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md px-2 py-1 text-start hover:bg-muted"
         >
           {head}
         </button>
@@ -195,7 +197,7 @@ function AgentBlock({ run, now }: { run: AgentRun; now: number }) {
   const done = run.tasks.filter((t) => !OPEN.has(t.status)).length
 
   return (
-    <li className={cn('rounded-2xl border bg-card p-4 transition-shadow', working && 'border-primary/50 shadow-md shadow-primary/5')}>
+    <li className={cn('rounded-xl border bg-card p-4', working && 'border-border-strong')}>
       <div className="flex items-start gap-3">
         {agent ? (
           <AgentAvatar
@@ -205,7 +207,7 @@ function AgentBlock({ run, now }: { run: AgentRun; now: number }) {
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-3 text-xs">
                 <dt className="text-muted-foreground">This run</dt>
                 <dd>
-                  <StatusBadge status={run.status} compact />
+                  <JobBadge status={run.status} compact />
                 </dd>
                 <dt className="text-muted-foreground">Model</dt>
                 <dd>{modelText(run)}</dd>
@@ -223,9 +225,9 @@ function AgentBlock({ run, now }: { run: AgentRun; now: number }) {
               {agent?.name ?? run.agent_type}
               {attempt ? <span className="font-normal text-muted-foreground"> · attempt {attempt}</span> : null}
             </p>
-            <span className="ml-auto flex items-center gap-2">
+            <span className="ms-auto flex items-center gap-2">
               <span className="font-mono text-xs text-muted-foreground tabular-nums">{formatDuration(time)}</span>
-              <StatusBadge status={run.status} compact />
+              <JobBadge status={run.status} compact />
             </span>
           </div>
           <p className="text-xs text-muted-foreground">{modelText(run)}</p>
@@ -264,11 +266,11 @@ function OrchestratorEvent({ run, phase, now }: { run: AgentRun; phase: 'start' 
         </p>
       )}
       {phase === 'end' ? (
-        <span className="ml-auto flex items-center gap-2">
+        <span className="ms-auto flex items-center gap-2">
           <span className="font-mono text-xs text-muted-foreground tabular-nums">
             {formatDuration(elapsedMs(run.started_at, run.completed_at, now))}
           </span>
-          <StatusBadge status={run.status} compact />
+          <JobBadge status={run.status} compact />
         </span>
       ) : null}
     </li>
@@ -281,13 +283,11 @@ function OrchestratorEvent({ run, phase, now }: { run: AgentRun; phase: 'start' 
  */
 export function ActivityView({
   runs,
-  jobStatus,
   terminal,
   meta,
   actions
 }: {
   runs: AgentRun[]
-  jobStatus: JobStatus
   terminal: boolean
   /** Job facts (status, commit, queue time) shown under the headline. */
   meta?: React.ReactNode
@@ -303,19 +303,20 @@ export function ActivityView({
   const current = agents.find((r) => r.status === 'RUNNING')
   const currentTask = current?.tasks.find((t) => t.status === 'RUNNING')
   const elapsed = orchestrator ? elapsedMs(orchestrator.started_at, orchestrator.completed_at, now) : null
-  const pct = terminal ? 100 : Math.round((finished / total) * 100)
+  const planned = Array.from({ length: Math.max(0, total - allRows.length) }, (): StepState => 'waiting')
+  const progress = [...allRows.map((row): StepState => PROGRESS[row.task?.status ?? ''] ?? 'waiting'), ...planned]
 
   const headline = current
     ? `${agentFor(current.agent_type)?.name ?? current.agent_type}: ${
         currentTask ? stepCopy(currentTask.task_type).running : 'Starting'
       }…`
     : terminal
-      ? `Finished · ${finished} of ${total} steps ran`
-      : 'Waiting for a worker to pick up the job…'
+      ? `Finished: ${finished} of ${total} steps ran`
+      : 'It starts in a moment…'
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border bg-card p-4">
+      <div className="rounded-xl border bg-card p-4">
         <div className="flex items-center gap-3">
           {current && agentFor(current.agent_type) ? (
             <AgentPortrait agent={agentFor(current.agent_type)!} size="sm" working />
@@ -324,37 +325,24 @@ export function ActivityView({
               <SpriteIcon name="ui-activity" className="size-4" />
             </span>
           )}
-          <p className={cn('min-w-0 flex-1 truncate text-sm font-medium', !terminal && 'shimmer-text')}>{headline}</p>
+          <p className={'min-w-0 flex-1 truncate text-sm font-medium'}>{headline}</p>
           <span className="font-mono text-sm tabular-nums text-muted-foreground" title="Elapsed">
             {formatDuration(elapsed)}
           </span>
           {actions}
         </div>
         {meta ? (
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-11 text-xs text-muted-foreground">{meta}</div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 ps-11 text-xs text-muted-foreground">{meta}</div>
         ) : null}
-        <div
-          role="progressbar"
-          aria-label="Steps finished"
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={terminal ? total : finished}
-          className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"
-        >
-          <div
-            className={cn(
-              'h-full rounded-full transition-[width] duration-500',
-              jobStatus === 'SUCCESS' ? 'bg-success' : terminal ? 'bg-border-strong' : 'bg-brand-gradient'
-            )}
-            style={{ width: `${pct}%` }}
-          />
+        <div className="mt-3">
+          <StepProgress label="Steps finished" steps={progress} />
         </div>
       </div>
 
       <ol aria-label="Agent timeline" className="space-y-3">
         {orchestrator ? <OrchestratorEvent run={orchestrator} phase="start" now={now} /> : null}
         {agents.length === 0 && !terminal ? (
-          <li className="rounded-2xl border border-dashed p-4">
+          <li className="rounded-xl border border-dashed p-4">
             <p className="mb-3 text-sm text-muted-foreground">The Analysis agent will run these steps:</p>
             <ol className="space-y-3">
               {ANALYSIS_PLAN.map((type, i) => (
@@ -372,9 +360,7 @@ export function ActivityView({
         {agents.map((run) => (
           <AgentBlock key={run.id} run={run} now={now} />
         ))}
-        {orchestrator && !OPEN.has(orchestrator.status) ? (
-          <OrchestratorEvent run={orchestrator} phase="end" now={now} />
-        ) : null}
+        {orchestrator && !OPEN.has(orchestrator.status) ? <OrchestratorEvent run={orchestrator} phase="end" now={now} /> : null}
       </ol>
     </div>
   )

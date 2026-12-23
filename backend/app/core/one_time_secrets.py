@@ -1,5 +1,5 @@
 """Random keys that are shown once and stored as a hash only: API tokens, invitation links and the
-key in the command that connects a server."""
+key in the command that connects a server. The key of a session is made the same way."""
 
 import hashlib
 import secrets
@@ -9,6 +9,7 @@ from app.core.errors import NotFound
 API_TOKEN = "cpt"  # noqa: S105 - how such a key starts
 INVITATION = "cpi"
 SERVER_JOIN = "cps"
+SESSION = "cpu"
 
 
 def new_secret(kind: str) -> tuple[str, str]:

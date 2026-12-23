@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default function GuideArticlePage({ params }: { params: Params }) {
   return (
-    <Suspense fallback={<Skeleton className="h-[40rem] w-full" />}>
+    <Suspense fallback={<Skeleton className="h-[40rem] w-full rounded-xl" />}>
       <GuideArticle params={params} />
     </Suspense>
   )

@@ -92,7 +92,7 @@ run "each_process_gets_its_own_secrets_and_no_others" {
     error_message = "The console works with its own database role."
   }
   assert {
-    condition     = length(setintersection(keys(local.services["worker"].secrets), ["JWT_SECRET_KEY", "GITHUB_CLIENT_SECRET", "GITHUB_WEBHOOK_SECRET"])) == 0
+    condition     = length(setintersection(keys(local.services["worker"].secrets), ["GITHUB_CLIENT_SECRET", "GITHUB_WEBHOOK_SECRET"])) == 0
     error_message = "The worker signs nobody in."
   }
   assert {

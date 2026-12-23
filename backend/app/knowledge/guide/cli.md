@@ -15,6 +15,7 @@ cloudpilot deploy shop/staging
 cloudpilot promote shop/staging shop/production
 cloudpilot rollback shop/production
 cloudpilot variables shop/staging
+cloudpilot logs shop/production --follow
 ```
 
 `cloudpilot help` lists all of them.

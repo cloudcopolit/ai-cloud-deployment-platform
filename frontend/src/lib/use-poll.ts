@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from 'react'
 
+import { inBackground } from '@/lib/api/client'
+
 /**
  * Calls `tick` until it returns true ("done"). Starts at `intervalMs`, backs off ×1.5 up to
  * `maxMs` while nothing changes, and pauses while the tab is hidden (ADR-016: polling).
@@ -30,7 +32,7 @@ export function usePoll(
     const run = async () => {
       if (document.hidden) return schedule()
       try {
-        const { done, changed } = await tickRef.current(controller.signal)
+        const { done, changed } = await tickRef.current(inBackground(controller.signal))
         if (done) {
           stopped = true
           return

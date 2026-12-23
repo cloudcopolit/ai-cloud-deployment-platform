@@ -39,6 +39,7 @@ from cloudpilot_ai.contracts import (
     WorkloadProfile,
 )
 from cloudpilot_ai.verification.architecture_guardrails import verify_architecture_guardrails
+from cloudpilot_ai.words import counted
 
 if TYPE_CHECKING:
     from cloudpilot_ai.architecture.pricing import PriceTable
@@ -363,7 +364,8 @@ def price_component(
             return CostLine(
                 component_id=comp.id,
                 monthly_usd=usd,
-                basis=f"{int(count)} Fargate task(s) ({vcpu} vCPU, {mem_gb} GB) x 730h",
+                basis=f"{counted(int(count), 'copy', 'copies')} on Fargate "
+                f"({vcpu} vCPU, {mem_gb} GB) x 730h",
                 pricing_source="price_table",
             )
         if comp.type == ComponentType.ALB and "alb_hour" in items and "alb_lcu_hour" in items:

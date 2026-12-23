@@ -1,11 +1,12 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { z } from 'zod'
 
+import { ConfirmAction } from '@/components/app/confirm-action'
+import { Field } from '@/components/app/field'
 import { ErrorState } from '@/components/app/states'
 import { Panel } from '@/components/deployments/panel'
 import { RoleSelect } from '@/components/team/role-select'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api/client'
 import {
@@ -32,7 +33,6 @@ export function ExceptionsPanel({
   projects: Project[]
   exceptions: RoleException[]
 }) {
-  const id = useId()
   const people = members.filter((m) => m.role !== 'OWNER')
   const [userId, setUserId] = useState(people[0]?.user_id ?? '')
   const [projectId, setProjectId] = useState(projects[0]?.id ?? '')
@@ -69,49 +69,51 @@ export function ExceptionsPanel({
             })
           }}
         >
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-user`}>Person</Label>
-            <Select id={`${id}-user`} value={userId} onChange={(event) => setUserId(event.target.value)}>
-              {people.map((m) => (
-                <option key={m.user_id} value={m.user_id}>
-                  {m.name ?? m.email}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-project`}>Project</Label>
-            <Select
-              id={`${id}-project`}
-              value={projectId}
-              onChange={(event) => {
-                setProjectId(event.target.value)
-                setEnvironmentId('')
-              }}
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-environment`}>Environment</Label>
-            <Select id={`${id}-environment`} value={environmentId} onChange={(event) => setEnvironmentId(event.target.value)}>
-              <option value="">All of them</option>
-              {environments.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-role`}>Role there</Label>
-            <RoleSelect id={`${id}-role`} value={role} without={['OWNER']} onChange={setRole} />
-          </div>
-          <Button type="submit" size="lg" disabled={busy}>
+          <Field label="Person">
+            {(control) => (
+              <Select {...control} value={userId} onChange={(event) => setUserId(event.target.value)}>
+                {people.map((m) => (
+                  <option key={m.user_id} value={m.user_id}>
+                    {m.name ?? m.email}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Project">
+            {(control) => (
+              <Select
+                {...control}
+                value={projectId}
+                onChange={(event) => {
+                  setProjectId(event.target.value)
+                  setEnvironmentId('')
+                }}
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Environment">
+            {(control) => (
+              <Select {...control} value={environmentId} onChange={(event) => setEnvironmentId(event.target.value)}>
+                <option value="">All of them</option>
+                {environments.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Role there">
+            {(control) => <RoleSelect {...control} value={role} without={['OWNER']} onChange={setRole} />}
+          </Field>
+          <Button type="submit" variant="outline" disabled={busy} className="lg:w-fit">
             Add
           </Button>
         </form>
@@ -122,7 +124,7 @@ export function ExceptionsPanel({
       )}
       {failure ? <ErrorState failure={failure} /> : null}
       {exceptions.length ? (
-        <ul className="divide-y border-t pt-1">
+        <ul className="divide-y border-t">
           {exceptions.map((x) => {
             const place = x.environment_name ? `${x.project_name}, ${x.environment_name}` : x.project_name
             return (
@@ -130,16 +132,29 @@ export function ExceptionsPanel({
                 <span className="min-w-0 flex-1">
                   {x.user_name} is <strong className="font-medium">{ROLE_TEXT[x.role].label}</strong> in {place}
                 </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  aria-label={`Remove the exception of ${x.user_name ?? 'this person'} in ${place}`}
-                  onClick={() => void change('DELETE', `${path}/${x.id}`, z.unknown())}
+                <ConfirmAction
+                  strength="ask"
+                  title="Remove this exception?"
+                  consequences={
+                    <p>
+                      {x.user_name} gets the role of the team in {place} again, which may allow more or less than now.
+                    </p>
+                  }
+                  confirm="Remove exception"
+                  working="Removing…"
+                  onConfirm={async () => {
+                    const gone = await change('DELETE', `${path}/${x.id}`, z.unknown())
+                    if (gone === null) return 'It did not work. The page says why.'
+                  }}
                 >
-                  Remove
-                </Button>
+                  <Button variant="outline" size="sm" disabled={busy}>
+                    Remove…
+                    <span className="sr-only">
+                      {' '}
+                      the exception of {x.user_name ?? 'this person'} in {place}
+                    </span>
+                  </Button>
+                </ConfirmAction>
               </li>
             )
           })}

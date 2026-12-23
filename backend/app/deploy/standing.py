@@ -131,6 +131,7 @@ def grant(job: DeploymentJob, allowed: Verdict) -> None:
             deployment_id=d.id,
             requested_by=allowed.approved_by,
             approved_by=allowed.approved_by,
+            in_advance=True,
             status="APPROVED",
             reason=allowed.reason,
             decided_at=at,

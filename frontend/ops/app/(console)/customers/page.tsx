@@ -3,7 +3,7 @@ import Link from 'next/link'
 
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
-import { Badge } from '@/components/ui/badge'
+import { StatusBadge } from '@/components/app/status-badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Cell, Table } from '~/components/table'
@@ -12,11 +12,7 @@ import { get, type Schemas } from '~/lib/api'
 
 export const metadata = { title: 'Customers' }
 
-export default async function CustomersPage({
-  searchParams
-}: {
-  searchParams: Promise<{ search?: string; before?: string }>
-}) {
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ search?: string; before?: string }> }) {
   const asked = await searchParams
   const query = new URLSearchParams()
   if (asked.search) query.set('search', asked.search)
@@ -53,7 +49,7 @@ export default async function CustomersPage({
                   <Link href={`/customers/${team.id}`} prefetch={false} className="font-medium hover:underline">
                     {team.name}
                   </Link>{' '}
-                  {team.paused ? <Badge variant="warning">Paused</Badge> : null}
+                  {team.paused ? <StatusBadge tone="warn" label="Paused" /> : null}
                 </Cell>
                 <Cell>{team.plan ?? '—'}</Cell>
                 <Cell number>{team.members}</Cell>

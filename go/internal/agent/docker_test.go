@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -364,5 +365,67 @@ func TestAListOfAddressesAndSeveralPaths(t *testing.T) {
 	}
 	if facts.Docker == "" || facts.Compose == "" || facts.MemoryMB < 100 || facts.DiskTotalGB <= 0 {
 		t.Errorf("%+v", facts)
+	}
+}
+
+func TestSomebodyLooksAtAnApplication(t *testing.T) {
+	s := newScene(t)
+	s.plan.Database, s.plan.Cache = nil, nil
+	s.succeed(s.ship("one", goodImage))
+	ctx := context.Background()
+	w := &watcher{host: s.agent.host}
+	if _, err := w.look(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.expect("/say/hello", "said")
+	for range 3 {
+		if status, _ := s.get("/fail"); status != http.StatusInternalServerError {
+			t.Fatal(status)
+		}
+	}
+
+	var q Question
+	q.ID, q.Kind = "question-1", "LOGS"
+	q.Ask.App, q.Ask.Search, q.Ask.Limit = testApp, "HELLO", 10
+	q.Ask.Since, q.Ask.Until = time.Now().Add(-time.Hour), time.Now().Add(time.Minute)
+	s.agent.reply(ctx, []Question{q}) // the way it comes: next to the work, over the wire
+	said := (<-s.control.answers).Logs
+	if said == nil || len(said.Lines) != 2 || said.More {
+		t.Fatalf("%+v", said)
+	}
+	// the two streams are two pipes: which of them Docker reads first is chance
+	texts := []string{said.Lines[0].Text, said.Lines[1].Text}
+	slices.Sort(texts)
+	if said.Lines[0].Service != "web" || !slices.Equal(texts, []string{"err hello", "out hello"}) {
+		t.Errorf("%+v", said.Lines)
+	}
+	q.Ask.Service = "worker"
+	if found := s.agent.host.answer(ctx, q); found.Error != "" || len(found.Logs.Lines) != 0 {
+		t.Errorf("%+v", found)
+	}
+
+	time.Sleep(500 * time.Millisecond) // the proxy writes its log a little later
+	minute, err := w.look(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := minute.Apps[testApp]
+	if mine.Requests != 4 || mine.Errors != 3 || mine.Services["web"].Memory <= 0 || mine.Services["web"].Copies != 1 {
+		t.Errorf("%+v", minute)
+	}
+	// somebody stops it by hand, or it dies again and again: it should run and does not
+	if _, err := s.agent.host.docker(ctx, "stop", strings.Fields(s.containers())[0]); err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := w.look(ctx)
+	if web := stopped.Apps[testApp].Services["web"]; err != nil || web.Wanted != 1 || web.Copies != 0 {
+		t.Errorf("%+v %v", stopped, err)
+	}
+	if minute.Server.Memory <= 0 || minute.Server.Disk <= 0 {
+		t.Errorf("%+v", minute.Server)
+	}
+	raw, err := os.ReadFile(s.agent.host.accessLog(testApp))
+	if err != nil || strings.Contains(string(raw), "/say/") || strings.Contains(string(raw), "127.0.0.1") {
+		t.Errorf("the proxy wrote down who asked for what: %s %v", raw, err)
 	}
 }

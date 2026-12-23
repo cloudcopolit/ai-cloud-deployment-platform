@@ -18,6 +18,7 @@ from cloudpilot_ai.deployment.dockerfile.catalog import load_catalog
 from cloudpilot_ai.deployment.dockerfile.providers.static import PORT as SITE_PORT
 from cloudpilot_ai.deployment.stack_inputs import containers, image_owner, part, parts
 
+from app.deploy.policy import PlanSummary
 from app.models import Environment, EnvironmentDomain, EnvironmentVariable, Server
 from app.modules.environments.settings import EnvironmentSettings
 
@@ -252,12 +253,23 @@ def changes(
     return found
 
 
-def summary(found: Sequence[Change]) -> dict[str, Any]:
-    count = {
-        name: sum(c.action == action for c in found)
-        for name, action in (("add", "create"), ("change", "update"), ("destroy", "delete"))
-    }
-    return {
-        **count,
-        "resources": [{"address": c.address, "type": c.type, "action": c.action} for c in found],
-    }
+def summary(found: Sequence[Change], *, open_to_all: bool) -> PlanSummary:
+    def count(action: str) -> int:
+        return sum(change.action == action for change in found)
+
+    return PlanSummary(
+        count("create"),
+        count("update"),
+        0,  # an agent changes in place, or takes away
+        count("delete"),
+        [
+            {
+                "address": c.address,
+                "type": c.type,
+                "action": c.action,
+                "exposed": open_to_all and c.type == "address" and c.action != "delete",
+                "because": [],
+            }
+            for c in found
+        ],
+    )

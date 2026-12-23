@@ -25,20 +25,30 @@ export async function expectAccessible(page: Page, label: string) {
 }
 
 export async function openDemoProject(page: Page) {
-  await page.getByRole('main').getByRole('link', { name: /Demo Shop/ }).first().click()
+  const menu = page.getByRole('button', { name: 'Menu' })
+  if (await menu.isVisible()) await menu.click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Demo Shop' }).click()
+  await expect(page.getByRole('heading', { name: 'Demo Shop', level: 1 })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Repositories' })).toBeVisible()
 }
 
 /** Connect (or open, if already connected) a fake-GitHub repository from the project page. */
 export async function openRepository(page: Page, fullName: string) {
-  const existing = page.getByRole('link', { name: new RegExp(fullName.replace('/', '\\/')) })
+  const existing = page.getByRole('main').getByRole('link', { name: fullName, exact: true })
   if (await existing.count()) {
-    await existing.first().click()
+    await existing.click()
   } else {
-    await page.getByLabel('GitHub repository URL').fill(`https://github.com/${fullName}`)
-    await page.getByRole('button', { name: 'Connect' }).click()
+    await askForRepository(page, fullName)
   }
-  await expect(page.getByRole('heading', { name: fullName })).toBeVisible()
+  await expect(page.getByRole('heading', { name: fullName, level: 1 })).toBeVisible()
+}
+
+/** The first repository has its form on the page; for more of them it is one click away. */
+export async function askForRepository(page: Page, fullName: string) {
+  const more = page.getByText('Connect another repository')
+  if (await more.count()) await more.click()
+  await page.getByLabel('GitHub repository URL').fill(`https://github.com/${fullName}`)
+  await page.getByRole('button', { name: 'Connect' }).click()
 }
 
 /** A form field of the page on screen. Next.js keeps earlier pages in the document, hidden. */

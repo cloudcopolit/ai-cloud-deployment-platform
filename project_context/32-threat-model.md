@@ -60,10 +60,10 @@ flowchart LR
 |---|---|---|
 | Reading another team's data by guessing ids | Every query goes through the caller's membership; other teams' objects answer 404. A test calls every route with a read-only token | One database user for all teams: a query that forgets the team would leak. No row-level security (R3) |
 | A page of another site acts in the name of a visitor | `SameSite` cookie, and the origin is checked on every change | — |
-| A stolen session | `HttpOnly` cookie for 30 minutes; a closed account ends it at once | It cannot be ended earlier in any other way (R6) |
+| A stolen session | A random key in an `HttpOnly` cookie, of which the database holds only the hash. It ends after an hour without activity and after twelve in any case, at once with "Sign out everywhere", and with the account (ADR-065) | Whoever has it can act until then; nobody is told about a sign-in from a new place |
 | A stolen token of the command line | One team, chosen rights, an end, only a hash is stored; it cannot invite, create tokens or close the account | Whoever has it can use it until it is revoked; no alert for a new address |
 | A member approves what they asked for | Two people as an option of the environment, checked in the service | It is an option, off by default |
-| Script in a page | React escapes everything, the guide's Markdown knows no HTML, no framing by others. The console allows only scripts with a nonce | The site itself has no policy for scripts (R4) |
+| Script in a page | React escapes everything, the guide's Markdown knows no HTML, no framing by others. The site and the console run only scripts with a nonce that is new for every page (ADR-065); a planted script is part of the browser tests | Styles are allowed inline |
 | Floods, huge requests | Firewall per address, limits per address and team, 2 MB for a request, no more requests than database connections | A distributed flood costs money: budget alarm |
 | Somebody else signs in as a person | GitHub or Google decide who it is; the development sign-ins do not exist in production (tests) | We depend on the customer's GitHub account; its second factor is not demanded (R7) |
 
@@ -119,6 +119,8 @@ flowchart LR
 | A server lies | It can only lie about itself; its reports are data, limited in size | — |
 | A name of a customer leads our health check into our network | Resolved once, public addresses only, connected to that address | — |
 | The agent's program is exchanged | The install command compares the checksum we publish; releases come from a protected workflow | Checksums and program come from two places we both control (R8) |
+| Whoever holds the API reads logs through the agent | The agent answers only about applications of CloudPilot, 500 lines at a time; each environment is asked with the rights of a person | A taken-over API can read logs it asks for, as it could on AWS. It still cannot change anything |
+| Answers of a server are read by somebody else | Only the person who asked can collect one, once; the table is in no backup and rows live for five minutes | None known |
 
 ### B8 · Our own pipeline
 
@@ -127,6 +129,15 @@ flowchart LR
 | A dependency turns hostile | Versions and images are pinned, actions by commit; audits on every change and each week | We do not read new versions; `orjson` has an open advisory (R9) |
 | Somebody releases without us | GitHub's identity instead of keys, one repository, one environment with reviewers, the approved plan is the applied one; the pipeline can make no role outside a boundary | Whoever can approve in GitHub can release |
 | A secret in the repository | Scans of every commit | Keys that were pasted elsewhere before must be rotated (R10) |
+
+### B9 · Alerts and messages
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| A webhook address leads into our own network | Only public addresses are called, checked at the moment of the connection; answers cannot send us elsewhere | — |
+| Somebody forges an alarm of AWS | Amazon's signature over the message, its certificate only from Amazon's own host, an age limit, and the topic has to belong to that customer's account | — |
+| The database leaks the addresses of channels, which are keys | They are sealed with a key that is not in the database, and bound to their channel | Whoever has that key and the database can post into customers' Slack channels |
+| A message reaches somebody who left | The right to see the environment is checked again when a message is sent | A Slack channel has its own members |
 
 ## 5. Three bad days
 
@@ -144,9 +155,7 @@ flowchart LR
 | R1 | A restore was never practised | The steps are in the RUNBOOK; do it on the first real platform | Before the first paying customer |
 | R2 | The servers' key cannot be rotated and exists as text | A second key the agent accepts, then a key in KMS that never leaves it | Batch 4 |
 | R3 | One forgotten filter shows another team's data | Row-level security in PostgreSQL for the tables of a team, as a second lock | Batch 4 |
-| R4 | No policy for scripts on the site | A nonce for each request on signed-in pages, as the console has | Batch 3 |
 | R5 | The end of the log can be cut off by an administrator | Write the last hash of every team to a bucket with object lock once a day | Batch 3 |
-| R6 | A session cannot be ended from outside | "Sign out everywhere": a counter in the user's row and in the token | Batch 3 |
 | R7 | We do not know whether a person uses a second factor | Show it where GitHub tells us; let an owner demand it for production | Batch 4 |
 | R8 | Program and checksum share an origin | Sign releases of the agent and check the signature in the installer | Batch 4 |
 | R9 | `orjson` 3.13.0 has an advisory | Decision of the owner: accept until fixed, or do without LangGraph | Now |

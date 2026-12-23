@@ -16,9 +16,7 @@ export type ApiResult<T> =
 
 export type ApiFailure = Extract<ApiResult<never>, { ok: false }>
 
-const DetailsSchema = z.array(
-  z.object({ code: z.string().optional(), setting: z.string().optional(), message: z.string() })
-)
+const DetailsSchema = z.array(z.object({ code: z.string().optional(), setting: z.string().optional(), message: z.string() }))
 
 function kindFor(status: number): ApiFailure['kind'] {
   if (status === 401) return 'unauthenticated'
@@ -32,11 +30,7 @@ function kindFor(status: number): ApiFailure['kind'] {
  * Turn an HTTP status and an already-parsed body into an ApiResult.
  * Error bodies are read through the API error envelope; success bodies are validated with `schema`.
  */
-export function resultFromResponse<T>(
-  status: number,
-  body: unknown,
-  schema: z.ZodType<T>
-): ApiResult<T> {
+export function resultFromResponse<T>(status: number, body: unknown, schema: z.ZodType<T>): ApiResult<T> {
   if (status < 200 || status >= 300) {
     const envelope = ErrorEnvelopeSchema.safeParse(body)
     const details = DetailsSchema.safeParse(envelope.data?.error.details)
@@ -72,5 +66,5 @@ export const OFFLINE: ApiFailure = {
   kind: 'offline',
   status: 0,
   code: 'BACKEND_UNREACHABLE',
-  message: 'The CloudPilot API cannot be reached.'
+  message: 'CloudPilot cannot be reached right now. Your applications go on running without it. Try again in a moment.'
 }

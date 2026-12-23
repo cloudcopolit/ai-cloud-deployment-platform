@@ -2,7 +2,7 @@
 
 # Database schema
 
-39 tables.
+45 tables.
 
 ## agent_runs
 
@@ -70,6 +70,26 @@ One call to a language model, for costs, limits and the health of providers. No 
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
 
+## alerts
+
+Something that is wrong with an environment, from when it began until it was over. One row for each time; at most one is open for the same thing.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| environment_id | UUID | no | environments.id |
+| kind | VARCHAR(20) | no |  |
+| subject | VARCHAR(64) | no |  |
+| status | VARCHAR(8) | no |  |
+| message | VARCHAR(500) | no |  |
+| opened_at | TIMESTAMP WITH TIME ZONE | no |  |
+| closed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_alerts_ck_alerts_closed_has_time`: (status = 'CLOSED') = (closed_at IS NOT NULL)
+- `ck_alerts_ck_alerts_kind`: kind IN ('SITE_DOWN','NOT_RUNNING','CPU_HIGH','MEMORY_HIGH','ERRORS_HIGH','STORAGE_LOW','SERVER_SILENT')
+- `ck_alerts_ck_alerts_status`: status IN ('OPEN','CLOSED')
+- `uq_alerts_one_open`: unique on environment_id, kind, subject
+
 ## api_tokens
 
 A key for the command line or a pipeline: one person, one team, fewer rights than the person has. Only its hash is stored.
@@ -95,6 +115,8 @@ A key for the command line or a pipeline: one person, one team, fewer rights tha
 | deployment_id | UUID | yes | deployments.id |
 | requested_by | UUID | no | users.id |
 | approved_by | UUID | yes | users.id |
+| approved_with | VARCHAR(60) | yes |  |
+| in_advance | BOOLEAN | no |  |
 | status | VARCHAR(16) | no |  |
 | reason | TEXT | yes |  |
 | requested_at | TIMESTAMP WITH TIME ZONE | no |  |
@@ -143,6 +165,7 @@ Append-only (a trigger rejects UPDATE/DELETE) and hash-chained per team (ADR-030
 |---|---|:-:|---|
 | team_id | UUID | no | teams.id |
 | actor_user_id | UUID | yes | users.id |
+| actor_token | VARCHAR(60) | yes |  |
 | action | VARCHAR(48) | no |  |
 | target_type | VARCHAR(32) | no |  |
 | target_id | VARCHAR(64) | yes |  |
@@ -265,6 +288,7 @@ The way of one commit into one environment: the repository's own checks, the ana
 | analysis_id | UUID | no | repository_analyses.id |
 | aws_account_id | UUID | yes | aws_accounts.id |
 | server_id | UUID | yes | servers.id |
+| created_with | VARCHAR(60) | yes |  |
 | status | VARCHAR(24) | no |  |
 | trigger_type | VARCHAR(16) | no |  |
 | environment_id | UUID | no | environments.id |
@@ -423,6 +447,48 @@ Another limit than the plan's, for one team and until a day.
 - `ck_limit_overrides_ck_limit_overrides_value`: value >= 0
 - `uq_limit_overrides_team_id_limit_key`: unique on team_id, limit_key
 
+## notification_channels
+
+Where a team wants to be told, and about what.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| kind | VARCHAR(10) | no |  |
+| name | VARCHAR(80) | no |  |
+| user_id | UUID | yes | users.id |
+| project_id | UUID | yes | projects.id |
+| topics | JSONB | no |  |
+| sealed | TEXT | yes |  |
+| last_sent_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| last_error | VARCHAR(300) | yes |  |
+| created_by | UUID | no | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| removed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_notification_channels_ck_channels_email_user`: (kind = 'EMAIL') = (user_id IS NOT NULL)
+- `ck_notification_channels_ck_channels_have_address`: kind = 'EMAIL' OR sealed IS NOT NULL OR removed_at IS NOT NULL
+- `ck_notification_channels_ck_channels_kind`: kind IN ('EMAIL','SLACK','WEBHOOK')
+
+## notifications
+
+One message to one channel. It is written with what it tells about, in one transaction, and sent by a worker.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| channel_id | UUID | no | notification_channels.id |
+| environment_id | UUID | yes | environments.id |
+| event | VARCHAR(32) | no |  |
+| message | JSONB | no |  |
+| status | VARCHAR(10) | no |  |
+| attempts | INTEGER | no |  |
+| next_at | TIMESTAMP WITH TIME ZONE | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ck_notifications_ck_notifications_status`: status IN ('QUEUED','SENT','GIVEN_UP')
+
 ## plans
 
 Catalog of subscription plans (FREE, STANDARD).
@@ -534,6 +600,26 @@ Another role for one member in one project, or in one of its environments.
 - `ck_role_overrides_ck_role_overrides_role`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER') AND role <> 'OWNER'
 - `uq_role_overrides_place`: unique on user_id, project_id, environment_id
 
+## server_questions
+
+Something somebody wants to see from a server now. Unlogged: its rows are in no backup and on no standby, and they live for minutes (app/servers/questions.py).
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| server_id | UUID | no | servers.id |
+| environment_id | UUID | no | environments.id |
+| asked_by | UUID | no | users.id |
+| kind | VARCHAR(16) | no |  |
+| question | JSONB | no |  |
+| status | VARCHAR(16) | no |  |
+| answer | JSONB | yes |  |
+| message | VARCHAR(300) | yes |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ck_server_questions_ck_server_questions_kind`: kind IN ('LOGS','METRICS')
+- `ck_server_questions_ck_server_questions_status`: status IN ('ASKED','TAKEN','DONE','FAILED')
+
 ## server_work
 
 One signed order for one server. The deploy runner writes it after it has checked the approval; the API only passes it on and cannot make one.
@@ -598,6 +684,18 @@ A machine of the customer with CloudPilot's agent on it. It proves who it is wit
 | **id** | UUID | no |  |
 
 - `ck_services_ck_services_port`: port IS NULL OR (port >= 1 AND port <= 65535)
+
+## site_checks
+
+An environment that is opened from outside once a minute, and how the last times went.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| **environment_id** | UUID | no | environments.id |
+| next_at | TIMESTAMP WITH TIME ZONE | no |  |
+| checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| streak | INTEGER | no |  |
+| result | VARCHAR(200) | yes |  |
 
 ## staff_audit_logs
 
@@ -750,6 +848,20 @@ Junction table between users and teams (N:M).
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
+
+## user_sessions
+
+Somebody who is signed in. Kept here rather than in the cookie, so that a session can be ended at once, wherever it is used (ADR-065).
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| user_id | UUID | no | users.id |
+| key_hash | VARCHAR(64) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| used_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
 
 ## users
 

@@ -590,16 +590,6 @@
     "subnet",
     "vpc"
   ],
-  "agents": [
-    "architect",
-    "code-analyzer",
-    "deployment",
-    "iac",
-    "monitoring",
-    "orchestrator",
-    "self-healing",
-    "tester"
-  ],
   "status": [
     "error",
     "info",

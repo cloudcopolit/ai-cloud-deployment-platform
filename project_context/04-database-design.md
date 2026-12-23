@@ -76,11 +76,14 @@ flowchart LR
 | Deployment | `deployments`, `deployment_steps`, `infrastructure_resources` | ✅ |
 | Environments | `environments`, `environment_variables`, `environment_domains` | ✅ |
 | AI Agents | `agent_runs`, `agent_tasks` | ✅ |
+| Logs and metrics | none: read from the customer's account or server when somebody looks (ADR-063) | ✅ |
 | Monitoring | `monitoring_configs`, `alerts` | 📋 |
 | Approvals | `approvals` | ✅ (deployments) |
 | Incident / Healing | `incidents`, `healing_actions` | 📋 |
 | Cost | `cost_estimates`, `cost_records` | 📋 |
-| Customers' servers | `servers`, `server_work` | ✅ |
+| Customers' servers | `servers`, `server_work`, `server_questions` (unlogged; a row lives for minutes) | ✅ |
+| Alerts and messages | `alerts` (one open row for each thing that is wrong), `site_checks`, `notification_channels` (address encrypted), `notifications` (a message and how its sending went; 30 days) | ✅ |
+| Sessions | `user_sessions` (SHA-256 of the key, never the key; gone 30 days after their end) | ✅ |
 | Knowledge | `knowledge_passages` (pgvector) | ✅ |
 | Staff and operations | `staff_users`, `staff_sessions`, `staff_audit_logs`, `staff_changes`, `switches`, `limit_overrides`, `ai_calls` | ✅ |
 | Audit and limits | `audit_logs`, `rate_limit_buckets` | ✅ |

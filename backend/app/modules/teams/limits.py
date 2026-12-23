@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
+from cloudpilot_ai.words import counted
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -41,6 +42,6 @@ def check_limit(db: Session, team_id: UUID, limit: str, current: int, noun: str)
     most = most if own is None else own
     if current >= most:
         raise QuotaExceeded(
-            f"Plan limit: max {most} {noun} on {plan.name} plan.",
+            f"The plan {plan.name} holds {counted(most, noun)}, and there is no room for one more.",
             details={"limit": most, "current": current},
         )

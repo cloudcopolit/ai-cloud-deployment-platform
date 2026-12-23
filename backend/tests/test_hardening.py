@@ -13,7 +13,6 @@ def _base_env(monkeypatch) -> None:
     )
     monkeypatch.setenv("GITHUB_CLIENT_ID", "client-id")
     monkeypatch.setenv("GITHUB_CLIENT_SECRET", "client-secret")
-    monkeypatch.setenv("JWT_SECRET_KEY", "a-long-enough-secret-that-is-32-chars")
 
 
 def test_environment_only_accepts_supported_values(monkeypatch) -> None:
@@ -26,14 +25,6 @@ def test_environment_only_accepts_supported_values(monkeypatch) -> None:
 
     monkeypatch.setenv("ENVIRONMENT", "qa")
     with pytest.raises(ValidationError):
-        Settings()
-
-
-def test_jwt_secret_requires_minimum_length(monkeypatch) -> None:
-    _base_env(monkeypatch)
-    monkeypatch.setenv("JWT_SECRET_KEY", "too-short")
-
-    with pytest.raises(ValidationError, match="at least 32"):
         Settings()
 
 

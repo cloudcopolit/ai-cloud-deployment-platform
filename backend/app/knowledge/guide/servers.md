@@ -15,6 +15,8 @@ Open **Servers**, give the server a name and press **Add server**. Run the comma
 
 It opens no port. It asks CloudPilot for work every few seconds and does only what is signed for this server, approved by your team, and not done before. A plan describes containers; it cannot contain a command for the server.
 
+When somebody opens **Logs** or **Metrics**, the agent also answers with lines and numbers of the applications CloudPilot runs there. That changes nothing, and it does not read anything else of the server.
+
 ## Firewall and domains
 
 An environment without a domain answers on a port of its own, without HTTPS. The page shows which port to open. With a domain, open ports 80 and 443 and point the domain to the server: the certificate is made and renewed by itself.

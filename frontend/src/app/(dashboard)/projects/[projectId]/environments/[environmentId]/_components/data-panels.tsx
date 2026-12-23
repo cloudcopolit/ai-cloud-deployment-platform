@@ -2,7 +2,7 @@ import { Panel } from '@/components/deployments/panel'
 import { Select } from '@/components/ui/select'
 import type { EnvironmentSettings } from '@/lib/api/schemas'
 import { CACHE_NODES, DATABASE_CLASSES } from '@/lib/deployments/sizes'
-import { Field, NumberField, Option } from './fields'
+import { Field, NumberField, Option } from '@/components/app/field'
 
 type Props<Part extends 'database' | 'cache'> = {
   value: EnvironmentSettings[Part]
@@ -15,9 +15,9 @@ export function DatabasePanel({ value, disabled, onChange }: Props<'database'>) 
     <Panel title="Database">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Size">
-          {(id) => (
+          {(control) => (
             <Select
-              id={id}
+              {...control}
               value={value.instance_class}
               disabled={disabled}
               onChange={(event) => onChange({ instance_class: event.target.value })}
@@ -115,9 +115,9 @@ export function CachePanel({ value, disabled, onChange }: Props<'cache'>) {
   return (
     <Panel title="Cache" description="Valkey, which answers like Redis. The application finds it in REDIS_URL.">
       <Field label="Memory">
-        {(id) => (
+        {(control) => (
           <Select
-            id={id}
+            {...control}
             value={value.node_type}
             disabled={disabled}
             onChange={(event) => onChange({ node_type: event.target.value })}

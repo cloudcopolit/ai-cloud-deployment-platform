@@ -2,7 +2,8 @@ import Link from 'next/link'
 
 import { ErrorState } from '@/components/app/states'
 import { ThemeToggle } from '@/components/app/theme'
-import { Badge } from '@/components/ui/badge'
+import { ClockProvider } from '@/components/app/time'
+import { Logo } from '@/components/brand/logo'
 import { Nav, SignOut } from '~/components/nav'
 import { get, getMe, type Schemas } from '~/lib/api'
 import { words } from '~/lib/text'
@@ -18,25 +19,40 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   }
   const waiting = changes.ok ? changes.data.filter((change) => change.may_decide).length : 0
   return (
-    <div className="flex min-h-svh flex-col md:flex-row">
-      <aside className="border-b md:sticky md:top-0 md:h-svh md:w-56 md:shrink-0 md:border-r md:border-b-0">
-        <Link href="/" className="flex h-14 items-center gap-2 px-5 font-display text-lg font-semibold">
-          CloudPilot <span className="text-muted-foreground">operations</span>
-        </Link>
-        <Nav permissions={me.data.permissions} waiting={waiting} />
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex min-h-14 flex-wrap items-center justify-end gap-3 border-b px-4 py-2 sm:px-6">
-          <span className="mr-auto flex items-center gap-2 text-sm">
-            {me.data.name ?? me.data.login} <Badge variant="secondary">{words(me.data.role)}</Badge>
-          </span>
-          <ThemeToggle />
-          <SignOut />
-        </header>
-        <main id="main" className="mx-auto w-full max-w-7xl flex-1 space-y-8 p-4 sm:p-6 lg:p-8">
-          {children}
-        </main>
+    <ClockProvider at={new Date().toISOString()}>
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-md bg-foreground text-sm text-background focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:px-3 focus:py-2"
+      >
+        Skip to the content
+      </a>
+      <div className="flex min-h-svh flex-col text-foreground lg:flex-row">
+        <aside className="bg-sidebar max-lg:border-b lg:sticky lg:top-0 lg:h-svh lg:w-60 lg:shrink-0 lg:border-e">
+          <Link href="/" aria-label="CloudPilot operations, overview" className="flex h-14 items-center gap-2.5 px-5">
+            <Logo className="h-6" priority />
+            {/* nobody should take this for the customers' application */}
+            <span className="rounded-sm bg-foreground px-1.5 py-0.5 text-xs font-semibold text-background">Operations</span>
+          </Link>
+          <Nav permissions={me.data.permissions} waiting={waiting} />
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-20 flex min-h-14 flex-wrap items-center gap-3 border-b bg-background px-4 sm:px-6 lg:px-8">
+            <span className="me-auto text-sm">
+              <span className="font-medium">{me.data.name ?? me.data.login}</span>
+              <span className="text-muted-foreground">, {words(me.data.role)}</span>
+            </span>
+            <ThemeToggle />
+            <SignOut />
+          </header>
+          <main
+            id="main"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-[84rem] flex-1 space-y-8 px-4 py-6 outline-none sm:px-6 lg:px-8"
+          >
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+    </ClockProvider>
   )
 }

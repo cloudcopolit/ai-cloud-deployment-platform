@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from cloudpilot_ai.architecture.pricing import PriceTable, monthly
+from cloudpilot_ai.words import counted
 
 # Fargate accepts only these combinations: CPU units -> memory in MiB.
 FARGATE_SIZES: dict[int, tuple[int, ...]] = {
@@ -22,6 +23,9 @@ CACHE_NODES = ("cache.t4g.micro", "cache.t4g.small", "cache.t4g.medium", "cache.
 
 NLB_AVERAGE_LCU = 0.2
 LOG_GB_PER_MONTH = 1.0
+# A standard CloudWatch alarm, for each number it reads; the same in the regions we price.
+# https://aws.amazon.com/cloudwatch/pricing/
+ALARM_USD = 0.10
 IMAGE_GB = 1.0
 SITE_GB = 0.5
 
@@ -149,7 +153,8 @@ def estimate(
                 name,
                 monthly(p["fargate_vcpu_hour"], vcpu, hourly=True)
                 + monthly(p["fargate_gb_hour"], gb, hourly=True),
-                f"{tasks} Fargate task(s): {vcpu:g} vCPU x ${p['fargate_vcpu_hour'].usd}/h + "
+                f"{counted(tasks, 'copy', 'copies')} on Fargate: "
+                f"{vcpu:g} vCPU x ${p['fargate_vcpu_hour'].usd}/h + "
                 f"{gb:g} GB x ${p['fargate_gb_hour'].usd}/h, 730 h",
             )
         )
@@ -158,7 +163,7 @@ def estimate(
             Line(
                 "network",
                 monthly(p["public_ipv4_hour"], addresses, hourly=True),
-                f"{addresses} public IPv4 address(es), one per task, x "
+                f"{counted(addresses, 'public address', 'public addresses')}, one per copy, x "
                 f"${p['public_ipv4_hour'].usd}/h; no NAT gateway",
             )
         )
@@ -218,7 +223,7 @@ def estimate(
             Line(
                 "secrets",
                 monthly(p["secretsmanager_secret_month"], secrets, hourly=False),
-                f"{secrets} secret(s) x ${p['secretsmanager_secret_month'].usd}/month",
+                f"{counted(secrets, 'secret')} x ${p['secretsmanager_secret_month'].usd}/month",
             )
         )
     return [Line(x.part, round(x.monthly_usd, 2), x.basis) for x in lines]

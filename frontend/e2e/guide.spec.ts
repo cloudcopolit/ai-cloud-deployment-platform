@@ -19,7 +19,7 @@ test('everybody can read the guide, and an error code leads to its explanation',
   await page.setViewportSize({ width: 375, height: 800 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
   expect((await page.goto('/guide/nothing'))?.status()).toBeGreaterThanOrEqual(200)
-  await expect(page.getByText(/could not be found/i)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'There is no such page', level: 1 })).toBeVisible()
 })
 
 test('a question finds the passage that answers it', async ({ page }) => {

@@ -5,7 +5,7 @@
 | `github/octicons/` | GitHub Octicons | MIT (`octicons-MIT.txt`) |
 | `brands/` (all except `aws.svg`) | Simple Icons | CC0 (`simple-icons-CC0.md`) |
 | `brands/aws.svg` | Material Design Icons (Pictogrammers) | Apache 2.0 (`material-design-icons.txt`) |
-| `ui/`, `cloud/`, `agents/`, `status/`, `aws/`, `kubernetes/`, `docker/` | Drawn for CloudPilot | Same license as this repository |
+| `ui/`, `cloud/`, `status/`, `aws/`, `kubernetes/`, `docker/` | Drawn for CloudPilot | Same license as this repository |
 
 ## Trademarks
 

@@ -64,7 +64,7 @@ export function InvitationCard({ signedIn }: { signedIn: boolean }) {
     router.push(`/team/${result.data.team_id}`)
   }
 
-  if (state.step === 'reading') return <Skeleton className="h-56 w-full rounded-2xl" />
+  if (state.step === 'reading') return <Skeleton className="h-56 w-full rounded-xl" />
   if (state.step === 'failed') return <ErrorState failure={state.failure} />
   if (state.step === 'none')
     return (
@@ -74,18 +74,18 @@ export function InvitationCard({ signedIn }: { signedIn: boolean }) {
     )
   if (state.step === 'sign-in')
     return (
-      <section className="space-y-4 rounded-2xl border bg-card p-6">
-        <h1 className="font-display text-xl font-semibold">You are invited to a team</h1>
+      <section className="space-y-4 rounded-xl border p-5 sm:p-6">
+        <h1 className="font-brand text-3xl font-semibold">You are invited to a team</h1>
         <p className="text-sm text-muted-foreground">Sign in as the person who was invited to see it.</p>
-        <Link href="/login" className={buttonVariants({ size: 'lg' })}>
+        <Link href="/login?next=/invite" className={buttonVariants({ size: 'lg' })}>
           Sign in
         </Link>
       </section>
     )
   const { invitation: i, key } = state
   return (
-    <section className="space-y-4 rounded-2xl border bg-card p-6">
-      <h1 className="font-display text-xl font-semibold">Join {i.team_name}</h1>
+    <section className="space-y-4 rounded-xl border p-5 sm:p-6">
+      <h1 className="font-brand text-3xl font-semibold">Join {i.team_name}</h1>
       <p className="text-sm">
         {i.invited_by ?? 'Somebody'} invites {i.person} as <strong>{ROLE_TEXT[i.role].label}</strong>.{' '}
         <span className="text-muted-foreground">{ROLE_TEXT[i.role].text}</span>
@@ -96,8 +96,7 @@ export function InvitationCard({ signedIn }: { signedIn: boolean }) {
         </Button>
       ) : (
         <Notice tone="warning" title="You are signed in as somebody else">
-          This invitation is only for {i.person}. Sign out and sign in as that person, or ask for an invitation of your
-          own.
+          This invitation is only for {i.person}. Sign out and sign in as that person, or ask for an invitation of your own.
         </Notice>
       )}
     </section>

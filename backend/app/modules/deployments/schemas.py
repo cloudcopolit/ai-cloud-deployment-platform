@@ -1,9 +1,14 @@
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.core.actors import Actor
+
+# whether the reader can decide about a plan; "second_person": they asked for it themselves, and
+# this environment wants somebody else
+YourDecision = Literal["allowed", "second_person", "not_allowed"]
 IMAGE_DIGEST = r"^[a-z0-9][a-z0-9._/:-]{0,250}@sha256:[0-9a-f]{64}$"
 
 
@@ -55,9 +60,19 @@ class RollbackDeploymentRequest(BaseModel):
 
 
 class ApprovalDecisionRequest(BaseModel):
+    """A rejection needs a reason in the person's own words: it is read later, and by others."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
     decision: Literal["APPROVED", "REJECTED"]
     plan_hash: str = Field(..., pattern=r"^[0-9a-f]{64}$")
     reason: str | None = Field(None, max_length=500)
+
+    @model_validator(mode="after")
+    def _says_why(self) -> Self:
+        if self.decision == "REJECTED" and len(self.reason or "") < 3:
+            raise ValueError("Write why you reject this plan.")
+        return self
 
 
 class DestroyRequest(BaseModel):
@@ -87,6 +102,8 @@ class ApprovalRead(BaseModel):
     deployment_id: UUID | None = None
     requested_by: UUID
     approved_by: UUID | None = None
+    # who decided, for people
+    by: Actor | None = None
     status: str
     reason: str | None = None
     requested_at: datetime
@@ -115,6 +132,7 @@ class AuditEntryRead(BaseModel):
     created_at: datetime
     action: str
     actor_user_id: UUID | None = None
+    actor: Actor | None = None
     target_type: str
     target_id: str | None = None
     plan_hash: str | None = None
@@ -143,6 +161,7 @@ class DeploymentSummary(BaseModel):
     created_at: datetime
     completed_at: datetime | None = None
     created_by: UUID | None = None
+    requested_by: Actor
     monthly_cost_usd: float | None = None
     error_code: str | None = None
     error_message: str | None = None
@@ -204,4 +223,5 @@ class DeploymentRead(DeploymentSummary):
     resources: list[InfrastructureResourceRead] = []
     # what the reader may do here, and whether something is left out for them
     permissions: list[str] = []
+    your_decision: YourDecision | None = None  # while the plan waits
     details_hidden: bool = False

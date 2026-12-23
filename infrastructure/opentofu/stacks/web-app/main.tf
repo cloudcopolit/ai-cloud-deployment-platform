@@ -127,3 +127,70 @@ module "services" {
   log_retention_days       = var.log_retention_days
   permissions_boundary_arn = var.permissions_boundary_arn
 }
+
+# ───────────── alarms, when the customer wants them
+locals {
+  limits = var.alarms == null ? { cpu_percent = 0, memory_percent = 0, errors_percent = 0 } : var.alarms
+  watched = { for name, alarm in merge(concat(
+    [for name, service in try(module.services[0].services, {}) : {
+      for kind, metric in { cpu = "CPUUtilization", memory = "MemoryUtilization" } : "${kind}-${name}" => {
+        namespace               = "AWS/ECS"
+        metric                  = metric
+        dimensions              = { ClusterName = module.services[0].cluster_name, ServiceName = service.service_name }
+        threshold               = local.limits["${kind}_percent"]
+        period                  = 60
+        periods                 = 10
+        needed                  = 8
+      }
+    }],
+    [for database in module.database : {
+      cpu-database = {
+        namespace  = "AWS/RDS"
+        metric     = "CPUUtilization"
+        dimensions = { DBInstanceIdentifier = database.identifier }
+        threshold  = local.limits.cpu_percent
+      }
+      # RDS adds storage by itself when 10% are left; below 5% that did not help
+      storage-database = {
+        namespace  = "AWS/RDS"
+        metric     = "FreeStorageSpace"
+        dimensions = { DBInstanceIdentifier = database.identifier }
+        threshold  = var.database.storage_gb * 1024 * 1024 * 1024 * (var.database.max_storage_gb > var.database.storage_gb ? 0.05 : 0.1)
+        below      = true
+        periods    = 2
+        needed     = 2
+      }
+    }],
+    [for cache in module.cache : {
+      memory-cache = {
+        namespace  = "AWS/ElastiCache"
+        metric     = "DatabaseMemoryUsagePercentage"
+        dimensions = { CacheClusterId = "${var.name_prefix}-cache-001" }
+        threshold  = local.limits.memory_percent
+      }
+    }],
+  )...) : name => alarm if var.alarms != null }
+  error_rate = var.alarms == null ? null : { distribution_id = module.edge.distribution_id, percent = local.limits.errors_percent }
+  # one topic, where the application and CloudFront's numbers are in the same region
+  at_the_edge = var.region == "us-east-1"
+}
+
+module "alarms" {
+  source = "../../modules/alarms"
+  count  = length(local.watched) > 0 || (var.alarms != null && local.at_the_edge) ? 1 : 0
+
+  name_prefix = var.name_prefix
+  endpoint    = var.alarms.endpoint
+  alarms      = local.watched
+  error_rate  = local.at_the_edge ? local.error_rate : null
+}
+
+module "edge_alarms" {
+  source    = "../../modules/alarms"
+  count     = var.alarms != null && !local.at_the_edge ? 1 : 0
+  providers = { aws = aws.edge }
+
+  name_prefix = var.name_prefix
+  endpoint    = var.alarms.endpoint
+  error_rate  = local.error_rate
+}

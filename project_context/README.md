@@ -36,6 +36,7 @@ CloudPilot connects to a GitHub repository, analyzes the application, proposes a
 | 27, 28 | [`27`](27-implementation-roadmap-2027.md), [`28`](28-fast-delivery-engineering.md) | **the order of work and its gates**, how we work |
 | 30, 31 | [`30`](30-pricing-model.md), [`31`](31-admin-consoles.md) | prices, admin consoles (A1 and A2 are built) |
 | 32 | [`32-threat-model.md`](32-threat-model.md) | who could attack, what stops them, **what is left** |
+| 34 | [`34-frontend-design.md`](34-frontend-design.md) | the design in force: direction, typefaces, libraries, component contracts, evidence |
 | – | [`batch-reports/`](batch-reports/README.md) | what each batch changed and why |
 
 Supporting material:

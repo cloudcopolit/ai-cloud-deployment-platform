@@ -3,8 +3,11 @@
 import Link from 'next/link'
 import { useCallback, useState } from 'react'
 
+import { Field, Option } from '@/components/app/field'
+import { SaveBar } from '@/components/app/save-bar'
 import { EmptyState, ErrorState, Notice } from '@/components/app/states'
-import { StatusBadge } from '@/components/deployments/badges'
+import { StatusBadge } from '@/components/app/status-badge'
+import { Time } from '@/components/app/time'
 import { Panel } from '@/components/deployments/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,9 +23,8 @@ import {
   type DeliveryRule
 } from '@/lib/api/schemas'
 import { APPROVALS, checkNames, deliveryStatus } from '@/lib/deployments/delivery'
-import { formatRelative, shortSha } from '@/lib/format'
+import { shortSha } from '@/lib/format'
 import { usePoll } from '@/lib/use-poll'
-import { Field, Option } from './fields'
 
 function CommitRow({ delivery: d, projectId }: { delivery: Delivery; projectId: string }) {
   const { label, tone } = deliveryStatus(d)
@@ -38,8 +40,7 @@ function CommitRow({ delivery: d, projectId }: { delivery: Delivery; projectId: 
           <span className="font-mono text-muted-foreground">{shortSha(d.commit_sha)}</span> {d.commit_message}
         </p>
         <p className="text-xs text-muted-foreground">
-          {d.automatic ? `Pushed to ${d.branch}` : `Newest of ${d.branch}, asked for by hand`} ·{' '}
-          {formatRelative(d.created_at)}
+          {d.automatic ? `Pushed to ${d.branch}` : `Newest of ${d.branch}, asked for by hand`} · <Time at={d.created_at} />
         </p>
         {d.reason ? <p className="mt-1 text-xs break-words">{d.reason}</p> : null}
       </div>
@@ -54,15 +55,27 @@ function CommitRow({ delivery: d, projectId }: { delivery: Delivery; projectId: 
   )
 }
 
+const NAMES: Record<keyof DeliveryRule, string> = {
+  on_push: 'deploying every push',
+  branch: 'branch',
+  wait_for_checks: 'waiting for checks',
+  required_checks: 'names of the checks',
+  approval: 'who approves',
+  undo_failed: 'going back by itself',
+  show_on_github: 'showing it on GitHub'
+}
+
 function RuleForm({
   overview,
   environmentName,
   disabled,
+  state,
   onSave
 }: {
   overview: DeliveryOverview
   environmentName: string
   disabled: boolean
+  state: 'editing' | 'saving' | 'saved' | 'failed'
   onSave: (rule: DeliveryRule) => void
 }) {
   const [rule, setRule] = useState(overview.rule)
@@ -72,12 +85,18 @@ function RuleForm({
   // a branch that was deleted stays visible until somebody chooses another one
   const branches = overview.branches.includes(branch) ? overview.branches : [branch, ...overview.branches]
 
+  const wanted: DeliveryRule = { ...rule, branch, required_checks: rule.wait_for_checks ? checkNames(checks) : [] }
+  const saved = { ...overview.rule, branch: overview.rule.branch ?? branch }
+  const changed = (Object.keys(NAMES) as (keyof DeliveryRule)[])
+    .filter((name) => JSON.stringify(wanted[name]) !== JSON.stringify(saved[name]))
+    .map((name) => NAMES[name])
+
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        onSave({ ...rule, branch, required_checks: rule.wait_for_checks ? checkNames(checks) : [] })
+        onSave(wanted)
       }}
     >
       <Option
@@ -92,8 +111,8 @@ function RuleForm({
         onChange={(on_push) => set({ on_push })}
       />
       <Field label="Branch">
-        {(id) => (
-          <Select id={id} value={branch} disabled={disabled} onChange={(event) => set({ branch: event.target.value })}>
+        {(control) => (
+          <Select {...control} value={branch} disabled={disabled} onChange={(event) => set({ branch: event.target.value })}>
             {branches.map((name) => (
               <option key={name} value={name}>
                 {name}
@@ -111,9 +130,9 @@ function RuleForm({
       />
       {rule.wait_for_checks ? (
         <Field label="Checks that must pass" hint="Names with commas between them. Empty: all of them.">
-          {(id) => (
+          {(control) => (
             <Input
-              id={id}
+              {...control}
               value={checks}
               placeholder="tests, lint"
               disabled={disabled}
@@ -125,11 +144,11 @@ function RuleForm({
       <fieldset className="space-y-2" disabled={disabled}>
         <legend className="text-sm font-medium">Who approves the plan</legend>
         {DELIVERY_APPROVALS.map((approval) => (
-          <label key={approval} className="flex items-start gap-2 text-sm">
+          <label key={approval} className="flex min-h-6 items-start gap-2.5 text-sm">
             <input
               type="radio"
               name="approval"
-              className="mt-1"
+              className="mt-0.5 size-4 shrink-0 accent-primary"
               checked={rule.approval === approval}
               onChange={() => set({ approval })}
             />
@@ -159,9 +178,15 @@ function RuleForm({
           Allowed in advance by {overview.approved_by}. The permission ends when they are no longer an admin.
         </p>
       ) : null}
-      <Button type="submit" size="lg" disabled={disabled}>
-        Save
-      </Button>
+      <SaveBar
+        changed={changed}
+        state={state}
+        said="Saved. It counts from the next push."
+        onDiscard={() => {
+          setRule(overview.rule)
+          setChecks(overview.rule.required_checks.join(', '))
+        }}
+      />
     </form>
   )
 }
@@ -185,7 +210,7 @@ export function DeliveryPanel({
   const [overview, setOverview] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
-  const [saved, setSaved] = useState(false)
+  const [state, setState] = useState<'editing' | 'saving' | 'saved' | 'failed'>('editing')
   const path = `/environments/${environmentId}`
   const moving = overview.recent.some((d) => !d.terminal)
 
@@ -204,12 +229,12 @@ export function DeliveryPanel({
   async function save(rule: DeliveryRule) {
     setBusy(true)
     setFailure(null)
-    setSaved(false)
+    setState('saving')
     const result = await apiFetch(`${path}/delivery`, DeliveryOverviewSchema, { method: 'PUT', body: rule })
     setBusy(false)
+    setState(result.ok ? 'saved' : 'failed')
     if (!result.ok) return setFailure(result)
     setOverview(result.data)
-    setSaved(true)
   }
 
   async function deployNewest() {
@@ -250,7 +275,7 @@ export function DeliveryPanel({
           </ul>
         ) : (
           <p className="text-sm text-muted-foreground">
-            No commit has come this way yet. Deployments you start from an architecture are on the overview.
+            No commit has come this way yet. Releases you plan yourself are on the overview.
           </p>
         )}
       </Panel>
@@ -261,11 +286,9 @@ export function DeliveryPanel({
           overview={overview}
           environmentName={environmentName}
           disabled={!canAdmin || busy}
+          state={state}
           onSave={(rule) => void save(rule)}
         />
-        <p role="status" className="text-sm text-success">
-          {saved ? 'Saved.' : ''}
-        </p>
       </Panel>
     </div>
   )

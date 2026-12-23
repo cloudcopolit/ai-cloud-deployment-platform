@@ -1,0 +1,350 @@
+'use client'
+
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { useCallback, useState } from 'react'
+import { ArrowDown, RotateCw } from 'lucide-react'
+
+import { Cell, Cells } from '@/components/app/cells'
+import { ConfirmAction } from '@/components/app/confirm-action'
+import { Disclosure } from '@/components/app/disclosure'
+import { CheckboxField } from '@/components/app/field'
+import { Money, MoneyChange } from '@/components/app/money'
+import { PageHeader } from '@/components/app/page-header'
+import { Person } from '@/components/app/person'
+import { Section } from '@/components/app/section'
+import { ErrorState, Notice } from '@/components/app/states'
+import { StepProgress, type StepState } from '@/components/app/step-progress'
+import { Time } from '@/components/app/time'
+import { DeploymentBadge, ProductionBand } from '@/components/deployments/badges'
+import { DecisionPanel, type Decide } from '@/components/deployments/decision-panel'
+import { ReleaseParts } from '@/components/deployments/release-parts'
+import { DeploymentSteps } from '@/components/deployments/steps'
+import { WhatToDo } from '@/components/guide/what-to-do'
+import { Button } from '@/components/ui/button'
+import { apiFetch } from '@/lib/api/client'
+import type { ApiFailure } from '@/lib/api/result'
+import {
+  ApprovalSchema,
+  AuditEntrySchema,
+  DeploymentSchema,
+  type AuditEntry,
+  type Deployment,
+  type Environment
+} from '@/lib/api/schemas'
+import { countChanges, countsText, groupChanges, planSentence, ruleText } from '@/lib/deployments/changes'
+import { hasReason, shortId } from '@/lib/deployments/helpers'
+import { deploymentStatus, visibleSteps } from '@/lib/deployments/status'
+import { formatDuration, shortSha } from '@/lib/format'
+import { may } from '@/lib/permissions'
+import { useNow } from '@/lib/use-now'
+import { usePoll } from '@/lib/use-poll'
+import { AuditTrail, dangerParts, detailParts } from './plan-sections'
+import { PromotePanel } from './promote-panel'
+import { DestroyProof, InYourAccount, Live } from './result'
+
+const CANCELLABLE = new Set(['SOURCE_QUEUED', 'FETCHING_SOURCE', 'QUEUED', 'BUILDING', 'PLANNING', 'APPLY_QUEUED'])
+const AGAIN = new Set(['FAILED', 'TIMED_OUT', 'CANCELLED', 'BLOCKED'])
+const STEP: Record<string, StepState> = { SUCCESS: 'done', SKIPPED: 'done', FAILED: 'failed', RUNNING: 'running' }
+
+function Title({ deployment: d }: { deployment: Deployment }) {
+  const sha = (
+    <code dir="ltr" className="font-mono text-[1.375rem]">
+      {shortSha(d.commit_sha)}
+    </code>
+  )
+  return (
+    <>
+      <span>
+        {d.kind === 'rollback' ? 'Back to' : 'Release'} {sha} {d.kind === 'rollback' ? 'in' : 'to'} {d.environment.name}
+      </span>
+      <DeploymentBadge status={d.status} moving={!d.terminal} />
+    </>
+  )
+}
+
+function Origin({ deployment: d }: { deployment: Deployment }) {
+  const link = (id: string) => (
+    <Link href={`/projects/${d.project_id}/deployments/${id}`} className="font-mono underline underline-offset-4">
+      {shortId(id)}
+    </Link>
+  )
+  if (d.rollback_target_id) return <>an earlier release, {link(d.rollback_target_id)}</>
+  if (d.promoted_from_id) return <>promoted from {link(d.promoted_from_id)}</>
+  if (d.trigger_type === 'AUTO') return <>followed new code</>
+  return <>commit {shortSha(d.commit_sha)}</>
+}
+
+function Facts({ deployment: d, project, now }: { deployment: Deployment; project: string; now: number }) {
+  const steps = visibleSteps(d.steps)
+  const started = d.started_at ? Date.parse(d.started_at) : null
+  const ended = d.terminal && d.completed_at ? Date.parse(d.completed_at) : now
+  const approval = d.approval
+  const cost = d.cost_estimate
+  return (
+    <Cells label="About this deployment">
+      <Cell label="Where" detail={d.server_name ? 'on your own server' : 'in your AWS account'}>
+        {d.server_name ?? d.region ?? '—'}
+      </Cell>
+      <Cell label="Application" detail={<Origin deployment={d} />}>
+        {project}
+      </Cell>
+      <Cell label="Requested by" detail={<Time at={d.created_at} />}>
+        <Person actor={d.requested_by} />
+      </Cell>
+      {approval?.status === 'APPROVED' ? (
+        <Cell label="Approved by" detail={<Time at={approval.decided_at} show="exact" />}>
+          <Person actor={approval.by} />
+        </Cell>
+      ) : (
+        <Cell label="Open to" detail={d.access === 'public' ? null : d.allowed_cidrs.join(', ')}>
+          {d.access === 'public' ? 'Everybody' : 'Only listed addresses'}
+        </Cell>
+      )}
+      <Cell
+        label="Price a month"
+        detail={
+          cost && !d.server_id ? (
+            <>
+              <MoneyChange usd={cost.monthly_change} /> with this plan
+            </>
+          ) : null
+        }
+      >
+        {d.server_id ? 'Your server' : <Money usd={cost?.monthly_total ?? null} />}
+      </Cell>
+      <Cell label="Steps" detail={started ? <span className="tabular-nums">{formatDuration(ended - started)}</span> : null}>
+        <StepProgress label="Steps of this deployment" steps={steps.map((step) => STEP[step.status] ?? 'waiting')} />
+      </Cell>
+    </Cells>
+  )
+}
+
+export function DeploymentPageView({
+  initial,
+  initialAudit,
+  project,
+  environments
+}: {
+  initial: Deployment
+  initialAudit: AuditEntry[]
+  project: string
+  environments: Environment[]
+}) {
+  const router = useRouter()
+  const [d, setD] = useState(initial)
+  const [audit, setAudit] = useState(initialAudit)
+  const [failure, setFailure] = useState<ApiFailure | null>(null)
+  const [busy, setBusy] = useState('')
+  const [allowMissing, setAllowMissing] = useState(false)
+  const now = useNow(!d.terminal)
+  const path = `/deployments/${d.id}`
+  const canDeploy = may(d, 'deploy')
+
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      const [latest, trail] = await Promise.all([
+        apiFetch(`/deployments/${d.id}`, DeploymentSchema, { signal }),
+        apiFetch(`/deployments/${d.id}/audit`, AuditEntrySchema.array(), { signal })
+      ])
+      if (!latest.ok) {
+        setFailure(latest)
+        return { done: false, changed: false }
+      }
+      setFailure(null)
+      const changed = JSON.stringify(latest.data.steps) !== JSON.stringify(d.steps)
+      setD(latest.data)
+      if (trail.ok) setAudit(trail.data)
+      return { done: latest.data.terminal, changed }
+    },
+    [d.id, d.steps]
+  )
+  // somebody else can decide or start it while this page is open
+  usePoll(refresh, { enabled: !d.terminal || d.status === 'AWAITING_APPROVAL', maxMs: d.terminal ? 15_000 : 6000 })
+
+  const decide: Decide = async (decision, reason) => {
+    const body = { decision, reason, plan_hash: d.plan_hash }
+    const result = await apiFetch(`${path}/approve`, ApprovalSchema, { method: 'POST', body })
+    if (!result.ok) return result.message
+    await refresh()
+  }
+  const start = async () => {
+    const result = await apiFetch(`${path}/apply`, DeploymentSchema, { method: 'POST' })
+    if (!result.ok) return result.message
+    await refresh()
+  }
+  async function cancel() {
+    const result = await apiFetch(`${path}/cancel`, DeploymentSchema, { method: 'POST' })
+    if (!result.ok) return result.message
+    await refresh()
+  }
+
+  /** The same version with the environment's settings and variables of today. */
+  async function again() {
+    setBusy('again')
+    setFailure(null)
+    const result = await apiFetch(`/projects/${d.project_id}/deployments`, DeploymentSchema, {
+      method: 'POST',
+      body: {
+        environment_id: d.environment.id,
+        architecture_version_id: d.architecture_version_id,
+        analysis_id: d.analysis_id,
+        allow_missing_variables: allowMissing,
+        ...(d.from_repository ? {} : { source: { type: 'image', image_uri: d.services[0]?.image_uri } })
+      }
+    })
+    if (!result.ok) {
+      setBusy('')
+      return setFailure(result)
+    }
+    router.push(`/projects/${d.project_id}/deployments/${result.data.id}`)
+  }
+
+  const changes = groupChanges(d.plan_summary?.resources ?? [], d.access)
+  const counts = countChanges(changes)
+  // a blocked plan says which rule it breaks, not only that it does
+  const broken =
+    d.status === 'BLOCKED'
+      ? (d.policy_results ?? [])
+          .filter((rule) => !rule.passed)
+          .map((rule) => ruleText(rule.message, d.plan_summary?.resources ?? []))
+      : []
+  const waits = d.status === 'AWAITING_APPROVAL' && Boolean(d.plan_hash)
+  const planned = d.plan_summary !== null
+  const danger = planned ? dangerParts(d, changes) : []
+  const details = planned ? detailParts(d, changes) : []
+  const steps = <DeploymentSteps steps={d.steps} now={now} />
+  const plan = (parts: typeof danger, from: number) =>
+    parts.map((part, i) => (
+      <Section key={part.id} id={part.id} number={from + i} title={part.title}>
+        {part.body}
+      </Section>
+    ))
+
+  return (
+    <article className={waits ? 'space-y-6 max-xl:pb-16' : 'space-y-6'}>
+      {d.environment.size === 'production' ? <ProductionBand /> : null}
+      <PageHeader
+        title={<Title deployment={d} />}
+        description={<span role="status">{waits ? planSentence(changes) : deploymentStatus(d.status).sentence}</span>}
+        actions={
+          canDeploy && AGAIN.has(d.status) ? (
+            <Button variant="outline" disabled={busy !== ''} onClick={() => void again()}>
+              <RotateCw aria-hidden /> {busy ? 'Starting…' : 'Deploy again'}
+            </Button>
+          ) : canDeploy && CANCELLABLE.has(d.status) ? (
+            <ConfirmAction
+              strength="ask"
+              title="Cancel this deployment?"
+              consequences={<p>What runs now goes on running. Nothing of this release has changed it yet.</p>}
+              cancel="Let it go on"
+              confirm="Cancel deployment"
+              working="Cancelling…"
+              onConfirm={cancel}
+            >
+              <Button variant="outline" disabled={d.cancel_requested}>
+                {d.cancel_requested ? 'Cancelling…' : 'Cancel…'}
+              </Button>
+            </ConfirmAction>
+          ) : null
+        }
+      />
+      {failure ? <ErrorState failure={failure} /> : null}
+      {hasReason(failure, 'MISSING_VARIABLES') || allowMissing ? (
+        <CheckboxField checked={allowMissing} onChange={(event) => setAllowMissing(event.target.checked)}>
+          Deploy without these variables; the application does not need them.
+        </CheckboxField>
+      ) : null}
+
+      <Facts deployment={d} project={project} now={now} />
+
+      {d.error_code || d.error_message ? (
+        <div role="alert" className="space-y-1.5 rounded-xl border border-destructive/50 p-4">
+          {broken.length ? (
+            broken.map((message) => (
+              <p key={message} className="max-w-prose">
+                {message}
+              </p>
+            ))
+          ) : (
+            <p className="max-w-prose">{d.error_message ?? 'It stopped without a message.'}</p>
+          )}
+          <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+            <WhatToDo code={d.error_code} />
+            <code className="font-mono text-xs text-muted-foreground">{d.error_code}</code>
+          </p>
+        </div>
+      ) : null}
+      <Live deployment={d} />
+      <DestroyProof deployment={d} />
+      {d.details_hidden ? (
+        <Notice title="Logs and addresses are hidden">
+          {d.environment.name} is restricted. An admin can give you a role in it.
+        </Notice>
+      ) : null}
+
+      {waits ? (
+        // on a phone the decision comes after the danger and before the details
+        <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_23rem] xl:grid-rows-[auto_1fr]">
+          <div className="min-w-0 space-y-8">{plan(danger, 1)}</div>
+          <div id="decision" className="scroll-mt-20 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+            <div className="xl:sticky xl:top-20">
+              <DecisionPanel deployment={d} changes={changes} decide={decide} start={start} />
+            </div>
+          </div>
+          <div className="min-w-0 space-y-8">
+            {plan(details, danger.length + 1)}
+            <Section id="runs" title="What this release runs">
+              <ReleaseParts deployment={d} />
+            </Section>
+            <Section id="steps" title="Steps so far">
+              {steps}
+            </Section>
+            <Section id="who" title="Who did what">
+              <AuditTrail entries={audit} />
+            </Section>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_23rem]">
+          <div className="min-w-0 space-y-8">
+            <Section id="steps" title="Steps">
+              {steps}
+            </Section>
+            {planned ? (
+              <Disclosure
+                title={<span className="text-lg font-semibold">The plan</span>}
+                count={countsText(counts)}
+                open={d.status === 'BLOCKED'}
+              >
+                <div className="space-y-8 pt-3">{plan([...danger, ...details], 1)}</div>
+              </Disclosure>
+            ) : null}
+            <Section id="who" title="Who did what">
+              <AuditTrail entries={audit} />
+            </Section>
+            <InYourAccount deployment={d} />
+          </div>
+          <div className="space-y-8">
+            <Section id="runs" title={d.status === 'DESTROYED' ? 'What this release ran' : 'What this release runs'}>
+              <ReleaseParts deployment={d} />
+            </Section>
+            {canDeploy ? <PromotePanel deployment={d} environments={environments} /> : null}
+          </div>
+        </div>
+      )}
+
+      {waits ? (
+        <a
+          href="#decision"
+          className="fixed inset-x-0 bottom-0 z-20 flex min-h-12 items-center justify-between gap-3 border-t border-border-strong bg-popover px-4 text-sm font-medium xl:hidden print:hidden"
+        >
+          <span>{countsText(counts)}</span>
+          <span className="inline-flex items-center gap-1 text-primary">
+            To the decision <ArrowDown className="size-4" aria-hidden />
+          </span>
+        </a>
+      ) : null}
+    </article>
+  )
+}

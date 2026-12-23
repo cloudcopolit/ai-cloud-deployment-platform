@@ -1,7 +1,7 @@
+import { Field } from '@/components/app/field'
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { Action } from '~/components/action'
 import { Cell, Table } from '~/components/table'
@@ -35,10 +35,9 @@ export default async function StaffPage() {
             tone="default"
             fields={
               <>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="login">GitHub login</Label>
-                  <Input id="login" name="login" required maxLength={39} autoComplete="off" />
-                </div>
+                <Field label="GitHub login">
+                  {(control) => <Input {...control} name="login" required maxLength={39} autoComplete="off" />}
+                </Field>
                 <RoleSelect role="SUPPORT" />
               </>
             }
@@ -86,15 +85,16 @@ export default async function StaffPage() {
 
 function RoleSelect({ role }: { role: string }) {
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor="role">Role</Label>
-      <Select id="role" name="role" defaultValue={role}>
-        {ROLES.map(([value, text]) => (
-          <option key={value} value={value}>
-            {text}
-          </option>
-        ))}
-      </Select>
-    </div>
+    <Field label="Role">
+      {(control) => (
+        <Select {...control} name="role" defaultValue={role}>
+          {ROLES.map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          ))}
+        </Select>
+      )}
+    </Field>
   )
 }

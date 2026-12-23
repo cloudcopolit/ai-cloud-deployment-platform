@@ -1,0 +1,30 @@
+'use client'
+
+import { useState } from 'react'
+import { Check, Copy } from 'lucide-react'
+
+import { Button } from '@/components/ui/button'
+
+/** Copies, and says whether it worked, next to the thing that was copied. */
+export function CopyButton({ text, what }: { text: string; what: string }) {
+  const [state, setState] = useState<'' | 'copied' | 'failed'>('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text)
+      setState('copied')
+    } catch {
+      setState('failed')
+    }
+    setTimeout(() => setState(''), 2000)
+  }
+  return (
+    <>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={`Copy ${what}`} title={`Copy ${what}`} onClick={() => void copy()}>
+        {state === 'copied' ? <Check className="text-success" aria-hidden /> : <Copy aria-hidden />}
+      </Button>
+      <span role="status" className="sr-only">
+        {state === 'copied' ? 'Copied' : state === 'failed' ? 'The browser did not allow copying' : ''}
+      </span>
+    </>
+  )
+}

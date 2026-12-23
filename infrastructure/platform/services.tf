@@ -48,7 +48,6 @@ locals {
     CLOUDPILOT_AWS_REGION = var.region
   }
   no_sign_in = {
-    JWT_SECRET_KEY       = "not-used-by-this-process-because-it-signs-nobody-in"
     GITHUB_CLIENT_ID     = "not-used"
     GITHUB_CLIENT_SECRET = "not-used"
   }

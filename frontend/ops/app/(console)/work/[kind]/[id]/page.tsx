@@ -2,9 +2,10 @@ import Link from 'next/link'
 
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState, Notice } from '@/components/app/states'
-import { StatusBadge } from '@/components/app/status-badge'
+import { JobBadge } from '@/components/app/status-badge'
 import { formatDuration } from '@/lib/format'
 import { Action } from '~/components/action'
+import { Back } from '~/components/back'
 import { Cell, Section, Table } from '~/components/table'
 import { Time } from '~/components/time'
 import { WorkStatus } from '~/components/work-status'
@@ -28,7 +29,12 @@ export default async function WorkItemPage({ params }: { params: Promise<{ kind:
   const mayAct = me.ok && me.data.permissions.includes('work.act')
   const title = `${words(work.kind)} of ${work.commit.slice(0, 7)}`
   const facts: [string, React.ReactNode][] = [
-    ['Customer', <Link key="c" href={`/customers/${work.team_id}`} prefetch={false} className="underline">{work.team}</Link>],
+    [
+      'Customer',
+      <Link key="c" href={`/customers/${work.team_id}`} prefetch={false} className="underline">
+        {work.team}
+      </Link>
+    ],
     ['Project', work.project],
     ['Repository', found.data.repository],
     ['Environment', work.environment],
@@ -43,9 +49,9 @@ export default async function WorkItemPage({ params }: { params: Promise<{ kind:
   ]
   return (
     <>
+      <Back href="/work">Work</Back>
       <PageHeader
         title={title}
-        crumbs={[{ label: 'Work', href: '/work' }, { label: title }]}
         description={<WorkStatus work={work} />}
         actions={
           mayAct ? (
@@ -99,7 +105,7 @@ export default async function WorkItemPage({ params }: { params: Promise<{ kind:
             <tr key={`${step.name}-${index}`}>
               <Cell className="font-medium">{words(step.name)}</Cell>
               <Cell>
-                <StatusBadge status={step.status} />
+                <JobBadge status={step.status} />
               </Cell>
               <Cell number>{lasted(step.started_at, step.completed_at)}</Cell>
               <Cell className="max-w-xl min-w-48">

@@ -1,206 +1,325 @@
 'use client'
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useId, useState } from 'react'
-import { ExternalLink, RotateCcw } from 'lucide-react'
+import { OctagonX, TriangleAlert } from 'lucide-react'
 import { z } from 'zod'
 
-import { EmptyState, ErrorState, Notice } from '@/components/app/states'
-import { DeploymentRow } from '@/components/deployments/deployment-row'
-import { Panel } from '@/components/deployments/panel'
+import { Cell, Cells } from '@/components/app/cells'
+import { ConfirmAction } from '@/components/app/confirm-action'
+import { DataTable } from '@/components/app/data-table'
+import { Money } from '@/components/app/money'
+import { Person } from '@/components/app/person'
+import { Section } from '@/components/app/section'
+import { EmptyState, Notice } from '@/components/app/states'
+import { Time } from '@/components/app/time'
+import { DeploymentBadge, HealthBadge } from '@/components/deployments/badges'
+import { ReleaseParts } from '@/components/deployments/release-parts'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api/client'
-import type { ApiFailure } from '@/lib/api/result'
-import { DeploymentSchema, type DeploymentSummary, type Environment } from '@/lib/api/schemas'
-import { rollbackCandidates, shortId } from '@/lib/deployments/helpers'
-import { formatRelative, shortSha } from '@/lib/format'
+import {
+  DeploymentSchema,
+  type Attention,
+  type Deployment,
+  type DeploymentSummary,
+  type Environment,
+  type EnvironmentOverview,
+  type WaitingPlan
+} from '@/lib/api/schemas'
+import { groupChanges, planSentence } from '@/lib/deployments/changes'
+import { settingName } from '@/lib/deployments/setting-names'
+import { shortSha } from '@/lib/format'
 import { may } from '@/lib/permissions'
+import { cn } from '@/lib/utils'
+import type { TabName } from './tabs'
 
-function Rollback({ environment, deployments }: { environment: Environment; deployments: DeploymentSummary[] }) {
-  const router = useRouter()
-  const id = useId()
-  const candidates = rollbackCandidates(deployments, environment)
-  const [target, setTarget] = useState(candidates[0]?.id ?? '')
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState<ApiFailure | null>(null)
-  if (!candidates.length) return null
-
-  async function rollback() {
-    setBusy(true)
-    setFailure(null)
-    const result = await apiFetch(`/environments/${environment.id}/rollback`, DeploymentSchema, {
-      method: 'POST',
-      body: { target_deployment_id: target }
-    })
-    if (!result.ok) {
-      setBusy(false)
-      return setFailure(result)
-    }
-    router.push(`/projects/${environment.project_id}/deployments/${result.data.id}`)
-  }
-
+const KIND = { release: 'Release', promotion: 'Promotion', rollback: 'Way back to' } as const
+function Banner({
+  tone,
+  title,
+  children,
+  action
+}: {
+  tone: 'bad' | 'warn'
+  title: string
+  children: React.ReactNode
+  action: React.ReactNode
+}) {
+  const Icon = tone === 'bad' ? OctagonX : TriangleAlert
   return (
-    <Panel
-      title="Go back to an earlier release"
-      description="Brings back its image, variables and secrets together. The database keeps today's data and structure. You approve the plan first, like any deployment."
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-s-4 p-4',
+        tone === 'bad' ? 'border-s-destructive' : 'border-s-warning'
+      )}
     >
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-56 flex-1 space-y-1.5">
-          <Label htmlFor={id}>Release</Label>
-          <Select id={id} value={target} onChange={(event) => setTarget(event.target.value)}>
-            {candidates.map((d) => (
-              <option key={d.id} value={d.id}>
-                {shortSha(d.commit_sha)} · {formatRelative(d.created_at)} · {shortId(d.id)}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <Button type="button" variant="outline" size="lg" disabled={busy} onClick={() => void rollback()}>
-          <RotateCcw aria-hidden /> {busy ? 'Planning…' : 'Plan the rollback'}
-        </Button>
+      <Icon className={cn('size-5 shrink-0', tone === 'bad' ? 'text-destructive' : 'text-warning')} aria-hidden />
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 className="font-medium">{title}</h2>
+        <p className="max-w-prose text-sm text-muted-foreground">{children}</p>
       </div>
-      {failure ? <ErrorState failure={failure} /> : null}
-    </Panel>
+      {action}
+    </div>
+  )
+}
+
+function State({
+  environment: e,
+  row,
+  waiting
+}: {
+  environment: Environment
+  row: EnvironmentOverview
+  waiting: WaitingPlan | null
+}) {
+  const { health, release } = row
+  return (
+    <Cells label="State of this environment">
+      <Cell
+        label="Health"
+        detail={
+          health.state === 'failing' ? (
+            <>
+              since <Time at={health.since} />
+            </>
+          ) : health.checked_at ? (
+            <>
+              {health.result}, <Time at={health.checked_at} />
+            </>
+          ) : health.state === 'unwatched' ? (
+            'The check from outside is off'
+          ) : null
+        }
+      >
+        <HealthBadge health={health} />
+      </Cell>
+      <Cell label="Release" detail={release ? <Time at={release.at} show="exact" /> : null}>
+        {release ? (
+          <Link
+            href={`/projects/${e.project_id}/deployments/${release.deployment_id}`}
+            className="font-mono underline-offset-4 hover:underline"
+          >
+            {shortSha(release.commit_sha)}
+          </Link>
+        ) : (
+          'None yet'
+        )}
+      </Cell>
+      <Cell label="Released by">{release ? <Person actor={release.by} /> : '—'}</Cell>
+      <Cell
+        label="Price a month"
+        detail={
+          e.server_id ? null : (
+            <>
+              budget <Money usd={e.settings.monthly_budget_usd} />
+            </>
+          )
+        }
+      >
+        {e.server_id ? 'Your server' : <Money usd={row.monthly_usd} />}
+      </Cell>
+      <Cell label="Waits for approval" detail={waiting ? <Time at={waiting.created_at} /> : null}>
+        {waiting ? 'One plan' : 'Nothing'}
+      </Cell>
+      <Cell label="Open to">{e.settings.access === 'public' ? 'Everybody' : 'Only listed addresses'}</Cell>
+    </Cells>
   )
 }
 
 /** Destroy the infrastructure, or remove an environment that has none. */
-function DangerZone({ environment: e }: { environment: Environment }) {
+function End({ environment: e }: { environment: Environment }) {
   const router = useRouter()
-  const id = useId()
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState<ApiFailure | null>(null)
 
   async function destroy() {
-    setBusy(true)
-    setFailure(null)
     const result = await apiFetch(`/environments/${e.id}/destroy`, DeploymentSchema, {
       method: 'POST',
-      body: { confirm: name }
+      body: { confirm: e.name }
     })
-    if (!result.ok) {
-      setBusy(false)
-      return setFailure(result)
-    }
+    if (!result.ok) return result.message
     router.push(`/projects/${e.project_id}/deployments/${result.data.id}`)
   }
-
   async function remove() {
-    setBusy(true)
-    setFailure(null)
     const result = await apiFetch(`/environments/${e.id}`, z.unknown(), { method: 'DELETE' })
-    if (!result.ok) {
-      setBusy(false)
-      return setFailure(result)
-    }
+    if (!result.ok) return result.message
     router.push(`/projects/${e.project_id}/environments`)
     router.refresh()
   }
 
-  if (!e.has_infrastructure) {
-    return (
-      <Panel
-        title="Remove this environment"
-        description="Nothing of it runs any more. Its deployments stay in the history; its secrets are deleted."
-      >
-        <Button type="button" variant="destructive" size="lg" disabled={busy} onClick={() => void remove()}>
-          {busy ? 'Removing…' : 'Remove environment'}
-        </Button>
-        {failure ? <ErrorState failure={failure} /> : null}
-      </Panel>
-    )
-  }
-  const backup = e.settings.database.final_snapshot
+  const kept = e.settings.database.final_snapshot
     ? 'A last copy of the database is kept.'
-    : 'The database is deleted without a last copy; the settings can keep one.'
+    : 'The database is deleted without a last copy; under “Size and access” you can keep one.'
   return (
-    <Panel
-      title="Destroy"
-      className="border-destructive/40"
-      description={`Deletes everything this environment has, including its database and secrets, and then proves that nothing is left. ${backup}`}
-    >
-      {e.protected ? (
-        <p className="text-sm">This environment is protected. An owner can lift the protection under “Size and access”.</p>
-      ) : (
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1.5">
-            <Label htmlFor={id}>
-              Type <span className="font-mono">{e.name}</span> to confirm
-            </Label>
-            <Input id={id} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
-          </div>
-          <Button
-            type="button"
-            variant="destructive"
-            size="lg"
-            disabled={name !== e.name || busy}
-            onClick={() => void destroy()}
+    <Section id="end" title={e.has_infrastructure ? `Destroy ${e.name}` : `Remove ${e.name}`}>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border p-4">
+        <p className="max-w-prose min-w-0 flex-1 basis-72 text-sm text-muted-foreground">
+          {!e.has_infrastructure
+            ? 'Nothing of this environment runs. Removing it keeps its deployments in the history and deletes its secrets.'
+            : e.protected
+              ? 'This environment is protected. An owner can lift the protection under “Size and access”.'
+              : 'Destroying deletes everything this environment has, and then proves that nothing is left.'}
+        </p>
+        {e.has_infrastructure ? (
+          <ConfirmAction
+            strength="type"
+            phrase={e.name}
+            title={`Destroy ${e.name}?`}
+            consequences={
+              <>
+                <p>
+                  The application stops, and everything this environment has in {e.server_id ? 'your server' : 'your AWS account'}{' '}
+                  is deleted, with its database and secrets. This cannot be undone.
+                </p>
+                <p className="font-medium text-foreground">{kept}</p>
+              </>
+            }
+            confirm="Destroy environment"
+            working="Starting…"
+            onConfirm={destroy}
           >
-            {busy ? 'Starting…' : 'Destroy environment'}
-          </Button>
-        </div>
-      )}
-      {failure ? <ErrorState failure={failure} /> : null}
-    </Panel>
+            <Button variant="destructive" disabled={e.protected}>
+              Destroy environment…
+            </Button>
+          </ConfirmAction>
+        ) : (
+          <ConfirmAction
+            strength="ask"
+            title={`Remove ${e.name}?`}
+            consequences={<p>Its variables and secrets are deleted. Its deployments stay in the history.</p>}
+            confirm="Remove environment"
+            working="Removing…"
+            onConfirm={remove}
+          >
+            <Button variant="outline">Remove environment…</Button>
+          </ConfirmAction>
+        )}
+      </div>
+    </Section>
   )
 }
 
 export function OverviewPanel({
   environment: e,
+  row,
+  waiting,
+  attention,
+  live,
   pendingVariables,
-  deployments
+  deployments,
+  open
 }: {
   environment: Environment
+  row: EnvironmentOverview | null
+  waiting: WaitingPlan | null
+  attention: Attention[]
+  live: Deployment | null
   pendingVariables: boolean
   deployments: DeploymentSummary[]
+  /** another part of this page */
+  open: (tab: TabName) => void
 }) {
-  const waiting = [
-    pendingVariables ? 'variables' : null,
-    e.pending_settings.length ? `settings (${e.pending_settings.join(', ')})` : null
-  ].filter(Boolean)
+  const changed = [pendingVariables ? 'variables' : null, ...new Set(e.pending_settings.map(settingName))].filter(Boolean)
+  const path = `/projects/${e.project_id}`
   return (
-    <div className="space-y-6">
-      {waiting.length ? (
-        <Notice tone="warning" title="Changes are waiting for a deployment">
-          Changed since the running release: {waiting.join(' and ')}. Deploy again to apply them.
-        </Notice>
+    <div className="space-y-8">
+      {row ? <State environment={e} row={row} waiting={waiting} /> : null}
+      {waiting || attention.length || changed.length ? (
+        <div className="space-y-3">
+          {waiting ? (
+            <Banner
+              tone="warn"
+              title={`Release ${shortSha(waiting.commit_sha)} waits for a decision`}
+              action={
+                <Button asChild>
+                  <Link href={`${path}/deployments/${waiting.id}`}>Read the plan</Link>
+                </Button>
+              }
+            >
+              {planSentence(groupChanges(waiting.plan_summary?.resources ?? [], waiting.access))}
+            </Banner>
+          ) : null}
+          {attention.map((item) => (
+            <Banner
+              key={item.kind + item.since + item.text}
+              tone={item.kind === 'silent' ? 'warn' : 'bad'}
+              title={
+                item.kind === 'alert'
+                  ? item.text
+                  : item.kind === 'failed'
+                    ? 'The last deployment did not work'
+                    : 'The server is silent'
+              }
+              action={
+                item.kind === 'failed' ? (
+                  <Button asChild variant="outline">
+                    <Link href={`${path}/deployments/${item.deployment_id}`}>See what happened</Link>
+                  </Button>
+                ) : item.kind === 'alert' ? (
+                  <Button variant="outline" onClick={() => open('logs')}>
+                    Look at the logs
+                  </Button>
+                ) : (
+                  <Button asChild variant="outline">
+                    <Link href="/servers">Look at the server</Link>
+                  </Button>
+                )
+              }
+            >
+              {item.kind === 'alert' ? null : `${item.text} `}Since <Time at={item.since} />.
+            </Banner>
+          ))}
+          {changed.length ? (
+            <Notice tone="warning" title="Changes wait for a release">
+              Changed since the running release: {changed.join(', ')}. The next release applies them.
+            </Notice>
+          ) : null}
+        </div>
       ) : null}
-      <Panel title="Address">
-        {e.url ? (
-          <a
-            href={e.url}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 font-mono text-sm break-all text-primary underline-offset-4 hover:underline"
-          >
-            {e.url} <ExternalLink className="size-3.5 shrink-0" aria-hidden />
-          </a>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Nothing runs here. Open an architecture of this project and choose “Deploy this architecture”.
-          </p>
-        )}
-      </Panel>
-      <section aria-labelledby="history" className="space-y-3">
-        <h2 id="history" className="font-semibold">
-          History
-        </h2>
-        {deployments.length ? (
-          <ul className="divide-y rounded-xl border bg-card">
-            {deployments.slice(0, 10).map((d) => (
-              <DeploymentRow key={d.id} deployment={d} showEnvironment={false} />
-            ))}
-          </ul>
-        ) : (
-          <EmptyState title="No deployments yet" />
-        )}
-      </section>
-      {may(e, 'deploy') && e.has_infrastructure ? <Rollback environment={e} deployments={deployments} /> : null}
-      {may(e, 'environments') ? <DangerZone environment={e} /> : null}
+
+      {live ? (
+        <Section id="services" title="What runs">
+          <ReleaseParts deployment={live} />
+        </Section>
+      ) : null}
+
+      <Section
+        id="history"
+        title="Releases"
+        aside={
+          <Link href={`${path}/deployments`} className="underline underline-offset-4">
+            All deployments of this project
+          </Link>
+        }
+      >
+        <DataTable
+          caption="Releases of this environment"
+          rows={deployments.slice(0, 10)}
+          rowKey={(d) => d.id}
+          sort={{ id: 'when', down: true }}
+          empty={<EmptyState title="No release yet">You see every change and its price before anything is created.</EmptyState>}
+          columns={[
+            {
+              id: 'what',
+              header: 'Release',
+              lead: true,
+              cell: (d) => (
+                <Link
+                  href={`${path}/deployments/${d.id}`}
+                  className="inline-flex min-h-6 items-center gap-1.5 font-medium underline-offset-4 hover:underline"
+                >
+                  {KIND[d.kind]}{' '}
+                  <code dir="ltr" className="font-mono text-[0.8125rem] font-normal">
+                    {shortSha(d.commit_sha)}
+                  </code>
+                </Link>
+              )
+            },
+            { id: 'state', header: 'State', cell: (d) => <DeploymentBadge status={d.status} moving={!d.terminal} /> },
+            { id: 'who', header: 'Who', cell: (d) => <Person actor={d.requested_by} /> },
+            { id: 'when', header: 'When', by: (d) => d.created_at, cell: (d) => <Time at={d.created_at} show="both" /> }
+          ]}
+        />
+      </Section>
+      {may(e, 'environments') ? <End environment={e} /> : null}
     </div>
   )
 }

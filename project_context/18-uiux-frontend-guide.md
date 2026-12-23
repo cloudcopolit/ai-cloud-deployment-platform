@@ -1,5 +1,7 @@
 # 18 · UI/UX and frontend guide (Dec 22, 2026)
 
+> Direction, tokens, typefaces, libraries and components are decided in [34](34-frontend-design.md) since; where the two differ, 34 counts. What is still valid here: search engines, performance goals, and the ideas for pages that do not exist yet.
+
 Goal: a CloudPilot interface that builds trust (evidence, plans, approvals), feels fast in Chrome, ranks in Google, and has room for every planned feature (AWS + on-prem hosts, Dockerfiles, env/secrets, logs, chatbot, billing, teams, Arabic). Improve the current design, do not rebuild for its own sake.
 
 ## 1. Sources studied

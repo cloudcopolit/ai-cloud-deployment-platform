@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.modules.observe.schemas import Logs, Metrics
 from app.servers.facts import Facts
 
 Key = Annotated[str, Field(pattern=r"^[A-Za-z0-9+/]{43}=$")]  # 32 bytes in base64
@@ -32,12 +33,36 @@ class Joined(BaseModel):
     signing_key: str
 
 
+class Doing(_Strict):
+    """Averages of the last minutes, in percent of what something may use."""
+
+    cpu: float = Field(ge=0)
+    memory: float = Field(ge=0)
+    disk: float = Field(ge=0)  # now
+    down: int = Field(ge=0, le=60)  # minutes with fewer copies than there should be
+
+
+class AppDoing(_Strict):
+    services: dict[Annotated[str, Field(max_length=64)], Doing] = Field(max_length=30)
+    requests: int = Field(ge=0)
+    errors: int = Field(ge=0)
+
+
+class State(_Strict):
+    """How a server and the applications on it did lately. Compared, not kept (ADR-064)."""
+
+    server: Doing
+    apps: dict[Annotated[str, Field(max_length=16)], AppDoing] = Field(max_length=100)
+
+
 class Greeting(_Strict):
     """Sent with every look for work."""
 
     version: str = Field(max_length=32)
     # only when they changed, and once an hour
     facts: Facts | None = None
+    # once a minute, when the agent has looked long enough
+    state: State | None = None
 
 
 class Order(BaseModel):
@@ -45,7 +70,19 @@ class Order(BaseModel):
     signature: str
 
 
-class Next(BaseModel):
+class Question(BaseModel):
+    """Something to read about one environment; it changes nothing, so nobody signs it."""
+
+    id: UUID
+    kind: Literal["LOGS", "METRICS"]
+    question: dict[str, Any]
+
+
+class Asked(BaseModel):
+    questions: list[Question] = Field(default_factory=list)
+
+
+class Next(Asked):
     order: Order | None = None
     # when to ask again
     seconds: int
@@ -76,3 +113,15 @@ class Outcome(_Strict):
     # after destroying: what is still there, and what stays on purpose
     remaining: list[Line] = Field(default_factory=list, max_length=100)
     kept: list[Line] = Field(default_factory=list, max_length=100)
+
+
+class Answer(_Strict):
+    logs: Logs | None = None
+    metrics: Metrics | None = None
+    error: str = Field("", max_length=300)
+
+    @model_validator(mode="after")
+    def _one_of_them(self) -> Answer:
+        if sum((self.logs is not None, self.metrics is not None, bool(self.error))) != 1:
+            raise ValueError("an answer has logs, metrics or an error")
+        return self

@@ -12,7 +12,7 @@ The API, the worker and the deploy runner. What the product does is in the [root
 | Database | PostgreSQL 16 |
 | ORM / migrations | SQLAlchemy 2.0, Alembic |
 | Validation / settings | Pydantic, pydantic-settings |
-| Authentication | GitHub OAuth for sign-in, PyJWT for tokens |
+| Authentication | GitHub OAuth for sign-in, sessions in the database |
 | HTTP client | httpx |
 | Tests and quality | pytest, Ruff (lint and format), mypy |
 | Local services | Docker Compose |
@@ -74,16 +74,9 @@ cp .env.example .env
 |---|---|---|
 | `DATABASE_URL` | `postgresql+psycopg://cloudpilot:cloudpilot@localhost:5432/cloudpilot` | Database connection |
 | `ENVIRONMENT` | `development` | Enables `dev-login`; non-development makes cookies `Secure` |
-| `JWT_SECRET_KEY` | (generated, see below) | Signs JWTs |
 | `GITHUB_CLIENT_ID` | from GitHub | OAuth |
 | `GITHUB_CLIENT_SECRET` | from GitHub | OAuth |
 | `FRONTEND_URL` | `http://localhost:3000` | CORS allowed origin and post-login redirect |
-
-Generate a JWT secret:
-
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(48))"
-```
 
 `.env` is ignored by git. Only `.env.example` (with fake values) is committed.
 
@@ -140,7 +133,7 @@ Backend → checks state, exchanges the code, fetches the GitHub profile,
           redirects to {FRONTEND_URL}/dashboard
 ```
 
-- The JWT contains only the user id (`sub`) and timestamps. Team roles are checked from the database on each request, because roles can change while a token is still valid.
+- The cookie holds a random key; the database holds its hash, so a session can be ended at once. Team roles are read with each request, because they can change in between.
 - The GitHub OAuth token is used once and is **not stored**.
 - Signing in does not grant repository access. Private repositories need the GitHub App.
 
@@ -197,7 +190,7 @@ pytest tests/test_security.py     # fast tests, no database needed
 pytest -k callback                # only tests with "callback" in the name
 ```
 
-The suite covers JWT creation and rejection (tampered, expired, wrong secret, `alg: none`, missing claims), the GitHub OAuth client against a mocked GitHub API, user creation and profile refresh on login, the GitHub callback flow with a fake GitHub client (state checks, failures), cookie behavior, `dev-login`, logout, CORS, the seed script's idempotency, and the migrations (single head, downgrade/upgrade round trip, and no model changes without a migration).
+The suite covers sessions (idle, over, ended, on other devices), the GitHub OAuth client against a mocked GitHub API, user creation and profile refresh on login, the GitHub callback flow with a fake GitHub client (state checks, failures), cookie behavior, `dev-login`, logout, CORS, the seed script's idempotency, and the migrations (single head, downgrade/upgrade round trip, and no model changes without a migration).
 
 ## Lint and type checks
 
@@ -234,6 +227,6 @@ Tables and columns: [database-schema.md](../project_context/generated/database-s
 
 - Never commit `.env`, secrets, or tokens. Never log them.
 - `dev-login` exists only for development and is disabled when `ENVIRONMENT` is not `development`.
-- The JWT is stored in an HttpOnly cookie, so JavaScript (and XSS) cannot read it. `SameSite=Lax` gives basic CSRF protection, and state-changing requests from an unexpected `Origin` are refused.
+- The key of a session is stored in an HttpOnly cookie, so JavaScript (and XSS) cannot read it. `SameSite=Lax` gives basic CSRF protection, and state-changing requests from an unexpected `Origin` are refused.
 - In production the frontend and API must share a parent domain (for example `app.example.com` and `api.example.com`) so the cookie is not treated as third-party.
-- There is no refresh token yet. Tokens expire after 30 minutes and the user signs in again.
+- A session is a row (`user_sessions`): it ends after an hour without activity, after twelve in any case, and at once with "Sign out everywhere".

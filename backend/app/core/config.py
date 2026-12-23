@@ -23,9 +23,9 @@ class Settings(BaseSettings):
     llm_model_groq: str | None = None
     llm_price_groq: str | None = None
 
-    jwt_secret_key: str = Field(..., min_length=32)
-    jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
+    # NIST SP 800-63B-4 recommends at most one hour without activity and 24 hours in all
+    session_idle_minutes: int = Field(60, ge=5, le=480)
+    session_hours: int = Field(12, ge=1, le=24)
     frontend_url: str = "http://localhost:3000"
     github_client_id: str
     github_client_secret: str
@@ -93,6 +93,18 @@ class Settings(BaseSettings):
     # folder with cloudpilot-agent_linux_<processor>.tar.gz, and "amd64:<sha256>,arm64:<sha256>"
     agent_download_url: str | None = None
     agent_checksums: str = ""
+
+    # Alerts and notifications (ADR-064). Each way to reach somebody is offered when it is set up.
+    # 32 random bytes in base64: `openssl rand -base64 32`. For addresses of Slack and webhooks.
+    channel_key: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = Field(587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_starttls: bool = True
+    mail_from: str | None = None  # "CloudPilot <alerts@example.com>"
+    slack_client_id: str | None = None
+    slack_client_secret: str | None = None
 
     # Rate limits (ADR-031)
     rate_limit_enabled: bool = True

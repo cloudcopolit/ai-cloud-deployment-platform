@@ -1,6 +1,6 @@
 # Coverage map: what exists, from the first page to the last
 
-> End of batch 2. **Built** = code with tests on `feat/batch-2`. **Partial** = works with a stated limit. **Designed** = a document, no code. **Missing** = no design.
+> Batch 3, in work. **Built** = code with tests on `feat/frontend-redesign`. **Partial** = works with a stated limit. **Designed** = a document, no code. **Missing** = no design.
 
 ## User journey
 
@@ -14,7 +14,7 @@
 | 5 | Approve | Plan hash, policy checks, monthly cost, resource list, export, approval in advance within limits, two people | | Envelopes for agents ([14](14-onprem-host-agent.md)) | |
 | 6a | Deploy to AWS | Environments, variables and secrets, HTTPS, domains, private access, migrations, releases that undo themselves, promote, rollback, on push after CI, destroy with proof | Not yet run on a real account since the rewrite | Pipelines, previews, OIDC from CI ([22](22-environments-and-cd-pipelines.md)) | |
 | 6b | Deploy to own server | Agent, signed orders, releases next to each other, HTTPS, database, cache, backups and restore ([14](14-onprem-host-agent.md)) | Not yet installed on a real VPS | Several servers ([26](26-host-scaling-and-ha.md)) | Windows Server |
-| 7 | Operate | | Logs of a failed release | Scaling advice ([25](25-scaling-platform-and-apps.md)) | Log and metric views, alerts, chat, incidents |
+| 7 | Operate | Overview of what waits and what is wrong, logs and metrics from where the application runs, alerts, a check from outside, messages by e-mail, Slack and webhook | Alarms of AWS not yet seen from a real account | Scaling advice ([25](25-scaling-platform-and-apps.md)) | Chat, incidents |
 | 8 | Billing | Counting the use of models | Plans and subscriptions tables, limits | Price model ([30](30-pricing-model.md)) | Paymob, invoices |
 | 9 | Administration | Roles, exceptions, invitations, tokens, audit view, command line; operations console for staff ([31](31-admin-consoles.md)) | | Support view, budgets | |
 
@@ -22,7 +22,7 @@
 
 | Layer | Built | Designed | Missing |
 |---|---|---|---|
-| Frontend | Next.js 16, types from the API, unit, accessibility and end-to-end tests, security headers, usable on a phone | Tables with filters, command menu | Script policy with nonces on the customers' site |
+| Frontend | Next.js 16, types from the API, unit, accessibility and end-to-end tests, one set of components for both applications ([34](34-frontend-design.md)), "Go to" by keyboard, sessions that keep work, only scripts with a nonce, usable on a phone | Arabic | |
 | API | Modular monolith, queue in PostgreSQL, rate limits, generated reference, tokens | Live events | |
 | AI | Rules first, Claude first among providers, budgets, metering, six read-only tools, knowledge store | Reviewer, prompt caching ([20](20-scale-rag-iac-tools.md)) | An embedding model |
 | Infrastructure code | One stack with optional parts, tested with `tofu test`; Compose for servers by fixed rules | Catalogue of blocks | |

@@ -106,6 +106,8 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     server_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("servers.id", ondelete="RESTRICT"), index=True
     )
+    # the API token that asked for it, by its name
+    created_with: Mapped[str | None] = mapped_column(String(60))
     status: Mapped[str] = mapped_column(String(24), default="QUEUED", index=True)
     trigger_type: Mapped[str] = mapped_column(String(16), default="MANUAL")
     environment_id: Mapped[uuid.UUID] = mapped_column(

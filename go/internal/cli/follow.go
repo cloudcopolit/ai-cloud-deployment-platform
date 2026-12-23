@@ -200,7 +200,7 @@ func (a *App) plan(d api.Deployment) {
 	if d.Plan == nil {
 		return
 	}
-	a.say("The plan: %d to add, %d to change, %d to delete.", d.Plan.Add, d.Plan.Change, d.Plan.Destroy)
+	a.say("The plan: %d to delete, %d to replace, %d to change, %d to add.", d.Plan.Destroy, d.Plan.Replace, d.Plan.Change, d.Plan.Add)
 	for _, r := range d.Plan.Resources {
 		if r.Action != "create" && r.Action != "update" {
 			a.say("  %s %s", clean(r.Action), clean(r.Address))

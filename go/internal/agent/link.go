@@ -125,15 +125,20 @@ type next struct {
 		Body      string `json:"body"`
 		Signature string `json:"signature"`
 	} `json:"order"`
-	Seconds int `json:"seconds"`
+	Questions []Question `json:"questions"`
+	Seconds   int        `json:"seconds"`
 }
 
-// work says that the server is there and asks what to do. Facts are nil when nothing changed.
-func (l *Link) work(ctx context.Context, facts *Facts) (next, error) {
+// work says that the server is there and asks what to do. Facts and state are nil when
+// there is nothing new.
+func (l *Link) work(ctx context.Context, facts *Facts, state *State) (next, error) {
 	var answer next
 	greeting := map[string]any{"version": l.version}
 	if facts != nil {
 		greeting["facts"] = facts
+	}
+	if state != nil {
+		greeting["state"] = state
 	}
 	return answer, l.call(ctx, http.MethodPost, "/agent/v1/work", greeting, &answer)
 }
@@ -146,9 +151,19 @@ type StepReport struct {
 	Log     []string `json:"log,omitempty"`
 }
 
-func (l *Link) report(ctx context.Context, order string, steps ...StepReport) error {
+// report tells about an order. While one is carried out nobody asks for work, so questions come
+// back here.
+func (l *Link) report(ctx context.Context, order string, steps ...StepReport) ([]Question, error) {
+	var asked struct {
+		Questions []Question `json:"questions"`
+	}
 	body := map[string]any{"steps": append([]StepReport{}, steps...)}
-	return l.call(ctx, http.MethodPost, "/agent/v1/work/"+order+"/report", body, nil)
+	err := l.call(ctx, http.MethodPost, "/agent/v1/work/"+order+"/report", body, &asked)
+	return asked.Questions, err
+}
+
+func (l *Link) answer(ctx context.Context, question string, answer Answer) error {
+	return l.call(ctx, http.MethodPost, "/agent/v1/questions/"+question+"/answer", answer, nil)
 }
 
 // Thing is something that exists on this server now.

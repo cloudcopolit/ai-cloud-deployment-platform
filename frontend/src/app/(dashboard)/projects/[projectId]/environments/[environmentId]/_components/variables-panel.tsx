@@ -1,18 +1,21 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { ClipboardPaste, KeyRound, Plus, Trash2 } from 'lucide-react'
 
+import { ConfirmAction } from '@/components/app/confirm-action'
+import { DataTable, type Column } from '@/components/app/data-table'
+import { CheckboxField, Field, Option } from '@/components/app/field'
 import { ErrorState, Notice } from '@/components/app/states'
+import { Time } from '@/components/app/time'
 import { Panel } from '@/components/deployments/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { VariablesSchema, type Variable, type Variables } from '@/lib/api/schemas'
 import { looksSecret, parseDotEnv, type ParsedVariable } from '@/lib/deployments/helpers'
-import { formatRelative } from '@/lib/format'
 
 type Change = { set?: { name: string; kind: 'plain' | 'secret'; value: string }[]; remove?: string[] }
 
@@ -21,7 +24,8 @@ function useVariables(environmentId: string, initial: Variables) {
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const [busy, setBusy] = useState(false)
 
-  async function save(change: Change): Promise<boolean> {
+  /** The message when it did not work. */
+  async function save(change: Change): Promise<string | void> {
     setBusy(true)
     setFailure(null)
     const result = await apiFetch(`/environments/${environmentId}/variables`, VariablesSchema, {
@@ -30,8 +34,10 @@ function useVariables(environmentId: string, initial: Variables) {
     })
     setBusy(false)
     if (result.ok) setData(result.data)
-    else setFailure(result)
-    return result.ok
+    else {
+      setFailure(result)
+      return result.message
+    }
   }
   return { data, failure, busy, save }
 }
@@ -46,10 +52,9 @@ function VariableForm({
   name?: string
   secret: boolean
   busy: boolean
-  save: (change: Change) => Promise<boolean>
+  save: (change: Change) => Promise<string | void>
   close: () => void
 }) {
-  const id = useId()
   const [name, setName] = useState(fixedName ?? '')
   const [value, setValue] = useState('')
   const [secret, setSecret] = useState(startSecret)
@@ -57,60 +62,53 @@ function VariableForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (await save({ set: [{ name, kind: secret ? 'secret' : 'plain', value }] })) close()
+    if (!(await save({ set: [{ name, kind: secret ? 'secret' : 'plain', value }] }))) close()
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-xl border bg-muted/30 p-3">
+    <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-xl border border-border-strong p-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-name`}>Name</Label>
-          <Input
-            id={`${id}-name`}
-            required
-            readOnly={Boolean(fixedName)}
-            pattern="[A-Za-z_][A-Za-z0-9_]*"
-            title="Letters, numbers and underscores"
-            autoComplete="off"
-            className="font-mono"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value)
-              if (!touched) setSecret(looksSecret(event.target.value))
-            }}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-value`}>Value</Label>
-          <Input
-            id={`${id}-value`}
-            required
-            type={secret ? 'password' : 'text'}
-            autoComplete="off"
-            className="font-mono"
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-          />
-        </div>
+        <Field label="Name">
+          {(control) => (
+            <Input
+              {...control}
+              required
+              readOnly={Boolean(fixedName)}
+              pattern="[A-Za-z_][A-Za-z0-9_]*"
+              title="Letters, numbers and underscores"
+              autoComplete="off"
+              className="font-mono"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value)
+                if (!touched) setSecret(looksSecret(event.target.value))
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Value">
+          {(control) => (
+            <Input
+              {...control}
+              required
+              type={secret ? 'password' : 'text'}
+              autoComplete="off"
+              className="font-mono"
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          )}
+        </Field>
       </div>
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-1"
-          checked={secret}
-          onChange={(event) => {
-            setTouched(true)
-            setSecret(event.target.checked)
-          }}
-        />
-        <span>
-          Secret
-          <span className="block text-xs text-muted-foreground">
-            Goes straight to AWS Secrets Manager in your account, or is sealed so that only your server can read it.
-            CloudPilot can never show it again.
-          </span>
-        </span>
-      </label>
+      <Option
+        title="Secret"
+        text="Goes straight to AWS Secrets Manager in your account, or is sealed so that only your server can read it. CloudPilot can never show it again."
+        checked={secret}
+        onChange={(on) => {
+          setTouched(true)
+          setSecret(on)
+        }}
+      />
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>
           {busy ? 'Saving…' : 'Save'}
@@ -123,8 +121,7 @@ function VariableForm({
   )
 }
 
-function DotEnvImport({ busy, save, close }: { busy: boolean; save: (c: Change) => Promise<boolean>; close: () => void }) {
-  const id = useId()
+function DotEnvImport({ busy, save, close }: { busy: boolean; save: (c: Change) => Promise<string | void>; close: () => void }) {
   const [text, setText] = useState('')
   const [items, setItems] = useState<ParsedVariable[] | null>(null)
 
@@ -134,24 +131,27 @@ function DotEnvImport({ busy, save, close }: { busy: boolean; save: (c: Change) 
       kind: v.secret ? ('secret' as const) : ('plain' as const),
       value: v.value
     }))
-    if (await save({ set })) close()
+    if (!(await save({ set }))) close()
   }
 
   return (
-    <div className="space-y-3 rounded-xl border bg-muted/30 p-3">
+    <div className="space-y-3 rounded-xl border border-border-strong p-4">
       {items === null ? (
         <>
-          <Label htmlFor={id}>Paste the contents of a .env file</Label>
-          <textarea
-            id={id}
-            rows={6}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={'LOG_LEVEL=info\nJWT_SECRET=…'}
-            className="w-full rounded-lg border border-input bg-background p-2.5 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
+          <Field label="Contents of a .env file" hint="It is read in your browser. Nothing is sent before you save.">
+            {(control) => (
+              <Textarea
+                {...control}
+                rows={6}
+                spellCheck={false}
+                autoComplete="off"
+                placeholder={'LOG_LEVEL=info\nJWT_SECRET=…'}
+                className="font-mono text-xs"
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+              />
+            )}
+          </Field>
           <div className="flex gap-2">
             <Button
               type="button"
@@ -161,7 +161,7 @@ function DotEnvImport({ busy, save, close }: { busy: boolean; save: (c: Change) 
                 setText('')
               }}
             >
-              Check {parseDotEnv(text).length} variable(s)
+              Check {parseDotEnv(text).length} {parseDotEnv(text).length === 1 ? 'variable' : 'variables'}
             </Button>
             <Button type="button" variant="ghost" onClick={close}>
               Cancel
@@ -174,25 +174,18 @@ function DotEnvImport({ busy, save, close }: { busy: boolean; save: (c: Change) 
           <ul className="divide-y rounded-lg border bg-background">
             {items.map((item, index) => (
               <li key={item.name} className="px-3 py-2">
-                <label className="flex items-center justify-between gap-3 text-sm">
-                  <span className="min-w-0 truncate font-mono text-xs">{item.name}</span>
-                  <span className="flex shrink-0 items-center gap-2 text-xs">
-                    <input
-                      type="checkbox"
-                      checked={item.secret}
-                      onChange={(event) =>
-                        setItems(items.map((v, i) => (i === index ? { ...v, secret: event.target.checked } : v)))
-                      }
-                    />
-                    secret
-                  </span>
-                </label>
+                <CheckboxField
+                  checked={item.secret}
+                  onChange={(event) => setItems(items.map((v, i) => (i === index ? { ...v, secret: event.target.checked } : v)))}
+                >
+                  <code className="font-mono text-xs break-all">{item.name}</code> is a secret
+                </CheckboxField>
               </li>
             ))}
           </ul>
           <div className="flex gap-2">
             <Button type="button" disabled={busy} onClick={() => void submit()}>
-              {busy ? 'Saving…' : `Save ${items.length} variable(s)`}
+              {busy ? 'Saving…' : `Save ${items.length} ${items.length === 1 ? 'variable' : 'variables'}`}
             </Button>
             <Button type="button" variant="ghost" onClick={close}>
               Cancel
@@ -204,50 +197,30 @@ function DotEnvImport({ busy, save, close }: { busy: boolean; save: (c: Change) 
   )
 }
 
-function VariableRow({
-  variable: v,
-  canAdmin,
-  busy,
-  edit,
-  remove
-}: {
-  variable: Variable
-  canAdmin: boolean
-  busy: boolean
-  edit: () => void
-  remove: () => void
-}) {
-  return (
-    <tr>
-      <th scope="row" className="px-3 py-2 font-mono text-xs font-medium break-all">
-        {v.name}
-      </th>
-      <td className="px-3 py-2 font-mono text-xs break-all">
-        {v.kind === 'secret' ? (
-          <span className="inline-flex items-center gap-1.5 font-sans text-muted-foreground">
-            <KeyRound className="size-3.5" aria-hidden /> secret, only you have it
-          </span>
-        ) : (
-          v.plain_value
-        )}
-      </td>
-      <td className="px-3 py-2 text-xs whitespace-nowrap text-muted-foreground">{formatRelative(v.updated_at)}</td>
-      {canAdmin ? (
-        <td className="px-3 py-2 text-right whitespace-nowrap">
-          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={edit}>
-            {v.kind === 'secret' ? 'Replace' : 'Change'}
-            <span className="sr-only"> {v.name}</span>
-          </Button>
-          <Button type="button" variant="ghost" size="icon-sm" disabled={busy} onClick={remove} aria-label={`Remove ${v.name}`}>
-            <Trash2 aria-hidden />
-          </Button>
-        </td>
-      ) : null}
-    </tr>
-  )
-}
-
 type Open = { kind: 'form'; name?: string; secret: boolean } | { kind: 'import' } | null
+
+const COLUMNS: Column<Variable>[] = [
+  {
+    id: 'name',
+    header: 'Name',
+    lead: true,
+    by: (v) => v.name,
+    cell: (v) => <code className="font-mono text-[0.8125rem] font-medium break-all">{v.name}</code>
+  },
+  {
+    id: 'value',
+    header: 'Value',
+    cell: (v) =>
+      v.kind === 'secret' ? (
+        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+          <KeyRound className="size-3.5" aria-hidden /> secret, only you have it
+        </span>
+      ) : (
+        <code className="font-mono text-[0.8125rem] break-all">{v.plain_value}</code>
+      )
+  },
+  { id: 'changed', header: 'Changed', by: (v) => v.updated_at, cell: (v) => <Time at={v.updated_at} /> }
+]
 
 export function VariablesPanel({
   environmentId,
@@ -261,12 +234,47 @@ export function VariablesPanel({
   const { data, failure, busy, save } = useVariables(environmentId, initial)
   const [open, setOpen] = useState<Open>(null)
   const close = () => setOpen(null)
+  const actions: Column<Variable> = {
+    id: 'actions',
+    header: 'Change it',
+    align: 'end',
+    cell: (v) => (
+      <span className="inline-flex gap-1">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => setOpen({ kind: 'form', name: v.name, secret: v.kind === 'secret' })}
+        >
+          {v.kind === 'secret' ? 'Replace' : 'Change'}
+          <span className="sr-only"> {v.name}</span>
+        </Button>
+        <ConfirmAction
+          strength="ask"
+          title={`Remove ${v.name}?`}
+          consequences={
+            <p>
+              The next release starts without it.
+              {v.kind === 'secret' ? ' Its value is deleted, and nobody here can show it to you again.' : ''}
+            </p>
+          }
+          confirm="Remove"
+          working="Removing…"
+          onConfirm={() => save({ remove: [v.name] })}
+        >
+          <Button variant="ghost" size="icon-sm" disabled={busy} aria-label={`Remove ${v.name}`}>
+            <Trash2 aria-hidden />
+          </Button>
+        </ConfirmAction>
+      </span>
+    )
+  }
 
   return (
     <div className="space-y-6">
       {data.pending ? (
-        <Notice tone="warning" title="Changes are waiting for a deployment">
-          The running release was started with older values. Deploy again to use these.
+        <Notice tone="warning" title="Changes wait for a release">
+          The running release was started with older values. The next one uses these.
         </Notice>
       ) : null}
       {data.missing.length ? (
@@ -306,57 +314,18 @@ export function VariablesPanel({
         }
       >
         {open?.kind === 'form' ? (
-          <VariableForm
-            key={open.name ?? 'new'}
-            name={open.name}
-            secret={open.secret}
-            busy={busy}
-            save={save}
-            close={close}
-          />
+          <VariableForm key={open.name ?? 'new'} name={open.name} secret={open.secret} busy={busy} save={save} close={close} />
         ) : open?.kind === 'import' ? (
           <DotEnvImport busy={busy} save={save} close={close} />
         ) : null}
         {failure ? <ErrorState failure={failure} /> : null}
-        {data.variables.length ? (
-          <div className="overflow-x-auto rounded-xl border">
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">Variables of this environment</caption>
-              <thead className="bg-muted/50 text-xs text-muted-foreground">
-                <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    Name
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    Value
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    Changed
-                  </th>
-                  {canAdmin ? (
-                    <th scope="col" className="px-3 py-2">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  ) : null}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {data.variables.map((v) => (
-                  <VariableRow
-                    key={v.name}
-                    variable={v}
-                    canAdmin={canAdmin}
-                    busy={busy}
-                    edit={() => setOpen({ kind: 'form', name: v.name, secret: v.kind === 'secret' })}
-                    remove={() => void save({ remove: [v.name] })}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">No variables yet.</p>
-        )}
+        <DataTable
+          caption="Variables of this environment"
+          rows={data.variables}
+          rowKey={(v) => v.name}
+          columns={canAdmin ? [...COLUMNS, actions] : COLUMNS}
+          empty={<p className="text-sm text-muted-foreground">No variables yet.</p>}
+        />
       </Panel>
     </div>
   )

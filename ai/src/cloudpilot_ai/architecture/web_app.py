@@ -33,6 +33,7 @@ from cloudpilot_ai.contracts import (
     Severity,
     WorkloadProfile,
 )
+from cloudpilot_ai.words import counted
 
 HTTP_TYPES = {ServiceType.API, ServiceType.WEB}
 # Variables the deployment provides itself.
@@ -147,7 +148,7 @@ def eligibility(report: AnalysisReport) -> Eligibility:
     """Why this report does (not) fit the archetype. Reasons are shown to the user."""
     fit = Eligibility()
     if report.blockers:
-        fit.reasons.append(f"the analysis has {len(report.blockers)} blocker(s)")
+        fit.reasons.append(f"the analysis has {counted(len(report.blockers), 'blocker')}")
     method = report.recommendation.method if report.recommendation else None
     if method not in (None, "container", "static_site"):
         fit.reasons.append(f"the recommended deployment is {method}")
@@ -612,8 +613,8 @@ def _assumptions(fit: Eligibility, by_preset: str, env_names: list[str]) -> list
         items.append(
             Assumption(
                 statement=(
-                    f"The code reads {len(env_names)} variable(s) you set per environment, for "
-                    f"example {', '.join(env_names[:5])}."
+                    f"The code reads {counted(len(env_names), 'variable')} that you set, "
+                    f"for example {', '.join(env_names[:5])}."
                 ),
                 impact=Impact.MEDIUM,
             )

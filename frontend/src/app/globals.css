@@ -8,11 +8,8 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-primary: var(--font-primary);
-  --font-heading: var(--font-display);
-  --font-display: var(--font-display);
   --color-brand-blue: var(--brand-blue);
   --color-brand-teal: var(--brand-teal);
-  --color-brand-black: var(--brand-black);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,120 +45,140 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* two radii: 6 px for controls, 8 px for blocks; the larger names mean the same */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.3125rem;
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.5rem;
+  --radius-3xl: 0.5rem;
+  --radius-4xl: 0.5rem;
+  --font-brand: var(--font-rajdhani), var(--font-primary);
 }
 
+/* Values: project_context/34-frontend-design.md. scripts/contrast.mjs reads them from here. */
 :root {
-  /* Rajdhani for all UI and display type (loaded in app/layout.tsx) */
-  --font-primary: var(--font-rajdhani), var(--font-rajdhani-ext), ui-sans-serif, sans-serif;
-  --font-display: var(--font-primary);
+  --font-primary: var(--font-plex), var(--font-plex-ext), var(--font-plex-arabic), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 
-  --brand-blue: hsl(222, 100%, 59%); /* #2f6bff */
-  --brand-teal: hsl(174, 79%, 46%); /* #19d3c5 */
-  --brand-black: hsl(0, 0%, 0%); /* #000000 */
+  /* the same height for buttons, fields and lists */
+  --control-sm: 2rem;
+  --control-md: 2.25rem;
+  --control-lg: 2.5rem;
 
-  --background: hsl(0, 0%, 100%); /* #ffffff */
-  --foreground: hsl(0, 0%, 4%); /* #0a0a0a */
-  --card: hsl(0, 0%, 100%); /* #ffffff */
-  --card-foreground: hsl(0, 0%, 4%); /* #0a0a0a */
-  --popover: hsl(0, 0%, 100%); /* #ffffff */
-  --popover-foreground: hsl(0, 0%, 4%); /* #0a0a0a */
+  --brand-blue: #2f6bff;
+  --brand-teal: #19d3c5;
 
-  --primary: hsl(221, 83%, 53%); /* Already HSL */
-  --primary-foreground: hsl(0, 0%, 100%); /* #ffffff */
+  --background: #ffffff;
+  --foreground: #11161d;
+  --card: #ffffff;
+  --card-foreground: #11161d;
+  --popover: #ffffff;
+  --popover-foreground: #11161d;
 
-  --secondary: hsl(240, 5%, 96%); /* #f4f4f5 */
-  --secondary-foreground: hsl(0, 0%, 4%); /* #0a0a0a */
+  --primary: #1f5ae6;
+  --primary-foreground: #ffffff;
+  --secondary: #eef1f5;
+  --secondary-foreground: #11161d;
+  --muted: #f3f5f8;
+  --muted-foreground: #4a5566;
+  --accent: #eef1f5;
+  --accent-foreground: #11161d;
+  --accent-strong: #0a7a71;
 
-  --muted: hsl(0, 0%, 96%); /* #f5f5f5 */
-  --muted-foreground: hsl(0, 0%, 32%); /* #525252 */
+  /* red, amber and green are states and risks, and nothing else */
+  --destructive: #b42318;
+  --warning: #8a5300;
+  --success: #0f7a3d;
+  --info: #1f5ae6;
 
-  --accent: hsl(240, 5%, 96%); /* #f4f4f5 */
-  --accent-foreground: hsl(0, 0%, 4%); /* #0a0a0a */
-  --accent-strong: hsl(175, 84%, 27%); /* #0b7f76 */
-
-  --destructive: hsl(4, 76%, 40%); /* #b42318 */
-  --warning: hsl(36, 100%, 27%); /* #8a5300 */
-  --success: hsl(145, 78%, 27%); /* #0f7a3d */
-  --info: hsl(222, 80%, 51%); /* #1f5ae6 */
-
-  --border: hsl(0, 0%, 90%); /* #e5e5e5 */
-  --border-strong: hsl(0, 0%, 45%); /* #737373 */
-  --input: hsl(0, 0%, 45%); /* #737373 */
-  --ring: hsl(222, 80%, 51%); /* #1f5ae6 */
+  --border: #dde2e9;
+  --border-strong: #6b7687;
+  --input: #7a8595;
+  --ring: #1f5ae6;
 
   /* surfaces that hold official AWS icons: the icons are made for light backgrounds */
-  --icon-surface: hsl(0, 0%, 100%); /* #ffffff */
+  --icon-surface: #ffffff;
 
-  --chart-1: hsl(222, 80%, 51%); /* #1f5ae6 */
-  --chart-2: hsl(175, 84%, 27%); /* #0b7f76 */
-  --chart-3: hsl(36, 100%, 27%); /* #8a5300 */
-  --chart-4: hsl(259, 49%, 52%); /* #6b46c1 */
-  --chart-5: hsl(4, 76%, 40%); /* #b42318 */
+  --chart-1: #1f5ae6;
+  --chart-2: #0b7f76;
+  --chart-3: #8a5300;
+  --chart-4: #6b46c1;
+  --chart-5: #b42318;
 
-  --radius: 0.625rem;
+  --sidebar: #f7f8fa;
+  --sidebar-foreground: #11161d;
+  --sidebar-primary: #1f5ae6;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eef1f5;
+  --sidebar-accent-foreground: #11161d;
+  --sidebar-border: #dde2e9;
+  --sidebar-ring: #1f5ae6;
 
-  --sidebar: hsl(0, 0%, 98%); /* #fafafa */
-  --sidebar-foreground: hsl(0, 0%, 4%); /* #0a0a0a */
-  --sidebar-primary: hsl(222, 80%, 51%); /* #1f5ae6 */
-  --sidebar-primary-foreground: hsl(0, 0%, 100%); /* #ffffff */
-  --sidebar-accent: hsl(240, 5%, 96%); /* #f4f4f5 */
-  --sidebar-accent-foreground: hsl(0, 0%, 4%); /* #0a0a0a */
-  --sidebar-border: hsl(0, 0%, 90%); /* #e5e5e5 */
-  --sidebar-ring: hsl(222, 80%, 51%); /* #1f5ae6 */
+  /* code is colored on the server with these (components/app/code-block.tsx) */
+  --shiki-foreground: var(--foreground);
+  --shiki-background: transparent;
+  --shiki-token-constant: var(--accent-strong);
+  --shiki-token-string: var(--accent-strong);
+  --shiki-token-string-expression: var(--accent-strong);
+  --shiki-token-comment: var(--muted-foreground);
+  --shiki-token-keyword: var(--info);
+  --shiki-token-function: var(--foreground);
+  --shiki-token-parameter: var(--foreground);
+  --shiki-token-punctuation: var(--muted-foreground);
+  --shiki-token-link: var(--info);
 }
 
 .dark {
-  --background: #000000;
-  --foreground: #ededed;
-  --card: #0a0a0a;
-  --card-foreground: #ededed;
-  --popover: #0f0f0f;
-  --popover-foreground: #ededed;
-  --primary: #6b96ff;
-  --primary-foreground: #000000;
-  --secondary: #141414;
-  --secondary-foreground: #ededed;
-  --muted: #141414;
-  --muted-foreground: #a1a1a1;
-  --accent: #171717;
-  --accent-foreground: #ededed;
+  --background: #0c0f14;
+  --foreground: #e7ebf1;
+  --card: #0c0f14;
+  --card-foreground: #e7ebf1;
+  --popover: #161b23;
+  --popover-foreground: #e7ebf1;
+  --primary: #7ca2ff;
+  --primary-foreground: #0a0f1c;
+  --secondary: #1b222c;
+  --secondary-foreground: #e7ebf1;
+  --muted: #151a22;
+  --muted-foreground: #9eabbc;
+  --accent: #1b222c;
+  --accent-foreground: #e7ebf1;
   --accent-strong: #19d3c5;
-  --destructive: #ff6b6b;
+  --destructive: #ff8078;
   --warning: #f5b84a;
   --success: #4ade80;
-  --info: #6b96ff;
-  --border: #1f1f1f;
-  --border-strong: #666666;
-  --input: #666666;
-  --ring: #6b96ff;
+  --info: #7ca2ff;
+  --border: #27303c;
+  --border-strong: #77859a;
+  --input: #6d7a8d;
+  --ring: #7ca2ff;
   --icon-surface: #f5f5f5;
-  --chart-1: #6b96ff;
+  --chart-1: #7ca2ff;
   --chart-2: #19d3c5;
   --chart-3: #f5b84a;
   --chart-4: #b794f4;
   --chart-5: #ff8a80;
-  --sidebar: #050505;
-  --sidebar-foreground: #ededed;
-  --sidebar-primary: #6b96ff;
-  --sidebar-primary-foreground: #000000;
-  --sidebar-accent: #141414;
-  --sidebar-accent-foreground: #ededed;
-  --sidebar-border: #1a1a1a;
-  --sidebar-ring: #6b96ff;
+  --sidebar: #090c10;
+  --sidebar-foreground: #e7ebf1;
+  --sidebar-primary: #7ca2ff;
+  --sidebar-primary-foreground: #0a0f1c;
+  --sidebar-accent: #1b222c;
+  --sidebar-accent-foreground: #e7ebf1;
+  --sidebar-border: #27303c;
+  --sidebar-ring: #7ca2ff;
+}
+
+/* a finger needs more room than a pointer */
+@media (pointer: coarse) {
+  :root {
+    --control-sm: 2.5rem;
+    --control-md: 2.75rem;
+    --control-lg: 2.75rem;
+  }
 }
 
 @layer base {
-  :root {
-    --primary: 221 83% 53%; /* The blue-600 from the design */
-  }
-
   * {
     @apply border-border outline-ring/50;
   }
@@ -188,92 +205,17 @@
 }
 
 @layer components {
-  /* Brand gradient (decorative only: it never carries text that must meet contrast). */
-  .bg-brand-gradient {
-    background-image: linear-gradient(135deg, var(--brand-blue), var(--brand-teal));
-  }
-  .text-brand-gradient {
-    background-image: linear-gradient(90deg, #7aa2ff, var(--brand-teal));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
   /* Faint grid behind hero and diagram canvases. */
   .bg-grid {
     background-image:
-      linear-gradient(
-        to right,
-        color-mix(in oklab, var(--border) 80%, transparent) 1px,
-        transparent 1px
-      ),
-      linear-gradient(
-        to bottom,
-        color-mix(in oklab, var(--border) 80%, transparent) 1px,
-        transparent 1px
-      );
+      linear-gradient(to right, color-mix(in oklab, var(--border) 80%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, var(--border) 80%, transparent) 1px, transparent 1px);
     background-size: 32px 32px;
   }
   /* Moving dashes on diagram links; switched off by prefers-reduced-motion above. */
   .link-flow {
     stroke-dasharray: 6 6;
     animation: link-flow 1.2s linear infinite;
-  }
-  /* "Working…" text: a light sweep across the words of the step that is running. The text keeps
-     its own color underneath, so it stays readable when motion is reduced. */
-  .shimmer-text {
-    background-image: linear-gradient(
-      100deg,
-      var(--foreground) 35%,
-      color-mix(in oklab, var(--foreground) 35%, transparent) 50%,
-      var(--foreground) 65%
-    );
-    background-size: 250% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    animation: shimmer 1.8s linear infinite;
-  }
-  @keyframes shimmer {
-    from {
-      background-position: 100% 0;
-    }
-    to {
-      background-position: -150% 0;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .shimmer-text {
-      background: none;
-      color: var(--foreground);
-    }
-  }
-  /* Pipeline connectors: dashes moving in the direction of the work. */
-  .flow-x,
-  .flow-y {
-    background-image: repeating-linear-gradient(
-      var(--flow-dir, 90deg),
-      var(--brand-teal) 0 6px,
-      transparent 6px 12px
-    );
-    animation: flow 1s linear infinite;
-  }
-  .flow-x {
-    background-size: 24px 2px;
-  }
-  .flow-y {
-    --flow-dir: 180deg;
-    background-size: 2px 24px;
-    animation-name: flow-down;
-  }
-  @keyframes flow {
-    to {
-      background-position: 24px 0;
-    }
-  }
-  @keyframes flow-down {
-    to {
-      background-position: 0 24px;
-    }
   }
   /* A link drawing itself on the board (paths use pathLength=1). */
   .link-draw {

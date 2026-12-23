@@ -270,6 +270,19 @@ func TestTheProxyKnowsEveryEnvironment(t *testing.T) {
 shop.example.com {
 	encode zstd gzip
 	header -Server
+	log {
+		output file /var/log/caddy/cp-0b8f7f0e.log {
+			roll_size 10MiB
+			roll_keep 1
+		}
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+			}
+		}
+	}
 	route {
 		@others not remote_ip 203.0.113.0/24
 		respond @others "Not allowed from this address" 403
@@ -287,6 +300,19 @@ shop.example.com {
 http://:8081 {
 	encode zstd gzip
 	header -Server
+	log {
+		output file /var/log/caddy/cp-11111111.log {
+			roll_size 10MiB
+			roll_keep 1
+		}
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+			}
+		}
+	}
 	route {
 		handle {
 			reverse_proxy cp-11111111-00000001-web:3000
@@ -624,7 +650,7 @@ func TestJoiningAndLeaving(t *testing.T) {
 	if err != nil || id.ServerID != "s" || id.API != c.url {
 		t.Fatal(id, err)
 	}
-	if _, err := NewLink(id, "1").work(ctx, nil); err != nil {
+	if _, err := NewLink(id, "1").work(ctx, nil, nil); err != nil {
 		t.Fatal("the new keys are the ones CloudPilot knows:", err)
 	}
 	if !m.did("systemctl restart cloudpilot-agent") {

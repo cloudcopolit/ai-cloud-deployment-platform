@@ -1,48 +1,55 @@
-import Link from 'next/link'
 import { cache, Suspense } from 'react'
-import { redirect } from 'next/navigation'
 
-import { ThemeToggle } from '@/components/app/theme'
-import { Logo } from '@/components/brand/logo'
-import { Skeleton } from '@/components/ui/skeleton'
-import { apiGet } from '@/lib/api/server'
+import { SessionDialog } from '@/components/app/session-dialog'
 import { Notice } from '@/components/app/states'
-import { GitHubAccessSchema, ProjectSchema } from '@/lib/api/schemas'
-import { getCurrentUser, getTeams } from '@/lib/session'
-import { PendingInvitation } from './_components/pending-invitation'
+import { ThemeToggle } from '@/components/app/theme'
+import { ClockProvider } from '@/components/app/time'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ProjectSchema } from '@/lib/api/schemas'
+import { apiGet } from '@/lib/api/server'
+import { getTeams, signedIn } from '@/lib/session'
+import { Breadcrumb } from './_components/breadcrumb'
+import { GoTo } from './_components/go-to'
 import { MobileMenu, Sidebar, type NavigationData } from './_components/navigation'
+import { PendingInvitation } from './_components/pending-invitation'
 
 // a customer's pages are never for search engines
 export const metadata = { robots: { index: false, follow: false } }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-svh bg-background text-foreground">
-      <Suspense fallback={<SidebarSkeleton />}>
-        <SideNavigation />
-      </Suspense>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-3 border-b bg-background/90 px-4 backdrop-blur sm:px-6">
-          <Suspense fallback={null}>
-            <PhoneNavigation />
-          </Suspense>
-          <Link href="/dashboard" className="mr-auto md:hidden" aria-label="CloudPilot overview">
-            <Logo className="h-6" />
-          </Link>
-          <Suspense fallback={<Skeleton className="h-6 w-48" />}>
-            <GitHubStatus />
-          </Suspense>
-          <ThemeToggle />
-        </header>
-        <main id="main" className="mx-auto w-full max-w-7xl flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
-          <PendingInvitation />
-          <Suspense fallback={null}>
-            <PausedTeams />
-          </Suspense>
-          {children}
-        </main>
+    <ClockProvider at={new Date().toISOString()}>
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-md bg-foreground text-sm text-background focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:px-3 focus:py-2"
+      >
+        Skip to the content
+      </a>
+      <div className="flex min-h-svh bg-background text-foreground">
+        <Suspense fallback={<SidebarSkeleton />}>
+          <SideNavigation />
+        </Suspense>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background px-4 sm:px-6 lg:px-8 print:hidden">
+            <Suspense fallback={<div className="flex-1" />}>
+              <TopNavigation />
+            </Suspense>
+            <ThemeToggle />
+          </header>
+          <main
+            id="main"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-[84rem] flex-1 space-y-8 px-4 py-6 outline-none sm:px-6 lg:px-8"
+          >
+            <PendingInvitation />
+            <Suspense fallback={null}>
+              <PausedTeams />
+            </Suspense>
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+    </ClockProvider>
   )
 }
 
@@ -60,62 +67,45 @@ async function PausedTeams() {
 }
 
 const navigation = cache(async (): Promise<NavigationData> => {
-  const user = await getCurrentUser()
-  if (!user) redirect('/login')
+  const who = await signedIn()
+  // the page itself says that the API does not answer
+  if (who.state === 'unknown') return { user: null, teams: [], projects: [] }
   // Both requests start together (no waterfall).
-  const [teams, projects] = await Promise.all([
-    getTeams(),
-    apiGet('/projects', ProjectSchema.array())
-  ])
-  return { user, teams: teams.ok ? teams.data : [], projects: projects.ok ? projects.data : [] }
+  const [teams, projects] = await Promise.all([getTeams(), apiGet('/projects', ProjectSchema.array())])
+  return {
+    user: who.user,
+    teams: teams.ok ? teams.data : [],
+    projects: projects.ok ? projects.data : []
+  }
 })
 
 async function SideNavigation() {
-  return <Sidebar {...(await navigation())} />
-}
-
-async function PhoneNavigation() {
-  return <MobileMenu {...(await navigation())} />
-}
-
-/** Real GitHub reachability for this deployment; never a decorative "connected" light. */
-async function GitHubStatus() {
-  const access = await apiGet('/github/access', GitHubAccessSchema)
-  if (!access.ok) {
-    return (
-      <span className="text-xs text-destructive">
-        {access.kind === 'offline' ? 'API unreachable' : 'GitHub status unavailable'}
-      </span>
-    )
-  }
-  const a = access.data
-  // public repositories are read with the token, or anonymously; an App installation only
-  // helps for the repositories it covers, and only if it grants permissions
-  const mode = a.token_configured ? 'token' : 'anonymous'
-  const appUnusable = Boolean(a.app_installations) && a.app_installations_usable === 0
-  const low = a.rate_limit_remaining !== null && a.rate_limit_remaining < 10
+  const data = await navigation()
   return (
-    <span
-      className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-xs sm:inline-flex ${low || appUnusable ? 'border-warning/60 text-warning' : 'text-muted-foreground'}`}
-      title={
-        appUnusable
-          ? 'The CloudPilot GitHub App is installed but grants no repository permissions, so it reads nothing. Grant Contents: read and Metadata: read.'
-          : 'How this CloudPilot instance reads public repositories, and the API requests left this hour'
-      }
-    >
-      GitHub: {mode}
-      {a.rate_limit_remaining !== null ? ` · ${a.rate_limit_remaining}/${a.rate_limit_limit} req left` : ''}
-      {a.app_installations ? ` · App ${appUnusable ? 'installed, no permissions' : `on ${a.app_installations_usable ?? '?'} installation(s)`}` : ''}
-    </span>
+    <>
+      <Sidebar {...data} />
+      {data.user ? <SessionDialog userId={data.user.id} /> : null}
+    </>
+  )
+}
+
+async function TopNavigation() {
+  const data = await navigation()
+  return (
+    <>
+      <MobileMenu {...data} />
+      <Breadcrumb projects={data.projects} />
+      <GoTo teams={data.teams} projects={data.projects} />
+    </>
   )
 }
 
 function SidebarSkeleton() {
   return (
-    <aside className="hidden min-h-svh w-64 shrink-0 space-y-4 border-r p-4 md:block">
-      <Skeleton className="h-8 w-36" />
-      <Skeleton className="h-8 w-full" />
-      <Skeleton className="h-8 w-full" />
+    <aside aria-hidden className="sticky top-0 hidden h-svh w-60 shrink-0 space-y-4 border-e bg-sidebar p-5 lg:block">
+      <Skeleton className="h-6 w-32" />
+      <Skeleton className="h-9 w-full" />
+      <Skeleton className="h-9 w-full" />
     </aside>
   )
 }

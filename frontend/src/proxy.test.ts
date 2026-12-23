@@ -23,11 +23,11 @@ describe('proxy route protection', () => {
       expect(res.status).toBe(307)
       const target = redirectTarget(res)
       expect(target?.pathname).toBe('/login')
-      expect(target?.searchParams.get('callbackUrl')).toBe(path)
+      expect(target?.searchParams.get('next')).toBe(path)
     }
   )
 
-  it.each(['/', '/login', '/register'])('lets anonymous visitors open %s', (path) => {
+  it.each(['/', '/login', '/register', '/aws-icons/rds.svg'])('lets anonymous visitors open %s', (path) => {
     const res = proxy(request(path))
 
     expect(redirectTarget(res)).toBeNull()
@@ -46,5 +46,24 @@ describe('proxy route protection', () => {
 
     expect(redirectTarget(res)).toBeNull()
     expect(res.headers.get('x-middleware-next')).toBe('1')
+  })
+
+  it('keeps the whole address, and leads whoever is signed in there', () => {
+    const wanted = '/projects/42/deployments/7?tab=plan'
+    expect(redirectTarget(proxy(request(wanted)))?.searchParams.get('next')).toBe(wanted)
+    const back = proxy(request(`/login?next=${encodeURIComponent(wanted)}`, 'token'))
+    expect(back.headers.get('location')).toBe(`http://localhost:3000${wanted}`)
+    const evil = proxy(request('/login?next=https://evil.example', 'token'))
+    expect(redirectTarget(evil)?.pathname).toBe('/dashboard')
+  })
+
+  it('lets only scripts with the nonce of this answer run', () => {
+    const [one, two] = [proxy(request('/')), proxy(request('/'))].map((res) => res.headers.get('content-security-policy') ?? '')
+    const nonce = /'nonce-([^']+)'/
+    expect(nonce.exec(one)?.[1]).toBeTruthy()
+    expect(nonce.exec(one)?.[1]).not.toBe(nonce.exec(two)?.[1])
+    const scripts = one.split('; ').find((rule) => rule.startsWith('script-src')) ?? ''
+    expect(scripts).not.toContain('unsafe')
+    expect(one).toContain("frame-ancestors 'none'")
   })
 })

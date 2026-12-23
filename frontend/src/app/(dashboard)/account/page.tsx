@@ -1,14 +1,15 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { PageHeader } from '@/components/app/page-header'
+import { ErrorState } from '@/components/app/states'
 import { Panel } from '@/components/deployments/panel'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getCurrentUser, getTeams } from '@/lib/session'
+import { getTeams, signedIn } from '@/lib/session'
 import { ROLE_TEXT } from '@/lib/permissions'
 import { CloseAccount } from './_components/close-account'
+import { SignOutEverywhere } from './_components/sessions'
 
 export const metadata: Metadata = { title: 'Your account' }
 
@@ -16,7 +17,7 @@ export default function AccountPage() {
   return (
     <>
       <PageHeader title="Your account" description="What CloudPilot knows about you, and how to leave." />
-      <Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
+      <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
         <Account />
       </Suspense>
     </>
@@ -24,13 +25,14 @@ export default function AccountPage() {
 }
 
 async function Account() {
-  const user = await getCurrentUser()
-  if (!user) redirect('/login')
+  const who = await signedIn()
+  if (who.state === 'unknown') return <ErrorState failure={who.failure} />
+  const { user } = who
   const teams = await getTeams()
   const known = [
     ['Name', user.name],
     ['E-mail address', user.email],
-    ['Identifier of your sign-in', user.github_user_id]
+    ['Number of your GitHub or Google account', user.github_user_id]
   ]
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -59,13 +61,20 @@ async function Account() {
         <ul className="divide-y text-sm">
           {(teams.ok ? teams.data : []).map((team) => (
             <li key={team.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-              <Link href={`/team/${team.id}`} className="truncate font-medium hover:underline">
+              <Link href={`/team/${team.id}`} className="inline-flex min-h-6 items-center truncate font-medium hover:underline">
                 {team.name}
               </Link>
               <span className="text-muted-foreground">{ROLE_TEXT[team.role].label}</span>
             </li>
           ))}
         </ul>
+      </Panel>
+      <Panel
+        title="Where you are signed in"
+        className="lg:col-span-2"
+        description="A session ends after an hour without activity, and after twelve hours in any case. If you lost a device, or used somebody else's, end all of them now."
+      >
+        <SignOutEverywhere />
       </Panel>
       <Panel
         title="Close your account"

@@ -409,8 +409,9 @@ def read(db: Session, staff: StaffUser, kind: WorkKind, id_: uuid.UUID) -> WorkR
         server = db.scalar(select(Server.name).where(Server.id == deployment.server_id))
         place = f"AWS {account}" if account else server
         summary = deployment.plan_summary or {}
-        plan = {key: summary[key] for key in ("add", "change", "destroy") if key in summary}
-        sessions = [str(name) for name in deployment.sessions]
+        counted = ("add", "change", "replace", "destroy")
+        plan = {key: summary[key] for key in counted if key in summary}
+        sessions = [str(s["session_name"]) for s in deployment.sessions]
     owner, name = db.execute(
         select(Repository.owner, Repository.name).where(Repository.id == repository_id)
     ).one()

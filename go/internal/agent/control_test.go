@@ -33,6 +33,7 @@ type control struct {
 	alive    int
 	outcomes []Outcome
 	broken   int // how many calls fail first
+	answers  chan Answer
 }
 
 func newControl(t *testing.T) *control {
@@ -40,7 +41,7 @@ func newControl(t *testing.T) *control {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &control{t: t, key: key}
+	c := &control{t: t, key: key, answers: make(chan Answer, 8)}
 	server := httptest.NewServer(c)
 	t.Cleanup(server.Close)
 	c.url = server.URL
@@ -141,12 +142,18 @@ func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(answer)
 	case strings.HasSuffix(r.URL.Path, "/source"):
 		_, _ = w.Write(c.source)
+	case strings.HasSuffix(r.URL.Path, "/answer"):
+		var answer Answer
+		if err := json.Unmarshal(body, &answer); err != nil {
+			c.t.Error(err)
+		}
+		c.answers <- answer
 	case strings.HasSuffix(r.URL.Path, "/report"):
 		c.steps = append(c.steps, said.Steps...)
 		if len(said.Steps) == 0 {
 			c.alive++
 		}
-		w.WriteHeader(http.StatusNoContent)
+		_ = json.NewEncoder(w).Encode(map[string]any{"questions": []any{}})
 	case strings.HasSuffix(r.URL.Path, "/outcome"):
 		var outcome Outcome
 		if err := json.Unmarshal(body, &outcome); err != nil {

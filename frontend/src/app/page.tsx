@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
+import Link from 'next/link'
 
-import { Navbar } from '@/components/landing/navbar'
-import { Hero } from '@/components/landing/hero'
-import { HowItWorks } from '@/components/landing/how-it-works'
-import { Features } from '@/components/landing/features'
-import { Control } from '@/components/landing/control'
-import { CTA } from '@/components/landing/cta'
-import { Footer } from '@/components/landing/footer'
+import { PublicFrame } from '@/components/public/frame'
+import { PlanSheet } from '@/components/public/plan-sheet'
+import { Control, HowItWorks, Places, Understood } from '@/components/public/sections'
+import { buttonVariants } from '@/components/ui/button'
 import { SITE, SITE_URL } from '@/lib/site'
+import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = {
   title: { absolute: SITE.title },
@@ -27,19 +27,59 @@ const STRUCTURED_DATA = JSON.stringify({
   operatingSystem: 'Web'
 })
 
-export default function LandingPage() {
+const LARGE = 'h-12 px-5 text-base'
+
+export default async function LandingPage() {
+  const nonce = (await headers()).get('x-nonce') ?? undefined
   return (
-    <div className="min-h-screen bg-background text-foreground  selection:bg-primary/20">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA }} />
-      <Navbar />
-      <main>
-        <Hero />
+    <PublicFrame>
+      <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{ __html: STRUCTURED_DATA }} />
+      <main id="main" className="flex-1">
+        <section aria-labelledby="top" className="relative overflow-hidden">
+          <div aria-hidden className="bg-grid absolute inset-0 mask-b-from-20% mask-b-to-95% opacity-70" />
+          <div className="relative mx-auto grid max-w-6xl items-center gap-x-14 gap-y-12 px-4 pt-14 pb-20 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:pt-20 lg:pb-24">
+            <div>
+              <h1
+                id="top"
+                className="font-brand text-5xl leading-[0.95] font-semibold tracking-tight text-balance sm:text-6xl xl:text-7xl"
+              >
+                Know what changes in your cloud before it changes
+              </h1>
+              <p className="mt-6 max-w-xl text-lg text-muted-foreground">
+                CloudPilot reads your GitHub repository, works out what it needs to run, and writes the plan: every change, every
+                risk, the monthly price. After you approve, it deploys to your own AWS account or your own server.
+              </p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Link href="/login" className={cn(buttonVariants({ size: 'lg' }), LARGE)}>
+                  Start with GitHub
+                </Link>
+                <Link href="/guide/start" className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), LARGE)}>
+                  Read the first steps
+                </Link>
+              </div>
+              <p className="mt-4 text-sm text-muted-foreground">Signing in reads your name, picture and e-mail address, nothing else.</p>
+            </div>
+            <PlanSheet />
+          </div>
+        </section>
         <HowItWorks />
-        <Features />
+        <Places />
         <Control />
-        <CTA />
+        <Understood />
+        <section aria-labelledby="start" className="border-t bg-foreground text-background">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-8 px-4 py-14 sm:px-6">
+            <h2 id="start" className="max-w-xl font-brand text-4xl leading-none font-semibold text-balance sm:text-5xl">
+              See the plan for your own repository
+            </h2>
+            <Link
+              href="/login"
+              className="inline-flex h-12 items-center rounded-lg bg-background px-5 font-medium text-foreground hover:bg-secondary focus-visible:outline-background"
+            >
+              Start with GitHub
+            </Link>
+          </div>
+        </section>
       </main>
-      <Footer />
-    </div>
+    </PublicFrame>
   )
 }

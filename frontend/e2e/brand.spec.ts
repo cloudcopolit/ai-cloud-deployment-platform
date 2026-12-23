@@ -5,32 +5,37 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`landing page explains the product and passes axe (${colorScheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme })
     await page.goto('/')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('From GitHub to AWS')
-    for (const section of ['How It Works', 'Features', 'Control']) {
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Know what changes in your cloud before it changes')
+    for (const section of [
+      'How it works',
+      'Your AWS account, or your own server',
+      'What stays in your hands',
+      'What it understands'
+    ]) {
       await expect(page.getByRole('heading', { name: section, level: 2 })).toBeVisible()
     }
-    await expect(page.getByRole('link', { name: /log in/i }).first()).toBeVisible()
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toBeVisible()
     await expectAccessible(page, `landing-${colorScheme}`)
   })
 
   test(`sign-in page carries the brand and passes axe (${colorScheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme })
     await page.goto('/login')
-    await expect(page.getByRole('heading', { name: 'Connect your GitHub account' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Sign in to CloudPilot' })).toBeVisible()
     await expect(page.getByRole('link', { name: /Continue with GitHub/i })).toBeVisible()
     await expect(page.getByText(/graduation/i)).toHaveCount(0)
     await expectAccessible(page, `login-${colorScheme}`)
   })
 }
 
-test('agents page shows the crew and the real provider table', async ({ page }) => {
+test('agents page shows the crew, what each may do and what it never does', async ({ page }) => {
   await signIn(page, 'owner')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Agents' }).click()
   await expect(page.getByRole('heading', { name: 'Agents', level: 1 })).toBeVisible()
   for (const name of ['Orchestrator', 'Analysis agent', 'Architect agent', 'Deployment engine']) {
     await expect(page.getByRole('main').getByText(name, { exact: true }).first()).toBeVisible()
   }
-  await expect(page.getByRole('table', { name: /Language-model providers/ })).toBeVisible()
+  await expect(page.getByRole('main').getByText('Never: Approves or deploys anything')).toBeVisible()
   await expectAccessible(page, 'agents')
 })
 

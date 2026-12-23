@@ -4,11 +4,13 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
 
+import { Disclosure } from '@/components/app/disclosure'
+import { CheckboxField, Field } from '@/components/app/field'
 import { ErrorState, Notice } from '@/components/app/states'
+import { EnvironmentBadge } from '@/components/deployments/badges'
 import { EnvironmentForm } from '@/components/deployments/environment-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { DeploymentSchema, type Environment } from '@/lib/api/schemas'
@@ -34,7 +36,10 @@ function Reasons({ failure, environmentHref }: { failure: ApiFailure; environmen
             <li key={reason.message}>
               {reason.message}{' '}
               {fix ? (
-                <Link href={`${environmentHref}?tab=${fix.tab}`} className="font-medium text-foreground underline underline-offset-4">
+                <Link
+                  href={`${environmentHref}?tab=${fix.tab}`}
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
                   {fix.label}
                 </Link>
               ) : null}
@@ -50,17 +55,20 @@ export function DeployForm({
   projectId,
   versionId,
   environments: known,
-  places
+  places,
+  chosen
 }: {
   projectId: string
   versionId: string
   environments: Environment[]
   places: Places
+  /** the environment somebody came from */
+  chosen?: string
 }) {
   const router = useRouter()
   const id = useId()
   const [environments, setEnvironments] = useState(known)
-  const [environmentId, setEnvironmentId] = useState(known[0]?.id ?? '')
+  const [environmentId, setEnvironmentId] = useState((known.find((one) => one.id === chosen) ?? known[0])?.id ?? '')
   const [creating, setCreating] = useState(false)
   const [image, setImage] = useState('')
   const [allowMissing, setAllowMissing] = useState(false)
@@ -99,9 +107,7 @@ export function DeployForm({
     return (
       <div className="space-y-4">
         <div>
-          <h2 className="font-display text-lg font-semibold">
-            {creating ? 'New environment' : 'Where should it run?'}
-          </h2>
+          <h2 className="text-lg font-semibold">{creating ? 'New environment' : 'Where should it run?'}</h2>
           <p className="text-sm text-muted-foreground">
             An environment is one running copy with its own address, database, variables and price.
           </p>
@@ -130,20 +136,22 @@ export function DeployForm({
               key={e.id}
               className={cn(
                 'cursor-pointer rounded-xl border p-3 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
-                environmentId === e.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'
+                environmentId === e.id ? 'border-primary bg-secondary' : 'hover:bg-muted'
               )}
             >
               <span className="flex items-center gap-2 font-medium">
                 <input
                   type="radio"
+                  className="size-4 accent-primary"
                   name={`${id}-environment`}
                   checked={environmentId === e.id}
                   onChange={() => choose(e.id)}
                 />
-                {e.name}
+                <EnvironmentBadge name={e.name} size={e.size} />
               </span>
               <span className="mt-1 block text-xs text-muted-foreground">
-                {e.server_id ? 'your server' : e.aws_account_id ? 'AWS' : 'no place yet'} · {e.size} · {e.settings.access === 'public' ? 'open to everyone' : 'only listed addresses'} ·{' '}
+                {e.server_id ? 'your server' : e.aws_account_id ? 'your AWS account' : 'no place yet'},{' '}
+                {e.settings.access === 'public' ? 'open to everybody' : 'only listed addresses'},{' '}
                 {e.url ? 'running' : 'not running'}
               </span>
             </label>
@@ -154,39 +162,32 @@ export function DeployForm({
         </Button>
       </fieldset>
 
-      <details className="text-sm" hidden={onServer}>
-        <summary className="cursor-pointer text-muted-foreground">Use an image I built myself</summary>
-        <div className="mt-3 space-y-1.5">
-          <Label htmlFor={`${id}-image`}>Image, pinned by digest</Label>
-          <Input
-            id={`${id}-image`}
-            placeholder="123456789012.dkr.ecr.eu-west-1.amazonaws.com/app@sha256:…"
-            pattern=".+@sha256:[0-9a-f]{64}"
-            title="An image reference that ends in @sha256: and 64 hex characters"
-            className="font-mono text-xs"
-            value={image}
-            onChange={(event) => setImage(event.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">
-            It has to be in the registry of this environment&apos;s AWS account. Leave this empty to let CloudPilot
-            build the analyzed commit there.
-          </p>
-        </div>
-      </details>
+      {onServer ? null : (
+        <Disclosure title="Use an image I built myself">
+          <Field
+            label="Image, pinned by digest"
+            hint="It has to be in the registry of this environment's AWS account. Leave this empty to let CloudPilot build the analyzed commit there."
+          >
+            {(control) => (
+              <Input
+                {...control}
+                placeholder="123456789012.dkr.ecr.eu-west-1.amazonaws.com/app@sha256:…"
+                pattern=".+@sha256:[0-9a-f]{64}"
+                title="An image reference that ends in @sha256: and 64 hex characters"
+                className="font-mono text-xs"
+                value={image}
+                onChange={(event) => setImage(event.target.value)}
+              />
+            )}
+          </Field>
+        </Disclosure>
+      )}
 
-      {failure ? (
-        <Reasons failure={failure} environmentHref={`/projects/${projectId}/environments/${environmentId}`} />
-      ) : null}
+      {failure ? <Reasons failure={failure} environmentHref={`/projects/${projectId}/environments/${environmentId}`} /> : null}
       {hasReason(failure, 'MISSING_VARIABLES') || allowMissing ? (
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={allowMissing}
-            onChange={(event) => setAllowMissing(event.target.checked)}
-          />
+        <CheckboxField checked={allowMissing} onChange={(event) => setAllowMissing(event.target.checked)}>
           Deploy without these variables; the application does not need them.
-        </label>
+        </CheckboxField>
       ) : null}
 
       <div className="space-y-2">

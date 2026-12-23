@@ -25,3 +25,7 @@ A token lets a program act in your name, with at most your rights and only the o
 ## Audit log
 
 The audit log says who changed what, when and from where. Entries are chained, so a removed or changed one is found. Admins and owners can read and download it. What CloudPilot's staff did for your team is there too, with the reason.
+
+## Where you are signed in
+
+A session ends after an hour in which you did nothing, and twelve hours after you signed in in any case. If it ends while you work, the page keeps what you typed: sign in again in the small window, and go on. **Your account** has **Sign out everywhere…** for a device you lost; it ends every session at once.

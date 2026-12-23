@@ -30,7 +30,13 @@ export function GuideSearch() {
   return (
     <div className="space-y-4">
       <form action={ask} role="search" className="flex gap-2">
-        <Input name="q" type="search" aria-label="Search the guide" placeholder="Ask a question, or paste an error code" maxLength={500} />
+        <Input
+          name="q"
+          type="search"
+          aria-label="Search the guide"
+          placeholder="Ask a question, or paste an error code"
+          maxLength={500}
+        />
         <Button type="submit" disabled={busy}>
           {busy ? 'Searching…' : 'Search'}
         </Button>
@@ -47,7 +53,7 @@ export function GuideSearch() {
                   href={`/guide/${passage.page}#${passage.anchor}`}
                   className="font-medium underline-offset-4 hover:underline"
                 >
-                  {passage.title} · {passage.heading}
+                  {passage.title}: {passage.heading}
                 </Link>
                 <Prose text={passage.text} />
               </li>

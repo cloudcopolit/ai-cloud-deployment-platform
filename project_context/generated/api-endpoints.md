@@ -8,10 +8,24 @@
 |---|---|---|---|
 | GET | `/agent/install.sh` |  | Installs the agent; the one-time key is its argument. |
 | POST | `/agent/v1/join` | JoinRequest | Join |
+| POST | `/agent/v1/questions/{question_id}/answer` | Answer | Answer Question |
 | POST | `/agent/v1/work` | Greeting | Says that the server is there, and answers with an order or with when to ask again. |
 | POST | `/agent/v1/work/{work_id}/outcome` | Outcome | Finish Work |
-| POST | `/agent/v1/work/{work_id}/report` | Report | Also without steps, every few seconds: the agent is still at it. |
+| POST | `/agent/v1/work/{work_id}/report` | Report | Also without steps, every few seconds: the agent is still at it. While it works it does not ask for work, so questions reach it here. |
 | GET | `/agent/v1/work/{work_id}/source` |  | Get Source |
+
+## alerts
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| PATCH | `/channels/{channel_id}` | ChannelUpdate | Change Channel |
+| DELETE | `/channels/{channel_id}` |  | Remove Channel |
+| POST | `/channels/{channel_id}/test` |  | Sends a message a moment later. How it went is in the list of channels. |
+| GET | `/environments/{environment_id}/alerts` |  | List Alerts |
+| GET | `/teams/{team_id}/channels` |  | List Channels |
+| POST | `/teams/{team_id}/channels` | ChannelCreate | Add Channel |
+| POST | `/teams/{team_id}/slack` | SlackRequest | Start Slack |
+| POST | `/webhooks/aws-alarms` |  | Amazon SNS brings alarms of customers' accounts. Its signature is what lets it in. |
 
 ## analysis
 
@@ -51,13 +65,14 @@
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
-| POST | `/auth/dev-login` | DevLoginRequest | Development only: sign in as a seeded user without GitHub. Returns the token (for Swagger/tools) and sets the same HttpOnly cookie as the GitHub callback (for browsers). |
+| POST | `/auth/dev-login` | DevLoginRequest | Development only: sign in as a seeded user without GitHub. Returns the key (for Swagger/tools) and sets the same HttpOnly cookie as the GitHub callback (for browsers). |
 | POST | `/auth/email-login` | EmailLoginRequest | Sign in or create an account with any email/Gmail address (development/test). |
 | GET | `/auth/github/callback` |  | Github Callback |
 | GET | `/auth/github/login` |  | Github Login |
 | GET | `/auth/google/callback` |  | Google Callback |
 | GET | `/auth/google/login` |  | Google Login |
 | POST | `/auth/logout` |  | Logout |
+| POST | `/auth/logout-everywhere` |  | End every session of this person, on every device, this one too. API tokens go on. |
 | GET | `/auth/me` |  | Read Me |
 | DELETE | `/auth/me` |  | Remove everything that says who this person is. Refused while a team depends on them. |
 
@@ -121,11 +136,13 @@
 | GET | `/guide/{slug}` |  | Read Page |
 | GET | `/knowledge/search` |  | Passages of the guide that answer a question. No model writes anything here. |
 
-## llm
+## observe
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
-| GET | `/llm/providers` |  | Which language-model providers are REAL or MOCKED-ONLY, whether they answer, and the model the selection policy picks. Never includes keys. Cached for 10 minutes. |
+| POST | `/environments/{environment_id}/logs` | LogsRequest | What the application said. A POST because a search term does not belong into an address. |
+| POST | `/environments/{environment_id}/metrics` | MetricsRequest | Read Metrics |
+| GET | `/readings/{reading_id}` |  | The answer of a server that was asked before. It can be read once. |
 
 ## other
 
@@ -133,6 +150,12 @@
 |---|---|---|---|
 | GET | `/health/db` |  | Health Db |
 | GET | `/meta` |  | For programs without a browser: where people open the same things. |
+
+## overview
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/overview` |  | What waits for a decision, what needs a look, and how every environment is doing. |
 
 ## projects
 

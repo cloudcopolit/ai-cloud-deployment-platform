@@ -83,7 +83,7 @@ flowchart LR
 
 ## 4. Data flow summary
 
-1. **Identity**: GitHub OAuth (identity only) → JWT cookie. ✅
+1. **Identity**: GitHub OAuth (identity only) → session cookie, kept on the server. ✅
 2. **Source**: GitHub App installation gives short-lived, read-only repo tokens; webhook on the **deployment branch** records `commits`. 📋
 3. **Analysis**: API creates a `repository_analyses` row (+`agent_runs`) → worker → Orchestrator → Analysis Agent → validated `AnalysisReport` → `analysis_data` + `services` rows. 📋
 4. **Architecture**: validated report → Architecture Agent → `ArchitecturePlan` → new `architecture_versions` row + `cost_estimates`. 📋

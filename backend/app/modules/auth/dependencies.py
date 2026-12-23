@@ -1,14 +1,14 @@
 from typing import Annotated
 
-import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.dependencies import DbSession
 from app.core.errors import Forbidden
 from app.core.one_time_secrets import API_TOKEN
-from app.core.security import ACCESS_COOKIE, decode_access_token
+from app.core.security import ACCESS_COOKIE, BACKGROUND_HEADER
 from app.models import User
+from app.modules.auth import sessions
 from app.modules.tokens import service as api_tokens
 
 bearer_scheme = HTTPBearer(auto_error=False)  # don't fail automatically; the cookie may exist
@@ -31,17 +31,13 @@ def get_current_user(
     if token.startswith(f"{API_TOKEN}_"):
         # only as a header: a browser never sends one of these by itself
         holder = api_tokens.sign_in(db, token) if credentials else None
-        if holder is None:
+        if holder is None or holder.token is None:
             raise unauthorized
+        request.state.api_token = holder.token.name  # for the audit log
         return holder
 
-    try:
-        user_id = decode_access_token(token)
-    except (jwt.PyJWTError, ValueError):
-        raise unauthorized from None
-
-    user = db.get(User, user_id)
-    if user is None or user.closed_at is not None:
+    user = sessions.find(db, token, active=BACKGROUND_HEADER not in request.headers)
+    if user is None:
         raise unauthorized
     user.token = None
     return user

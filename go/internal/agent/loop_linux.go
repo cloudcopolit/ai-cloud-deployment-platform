@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"reflect"
+	"sync/atomic"
 	"time"
 )
 
@@ -28,7 +29,8 @@ type Agent struct {
 	log     *slog.Logger
 	sent    Facts
 	sentAt  time.Time
-	lastSaw time.Time // backups
+	lastSaw time.Time             // backups
+	state   atomic.Pointer[State] // what CloudPilot has not heard yet
 }
 
 // New is the agent of this machine.
@@ -69,17 +71,36 @@ func (a *Agent) once(ctx context.Context) (int, error) {
 		}
 	}
 	facts := a.news(ctx)
-	answer, err := a.link.work(ctx, facts)
+	state := a.state.Swap(nil)
+	answer, err := a.link.work(ctx, facts, state)
 	if err != nil {
+		a.state.CompareAndSwap(nil, state) // unless there is newer news
 		return 0, err
 	}
 	if facts != nil {
 		a.sent, a.sentAt = *facts, a.host.now()
 	}
+	a.reply(ctx, answer.Questions)
 	if answer.Order != nil {
 		a.carryOut(ctx, answer.Order.Body, answer.Order.Signature)
 	}
 	return answer.Seconds, nil
+}
+
+// Watch remembers once a minute how everything is doing, for the charts. It needs nobody's order.
+func (a *Agent) Watch(ctx context.Context) {
+	(&watcher{host: a.host}).run(ctx, func(state *State) { a.state.Store(state) })
+}
+
+// reply answers questions next to everything else: somebody waits for them.
+func (a *Agent) reply(ctx context.Context, questions []Question) {
+	for _, q := range questions {
+		go func() {
+			if err := a.link.answer(ctx, q.ID, a.host.answer(ctx, q)); err != nil {
+				a.log.Warn("an answer did not arrive", "kind", q.Kind, "error", err)
+			}
+		}()
+	}
 }
 
 // news returns the facts if they changed or are old. The free disk space always changes a bit.
@@ -120,7 +141,9 @@ func (a *Agent) carryOut(ctx context.Context, body, signature string) {
 
 func (a *Agent) do(ctx context.Context, order *Order) Outcome {
 	tell := func(step StepReport) {
-		if err := a.link.report(ctx, order.ID, step); err != nil {
+		questions, err := a.link.report(ctx, order.ID, step)
+		a.reply(ctx, questions)
+		if err != nil {
 			a.log.Warn("a step could not be reported", "step", step.Step, "error", err)
 		}
 	}
@@ -154,7 +177,8 @@ func (a *Agent) signsOfLife(ctx context.Context, order string) (stop func()) {
 	go func() {
 		defer close(ended)
 		for a.host.pause(ctx, stillThere) == nil {
-			_ = a.link.report(ctx, order)
+			questions, _ := a.link.report(ctx, order)
+			a.reply(ctx, questions)
 		}
 	}()
 	return func() { cancel(); <-ended }

@@ -1,36 +1,16 @@
-import { Loader2 } from 'lucide-react'
+import { ShieldAlert } from 'lucide-react'
 
-import type { EnvironmentSize } from '@/lib/api/schemas'
+import { StatusBadge } from '@/components/app/status-badge'
+import type { EnvironmentSize, Health } from '@/lib/api/schemas'
 import { deploymentStatus, type Tone } from '@/lib/deployments/status'
 import { cn } from '@/lib/utils'
 
-const TONE: Record<Tone, string> = {
-  info: 'border-info/50 text-info',
-  ok: 'border-success/50 text-success',
-  warn: 'border-warning/60 text-warning',
-  bad: 'border-destructive/50 text-destructive',
-  muted: 'border-border-strong text-muted-foreground'
-}
-
+/* Production is filled, everything else is an outline: it stands out in both themes and without
+   color, and leaves amber to what is wrong. */
 const SIZE: Record<EnvironmentSize, string> = {
-  development: 'border-border-strong bg-muted text-muted-foreground',
-  staging: 'border-info/50 bg-info/10 text-info',
-  production: 'border-warning/60 bg-warning/10 text-warning'
-}
-
-/** The words carry the status; the color only repeats it (WCAG 1.4.1). */
-export function StatusBadge({ label, tone, moving = false }: { label: string; tone: Tone; moving?: boolean }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
-        TONE[tone]
-      )}
-    >
-      {moving ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
-      {label}
-    </span>
-  )
+  development: 'border-dashed border-border-strong text-muted-foreground',
+  staging: 'border-border-strong text-foreground',
+  production: 'border-foreground bg-foreground text-background'
 }
 
 export function DeploymentBadge({ status, moving = false }: { status: string; moving?: boolean }) {
@@ -38,16 +18,43 @@ export function DeploymentBadge({ status, moving = false }: { status: string; mo
   return <StatusBadge label={label} tone={tone} moving={moving} />
 }
 
+/** The name people gave it, and "production" in words when the name does not say so. */
 export function EnvironmentBadge({ name, size }: { name: string; size: EnvironmentSize }) {
   return (
     <span
       title={`${name}: ${size} size`}
       className={cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold',
+        'inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap',
         SIZE[size]
       )}
     >
+      {size === 'production' ? <ShieldAlert className="size-3.5" aria-hidden /> : null}
       {name}
+      {size === 'production' && !/prod/i.test(name) ? <span className="font-normal">production</span> : null}
     </span>
+  )
+}
+
+const HEALTH: Record<Health['state'], { label: string; tone: Tone }> = {
+  healthy: { label: 'Healthy', tone: 'ok' },
+  failing: { label: 'Does not answer', tone: 'bad' },
+  // never green when nobody looks
+  unwatched: { label: 'Not watched', tone: 'muted' },
+  nothing_runs: { label: 'Nothing runs', tone: 'muted' }
+}
+
+export function HealthBadge({ health }: { health: Health }) {
+  return <StatusBadge {...HEALTH[health.state]} />
+}
+
+/** On top of every page that changes production. */
+export function ProductionBand() {
+  return (
+    <p className="flex items-center gap-2 rounded-lg bg-foreground px-3.5 py-2 text-sm font-semibold text-background">
+      <ShieldAlert className="size-4 shrink-0" aria-hidden />
+      <span>
+        Production. <span className="font-normal">What you change here, your customers see.</span>
+      </span>
+    </p>
   )
 }

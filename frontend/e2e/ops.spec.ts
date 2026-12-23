@@ -97,7 +97,7 @@ test('a switch stops new work, and the customer reads what staff wrote', async (
   await because(staff, 'Turn on')
   await expect(analysis.getByText('On', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Analyze this commit' }).click()
-  await expect(page.getByRole('heading', { name: 'Repository analysis' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Analysis', level: 1 })).toBeVisible()
 })
 
 test('a new superadmin needs a second person, and all of it is in a log nobody can change', async ({ browser }) => {
@@ -120,12 +120,12 @@ test('a new superadmin needs a second person, and all of it is in a log nobody c
 
   await second.getByRole('link', { name: 'Log' }).click()
   await expect(second.getByText('Nobody changed this log')).toBeVisible()
-  await expect(second.getByRole('cell', { name: 'Team paused' })).toBeVisible()
+  await expect(second.getByRole('cell', { name: 'Team paused' }).first()).toBeVisible()
   await expectAccessible(second, 'console log')
 
   await second.getByRole('link', { name: 'Work', exact: true }).click()
   await second.getByRole('navigation', { name: 'State' }).getByRole('link', { name: 'All' }).click()
-  await second.getByRole('region', { name: 'Work' }).getByRole('link', { name: 'Analysis' }).first().click()
+  await second.getByRole('group', { name: 'Work' }).getByRole('link', { name: 'Analysis' }).first().click()
   await expect(second.getByRole('heading', { name: /^Analysis of / })).toBeVisible()
   await expectAccessible(second, 'console work')
 

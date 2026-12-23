@@ -1,7 +1,7 @@
 #!/bin/sh
 # Pull the images for IMAGE_TAG from ECR and (re)start CloudPilot on this host.
 #   sh deploy/aws-ec2/deploy.sh [IMAGE_TAG]
-# deploy/aws-ec2/.env holds APP_HOST, REGISTRY, IMAGE_TAG, POSTGRES_PASSWORD, JWT_SECRET_KEY and
+# deploy/aws-ec2/.env holds APP_HOST, REGISTRY, IMAGE_TAG, POSTGRES_PASSWORD and
 # GITHUB_* (written once at first boot, never committed). A tag given here is saved to .env.
 set -eu
 cd "$(dirname "$0")"

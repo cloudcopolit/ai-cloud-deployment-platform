@@ -67,6 +67,7 @@ def _read(row: AuditLog, actor: User | None, targets: dict[str, str]) -> TeamAud
         action=row.action,
         actor_user_id=row.actor_user_id,
         actor_name=(actor.name or actor.email) if actor else None,
+        actor_token=row.actor_token,
         target_type=row.target_type,
         target_id=row.target_id,
         target_name=targets.get(row.target_id or "") or None,

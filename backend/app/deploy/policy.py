@@ -13,12 +13,14 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from cloudpilot_ai.architecture.presets import (
+    ALARM_USD,
     LOG_GB_PER_MONTH,
     NLB_AVERAGE_LCU,
     cache_price_key,
     database_price_key,
 )
 from cloudpilot_ai.architecture.pricing import HOURS_PER_MONTH, PriceTable
+from cloudpilot_ai.words import counted
 
 ENVIRONMENT_TAG = "cloudpilot:environment-id"
 # The only resource types the web-app stack may create.
@@ -48,6 +50,9 @@ ALLOWED_TYPES = frozenset(
         "aws_secretsmanager_secret",
         "aws_secretsmanager_secret_version",
         "aws_cloudwatch_log_group",
+        "aws_cloudwatch_metric_alarm",
+        "aws_sns_topic",
+        "aws_sns_topic_subscription",
         "aws_iam_role",
         "aws_iam_role_policy",
         "aws_iam_role_policy_attachment",
@@ -64,6 +69,7 @@ UNTAGGABLE = frozenset(
     {
         "aws_route",
         "aws_route_table_association",
+        "aws_sns_topic_subscription",
         "aws_lb_listener",  # tagged, but tags are optional in older ELB APIs
         "aws_cloudfront_function",
         "aws_cloudfront_origin_access_control",
@@ -92,10 +98,23 @@ class Check:
 
 @dataclass(frozen=True)
 class PlanSummary:
+    """``replace`` is counted on its own: the old one is deleted, whatever comes after it."""
+
     add: int
     change: int
+    replace: int
     destroy: int
-    resources: list[dict[str, str]]  # address, type, action
+    # address, type, action; exposed: people on the internet reach it; because: the settings that
+    # force a replacement, by name and never by value
+    resources: list[dict[str, Any]]
+
+    def counts(self) -> dict[str, int]:
+        return {
+            "add": self.add,
+            "change": self.change,
+            "replace": self.replace,
+            "destroy": self.destroy,
+        }
 
 
 def _changes(plan: dict[str, Any]) -> list[dict[str, Any]]:
@@ -110,7 +129,13 @@ def _of(changes: list[dict[str, Any]], type_: str) -> Iterator[tuple[str, dict[s
     return ((rc["address"], _after(rc)) for rc in changes if rc["type"] == type_)
 
 
+def _because(rc: dict[str, Any]) -> list[str]:
+    paths = rc["change"].get("replace_paths") or []
+    return sorted({str(path[0]) for path in paths if path})
+
+
 def summarize(plan: dict[str, Any]) -> PlanSummary:
+    listed = ((plan.get("variables") or {}).get("allowed_cidrs") or {}).get("value")
     counts: Counter[str] = Counter()
     rows = []
     for rc in _changes(plan):
@@ -118,11 +143,20 @@ def summarize(plan: dict[str, Any]) -> PlanSummary:
         action = "replace" if set(actions) == {"delete", "create"} else actions[0]
         if action in {"no-op", "read"}:
             continue
-        counts["add" if action == "create" else "destroy" if action == "delete" else "change"] += 1
-        if action == "replace":
-            counts["add"] += 1
-        rows.append({"address": rc["address"], "type": rc["type"], "action": action})
-    return PlanSummary(counts["add"], counts["change"], counts["destroy"], rows)
+        counts[action] += 1
+        open_to_all = rc["type"] == "aws_cloudfront_distribution" and not listed
+        rows.append(
+            {
+                "address": rc["address"],
+                "type": rc["type"],
+                "action": action,
+                "exposed": open_to_all and action != "delete",
+                "because": _because(rc) if action == "replace" else [],
+            }
+        )
+    return PlanSummary(
+        counts["create"], counts["update"], counts["replace"], counts["delete"], rows
+    )
 
 
 def _listed(found: list[str]) -> str:
@@ -277,6 +311,10 @@ def _instance(address: str) -> str:
     return address.rpartition('["')[2].removesuffix('"]')
 
 
+def _numbers_read(alarm: dict[str, Any]) -> int:
+    return sum(bool(query.get("metric")) for query in alarm.get("metric_query") or []) or 1
+
+
 def _monthly(
     resources: list[dict[str, Any]], prices: PriceTable, tasks: dict[str, int], own_secret: bool
 ) -> list[dict[str, Any]]:
@@ -303,7 +341,7 @@ def _monthly(
         add(
             f"Service {name}",
             (p["fargate_vcpu_hour"].usd * vcpu + p["fargate_gb_hour"].usd * gb) * HOURS_PER_MONTH,
-            f"{count} Fargate task(s): {vcpu:g} vCPU + {gb:g} GB, 730 h",
+            f"{counted(count, 'copy', 'copies')}: {vcpu:g} vCPU + {gb:g} GB, 730 h",
         )
     if names:
         addresses = sum(tasks.get(name, 1) for name in names)
@@ -340,7 +378,7 @@ def _monthly(
         add("Cache", nodes * p[key].usd * HOURS_PER_MONTH, f"{nodes} x {node}, 730 h")
     secrets = len(by_type.get("aws_secretsmanager_secret", [])) + own_secret
     if secrets:
-        add("Secrets", secrets * p["secretsmanager_secret_month"].usd, f"{secrets} secret(s)")
+        add("Secrets", secrets * p["secretsmanager_secret_month"].usd, counted(secrets, "secret"))
     if by_type.get("aws_cloudwatch_log_group"):
         add(
             "Logs",
@@ -348,6 +386,9 @@ def _monthly(
             * (p["cloudwatch_logs_ingest_gb"].usd + p["cloudwatch_logs_storage_gb_month"].usd),
             f"{LOG_GB_PER_MONTH:g} GB a month (assumption)",
         )
+    if alarms := by_type.get("aws_cloudwatch_metric_alarm"):
+        numbers = sum(_numbers_read(alarm) for alarm in alarms)
+        add("Alarms", numbers * ALARM_USD, f"{numbers} numbers watched x ${ALARM_USD:.2f}")
     if by_type.get("aws_cloudfront_distribution"):
         add("CloudFront", 0.0, "The first 1 TB and 10 million requests every month are free")
     return lines

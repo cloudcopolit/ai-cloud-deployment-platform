@@ -1,10 +1,13 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { Download, ShieldAlert, ShieldCheck } from 'lucide-react'
 
+import { DataTable, type Column } from '@/components/app/data-table'
+import { Field } from '@/components/app/field'
+import { Person } from '@/components/app/person'
 import { ErrorState } from '@/components/app/states'
+import { Time } from '@/components/app/time'
 import { Panel } from '@/components/deployments/panel'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
@@ -20,23 +23,45 @@ import { actionText, detailText } from '@/lib/audit'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
-function Entry({ entry }: { entry: TeamAuditEntry }) {
-  const details = detailText(entry.details)
-  return (
-    <li className="grid gap-x-4 gap-y-0.5 py-2.5 text-sm sm:grid-cols-[11rem_1fr]">
-      <time dateTime={entry.created_at} className="font-mono text-xs text-muted-foreground sm:pt-0.5">
-        {new Date(entry.created_at).toLocaleString()}
-      </time>
-      <div className="min-w-0">
-        <p>
-          <span className="font-medium">{entry.actor_name ?? 'CloudPilot'}</span> · {actionText(entry.action)}
-          {entry.target_name && entry.target_name !== entry.actor_name ? `: ${entry.target_name}` : null}
-        </p>
-        {details ? <p className="text-xs break-words text-muted-foreground">{details}</p> : null}
-      </div>
-    </li>
-  )
-}
+const columns = (myId: string): Column<TeamAuditEntry>[] => [
+  {
+    id: 'what',
+    header: 'What',
+    lead: true,
+    cell: (entry) => {
+      const details = detailText(entry.details)
+      return (
+        <>
+          <span className="block font-medium break-words">
+            {actionText(entry.action)}
+            {entry.target_name && entry.target_name !== entry.actor_name ? `: ${entry.target_name}` : null}
+          </span>
+          {details ? <span className="block max-w-prose text-xs wrap-anywhere text-muted-foreground">{details}</span> : null}
+        </>
+      )
+    }
+  },
+  {
+    id: 'who',
+    header: 'Who',
+    cell: (entry) => (
+      <Person
+        actor={{
+          kind: entry.actor_token ? 'token' : entry.actor_user_id ? 'person' : 'cloudpilot',
+          name: entry.actor_name,
+          token: entry.actor_token,
+          you: entry.actor_user_id === myId
+        }}
+      />
+    )
+  },
+  { id: 'when', header: 'When', cell: (entry) => <Time at={entry.created_at} show="exact" /> },
+  {
+    id: 'from',
+    header: 'From',
+    cell: (entry) => <span className="font-mono text-xs text-muted-foreground">{entry.ip ?? '—'}</span>
+  }
+]
 
 function Verification({ teamId }: { teamId: string }) {
   const [result, setResult] = useState<AuditVerification | null>(null)
@@ -76,16 +101,17 @@ function Verification({ teamId }: { teamId: string }) {
 /** Who did what in this team, newest first. */
 export function AuditPanel({
   teamId,
+  myId,
   members,
   actions,
   initial
 }: {
   teamId: string
+  myId: string
   members: TeamMember[]
   actions: string[]
   initial: AuditPage
 }) {
-  const id = useId()
   const [page, setPage] = useState(initial)
   const [actor, setActor] = useState('')
   const [action, setAction] = useState('')
@@ -125,53 +151,55 @@ export function AuditPanel({
       }
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:max-w-xl">
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-actor`}>Who</Label>
-          <Select
-            id={`${id}-actor`}
-            value={actor}
-            onChange={(event) => {
-              setActor(event.target.value)
-              void load(event.target.value, action)
-            }}
-          >
-            <option value="">Everybody</option>
-            {members.map((m) => (
-              <option key={m.user_id} value={m.user_id}>
-                {m.name ?? m.email}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-action`}>What</Label>
-          <Select
-            id={`${id}-action`}
-            value={action}
-            onChange={(event) => {
-              setAction(event.target.value)
-              void load(actor, event.target.value)
-            }}
-          >
-            <option value="">Everything</option>
-            {actions.map((name) => (
-              <option key={name} value={name}>
-                {actionText(name)}
-              </option>
-            ))}
-          </Select>
-        </div>
+        <Field label="Who">
+          {(control) => (
+            <Select
+              {...control}
+              value={actor}
+              onChange={(event) => {
+                setActor(event.target.value)
+                void load(event.target.value, action)
+              }}
+            >
+              <option value="">Everybody</option>
+              {members.map((m) => (
+                <option key={m.user_id} value={m.user_id}>
+                  {m.name ?? m.email}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="What">
+          {(control) => (
+            <Select
+              {...control}
+              value={action}
+              onChange={(event) => {
+                setAction(event.target.value)
+                void load(actor, event.target.value)
+              }}
+            >
+              <option value="">Everything</option>
+              {actions.map((name) => (
+                <option key={name} value={name}>
+                  {actionText(name)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
       </div>
       {failure ? <ErrorState failure={failure} /> : null}
-      {page.entries.length ? (
-        <ul className="divide-y" aria-busy={busy}>
-          {page.entries.map((entry) => (
-            <Entry key={entry.id} entry={entry} />
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">Nothing here yet.</p>
-      )}
+      <div aria-busy={busy}>
+        <DataTable
+          caption="Entries of the audit log"
+          rows={page.entries}
+          rowKey={(entry) => entry.id}
+          empty={<p className="text-sm text-muted-foreground">No entry matches.</p>}
+          columns={columns(myId)}
+        />
+      </div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <Verification teamId={teamId} />
         {page.next ? (

@@ -10,9 +10,7 @@ import type * as schemas from './schemas'
 
 type Api = components['schemas']
 type Schema = keyof typeof schemas
-type FieldsOf<S extends Schema> = (typeof schemas)[S] extends z.ZodObject
-  ? keyof z.input<(typeof schemas)[S]>
-  : never
+type FieldsOf<S extends Schema> = (typeof schemas)[S] extends z.ZodObject ? keyof z.input<(typeof schemas)[S]> : never
 
 type Read<S extends Schema> = (typeof schemas)[S] extends z.ZodObject ? z.input<(typeof schemas)[S]> : never
 
@@ -55,7 +53,26 @@ export type Contract = [
   Nobody<Unknown<'DeliverySchema', 'DeliveryRead'>>,
   Nobody<Unknown<'DeliveryOverviewSchema', 'DeliveryOverview'>>,
   Nobody<Unknown<'DeployedServiceSchema', 'DeployedService'>>,
+  Nobody<Unknown<'LogLineSchema', 'LogLine'>>,
+  Nobody<Unknown<'LogsSchema', 'Logs'>>,
+  Nobody<Unknown<'SeriesSchema', 'Series'>>,
+  Nobody<Unknown<'MetricsSchema', 'Metrics'>>,
+  Nobody<Unknown<'ReadingSchema', 'Reading'>>,
   Nobody<Unknown<'DeploymentSchema', 'DeploymentRead'>>,
+  Nobody<Unknown<'ActorSchema', 'Actor'>>,
+  Nobody<Unknown<'EnvironmentNameSchema', 'ProjectEnvironment'>>,
+  Nobody<Unknown<'EnvironmentNameSchema', 'DeploymentEnvironment'>>,
+  Nobody<Unknown<'HealthSchema', 'Health'>>,
+  Nobody<Unknown<'EnvironmentOverviewSchema', 'EnvironmentOverview'>>,
+  Nobody<Unknown<'WaitingPlanSchema', 'WaitingPlan'>>,
+  Nobody<Unknown<'AttentionSchema', 'Attention'>>,
+  Nobody<Unknown<'RecentDeploymentSchema', 'RecentDeployment'>>,
+  Nobody<Unknown<'OverviewSchema', 'OverviewRead'>>,
+  Nobody<Unknown<'AlertSchema', 'AlertRead'>>,
+  Nobody<Unknown<'AlertsSchema', 'AlertsRead'>>,
+  Nobody<Unknown<'ChannelCreatedSchema', 'ChannelCreated'>>,
+  Nobody<Unknown<'ChannelsSchema', 'ChannelsRead'>>,
+  Nobody<Unknown<'SlackStartSchema', 'SlackStart'>>,
   Nobody<Unknown<'ApprovalSchema', 'ApprovalRead'>>,
   Nobody<Unknown<'AuditEntrySchema', 'AuditEntryRead'>>,
   Nobody<Unknown<'ArchitectureVersionSchema', 'ArchitectureVersionRead'>>,

@@ -78,3 +78,32 @@ class ServerWork(UUIDPrimaryKeyMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     taken_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ServerQuestion(UUIDPrimaryKeyMixin, Base):
+    """Something somebody wants to see from a server now. Unlogged: its rows are in no backup and
+    on no standby, and they live for minutes (app/servers/questions.py)."""
+
+    __tablename__ = "server_questions"
+    __table_args__ = (
+        CheckConstraint("kind IN ('LOGS','METRICS')", name="ck_server_questions_kind"),
+        CheckConstraint(
+            "status IN ('ASKED','TAKEN','DONE','FAILED')", name="ck_server_questions_status"
+        ),
+        Index("ix_server_questions_server_id_created_at", "server_id", "created_at"),
+        {"prefixes": ["UNLOGGED"]},
+    )
+
+    server_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("servers.id", ondelete="RESTRICT"))
+    environment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("environments.id", ondelete="RESTRICT"), index=True
+    )
+    asked_by: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    question: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(16), default="ASKED", server_default="ASKED")
+    answer: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    message: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

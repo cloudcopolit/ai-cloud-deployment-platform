@@ -1,5 +1,11 @@
 from app.models.access import ApiToken, RoleOverride, TeamInvitation  # noqa: F401
 from app.models.agent import AgentRun, AgentTask, AiCall  # noqa: F401
+from app.models.alert import (  # noqa: F401
+    Alert,
+    Notification,
+    NotificationChannel,
+    SiteCheck,
+)
 from app.models.analysis import RepositoryAnalysis, Service  # noqa: F401
 from app.models.approval import Approval  # noqa: F401
 from app.models.architecture import Architecture, ArchitectureVersion  # noqa: F401
@@ -18,7 +24,7 @@ from app.models.knowledge import KnowledgePassage  # noqa: F401
 from app.models.plan import Plan  # noqa: F401
 from app.models.project import Project  # noqa: F401
 from app.models.repository import Repository  # noqa: F401
-from app.models.server import Server, ServerWork  # noqa: F401
+from app.models.server import Server, ServerQuestion, ServerWork  # noqa: F401
 from app.models.staff import (  # noqa: F401
     LimitOverride,
     StaffAuditLog,
@@ -31,3 +37,4 @@ from app.models.subscription import Subscription  # noqa: F401
 from app.models.team import Team  # noqa: F401
 from app.models.team_member import TeamMember  # noqa: F401
 from app.models.user import User  # noqa: F401
+from app.models.user_session import UserSession  # noqa: F401

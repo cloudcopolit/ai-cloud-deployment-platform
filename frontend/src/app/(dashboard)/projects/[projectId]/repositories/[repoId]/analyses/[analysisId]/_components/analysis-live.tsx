@@ -3,14 +3,17 @@
 import { useRouter } from 'next/navigation'
 import { useCallback, useId, useState } from 'react'
 
+import { ConfirmAction } from '@/components/app/confirm-action'
+import { Section } from '@/components/app/section'
+import { ErrorState } from '@/components/app/states'
+import { JobBadge } from '@/components/app/status-badge'
+import { Time } from '@/components/app/time'
 import { WhatToDo } from '@/components/guide/what-to-do'
-import { ErrorState, Notice } from '@/components/app/states'
-import { StatusBadge } from '@/components/app/status-badge'
 import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { ActivitySchema, AnalysisJobSchema, type Activity, type AnalysisJob } from '@/lib/api/schemas'
-import { formatRelative, shortSha } from '@/lib/format'
+import { shortSha } from '@/lib/format'
 import { usePoll } from '@/lib/use-poll'
 import { ActivityView } from './activity-view'
 import { ArchitectHandoff } from './architect-handoff'
@@ -26,10 +29,10 @@ type Props = {
 }
 
 const STATUS_SENTENCE: Record<string, string> = {
-  QUEUED: 'Waiting for a worker.',
+  QUEUED: 'It starts in a moment.',
   RUNNING: 'The agents are working.',
   SUCCESS: 'Analysis finished.',
-  BLOCKED: 'Analysis finished, but it needs your input before an architecture can be proposed.',
+  BLOCKED: 'Analysis finished, but a question has to be answered before there can be a design.',
   FAILED: 'Analysis failed.',
   TIMED_OUT: 'Analysis ran out of time.',
   CANCELLED: 'Analysis was cancelled.'
@@ -58,10 +61,14 @@ function AnswersForm({ job, basePath }: { job: AnalysisJob; basePath: string }) 
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-xl border border-warning/50 p-4" aria-labelledby={`${formId}-t`}>
-      <h3 id={`${formId}-t`} className="font-semibold">
-        Answer these questions to continue
-      </h3>
+    <form
+      onSubmit={submit}
+      className="space-y-4 rounded-xl border border-s-4 border-s-warning p-4 sm:p-5"
+      aria-labelledby={`${formId}-t`}
+    >
+      <h2 id={`${formId}-t`} className="text-lg font-semibold">
+        Only you know this
+      </h2>
       {questions.map((question) => (
         <QuestionCard
           key={question.key}
@@ -72,7 +79,7 @@ function AnswersForm({ job, basePath }: { job: AnalysisJob; basePath: string }) 
       ))}
       {failure ? <ErrorState failure={failure} /> : null}
       <Button type="submit" size="lg" disabled={busy}>
-        {busy ? 'Queuing…' : 'Re-run the analysis with these answers'}
+        {busy ? 'Starting…' : 'Analyze again with these answers'}
       </Button>
     </form>
   )
@@ -82,7 +89,6 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
   const [job, setJob] = useState(initialJob)
   const [activity, setActivity] = useState(initialActivity)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
-  const [cancelling, setCancelling] = useState(false)
   const router = useRouter()
 
   const tick = useCallback(
@@ -108,56 +114,69 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
   usePoll(tick, { enabled: !job.terminal })
 
   async function cancel() {
-    setCancelling(true)
     const res = await apiFetch(`/analyses/${job.id}/cancel`, AnalysisJobSchema, { method: 'POST' })
-    setCancelling(false)
-    if (res.ok) setJob(res.data)
-    else setFailure(res)
+    if (!res.ok) return res.message
+    setJob(res.data)
   }
 
+  const activityPart = (
+    <Section id="activity" title={job.terminal ? 'How we found it' : 'What happens now'}>
+      <ActivityView
+        runs={activity.runs}
+        terminal={job.terminal}
+        meta={
+          <>
+            <JobBadge status={job.status} compact />
+            <span>{STATUS_SENTENCE[job.status]}</span>
+            <span>
+              <span className="font-mono">{shortSha(job.commit_sha)}</span>
+              {job.branch_name ? ` of ${job.branch_name}` : ''}, asked for <Time at={job.created_at} />
+              {job.attempts > 1 ? `, attempt ${job.attempts}` : ''}
+            </span>
+            {job.cancel_requested && !job.terminal ? <span>cancel requested…</span> : null}
+          </>
+        }
+        actions={
+          !job.terminal ? (
+            <ConfirmAction
+              strength="ask"
+              title="Cancel this analysis?"
+              consequences={<p>What was found so far is thrown away. You can analyze the commit again at any time.</p>}
+              cancel="Let it go on"
+              confirm="Cancel analysis"
+              working="Cancelling…"
+              onConfirm={cancel}
+            >
+              <Button variant="outline" size="sm" disabled={job.cancel_requested}>
+                {job.cancel_requested ? 'Cancelling…' : 'Cancel…'}
+              </Button>
+            </ConfirmAction>
+          ) : null
+        }
+      />
+    </Section>
+  )
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      {/* stays in one place, so that screen readers hear every change of it */}
+      <p role="status" className="sr-only">
+        {STATUS_SENTENCE[job.status]}
+      </p>
       {failure ? <ErrorState failure={failure} /> : null}
 
       {job.error_message ? (
-        <Notice tone="warning" title={job.error_code ?? 'Error'}>
-          <p>{job.error_message}</p>
-          <WhatToDo code={job.error_code} />
-        </Notice>
+        <div role="alert" className="space-y-1.5 rounded-xl border border-destructive/50 p-4">
+          <p className="max-w-prose">{job.error_message}</p>
+          <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+            <WhatToDo code={job.error_code} />
+            <code className="font-mono text-xs text-muted-foreground">{job.error_code}</code>
+          </p>
+        </div>
       ) : null}
 
-      <section aria-labelledby="activity" className="space-y-3">
-        <h2 id="activity" className="text-lg font-semibold">
-          Agent activity
-        </h2>
-        <ActivityView
-          runs={activity.runs}
-          jobStatus={job.status}
-          terminal={job.terminal}
-          meta={
-            <>
-              <StatusBadge status={job.status} compact />
-              {/* announced to screen readers as the job progresses */}
-              <span role="status" aria-live="polite">
-                {STATUS_SENTENCE[job.status]}
-              </span>
-              <span>
-                <span className="font-mono">{shortSha(job.commit_sha)}</span>
-                {job.branch_name ? ` on ${job.branch_name}` : ''} · queued {formatRelative(job.created_at)}
-                {job.attempts > 1 ? ` · attempt ${job.attempts}` : ''}
-              </span>
-              {job.cancel_requested && !job.terminal ? <span>cancel requested…</span> : null}
-            </>
-          }
-          actions={
-            !job.terminal ? (
-              <Button type="button" variant="outline" size="sm" onClick={cancel} disabled={cancelling || job.cancel_requested}>
-                {cancelling ? 'Cancelling…' : 'Cancel'}
-              </Button>
-            ) : null
-          }
-        />
-      </section>
+      {/* while it runs, the work; once it ended, what it means for the reader comes first */}
+      {job.terminal ? null : activityPart}
 
       {job.status === 'BLOCKED' ? <AnswersForm job={job} basePath={basePath} /> : null}
 
@@ -170,14 +189,9 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
         />
       ) : null}
 
-      {job.report ? (
-        <section aria-labelledby="report" className="space-y-3">
-          <h2 id="report" className="text-lg font-semibold">
-            Report
-          </h2>
-          <ReportView report={job.report} />
-        </section>
-      ) : null}
+      {job.report ? <ReportView report={job.report} /> : null}
+
+      {job.terminal ? activityPart : null}
     </div>
   )
 }

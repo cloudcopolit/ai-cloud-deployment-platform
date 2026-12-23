@@ -51,7 +51,7 @@ Every module has the same four files: `router.py`, `schemas.py`, `service.py`, `
 
 | Module | Tables | Core responsibilities | Depends on |
 |---|---|---|---|
-| **auth** ✅ | `users` | GitHub OAuth, JWT cookie, `/auth/me`, **create personal team on first login** 📋 | integrations.github |
+| **auth** ✅ | `users` | GitHub OAuth, sessions, `/auth/me`, **create personal team on first login** 📋 | integrations.github |
 | **teams** ✅ | `teams`, `team_members` | list/rename team, invite/remove members, change role, protect "last OWNER" | auth, billing |
 | **billing** 📋 | `plans`, `subscriptions` | current plan, limit checks (`max_projects`, `max_team_members`, `max_deployments_per_month`) | teams |
 | **projects** ✅ | `projects` | CRUD, **archive** (not delete), quota enforcement | teams, billing |
@@ -77,11 +77,9 @@ Every module has the same four files: `router.py`, `schemas.py`, `service.py`, `
 flowchart TD
     req[Request] --> tok{token in<br/>Bearer or cookie?}
     tok -- no --> e401[401]
-    tok -- yes --> dec[decode JWT<br/>alg pinned, exp+sub required]
+    tok -- yes --> dec[find the session by its hash<br/>not idle, not over, not ended]
     dec -- invalid --> e401
-    dec --> usr[load User from DB]
-    usr -- missing --> e401
-    usr --> role["require(permission)<br/>role and exceptions from the DB"]
+    dec --> role["require(permission)<br/>role and exceptions from the DB"]
     role -- insufficient --> e403[403]
     role --> ok[handler]
 ```
@@ -102,7 +100,7 @@ Services ask for a permission, never for a role (`core/permissions.py`, ADR-052)
 
 A person can have another role in one project or environment. A restricted environment shows only `view` to everyone else. An API token has at most the rights of its scopes and of its owner.
 
-JWT carries **only** `sub/iat/exp`. Roles are re-read per request because "roles can change while a token is still valid" (README).
+The key says who somebody is and nothing else. Roles are read with each request, so a change counts at once.
 
 ## 5. Persistence conventions
 

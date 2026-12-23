@@ -21,17 +21,13 @@ test('invite somebody, make an exception, create a token, and find all of it in 
   // three people is all this plan holds: somebody has to leave first
   await invite(page, '@carol-developer', 'Approver')
   await expect(page.getByText('Your plan is full')).toBeVisible()
-  await page
-    .getByRole('listitem')
-    .filter({ hasText: 'Carol Developer' })
-    .getByRole('button', { name: 'Remove' })
-    .click()
-  await page.getByRole('button', { name: 'Yes', exact: true }).click()
+  await page.getByRole('button', { name: 'Remove… Carol Developer' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(page.getByLabel('Role of Carol Developer')).toHaveCount(0)
   await invite(page, '@carol-developer', 'Approver')
   const link = (await page.getByLabel('Invitation link').textContent()) ?? ''
   expect(link).toMatch(/\/invite#cpi_[\w-]{43}$/)
-  await expect(page.getByText('@carol-developer · Approver')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: '@carol-developer' })).toContainText('Approver')
 
   // the link is for Carol, and this is Bob
   const path = link.replace(/^https?:\/\/[^/]+/, '')
@@ -51,7 +47,7 @@ test('invite somebody, make an exception, create a token, and find all of it in 
   await carol.getByRole('button', { name: 'Join the team' }).click()
   await expect(carol.getByText('Your role: Approver.')).toBeVisible()
   await expect(carol.getByRole('heading', { name: 'Invite somebody' })).toHaveCount(0)
-  await expect(carol.getByRole('button', { name: 'Leave' })).toBeVisible()
+  await expect(carol.getByRole('button', { name: 'Leave…' })).toBeVisible()
   await other.close()
 
   await page.goto('/dashboard')
@@ -63,7 +59,8 @@ test('invite somebody, make an exception, create a token, and find all of it in 
   await field(page, 'Role there').selectOption({ label: 'Viewer' })
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(page.getByText(/is Viewer in Demo Shop/)).toBeVisible()
-  await page.getByRole('button', { name: /^Remove the exception/ }).click()
+  await page.getByRole('button', { name: /^Remove… the exception/ }).click()
+  await page.getByRole('button', { name: 'Remove exception' }).click()
   await expect(page.getByText(/is Viewer in Demo Shop/)).toHaveCount(0)
 
   await page.getByRole('tab', { name: 'API tokens' }).click()
@@ -71,17 +68,21 @@ test('invite somebody, make an exception, create a token, and find all of it in 
   await page.getByLabel(/Plan deployments/).check()
   await page.getByRole('button', { name: 'Create the token' }).click()
   await expect(page.getByLabel('Token', { exact: true })).toHaveText(/^cpt_[\w-]{43}$/)
-  await expect(page.getByText('deploy, read · yours')).toBeVisible()
+  await expect(page.getByRole('row', { name: /My laptop/ })).toContainText('plan deployments, read')
   await expectAccessible(page, 'tokens')
-  await page.getByRole('button', { name: 'Revoke My laptop' }).click()
+  await page.getByRole('button', { name: 'Revoke… My laptop' }).click()
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /^Revoke/ })
+    .click()
   // others can be there: the command line made one before
-  await expect(page.getByRole('button', { name: 'Revoke My laptop' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Revoke… My laptop' })).toHaveCount(0)
 
   await page.getByRole('tab', { name: 'Audit log' }).click()
-  await expect(page.getByText('Bob Developer · API token revoked')).toBeVisible()
-  await expect(page.getByText('Bob Developer · Member removed: Carol Developer')).toBeVisible()
+  await expect(page.getByRole('row', { name: /API token revoked/ }).first()).toContainText('Bob Developer (you)')
+  await expect(page.getByRole('row', { name: /Member removed/ }).first()).toContainText('Carol Developer')
   await field(page, 'What').selectOption({ label: 'Member invited' })
-  await expect(page.getByText('role: APPROVER · person: carol-developer')).toBeVisible()
+  await expect(page.getByRole('row', { name: /Member invited/ }).first()).toContainText('carol-developer')
   await page.getByRole('button', { name: 'Check that nobody changed it' }).click()
   await expect(page.getByText(/entries are as they were written/)).toBeVisible()
   await expectAccessible(page, 'audit log')
@@ -93,7 +94,7 @@ test('a developer sees the people and nothing to change', async ({ page }) => {
   await expect(page.getByText('Your role: Developer.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Invite somebody' })).toHaveCount(0)
   await expect(page.getByRole('tab', { name: 'Audit log' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Leave' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Leave…' })).toBeVisible()
 })
 
 test('an old invitation says so', async ({ page }) => {

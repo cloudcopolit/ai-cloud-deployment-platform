@@ -93,6 +93,8 @@ class EnvironmentRead(BaseModel):
     updated_at: datetime
     # settings that reach AWS with the next deployment
     pending_settings: list[str] = []
+    # things that are wrong right now
+    open_alerts: int = 0
     # destroy is possible, and needed before the environment can be removed
     has_infrastructure: bool = False
     # what runs there now

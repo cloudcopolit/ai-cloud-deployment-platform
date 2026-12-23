@@ -32,6 +32,12 @@ func main() {
 	say("/env/{name}", func(r *http.Request) string { return os.Getenv(r.PathValue("name")) })
 	say("/path/", func(r *http.Request) string { return r.URL.Path })
 	say("/old/path/", func(r *http.Request) string { return r.URL.Path })
+	say("/say/{text}", func(r *http.Request) string {
+		fmt.Println("out", r.PathValue("text"))
+		fmt.Fprintln(os.Stderr, "err", r.PathValue("text"))
+		return "said"
+	})
+	http.HandleFunc("/fail", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "broken", 500) })
 	say("/cache", func(*http.Request) string { return ask(hostOf("REDIS_URL"), "PING\r\n") })
 	say("/database", func(*http.Request) string {
 		c, err := net.DialTimeout("tcp", hostOf("DATABASE_URL"), 3*time.Second)

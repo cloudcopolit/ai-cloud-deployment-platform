@@ -13,9 +13,9 @@ CloudPilot does not run your tests; your repository does, with GitHub Actions or
 
 ## What may go live without a look
 
-- **Always ask**: a person approves every plan.
-- **New versions of the code**: a plan that changes only the version goes live by itself. Anything else waits.
-- **Within the rules and the budget**: every plan that removes nothing goes live by itself.
+- **I approve every plan**: new code is built and planned by itself, and waits for a person.
+- **New versions go live by themselves**: a plan that changes only the version. Anything else waits.
+- **Everything within the rules goes live by itself**: also changes of size or settings within the budget. What removes something waits.
 
 The permission is given by an admin or owner and ends when that person no longer is one.
 

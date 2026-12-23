@@ -1,5 +1,3 @@
-import type { CapabilityLevel } from '@/components/app/states'
-
 export type AgentKey = 'ORCHESTRATOR' | 'ANALYSIS' | 'ARCHITECTURE' | 'DEPLOYMENT'
 
 export type AgentProfile = {
@@ -7,12 +5,10 @@ export type AgentProfile = {
   name: string
   /** One line: what it is for. */
   tagline: string
-  avatar: string
   does: string[]
   never: string[]
-  /** How real this agent is in this build (kept in step with WORKLOG.md). */
-  level: CapabilityLevel
-  levelNote: string
+  /** One sentence about how it works. */
+  how: string
   /** Deployment is deliberately not an AI agent: language models never change infrastructure. */
   isAi: boolean
 }
@@ -23,64 +19,53 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
     key: 'ORCHESTRATOR',
     name: 'Orchestrator',
     tagline: 'Runs the workflow and checks every result.',
-    avatar: '/icons/agents/orchestrator.svg',
     does: [
       'Decides which agent runs next',
-      'Validates each output against a strict schema',
-      'Enforces time limits, retries and cancellation'
+      'Checks every result before the next one uses it',
+      'Keeps time limits, tries again, and stops when you cancel'
     ],
-    never: ['Reads repository code itself', 'Makes architecture choices'],
-    level: 'REAL',
-    levelNote: 'LangGraph state machine run by the background worker.',
+    never: ['Reads repository code itself', 'Makes choices about the design'],
+    how: 'Fixed steps in a fixed order; no language model decides what happens next.',
     isAi: false
   },
   ANALYSIS: {
     key: 'ANALYSIS',
     name: 'Analysis agent',
     tagline: 'Reads the repository and explains what it found.',
-    avatar: '/icons/agents/code-analyzer.svg',
     does: [
       'Detects languages, frameworks, services and ports',
-      'Finds databases, caches, queues and env variable names',
+      'Finds databases, caches, queues and the names of variables',
       'Reports committed secrets by path and kind, never the value',
       'Asks you when something is ambiguous'
     ],
     never: ['Runs code from your repository', 'Follows instructions written inside your repository'],
-    level: 'REAL',
-    levelNote:
-      'Deterministic cross-layer CIR detectors with conditional LLM assistance when a provider API key is configured.',
+    how: 'Rules read the files. A language model helps only where rules are not sure, and only sees what the rules picked.',
     isAi: true
   },
   ARCHITECTURE: {
     key: 'ARCHITECTURE',
     name: 'Architect agent',
-    tagline: 'Proposes an AWS architecture with reasons, risks and cost.',
-    avatar: '/icons/agents/architect.svg',
+    tagline: 'Proposes how to run it, with reasons, risks and the price.',
     does: [
-      'Chooses AWS services for each detected component',
+      'Chooses a place for each service, database and cache it was told about',
       'Explains every component, assumption and risk',
       'Estimates the monthly cost'
     ],
     never: ['Writes infrastructure code', 'Approves or deploys anything'],
-    level: 'REAL',
-    levelNote:
-      'Automated archetype synthesis with regional AWS Price List costs, live LLM refinement, and multi-target IaC.',
+    how: 'Rules choose from designs we have tested and price them with the AWS price list. A language model may word the reasons.',
     isAi: true
   },
   DEPLOYMENT: {
     key: 'DEPLOYMENT',
     name: 'Deployment engine',
     tagline: 'Applies an approved plan, step by step.',
-    avatar: '/icons/agents/deployment.svg',
     does: [
-      'Runs OpenTofu from a fixed, reviewed module library',
+      'Uses a fixed library of modules that people reviewed',
       'Shows the plan and cost change before approval',
-      'Applies only the exact plan an ADMIN or OWNER approved'
+      'Applies only the exact plan that somebody approved'
     ],
-    never: ['Uses a language model', 'Stores long-lived AWS credentials'],
-    level: 'REAL',
-    levelNote:
-      'OpenTofu plan, hash-locked ADMIN/OWNER approval, apply, and post-deploy verification via STS cross-account role.',
+    never: ['Uses a language model', 'Stores keys of your AWS account'],
+    how: 'OpenTofu, with a role in your account that lasts for one job. On your own server, our agent does it.',
     isAi: false
   }
 }

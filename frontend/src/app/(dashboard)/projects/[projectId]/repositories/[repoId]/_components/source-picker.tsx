@@ -1,24 +1,19 @@
 'use client'
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useCallback, useEffect, useId, useState } from 'react'
-import { Play, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 
+import { Field } from '@/components/app/field'
 import { ErrorState } from '@/components/app/states'
+import { Time } from '@/components/app/time'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
+import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
-import {
-  AnalysisJobSchema,
-  BranchSchema,
-  CommitSchema,
-  RepositorySchema,
-  type Branch,
-  type Commit
-} from '@/lib/api/schemas'
-import { commitTitle, formatRelative, shortSha } from '@/lib/format'
+import { AnalysisJobSchema, BranchSchema, CommitSchema, RepositorySchema, type Branch, type Commit } from '@/lib/api/schemas'
+import { commitTitle, shortSha } from '@/lib/format'
 
 type Props = {
   repoId: string
@@ -31,7 +26,6 @@ export function SourcePicker({ repoId, projectId, branches: initialBranches, can
   const router = useRouter()
   const pathname = usePathname()
   const params = useSearchParams()
-  const branchSelectId = useId()
   const [branches, setBranches] = useState(initialBranches)
   const deployment = branches.find((b) => b.is_deployment_branch)?.name ?? branches[0]?.name ?? ''
   // Local state answers clicks at once; the URL mirrors it so a selection can be shared.
@@ -93,7 +87,7 @@ export function SourcePicker({ repoId, projectId, branches: initialBranches, can
       if (list.ok) setBranches(list.data)
       setCommits(null)
       setRefreshKey((k) => k + 1)
-      setNotice(`Synced ${res.data.branch_count} branches and the latest commits from GitHub.`)
+      setNotice(`Read ${res.data.branch_count} branches and the latest commits from GitHub.`)
       router.refresh()
     } else {
       setFailure(res)
@@ -126,7 +120,7 @@ export function SourcePicker({ repoId, projectId, branches: initialBranches, can
     })
     if (res.ok) {
       setBranches((bs) => bs.map((b) => ({ ...b, is_deployment_branch: b.name === branch })))
-      setNotice(`"${branch}" is now the deployment branch.`)
+      setNotice(`Deployments come from ${branch} now.`)
       router.refresh()
     } else {
       setFailure(res)
@@ -136,39 +130,40 @@ export function SourcePicker({ repoId, projectId, branches: initialBranches, can
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1.5">
-          <Label htmlFor={branchSelectId}>Branch</Label>
-          <select
-            id={branchSelectId}
-            value={branch}
-            onChange={(e) => {
-              setCommits(null)
-              setBranch(e.target.value)
-              setSha(null)
-              setParams({ branch: e.target.value, sha: null })
-            }}
-            className="h-9 min-w-56 rounded-lg border border-input bg-background px-2 font-mono text-sm"
-          >
-            {branches.map((b) => (
-              <option key={b.id} value={b.name}>
-                {b.name}
-                {b.is_deployment_branch ? ' (deployment)' : b.is_default ? ' (default)' : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-        <Button type="button" variant="outline" size="lg" onClick={sync} disabled={syncing}>
+        <Field label="Branch" className="min-w-56 max-sm:w-full">
+          {(control) => (
+            <Select
+              {...control}
+              className="font-mono"
+              value={branch}
+              onChange={(event) => {
+                setCommits(null)
+                setBranch(event.target.value)
+                setSha(null)
+                setParams({ branch: event.target.value, sha: null })
+              }}
+            >
+              {branches.map((b) => (
+                <option key={b.id} value={b.name}>
+                  {b.name}
+                  {b.is_deployment_branch ? ' (for deployments)' : b.is_default ? ' (default)' : ''}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Button type="button" variant="outline" onClick={() => void sync()} disabled={syncing}>
           <RefreshCw className={`size-4 ${syncing ? 'animate-spin' : ''}`} aria-hidden />
-          {syncing ? 'Syncing…' : 'Sync from GitHub'}
+          {syncing ? 'Reading GitHub…' : 'Read GitHub again'}
         </Button>
         {canAdmin && branch !== deployment ? (
-          <Button type="button" variant="ghost" size="lg" onClick={makeDeploymentBranch}>
-            Make deployment branch
+          <Button type="button" variant="outline" onClick={() => void makeDeploymentBranch()}>
+            Deploy from this branch
           </Button>
         ) : null}
       </div>
 
-      <p role="status" aria-live="polite" className="text-sm text-success">
+      <p role="status" className="text-sm empty:hidden">
         {notice}
       </p>
 
@@ -191,13 +186,13 @@ export function SourcePicker({ repoId, projectId, branches: initialBranches, can
               const id = `commit-${c.sha}`
               const checked = chosen?.sha === c.sha
               return (
-                <li key={c.sha} className={checked ? 'bg-primary/5' : undefined}>
+                <li key={c.sha} className={checked ? 'bg-secondary' : 'hover:bg-muted'}>
                   <label htmlFor={id} className="flex cursor-pointer items-start gap-3 p-3">
                     <input
                       id={id}
                       type="radio"
                       name="commit"
-                      className="mt-1 accent-[var(--primary)]"
+                      className="mt-0.5 size-4 shrink-0 accent-primary"
                       checked={checked}
                       onChange={() => {
                         setSha(c.sha)
@@ -207,9 +202,9 @@ export function SourcePicker({ repoId, projectId, branches: initialBranches, can
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm">{commitTitle(c.message)}</span>
                       <span className="block text-xs text-muted-foreground">
-                        <span className="font-mono">{shortSha(c.sha)}</span> · {c.author_name ?? 'unknown author'} ·{' '}
-                        {formatRelative(c.committed_at)}
-                        {i === 0 ? ' · branch head' : ''}
+                        <span className="font-mono">{shortSha(c.sha)}</span>, {c.author_name ?? 'unknown author'},{' '}
+                        <Time at={c.committed_at} />
+                        {i === 0 ? ', the newest' : ''}
                       </span>
                     </span>
                   </label>
@@ -220,15 +215,14 @@ export function SourcePicker({ repoId, projectId, branches: initialBranches, can
         )}
       </fieldset>
 
-      <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-        <Button type="button" size="lg" onClick={analyze} disabled={!chosen || starting}>
-          <Play className="size-4" aria-hidden />
-          {starting ? 'Queuing…' : 'Analyze this commit'}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button type="button" size="lg" onClick={() => void analyze()} disabled={!chosen || starting}>
+          {starting ? 'Starting…' : 'Analyze this commit'}
         </Button>
         {chosen ? (
           <p className="text-sm text-muted-foreground">
-            <span className="font-mono">{shortSha(chosen.sha)}</span> on <span className="font-mono">{branch}</span>.
-            The analysis runs in the background; you can follow every step live.
+            <span className="font-mono">{shortSha(chosen.sha)}</span> of <span className="font-mono">{branch}</span>. We read the
+            files as text; nothing of it is run.
           </p>
         ) : null}
       </div>

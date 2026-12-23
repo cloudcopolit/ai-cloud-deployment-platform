@@ -4,8 +4,8 @@ import dynamic from 'next/dynamic'
 
 import { Skeleton } from '@/components/ui/skeleton'
 
-/** The editor is the largest part of the page and most people only read: it is loaded afterwards. */
-export const InteractiveArchitectureWorkspace = dynamic(
-  () => import('./interactive-editor').then((module) => module.InteractiveArchitectureWorkspace),
-  { ssr: false, loading: () => <Skeleton className="h-96 w-full rounded-2xl" /> }
-)
+/* Below the fold and only for people who change a design: its code comes when the page is there. */
+const loading = () => <Skeleton className="h-40 w-full rounded-xl" />
+
+export const DesignEditor = dynamic(() => import('./editor').then((m) => m.DesignEditor), { ssr: false, loading })
+export const TakeItWithYou = dynamic(() => import('./take-it').then((m) => m.TakeItWithYou), { ssr: false, loading })

@@ -2,7 +2,7 @@ import Link from 'next/link'
 
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
-import { Badge } from '@/components/ui/badge'
+import { StatusBadge } from '@/components/app/status-badge'
 import { Cell, Table } from '~/components/table'
 import { Time } from '~/components/time'
 import { get, type Schemas } from '~/lib/api'
@@ -15,7 +15,11 @@ export default async function ServersPage() {
     <>
       <PageHeader title="Servers" description="Customers’ own servers and the agent on them." />
       {found.ok ? (
-        <Table label="Servers" head={['Server', 'Customer', 'State', 'Last heard of', 'Agent', 'System']} empty="No customer connected a server yet.">
+        <Table
+          label="Servers"
+          head={['Server', 'Customer', 'State', 'Last heard of', 'Agent', 'System']}
+          empty="No customer connected a server yet."
+        >
           {found.data.map((server) => (
             <tr key={server.id}>
               <Cell className="font-medium">{server.name}</Cell>
@@ -26,11 +30,11 @@ export default async function ServersPage() {
               </Cell>
               <Cell>
                 {server.status === 'PENDING' ? (
-                  <Badge variant="outline">Not installed yet</Badge>
+                  <StatusBadge tone="muted" label="Not installed yet" />
                 ) : server.online ? (
-                  <Badge variant="success">Answers</Badge>
+                  <StatusBadge tone="ok" label="Answers" />
                 ) : (
-                  <Badge variant="warning">Silent</Badge>
+                  <StatusBadge tone="warn" label="Silent" />
                 )}
               </Cell>
               <Cell>

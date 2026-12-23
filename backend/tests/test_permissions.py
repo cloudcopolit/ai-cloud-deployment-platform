@@ -106,7 +106,8 @@ def test_whoever_asked_may_still_say_no(world: World) -> None:
     world.run("plan")
     plan = world.get(f"/deployments/{created['id']}")["plan_hash"]
     refused = world.post(
-        f"/deployments/{created['id']}/approve", {"decision": "REJECTED", "plan_hash": plan}
+        f"/deployments/{created['id']}/approve",
+        {"decision": "REJECTED", "plan_hash": plan, "reason": "Not today."},
     )
     assert refused["status"] == "REJECTED"
 

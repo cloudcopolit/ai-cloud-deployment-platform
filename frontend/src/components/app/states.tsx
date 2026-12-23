@@ -2,7 +2,7 @@ import { AlertTriangle, CloudOff, Info, Lock, SearchX, ShieldAlert } from 'lucid
 import type { ApiFailure } from '@/lib/api/result'
 
 const FAILURE_COPY: Record<ApiFailure['kind'], { title: string; Icon: typeof Info }> = {
-  offline: { title: 'CloudPilot API is unreachable', Icon: CloudOff },
+  offline: { title: 'No answer', Icon: CloudOff },
   unauthenticated: { title: 'Your session has ended', Icon: Lock },
   forbidden: { title: 'Your role does not allow this', Icon: ShieldAlert },
   not_found: { title: 'Not found', Icon: SearchX },
@@ -16,7 +16,7 @@ export function ErrorState({ failure, action }: { failure: ApiFailure; action?: 
   const { title, Icon } =
     failure.code === 'PLAN_LIMIT_REACHED' ? { title: 'Your plan is full', Icon: Info } : FAILURE_COPY[failure.kind]
   return (
-    <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-5">
+    <div role="alert" className="rounded-xl border border-destructive/50 p-4">
       <div className="flex items-start gap-3">
         <Icon className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
         <div className="min-w-0 space-y-1">
@@ -33,15 +33,7 @@ export function ErrorState({ failure, action }: { failure: ApiFailure; action?: 
   )
 }
 
-export function EmptyState({
-  title,
-  children,
-  action
-}: {
-  title: string
-  children?: React.ReactNode
-  action?: React.ReactNode
-}) {
+export function EmptyState({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="rounded-xl border border-dashed p-8 text-center">
       <p className="font-medium">{title}</p>
@@ -52,9 +44,9 @@ export function EmptyState({
 }
 
 const NOTICE_STYLES = {
-  info: 'border-info/40 bg-info/5 [&_svg]:text-info',
-  warning: 'border-warning/50 bg-warning/5 [&_svg]:text-warning',
-  success: 'border-success/40 bg-success/5 [&_svg]:text-success'
+  info: 'border-info/50 [&_svg]:text-info',
+  warning: 'border-warning/60 [&_svg]:text-warning',
+  success: 'border-success/60 [&_svg]:text-success'
 } as const
 
 export function Notice({
@@ -77,35 +69,5 @@ export function Notice({
         </div>
       </div>
     </div>
-  )
-}
-
-export type CapabilityLevel = 'REAL' | 'SIMULATED' | 'MOCKED-ONLY' | 'MISSING'
-
-const CAPABILITY: Record<CapabilityLevel, { text: string; style: string; title: string }> = {
-  REAL: { text: 'REAL', style: 'border-success/40 text-success', title: 'Runs against the real service' },
-  SIMULATED: {
-    text: 'SIMULATED',
-    style: 'border-warning/50 text-warning',
-    title: 'Runs against a stand-in (a template, LocalStack or canned data), not the real thing'
-  },
-  'MOCKED-ONLY': {
-    text: 'MOCKED-ONLY',
-    style: 'border-destructive/40 text-destructive',
-    title: 'No real backend configured; shown with a fake'
-  },
-  MISSING: { text: 'NOT BUILT', style: 'border-border-strong text-muted-foreground', title: 'Designed, not built yet' }
-}
-
-/** Labels capability honesty everywhere in the UI (REAL / SIMULATED / MOCKED-ONLY / not built). */
-export function CapabilityBadge({ level }: { level: CapabilityLevel }) {
-  const c = CAPABILITY[level]
-  return (
-    <span
-      className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium ${c.style}`}
-      title={c.title}
-    >
-      {c.text}
-    </span>
   )
 }

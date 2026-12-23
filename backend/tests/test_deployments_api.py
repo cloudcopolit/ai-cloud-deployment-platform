@@ -489,7 +489,7 @@ def test_a_failed_plan_or_apply_says_what_happened(world: World) -> None:
     assert world.run("apply") == "FAILED"
     failed = world.get(f"/deployments/{deployment['id']}")
     assert failed["error_code"] == "APPLY_FAILED"
-    assert "1 resource(s) exist in AWS" in failed["error_message"]
+    assert "now has 1 resource." in failed["error_message"]
     assert failed["resources"][0]["status"] == "FAILED"
     assert world.get(f"/environments/{world.environment.id}")["has_infrastructure"] is True
 
@@ -819,7 +819,9 @@ def test_a_destroy_that_fails_can_be_retried(world: World) -> None:
     FakeWorkspace.fail = "destroy"
     destroy(world)
     assert world.run("destroy") == "DESTROY_FAILED"
-    assert "retry destroy" in world.get(f"/deployments/{done['id']}")["error_message"]
+    assert (
+        "Destroy the environment again" in world.get(f"/deployments/{done['id']}")["error_message"]
+    )
     FakeWorkspace.fail = None
     destroy(world)
     assert world.run("destroy") == "DESTROYED"

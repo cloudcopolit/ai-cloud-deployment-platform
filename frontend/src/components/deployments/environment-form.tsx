@@ -2,20 +2,14 @@
 
 import { useEffect, useId, useState } from 'react'
 
+import { Field } from '@/components/app/field'
 import { ErrorState, Notice } from '@/components/app/states'
 import { ConnectLinks, PlaceSelect } from '@/components/deployments/place-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
-import {
-  EnvironmentSchema,
-  SizeSchema,
-  type Environment,
-  type EnvironmentSize,
-  type Size
-} from '@/lib/api/schemas'
+import { EnvironmentSchema, SizeSchema, type Environment, type EnvironmentSize, type Size } from '@/lib/api/schemas'
 import { formatUsd } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { firstPlace, isServer, placeFields, type Places } from '@/lib/places'
@@ -91,12 +85,13 @@ export function EnvironmentForm({
                 key={option}
                 className={cn(
                   'cursor-pointer rounded-xl border p-3 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
-                  size === option ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'
+                  size === option ? 'border-primary bg-secondary' : 'hover:bg-muted'
                 )}
               >
                 <span className="flex items-center gap-2 font-medium">
                   <input
                     type="radio"
+                    className="size-4 accent-primary"
                     name={`${id}-size`}
                     checked={size === option}
                     onChange={() => setSize(option)}
@@ -104,7 +99,7 @@ export function EnvironmentForm({
                   {SIZE_COPY[option].title}
                 </span>
                 <span className="mt-1 block text-xs text-muted-foreground">{SIZE_COPY[option].text}</span>
-                <span className="mt-2 block font-mono text-xs">
+                <span className="mt-2 block text-xs tabular-nums">
                   {isServer(place) || price === undefined ? ' ' : `about ${formatUsd(price)} a month to AWS`}
                 </span>
               </label>
@@ -113,23 +108,23 @@ export function EnvironmentForm({
         </div>
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-name`}>Name</Label>
-          <Input
-            id={`${id}-name`}
-            value={name}
-            placeholder={suggested}
-            required={!finalName}
-            maxLength={20}
-            pattern="[a-z][a-z0-9\-]{0,18}[a-z0-9]"
-            title="Small letters, numbers and dashes, starting with a letter"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor={`${id}-place`}>Runs on</Label>
-          <PlaceSelect id={`${id}-place`} value={place} places={places} empty="Choose later" onChange={setPlace} />
-        </div>
+        <Field label="Name">
+          {(control) => (
+            <Input
+              {...control}
+              value={name}
+              placeholder={suggested}
+              required={!finalName}
+              maxLength={20}
+              pattern="[a-z][a-z0-9\-]{0,18}[a-z0-9]"
+              title="Small letters, numbers and dashes, starting with a letter"
+              onChange={(event) => setName(event.target.value)}
+            />
+          )}
+        </Field>
+        <Field label="Runs on">
+          {(control) => <PlaceSelect {...control} value={place} places={places} empty="Choose later" onChange={setPlace} />}
+        </Field>
       </div>
       {nowhere ? (
         <Notice title="No place to run it yet">
@@ -137,7 +132,7 @@ export function EnvironmentForm({
         </Notice>
       ) : null}
       {failure ? <ErrorState failure={failure} /> : null}
-      <Button type="submit" size="lg" disabled={busy || !finalName}>
+      <Button type="submit" disabled={busy || !finalName}>
         {busy ? 'Creating…' : 'Create environment'}
       </Button>
       <p className="text-xs text-muted-foreground">

@@ -19,6 +19,8 @@ class AuditLog(UUIDPrimaryKeyMixin, Base):
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )
+    # the API token that acted for this person, by its name: the token itself is deleted one day
+    actor_token: Mapped[str | None] = mapped_column(String(60))
     action: Mapped[str] = mapped_column(String(48))
     target_type: Mapped[str] = mapped_column(String(32))
     target_id: Mapped[str | None] = mapped_column(String(64), index=True)

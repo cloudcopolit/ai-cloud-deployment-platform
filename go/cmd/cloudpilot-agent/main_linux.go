@@ -59,7 +59,9 @@ func run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return agent.New(host, id, version, slog.New(slog.NewTextHandler(os.Stderr, nil))).Run(ctx)
+		a := agent.New(host, id, version, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+		go a.Watch(ctx)
+		return a.Run(ctx)
 	case command == "status" && len(rest) == 0:
 		return host.Status(ctx, os.Stdout)
 	case command == "uninstall" && len(rest) == 0:

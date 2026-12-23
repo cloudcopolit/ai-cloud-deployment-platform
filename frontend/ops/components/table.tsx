@@ -1,4 +1,11 @@
-/** Rows of facts. Scrolls sideways by itself, so a page never does. */
+import { cn } from '@/lib/utils'
+
+export { Section } from './section'
+
+/**
+ * Rows of facts, drawn on the server. It scrolls sideways by itself, so a page never does. The
+ * console is made for a desk; customers have a table that becomes blocks on a phone (DataTable).
+ */
 export function Table({
   label,
   head,
@@ -15,17 +22,17 @@ export function Table({
     return <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{empty}</p>
   }
   return (
-    <div tabIndex={0} role="region" aria-label={label} className="overflow-x-auto rounded-xl border bg-card">
-      <table className="w-full text-left text-sm">
-        <thead className="border-b text-muted-foreground">
+    <div tabIndex={0} role="group" aria-label={label} className="overflow-x-auto rounded-xl border">
+      <table className="w-full text-start text-sm">
+        <thead className="bg-muted text-xs text-muted-foreground">
           <tr>
             {head.map((name) => (
               <th
-                key={name}
+                key={name || 'actions'}
                 scope="col"
-                className={`px-4 py-2.5 font-medium whitespace-nowrap ${name.startsWith('#') ? 'text-right' : ''}`}
+                className={cn('h-9 px-3.5 text-start font-medium whitespace-nowrap', name.startsWith('#') && 'text-end')}
               >
-                {name.replace('#', '')}
+                {name ? name.replace('#', '') : <span className="sr-only">What you can do</span>}
               </th>
             ))}
           </tr>
@@ -39,45 +46,34 @@ export function Table({
 export function Cell({
   children,
   number = false,
-  className = ''
+  className
 }: {
   children: React.ReactNode
   number?: boolean
   className?: string
 }) {
   return (
-    <td className={`px-4 py-2.5 align-top ${number ? 'text-right tabular-nums whitespace-nowrap' : ''} ${className}`}>
-      {children}
-    </td>
-  )
-}
-
-export function Section({
-  title,
-  children,
-  action
-}: {
-  title: string
-  children: React.ReactNode
-  action?: React.ReactNode
-}) {
-  return (
-    <section aria-label={title} className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-lg font-semibold">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
+    <td className={cn('px-3.5 py-2.5 align-top', number && 'text-end whitespace-nowrap tabular-nums', className)}>{children}</td>
   )
 }
 
 export function Figure({ name, value, note }: { name: string; value: React.ReactNode; note?: React.ReactNode }) {
   return (
-    <div className="rounded-xl border bg-card p-4">
-      <p className="text-sm text-muted-foreground">{name}</p>
-      <p className="mt-1 font-display text-2xl font-semibold tabular-nums">{value}</p>
-      {note ? <p className="mt-1 text-xs text-muted-foreground">{note}</p> : null}
+    <div className="-me-px -mb-px border-e border-b px-3.5 py-3">
+      <dt className="text-xs text-muted-foreground">{name}</dt>
+      <dd className="mt-1 text-xl font-semibold tabular-nums">
+        {value}
+        {note ? <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{note}</span> : null}
+      </dd>
     </div>
+  )
+}
+
+/** Figures in one ruled grid, like the facts of an environment. */
+export function Figures({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <dl aria-label={label} className="grid grid-cols-2 overflow-hidden rounded-xl border bg-card lg:grid-cols-4">
+      {children}
+    </dl>
   )
 }

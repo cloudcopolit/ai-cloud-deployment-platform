@@ -1,3 +1,4 @@
+import { Logo } from '@/components/brand/logo'
 import { Button } from '@/components/ui/button'
 
 export const metadata = { title: 'Sign in' }
@@ -14,14 +15,15 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   const { error } = await searchParams
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-6">
+      <Logo className="h-8 self-start" priority />
       <div className="space-y-2">
-        <h1 className="font-display text-3xl font-semibold">CloudPilot operations</h1>
+        <h1 className="text-2xl font-semibold">Operations</h1>
         <p className="text-muted-foreground">
           For staff. You sign in with GitHub, as a member of our organization with two-factor authentication.
         </p>
       </div>
       {error ? (
-        <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+        <p role="alert" className="rounded-xl border border-destructive/50 p-3 text-sm">
           {REASONS[error] ?? 'The sign-in failed. Try again.'}
         </p>
       ) : null}

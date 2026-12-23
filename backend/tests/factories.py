@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import itertools
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from cloudpilot_ai.contracts import ArchitecturePlan
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from app.core.security import create_access_token
-from app.models import Plan, Project, Subscription, Team, TeamMember, User
+from app.core.one_time_secrets import SESSION, new_secret
+from app.models import Plan, Project, Subscription, Team, TeamMember, User, UserSession
 
 if TYPE_CHECKING:
     from app.models import AWSAccount, Environment
@@ -68,9 +68,20 @@ def make_project(db: Session, team: Team, name: str = "Project") -> Project:
     return project
 
 
+def session_key(user: User) -> str:
+    """The key of a new session, as the cookie of somebody who just signed in."""
+    db = object_session(user)
+    assert db is not None
+    key, key_hash = new_secret(SESSION)
+    expires = datetime.now(UTC) + timedelta(hours=12)
+    db.add(UserSession(user_id=user.id, key_hash=key_hash, expires_at=expires))
+    db.flush()
+    return key
+
+
 def headers_for(user: User) -> dict[str, str]:
-    """Bearer auth + the allowed Origin, as the browser frontend would send."""
-    return {"Authorization": f"Bearer {create_access_token(user.id)}", "Origin": FRONTEND}
+    """A session as a bearer + the allowed Origin, as the browser frontend would send."""
+    return {"Authorization": f"Bearer {session_key(user)}", "Origin": FRONTEND}
 
 
 # ───────────────────────── analysis jobs ─────────────────────────

@@ -16,7 +16,6 @@ backend() {
     (
         cd "$ROOT/backend"
         PYTHONPATH=".:../ai/src" DATABASE_URL="postgresql+psycopg://x:x@localhost/x" \
-            JWT_SECRET_KEY="openapi-export-only-openapi-export-only-openapi" \
             GITHUB_CLIENT_ID=x GITHUB_CLIENT_SECRET=x \
             OPS_URL=http://localhost OPS_GITHUB_ORG=x OPS_GITHUB_CLIENT_ID=x \
             OPS_GITHUB_CLIENT_SECRET=x "$PY_BACKEND" "$@"
