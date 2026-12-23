@@ -37,3 +37,11 @@ One row per decision across all batches (see README.md in this folder).
 | D2.15 | 2 | CloudPilot as separate Fargate tasks; waiting single-use runners; no RDS Proxy | One host; EKS; a task per job | Neutral | ADR-060 | Accepted |
 | D2.16 | 2 | Metrics as log lines, silence as an alarm | OpenTelemetry; Prometheus; Datadog | Neutral | ADR-061 | Accepted |
 | D2.17 | 2 | People can disappear, what was done stays | Deleting rows; by hand only | Neutral | ADR-062 | Accepted |
+| D3.1 | 3 | Logs and metrics stay with the customer and are read when somebody looks | A store of ours; an agent of a vendor | Differentiator | ADR-063 | Accepted |
+| D3.2 | 3 | An alert is a state somebody can stop hearing about, and nothing is watched unasked | Our own metrics store; canaries; mail to any address | Neutral | ADR-064 | Accepted |
+| D3.3 | 3 | A session is a row that can be ended, and only scripts with a nonce run | JWT with refresh token; a longer time; hashes of scripts | Neutral | ADR-065 | Accepted |
+| D3.4 | 3 | Actors by name, a reason for a rejection, replaced counted on its own | Names one by one in the browser | Differentiator | ADR-066 | Accepted |
+| D3.5 | 3 | A control room for watching, an engineering document for deciding | A map of services; chat first; one dashboard | Differentiator, not tested with customers | [34](../34-frontend-design.md) | Accepted by the owner |
+| D3.6 | 3 | IBM Plex in the interface, Rajdhani for the brand; light by default, dark grey | Geist; Rajdhani everywhere; the theme of the device | Neutral | [34](../34-frontend-design.md) | Accepted by the owner |
+| D3.7 | 3 | Stay on Radix, own tables, differences and charts | Base UI; React Aria; a template; TanStack Table; Recharts | Neutral | [34](../34-frontend-design.md) | Accepted |
+| D3.8 | 3 | After an analysis the next step and the result come before the work of the agents | The agents' log first | Neutral | – | Accepted |

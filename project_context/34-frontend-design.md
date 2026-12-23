@@ -1,6 +1,6 @@
 # 34 · Frontend design: decisions, components, prototype
 
-**Status: proposed.** Nothing here is in force before the product owner agrees. The prototype is on the branch `design/foundation`, which is not meant to be merged as it is. Written 23 December 2026 against commit `775cae3`.
+**Status: in force.** The product owner agreed to all eight questions of §8 on 23 December 2026, and every page of both applications follows this text since. What was measured on the prototype is in §6; what was measured on the product is in the [report](batch-reports/batch-3-redesign.md).
 
 Contents: [1 Direction](#1-direction) · [2 Theme, colour, type](#2-theme-colour-type) · [3 Libraries](#3-libraries) · [4 Component contracts](#4-component-contracts) · [5 The three pages](#5-the-three-pages) · [6 Evidence](#6-evidence) · [7 Rules for the change](#7-rules-for-the-change) · [8 Decisions of the product owner](#8-decisions-of-the-product-owner)
 
@@ -102,7 +102,7 @@ Sizes are measured: the parts named, bundled and compressed (gzip), without Reac
 
 ## 4. Component contracts
 
-One component for each job. The prototype shows every state under `/design/components`.
+One component for each job. `/design/components` shows every state with invented data (`DESIGN_PREVIEW=true`; without the variable it does not exist).
 
 ### Shared rules
 
@@ -148,7 +148,9 @@ One component for each job. The prototype shows every state under `/design/compo
 | `DecisionPanel` | `deployments/decision-panel` | see §5 | approval panel |
 | "Go to" | `ui/command` | goes to places and never changes anything | — |
 
-Skeletons stay as they are. `alert`, `separator` and `dropdown-menu` in `ui` are imported nowhere and go.
+Skeletons stay as they are. `alert`, `separator`, `dropdown-menu`, `badge`, `card` and `label` in `ui` are gone: something above does their work.
+
+The operations console draws its tables on the server and lets them scroll sideways (`ops/components/table`); it is made for a desk. Everything else it has is from this list.
 
 ## 5. The three pages
 
@@ -203,7 +205,7 @@ The prototype has no axios (22 KB) and asks no API, so real pages will be near t
 
 **Not checked:** screen readers, Safari, Firefox, real people, real answers of AWS, a plan with 200 changes, 50 environments.
 
-To look at it: `cd frontend && DESIGN_PREVIEW=true pnpm build && DESIGN_PREVIEW=true pnpm start`, then `/design`. Without the variable these pages do not exist.
+To look at the components: `cd frontend && DESIGN_PREVIEW=true pnpm build && DESIGN_PREVIEW=true pnpm start`, then `/design/components`.
 
 ## 7. Rules for the change
 
@@ -211,13 +213,15 @@ To look at it: `cd frontend && DESIGN_PREVIEW=true pnpm build && DESIGN_PREVIEW=
 2. Then tokens and typefaces for the whole product in one step, so that no page is between two designs.
 3. Then page by page: plan, environment, overview. Each page moves to the components of §4 and the old ones are deleted in the same change.
 4. The operations console takes the same components. What only staff may see stays in `ops/`.
-5. `/design/components` stays as the reference; the three example pages go when the real ones exist.
+5. `/design/components` stays as the reference. The three example pages are gone, because the real ones exist.
 
 A change is done when no old copy is left, the page passes the visits of §6, and its size did not grow by more than 10 KB without a reason in the pull request.
 
 ## 8. Decisions of the product owner
 
-| | Question | Recommended |
+All eight were taken as recommended.
+
+| | Question | Decided |
 |---|---|---|
 | 1 | The mix of control room and document, as in the prototype? | yes |
 | 2 | Default theme at the first visit: light, or what the device says? | light |

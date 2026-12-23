@@ -5,10 +5,10 @@
 | Framework       | Next.js 16 (App Router, Turbopack)               |
 | Language        | TypeScript (strict)                              |
 | Styling         | Tailwind CSS v4                                  |
-| Components      | shadcn/ui                                        |
+| Components      | shadcn/ui on Radix in `src/components/ui`, ours in `src/components/app` |
 | Icons           | Lucide                                           |
 | Validation      | Zod                                              |
-| HTTP client     | Axios (browser) + native `fetch` (server)        |
+| HTTP client     | `fetch`, answers checked with Zod against the API's own types |
 | Auth            | A session of the FastAPI backend, named by a cookie |
 | Package manager | pnpm                                             |
 
@@ -34,7 +34,7 @@ cp .env.example .env.local
 
 | Variable              | Example                 | Purpose                                 |
 | --------------------- | ----------------------- | --------------------------------------- |
-| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Used in the browser (login link, Axios); inlined at build time |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Used in the browser (sign-in link, requests); inlined at build time |
 | `API_INTERNAL_URL` (optional) | `http://backend:8000` | Used by server-side code (session lookup) when the API has a different internal address, e.g. in Docker; defaults to `NEXT_PUBLIC_API_URL` |
 
 To run the whole stack in Docker instead, see [docs/environments.md](../docs/environments.md).
@@ -56,41 +56,29 @@ Make sure the backend is running in a separate terminal (see backend README).
 
 ---
 
-## What we implemented
+## Where things are
 
-| Area                                                | Status |
-| --------------------------------------------------- | ------ |
-| Next.js 16 + TypeScript + Tailwind v4 scaffold      | Done   |
-| shadcn/ui setup                                     | Done   |
-| Zod schemas matching FastAPI responses              | Done   |
-| Login page (`/login`) with GitHub button            | Done   |
-| Error banner for `?error=github_failed`             | Done   |
-| Route protection via `proxy.ts`                     | Done   |
-| Server-side session (`getCurrentUser`)              | Done   |
-| Protected dashboard layout + user menu              | Done   |
-| Logout flow                                         | Done   |
-| Suspense boundaries for Next.js 16 Cache Components | Done   |
+| Folder | What is in it |
+|---|---|
+| `src/app` | Pages. `(dashboard)` needs somebody who is signed in, `(design)` is the component book |
+| `src/components/app` | One component for each job: fields, tables, times, money, people, confirmations. The rules are in [34](../project_context/34-frontend-design.md) |
+| `src/components/{deployments,architecture,observe,guide,public}` | Parts that know something of the product |
+| `src/lib` | Requests, sessions, texts, rules without a page; tests stand beside them |
+| `ops/` | The operations console: an application of its own with the same components |
+| `e2e/` | Browser tests, run by `scripts/e2e.sh` |
 
-### Planned
-
-- Projects list page
-- Repository connection (GitHub App)
-- Architecture viewer / editor
-- Deployment history
-- Team settings
-- Theme toggle
+Look at every component in all its states: `DESIGN_PREVIEW=true pnpm build && DESIGN_PREVIEW=true pnpm start`, then `/design/components`.
 
 ---
 
-## Auth flow (short version)
+## Signing in
 
-1. User visits `/dashboard` → proxy redirects to `/login`
-2. Click "Continue with GitHub" → full-page link to `http://localhost:8000/auth/github/login`
-3. Backend does OAuth, sets `access_token` HttpOnly cookie, redirects to `/dashboard`
-4. Middleware sees cookie → allows
-5. Layout calls `/auth/me` → renders user
+1. Somebody opens a page. Without a session the page sends them to `/login?next=…`.
+2. "Continue with GitHub" goes to the API, GitHub, and back to the page they wanted.
+3. The API sets the HttpOnly cookie. Pages ask it who that is (`/auth/me`).
+4. If a session ends on an open page, a dialog asks again there. What was typed stays, and what was asked is asked once more.
 
-**On failure:** backend redirects to `/login?error=github_failed`.
+An API that does not answer signs nobody out. How and why: [ADR-065](../project_context/12-decisions-adr.md).
 
 ---
 
@@ -107,7 +95,7 @@ Make sure the backend is running in a separate terminal (see backend README).
 
 CI (`Frontend checks`) runs `pnpm install --frozen-lockfile`, `lint`, `typecheck`, `test`, and `build` on every pull request. If you change dependencies, commit the updated `pnpm-lock.yaml`.
 
-Tests currently cover route protection in `src/proxy.ts` and the Zod schemas that mirror backend responses. No formatter (such as Prettier) is configured yet.
+No formatter is configured. The style: single quotes, no semicolons, no trailing commas, lines of up to 130 letters.
 
 Add a shadcn component:
 
@@ -119,6 +107,6 @@ pnpm dlx shadcn@latest add <component>
 
 ## Notes
 
-- Next.js 16 requires dynamic reads (`searchParams`, `cookies()`, uncached `fetch`) to live inside `<Suspense>`. Static shell outside, dynamic content inside.
+- Every page is drawn for each request, because only scripts with the nonce of that answer run. Do not turn on `cacheComponents`: a page prepared in advance has no nonce.
 - The `access_token` cookie is HttpOnly — JavaScript cannot read it. Get user data via `/auth/me`.
 - A session ends after an hour without activity and after twelve in any case. Requests of a page that refreshes itself carry `X-Background` and do not prolong it.

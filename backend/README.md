@@ -229,4 +229,4 @@ Tables and columns: [database-schema.md](../project_context/generated/database-s
 - `dev-login` exists only for development and is disabled when `ENVIRONMENT` is not `development`.
 - The key of a session is stored in an HttpOnly cookie, so JavaScript (and XSS) cannot read it. `SameSite=Lax` gives basic CSRF protection, and state-changing requests from an unexpected `Origin` are refused.
 - In production the frontend and API must share a parent domain (for example `app.example.com` and `api.example.com`) so the cookie is not treated as third-party.
-- There is no refresh token yet. Tokens expire after 30 minutes and the user signs in again.
+- A session is a row (`user_sessions`): it ends after an hour without activity, after twelve in any case, and at once with "Sign out everywhere".
