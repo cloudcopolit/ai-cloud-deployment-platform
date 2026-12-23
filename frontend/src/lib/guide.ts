@@ -9,6 +9,7 @@ export const GUIDE_PAGES = [
   'variables',
   'deploying',
   'delivery',
+  'watching',
   'domains',
   'team',
   'cli',

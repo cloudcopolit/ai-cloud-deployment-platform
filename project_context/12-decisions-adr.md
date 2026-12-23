@@ -421,6 +421,19 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** Delete the rows (breaks the chain of the log and the history of a team); answer requests by hand only (slow, and forgotten); a generated policy from a template service (describes some other product).
 **Consequences.** A closed team keeps its projects and reports without a person attached; deleting those comes with billing in batch 3. The address and browser of an approval stay in the log for as long as the team exists; a lawyer has to confirm that.
 
+## ADR-063 · Logs and metrics are read where the application runs; CloudPilot keeps none — Accepted (2026-12-23)
+**Context.** Customers saw whether a deployment worked and nothing afterwards. Logs hold whatever an application writes, often personal data and sometimes secrets. Competitors that host the applications store them; our customers' applications run in their own account or on their own server.
+**Decision.**
+- *Read when somebody looks.* On AWS from CloudWatch with a session that can read the environment's one log group, or numbers, and nothing else. From a server by asking its agent.
+- *A question to a server is not an order.* It travels with the answer to the agent's own calls, also while the agent works, and has no signature of the runner: it changes nothing, and the agent answers only about applications CloudPilot runs there. While somebody looks, the agent asks every three seconds.
+- *Answers of a server pass through an unlogged table*: it is in no backup and no replica, an answer is deleted when it is read, and after five minutes in any case.
+- *The newest lines first.* CloudWatch reads forward from the oldest, so the API looks at the last minute, then at spans four times as long each, and stops after 12 calls.
+- *The agent keeps numbers on the server*: once a minute, for eight days, as text. The proxy's access log holds status and duration, never who asked for what.
+- *The same shapes for both*, so the page, the command line and later the assistant do not know where an application runs.
+- *In a restricted environment* the activity log notes once an hour who read logs.
+**Alternatives.** Shipping logs to a store of our own (search over everything and longer history; but the customer's data would leave the account, and storing it is the largest cost of a product like this); CloudWatch Logs Insights (better queries, costs per GB scanned from the customer's bill, answers after seconds; worth adding as an explicit action); live tail of CloudWatch ($0.01 a minute and a connection for each viewer; asking again every five seconds is free); Prometheus and Loki on the server (hundreds of MB of memory on machines that have one or two GB); a tunnel to the server (an open connection per server, and a way in).
+**Consequences.** Search is by text within a time, not across environments. Lines of an application that floods its log are cut to the newest. Accounts connected with an older template have to update it for metrics; the message says so. Alerts (next) cannot be computed from data we do not have: they become CloudWatch alarms in the customer's account and a check on the server.
+
 ---
 
 ## Template

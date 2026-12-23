@@ -455,3 +455,69 @@ func TestSecretsComeFromStandardInput(t *testing.T) {
 	w.in = strings.Repeat("x", 17_000)
 	w.expect(1, "", "too long", "variables", "set", "production", "--secret", "KEY")
 }
+
+// ───────────────────────── logs ─────────────────────────
+
+func said(at int, words string) m {
+	return m{"at": time.Unix(int64(at), 0).UTC(), "service": "web", "copy_id": "a1", "text": words}
+}
+
+func reading(more bool, lines ...any) m {
+	return m{"state": "DONE", "logs": m{"lines": lines, "more": more}}
+}
+
+func TestWhatAnApplicationWrote(t *testing.T) {
+	w := newWorld(t)
+	route := "POST /environments/" + staging + "/logs"
+	w.answers[route] = []any{reading(true, said(1, "started"), said(2, "\x1b[31mred\x07"))}
+	w.expect(done, "web started\n", "There are more", "logs", "demo-shop/staging", "--service", "web", "--search", "a b", "--since", "15m")
+	if strings.ContainsAny(w.out.String(), "\x1b\x07") {
+		t.Errorf("a line reached the terminal with its control characters: %q", &w.out)
+	}
+	var asked m
+	if err := json.Unmarshal([]byte(w.sent(route)[0]), &asked); err != nil {
+		t.Fatal(err)
+	}
+	since, err := time.Parse(time.RFC3339, asked["since"].(string))
+	if err != nil || time.Since(since).Round(time.Minute) != 15*time.Minute || asked["service"] != "web" || asked["search"] != "a b" {
+		t.Errorf("%v %v", asked, err)
+	}
+	w.expect(done, `"text":"started"`, "", "logs", "demo-shop/staging", "--json")
+	w.answers[route] = []any{reading(false)}
+	w.expect(done, "", "Nothing was written", "logs", "demo-shop/staging")
+	w.expect(misused, "", "--since", "logs", "demo-shop/staging", "--since", "0s")
+}
+
+func TestAServerTakesAMoment(t *testing.T) {
+	w := newWorld(t)
+	w.answers["POST /environments/"+staging+"/logs"] = []any{m{"state": "WAITING", "id": delivery}}
+	w.answers["GET /readings/"+delivery] = []any{
+		m{"state": "WAITING", "id": delivery}, reading(false, said(1, "hello")),
+		m{"state": "FAILED", "message": "The server did not answer."},
+	}
+	w.expect(done, "web hello", "", "logs", "demo-shop/staging")
+	w.expect(failed, "", "did not answer", "logs", "demo-shop/staging")
+}
+
+func TestFollowingShowsEachLineOnce(t *testing.T) {
+	w := newWorld(t)
+	route := "POST /environments/" + staging + "/logs"
+	w.answers[route] = []any{
+		reading(false, said(1, "one"), said(2, "two")),
+		reading(false, said(2, "two"), said(2, "three")),
+		reading(false),
+		reading(false, said(2, "two"), said(2, "three"), said(3, "four")),
+		refusal{409, "Nothing runs in this environment yet."},
+	}
+	w.expect(failed, "", "Nothing runs", "logs", "demo-shop/staging", "--follow")
+	var words []string
+	for line := range strings.Lines(w.out.String()) {
+		words = append(words, strings.Fields(line)[3])
+	}
+	if strings.Join(words, " ") != "one two three four" {
+		t.Errorf("%v", words)
+	}
+	if last := w.sent(route)[4]; !strings.Contains(last, `"since":"1970-01-01T00:00:03Z"`) {
+		t.Error(last)
+	}
+}

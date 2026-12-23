@@ -82,6 +82,7 @@ func commands() []command {
 		{"watch", "DEPLOYMENT", "Follow a deployment until it ends", (*App).watch},
 		{"approve", "DEPLOYMENT", "Approve a plan and start it", (*App).approve},
 		{"cancel", "DEPLOYMENT", "Stop a deployment", (*App).cancel},
+		{"logs", "ENVIRONMENT", "Show what the application wrote; with --follow also what comes", (*App).logs},
 		{"variables", "ENVIRONMENT", "List variables; also: variables set, variables unset", (*App).variables},
 	}
 }

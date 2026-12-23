@@ -119,6 +119,8 @@ flowchart LR
 | A server lies | It can only lie about itself; its reports are data, limited in size | — |
 | A name of a customer leads our health check into our network | Resolved once, public addresses only, connected to that address | — |
 | The agent's program is exchanged | The install command compares the checksum we publish; releases come from a protected workflow | Checksums and program come from two places we both control (R8) |
+| Whoever holds the API reads logs through the agent | The agent answers only about applications of CloudPilot, 500 lines at a time; each environment is asked with the rights of a person | A taken-over API can read logs it asks for, as it could on AWS. It still cannot change anything |
+| Answers of a server are read by somebody else | Only the person who asked can collect one, once; the table is in no backup and rows live for five minutes | None known |
 
 ### B8 · Our own pipeline
 

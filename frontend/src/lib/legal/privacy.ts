@@ -88,6 +88,7 @@ We sell nothing to anybody. We hand data to authorities only when a law obliges 
 - Tokens of the command line, of which we only have a fingerprint: 90 days after they ended.
 - Counters that protect against floods of requests, by address: one day.
 - Technical log of requests: 30 days.
+- Lines of an application's log on its way from your server to the page you opened: five minutes at most. Logs and metrics otherwise stay where the application runs.
 - How much a language model was used: 400 days.
 - Projects, designs, deployments and the activity log: as long as the team exists.
 - Copies for emergencies: 14 days longer than the original.`

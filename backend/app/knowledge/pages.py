@@ -18,6 +18,7 @@ ORDER = (
     "variables",
     "deploying",
     "delivery",
+    "watching",
     "domains",
     "team",
     "cli",
