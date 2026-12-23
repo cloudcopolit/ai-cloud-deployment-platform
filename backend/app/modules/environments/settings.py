@@ -8,6 +8,7 @@ import ipaddress
 from typing import Any, Literal, Self
 
 from cloudpilot_ai.architecture.presets import (
+    ALARM_USD,
     CACHE_NODES,
     DATABASE_CLASSES,
     FARGATE_SIZES,
@@ -63,6 +64,21 @@ class CacheSettings(BaseModel):
         return value
 
 
+class AlertSettings(BaseModel):
+    """What to be told about. Nothing, until somebody turns it on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # open the application from outside once a minute; counts at once
+    site: bool = False
+    # processor, memory, storage and errors. On AWS these are alarms in the customer's account,
+    # so they come with the next deployment and cost $0.10 a month each
+    resources: bool = False
+    cpu_percent: int = Field(85, ge=50, le=99)
+    memory_percent: int = Field(85, ge=50, le=99)
+    errors_percent: int = Field(5, ge=1, le=100)
+
+
 class ServiceSize(BaseModel):
     """How big one service is and how many copies run."""
 
@@ -95,6 +111,7 @@ class EnvironmentSettings(ServiceSize):
     egress_ports: list[int] = Field(default_factory=list, max_length=10)
     database: DatabaseSettings
     cache: CacheSettings
+    alerts: AlertSettings = Field(default_factory=AlertSettings)
 
     @field_validator("allowed_cidrs")
     @classmethod
@@ -146,34 +163,47 @@ def defaults(size: Size) -> EnvironmentSettings:
 def monthly_lines(settings: EnvironmentSettings, shape: Shape, prices: PriceTable) -> list[Line]:
     """Monthly price of these settings with the least number of tasks, before any plan exists."""
     database = settings.database
-    return estimate(
-        Preset(
-            cpu=settings.cpu,
-            memory=settings.memory,
-            min_tasks=settings.min_tasks,
-            max_tasks=settings.max_tasks,
-            database_class=database.instance_class,
-            storage_gb=database.storage_gb,
-            max_storage_gb=database.max_storage_gb,
-            multi_az=database.multi_az,
-            backup_days=database.backup_days,
-            final_snapshot=database.final_snapshot,
-            log_days=settings.log_days,
-            monthly_budget_usd=settings.monthly_budget_usd,
-            cache_node=settings.cache.node_type,
-            cache_standby=settings.cache.standby,
+    return [
+        *estimate(
+            Preset(
+                cpu=settings.cpu,
+                memory=settings.memory,
+                min_tasks=settings.min_tasks,
+                max_tasks=settings.max_tasks,
+                database_class=database.instance_class,
+                storage_gb=database.storage_gb,
+                max_storage_gb=database.max_storage_gb,
+                multi_az=database.multi_az,
+                backup_days=database.backup_days,
+                final_snapshot=database.final_snapshot,
+                log_days=settings.log_days,
+                monthly_budget_usd=settings.monthly_budget_usd,
+                cache_node=settings.cache.node_type,
+                cache_standby=settings.cache.standby,
+            ),
+            shape,
+            prices,
+            settings.services,
         ),
-        shape,
-        prices,
-        settings.services,
-    )
+        *(_alarms(shape) if settings.alerts.resources else []),
+    ]
+
+
+def _alarms(shape: Shape) -> list[Line]:
+    """As infrastructure/opentofu/modules/alarms makes them. One about errors reads two numbers."""
+    numbers = 2 * len(shape.containers) + 2 * bool(shape.engine) + bool(shape.cache) + 2
+    usd = round(numbers * ALARM_USD, 2)
+    return [Line("alarms", usd, f"{numbers} numbers watched by CloudWatch x ${ALARM_USD:.2f}")]
+
+
+_PARTS = ("database", "cache", "alerts")
 
 
 def merged(size: Size, stored: dict[str, Any], change: dict[str, Any]) -> EnvironmentSettings:
     """Stored settings with a partial change on top, validated as a whole."""
     base = defaults(size).model_dump()
     for layer in (stored, change):
-        parts = {name: {**base[name], **(layer.get(name) or {})} for name in ("database", "cache")}
+        parts = {name: {**base[name], **(layer.get(name) or {})} for name in _PARTS}
         services = {**base["services"], **(layer.get("services") or {})}
         services = {name: size for name, size in services.items() if size is not None}
         base = {**base, **layer, **parts, "services": services}

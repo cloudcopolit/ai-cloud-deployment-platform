@@ -1,29 +1,20 @@
-"""LLM provider status endpoint and health CLI: without keys every provider is MOCKED-ONLY."""
+"""Providers of language models, for operators: without keys every one is MOCKED-ONLY. Customers do
+not see this; which providers we use is in the privacy policy."""
 
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+import pytest
 
 from app import llm_health
 from app.core.config import settings
 from app.integrations import llm
-from tests.factories import headers_for, make_user
 
 
-def test_providers_without_keys_are_mocked_only(
-    client: TestClient, db_session: Session, monkeypatch
-) -> None:
+def test_providers_without_keys_are_mocked_only(monkeypatch: pytest.MonkeyPatch) -> None:
     for provider in llm.PROVIDERS:
         monkeypatch.setattr(settings, f"{provider}_api_key", None)
-    user = make_user(db_session)
-    rows = client.get("/llm/providers?refresh=true", headers=headers_for(user)).json()
-    assert [(r["provider"], r["mode"], r["configured"]) for r in rows] == [
-        ("anthropic", "MOCKED-ONLY", False),
-        ("groq", "MOCKED-ONLY", False),
-        ("openai", "MOCKED-ONLY", False),
-        ("gemini", "MOCKED-ONLY", False),
-        ("xai", "MOCKED-ONLY", False),
+    rows = llm.provider_status(refresh=True)
+    assert [(row.provider, row.mode, row.configured) for row in rows] == [
+        (name, "MOCKED-ONLY", False) for name in ("anthropic", "groq", "openai", "gemini", "xai")
     ]
-    assert client.get("/llm/providers").status_code == 401
 
 
 def test_priority_prices_and_overrides_come_from_settings(monkeypatch) -> None:

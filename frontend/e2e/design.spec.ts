@@ -1,27 +1,28 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-/* The prototype of the design (src/app/(design)). Start the application with DESIGN_PREVIEW=true
+/* The component book (src/app/(design)). Start the application with DESIGN_PREVIEW=true
    and give its address in E2E_DESIGN_URL; no API is needed. */
 const URL = process.env.E2E_DESIGN_URL
 test.skip(!URL, 'needs E2E_DESIGN_URL')
 
-test('an approval needs both ticks when data is deleted, and says who decided', async ({ page }) => {
-  await page.goto(`${URL}/design/plan`)
-  const approve = page.getByRole('button', { name: 'Approve for production' })
+const decision = (page: Page, name: string) => page.getByRole('region', { name })
+
+test('an approval needs both ticks when data is deleted', async ({ page }) => {
+  await page.goto(`${URL}/design/components`)
+  const panel = decision(page, 'Release to production?').first()
+  const approve = panel.getByRole('button', { name: 'Approve for production' })
   await expect(approve).toBeDisabled()
-  await page.getByLabel(/I read the changes/).check()
+  await panel.getByLabel(/I read the changes/).check()
   await expect(approve).toBeDisabled()
-  await page.getByLabel(/I know that data is deleted: cache/).check()
-  await approve.click()
-  const decision = page.getByRole('region', { name: 'This plan is approved' })
-  await expect(decision).toContainText('Omar Khaled (you)')
-  await expect(decision.getByRole('button', { name: 'Deploy to production' })).toBeVisible()
+  await panel.getByLabel(/I know that data is deleted: cache/).check()
+  await expect(approve).toBeEnabled()
+  await expect(decision(page, 'This plan is approved')).toContainText('Omar Khaled (you)')
 })
 
-test('a rejection without a reason is not sent; the reason is kept word for word', async ({ page }) => {
-  await page.goto(`${URL}/design/plan`)
-  await page.getByRole('button', { name: 'Reject…' }).click()
+test('a rejection without a reason is not sent', async ({ page }) => {
+  await page.goto(`${URL}/design/components`)
+  await page.getByRole('button', { name: 'Reject…' }).first().click()
   const dialog = page.getByRole('alertdialog')
   // the way back has the focus, so that Enter does nothing by accident
   await expect(dialog.getByRole('button', { name: 'Go back' })).toBeFocused()
@@ -30,39 +31,26 @@ test('a rejection without a reason is not sent; the reason is kept word for word
   await expect(dialog.getByLabel('Why?')).toHaveAttribute('aria-invalid', 'true')
   await dialog.getByLabel('Why?').fill('Empty the queue first.')
   await dialog.getByRole('button', { name: 'Reject' }).click()
-  await expect(page.getByRole('region', { name: 'This plan was rejected' })).toContainText('Empty the queue first.')
+  await expect(dialog).toBeHidden()
 })
 
 test('people without the right, and the one who asked, see why they cannot approve', async ({ page }) => {
-  await page.goto(`${URL}/design/plan/viewer`)
-  await expect(page.getByText('Your role does not approve plans.')).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Approve/ })).toHaveCount(0)
-  await page.goto(`${URL}/design/plan/second`)
-  await expect(page.getByText('somebody else has to approve it')).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Approve/ })).toHaveCount(0)
+  await page.goto(`${URL}/design/components`)
+  const viewer = decision(page, 'Release to staging?')
+  await expect(viewer.getByText('Your role does not approve plans.')).toBeVisible()
+  await expect(viewer.getByRole('button', { name: /^Approve/ })).toHaveCount(0)
+  const asked = decision(page, 'Release to production-eu?')
+  await expect(asked.getByText(/Somebody else has to approve it/)).toBeVisible()
+  await expect(asked.getByRole('button', { name: /^Approve/ })).toHaveCount(0)
 })
 
-test('danger comes before everything else, with its words', async ({ page }) => {
-  await page.goto(`${URL}/design/plan`)
-  await expect(page.locator('main h2').first()).toHaveText(/1\s*Removed and replaced/)
-  await expect(page.locator('#danger').locator('..').locator('..').getByRole('listitem').first()).toContainText('Deletes data')
-  await page.goto(`${URL}/design/plan/safe`)
-  await expect(page.getByText('Nothing is removed and no stored data is deleted.')).toBeVisible()
-})
-
-test('the keyboard reaches everything: skip link, palette, list with search', async ({ page }) => {
+test('the keyboard reaches everything: skip link, list with search', async ({ page }) => {
   await page.goto(`${URL}/design/components`)
   await page.keyboard.press('Tab')
   await expect(page.getByRole('link', { name: 'Skip to the content' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.locator('#main')).toBeFocused()
 
-  await page.keyboard.press('Control+k')
-  await page.keyboard.type('invoices')
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/environment\/failing/)
-
-  await page.goto(`${URL}/design/components`)
   const repository = page.getByLabel('Repository')
   await repository.focus()
   await page.keyboard.press('Enter')
@@ -98,7 +86,7 @@ test('a form says what is not saved, keeps errors at the field and tells when it
   await expect(copies).toHaveValue('4')
 })
 
-for (const path of ['overview', 'plan', 'environment', 'components'])
+for (const path of ['components'])
   for (const scheme of ['light', 'dark'] as const)
     test(`${path}, ${scheme}: no accessibility finding, no script error, nothing wider than the page`, async ({ page }) => {
       const errors: string[] = []

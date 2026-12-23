@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 
+import { Field } from '@/components/app/field'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -14,7 +15,7 @@ import {
   DialogTitle,
   DialogTrigger
 } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { act } from '~/lib/act'
 
 type Extra = Record<string, string | number | boolean | string[] | null>
@@ -91,27 +92,23 @@ export function Action({
             <DialogDescription>{explain}</DialogDescription>
           </DialogHeader>
           {fields}
-          <div className="grid gap-1.5">
-            <Label htmlFor="reason">Why</Label>
-            <textarea
-              id="reason"
-              name="reason"
-              required
-              minLength={5}
-              maxLength={300}
-              rows={3}
-              className="rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-              placeholder="Ticket number, or what happened"
-            />
-            <p className="text-xs text-muted-foreground">
-              {seenBy === 'customer' ? 'The customer can read this in their log.' : 'Kept in the log of the staff.'}
-            </p>
-          </div>
-          {problem ? (
-            <p role="alert" className="text-sm text-destructive">
-              {problem}
-            </p>
-          ) : null}
+          <Field
+            label="Why"
+            hint={seenBy === 'customer' ? 'The customer can read this in their log.' : 'Kept in the log of the staff.'}
+            error={problem ?? undefined}
+          >
+            {(control) => (
+              <Textarea
+                {...control}
+                name="reason"
+                required
+                minLength={5}
+                maxLength={300}
+                rows={3}
+                placeholder="Ticket number, or what happened"
+              />
+            )}
+          </Field>
           <DialogFooter>
             <Button type="submit" variant={tone === 'outline' ? 'default' : tone} disabled={busy}>
               {busy ? 'One moment…' : label}

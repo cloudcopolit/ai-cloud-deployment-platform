@@ -12,8 +12,7 @@ import { cn } from '@/lib/utils'
 import { buildSteps, revealAfter, STEP_DELAY, type BuildContext, type BuildStep } from './build'
 import { ArchitectureDiagram } from './diagram'
 
-const reducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function StepGlyph({ step }: { step: BuildStep }) {
   const box = 'grid size-6 shrink-0 place-items-center rounded-md border bg-background'
@@ -25,7 +24,7 @@ function StepGlyph({ step }: { step: BuildStep }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={step.iconSrc} alt="" className="size-4" />
         ) : (
-          <SpriteIcon name="ui-box" className="size-3.5 text-slate-500" />
+          <SpriteIcon name="ui-box" className="size-3.5 text-muted-foreground" />
         )}
       </span>
     )
@@ -90,12 +89,12 @@ export function ArchitectureStudio({
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', open && 'xl:grid-cols-[minmax(0,1fr)_22rem]')}>
       <ArchitectureDiagram plan={plan} reveal={reveal} />
 
       <aside
-        aria-label="Architect agent reasoning"
-        className="flex h-fit max-h-[44rem] flex-col overflow-hidden rounded-2xl border bg-card"
+        aria-label="How the Architect agent made it"
+        className="flex h-fit max-h-[44rem] flex-col overflow-hidden rounded-xl border bg-card"
       >
         <div className="flex items-center gap-3 border-b p-3">
           <AgentPortrait agent={AGENTS.ARCHITECTURE} size="sm" working={building} />
@@ -103,11 +102,9 @@ export function ArchitectureStudio({
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
-            className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-sm font-medium"
+            className="flex min-h-8 min-w-0 flex-1 items-center gap-1.5 text-start text-sm font-medium"
           >
-            <span className={cn('truncate', building && 'shimmer-text')}>
-              {building ? 'Thinking…' : `Reasoning · ${steps.length} steps`}
-            </span>
+            <span className="truncate">{building ? 'Thinking…' : `How it was made, in ${steps.length} steps`}</span>
             <ChevronDown
               className={cn('size-4 shrink-0 text-muted-foreground transition-transform', !open && '-rotate-90')}
               aria-hidden
@@ -125,21 +122,14 @@ export function ArchitectureStudio({
         </p>
 
         {open ? (
-          <ol
-            ref={listRef}
-            tabIndex={0}
-            aria-label="Reasoning steps"
-            className="flex-1 space-y-3 overflow-y-auto p-3"
-          >
+          <ol ref={listRef} tabIndex={0} aria-label="Reasoning steps" className="flex-1 space-y-3 overflow-y-auto p-3">
             {(building ? shown : steps).map((step, i, all) => {
               const live = building && i === all.length - 1
               return (
                 <li key={i} className="flex gap-2.5 animate-in fade-in-0 slide-in-from-bottom-1 duration-300">
                   <StepGlyph step={step} />
                   <div className="min-w-0 space-y-0.5">
-                    <p className={cn('text-sm leading-snug', live ? 'shimmer-text font-medium' : 'text-foreground')}>
-                      {step.text}
-                    </p>
+                    <p className={cn('text-sm leading-snug', live && 'font-medium')}>{step.text}</p>
                     {step.detail ? (
                       <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">{step.detail}</p>
                     ) : null}
@@ -147,15 +137,12 @@ export function ArchitectureStudio({
                 </li>
               )
             })}
-            {building && count === 0 ? (
-              <li className="shimmer-text text-sm font-medium">Opening the analysis report…</li>
-            ) : null}
+            {building && count === 0 ? <li className="text-sm font-medium">Opening the analysis report…</li> : null}
           </ol>
         ) : null}
 
-        <p className="border-t px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-          A replay of what the design records, step by step. Rules made this design, so the same code always gets the
-          same one.
+        <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+          A replay of what the design records. Fixed rules made it, so the same code always gets the same design.
         </p>
       </aside>
     </div>

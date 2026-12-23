@@ -5,8 +5,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.core.permissions import access_to, get_project_for_user, require
-from app.models import Deployment, Project, Repository, Team, TeamMember, User
-from app.modules.projects.schemas import ProjectCreate, ProjectRead, ProjectUpdate
+from app.models import Deployment, Environment, Project, Repository, Team, TeamMember, User
+from app.modules.projects.schemas import (
+    ProjectCreate,
+    ProjectEnvironment,
+    ProjectRead,
+    ProjectUpdate,
+)
 from app.modules.teams.limits import check_limit
 
 
@@ -22,6 +27,18 @@ def _rows_per_project(
     return {row[0]: row[1] for row in rows}
 
 
+def _environments(db: Session, project_ids: Sequence[UUID]) -> dict[UUID, list[ProjectEnvironment]]:
+    found: dict[UUID, list[ProjectEnvironment]] = {}
+    rows = db.scalars(
+        select(Environment)
+        .where(Environment.project_id.in_(project_ids), Environment.archived_at.is_(None))
+        .order_by(Environment.created_at, Environment.name)
+    )
+    for row in rows:
+        found.setdefault(row.project_id, []).append(ProjectEnvironment.model_validate(row))
+    return found
+
+
 def _to_project_reads(db: Session, projects: Sequence[Project]) -> list[ProjectRead]:
     """Read models for many projects with a fixed number of queries, however long the list is."""
     if not projects:
@@ -31,6 +48,7 @@ def _to_project_reads(db: Session, projects: Sequence[Project]) -> list[ProjectR
     deployment_counts = _rows_per_project(db, Deployment.project_id, project_ids)
     teams = db.scalars(select(Team).where(Team.id.in_({p.team_id for p in projects})))
     team_names = {team.id: team.name for team in teams}
+    environments = _environments(db, project_ids)
     return [
         ProjectRead(
             id=p.id,
@@ -43,6 +61,7 @@ def _to_project_reads(db: Session, projects: Sequence[Project]) -> list[ProjectR
             updated_at=p.updated_at,
             repository_count=repo_counts.get(p.id, 0),
             deployment_count=deployment_counts.get(p.id, 0),
+            environments=environments.get(p.id, []),
         )
         for p in projects
     ]
@@ -97,7 +116,7 @@ def create_project(db: Session, team_id: UUID, user: User, data: ProjectCreate) 
         .select_from(Project)
         .where(Project.team_id == team_id, Project.status == "ACTIVE")
     )
-    check_limit(db, team_id, "max_projects", active or 0, "active project(s)")
+    check_limit(db, team_id, "max_projects", active or 0, "active project")
 
     project = Project(
         team_id=team_id,

@@ -2,19 +2,21 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Server as ServerIcon, TriangleAlert } from 'lucide-react'
 import { z } from 'zod'
 
+import { ConfirmAction } from '@/components/app/confirm-action'
+import { Disclosure } from '@/components/app/disclosure'
+import { Field } from '@/components/app/field'
 import { ErrorState } from '@/components/app/states'
 import { StatusBadge } from '@/components/app/status-badge'
+import { Time } from '@/components/app/time'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { InstallCommandSchema, ServerSchema, type InstallCommand, type Server } from '@/lib/api/schemas'
-import { formatRelative } from '@/lib/format'
 import { usePoll } from '@/lib/use-poll'
 import { CommandToRun } from './command-to-run'
 
@@ -47,11 +49,9 @@ function Facts({ server }: { server: Server }) {
 
 export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: boolean }) {
   const router = useRouter()
-  const id = useId()
   const [server, setServer] = useState(initial)
   const [command, setCommand] = useState<InstallCommand | null>(null)
   const [address, setAddress] = useState(initial.address ?? '')
-  const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const path = `/servers/${server.id}`
@@ -81,7 +81,7 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
   }
 
   return (
-    <li className="space-y-4 rounded-2xl border bg-card p-4 sm:p-5">
+    <li className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex min-w-0 items-center gap-2 font-medium">
           <ServerIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -93,7 +93,7 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
       </div>
       {server.status === 'ACTIVE' && !server.online && server.last_seen_at ? (
         <p className="text-sm">
-          Last heard of {formatRelative(server.last_seen_at)}. What runs there goes on running. On the server,{' '}
+          Last heard of <Time at={server.last_seen_at} />. What runs there goes on running. On the server,{' '}
           <code className="text-xs">systemctl status cloudpilot-agent</code> says more.
         </p>
       ) : null}
@@ -123,9 +123,8 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
       {command ? <CommandToRun made={command} /> : null}
       {failure ? <ErrorState failure={failure} /> : null}
       {canAdmin ? (
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">Change or remove</summary>
-          <div className="mt-3 space-y-4">
+        <Disclosure title="Change or remove">
+          <div className="space-y-4 pt-2">
             <form
               className="flex flex-wrap items-end gap-2"
               onSubmit={(event) => {
@@ -135,17 +134,18 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
                 )
               }}
             >
-              <div className="min-w-48 flex-1 space-y-1.5">
-                <Label htmlFor={`${id}-address`}>Public IP address</Label>
-                <Input
-                  id={`${id}-address`}
-                  className="font-mono"
-                  value={address}
-                  placeholder="The address its calls come from"
-                  onChange={(event) => setAddress(event.target.value)}
-                />
-              </div>
-              <Button type="submit" variant="outline" size="lg" disabled={busy}>
+              <Field label="Public IP address" className="min-w-48 flex-1">
+                {(control) => (
+                  <Input
+                    {...control}
+                    className="font-mono"
+                    value={address}
+                    placeholder="The address its calls come from"
+                    onChange={(event) => setAddress(event.target.value)}
+                  />
+                )}
+              </Field>
+              <Button type="submit" variant="outline" disabled={busy}>
                 Save
               </Button>
             </form>
@@ -159,30 +159,30 @@ export function ServerCard({ initial, canAdmin }: { initial: Server; canAdmin: b
               >
                 New install command
               </Button>
-              {asking ? (
-                <>
-                  <span>Its access ends now; applications go on running. Remove?</span>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void act('DELETE', path, z.unknown()).then((ok) => ok !== null && router.refresh())}
-                  >
-                    Yes
-                  </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setAsking(false)}>
-                    No
-                  </Button>
-                </>
-              ) : (
-                <Button type="button" variant="outline" size="sm" onClick={() => setAsking(true)}>
-                  Remove server
+              <ConfirmAction
+                strength="type"
+                phrase={server.name}
+                title={`Remove ${server.name}?`}
+                consequences={
+                  <p>
+                    CloudPilot loses its access at once and cannot deploy there, back up or tell you when something is wrong. What
+                    runs there goes on running.
+                  </p>
+                }
+                confirm="Remove server"
+                working="Removing…"
+                onConfirm={async () => {
+                  if ((await act('DELETE', path, z.unknown())) === null) return 'It did not work. The page says why.'
+                  router.refresh()
+                }}
+              >
+                <Button variant="outline" size="sm" disabled={busy}>
+                  Remove server…
                 </Button>
-              )}
+              </ConfirmAction>
             </div>
           </div>
-        </details>
+        </Disclosure>
       ) : null}
     </li>
   )

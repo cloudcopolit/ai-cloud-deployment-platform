@@ -409,6 +409,14 @@ func TestSomebodyLooksAtAnApplication(t *testing.T) {
 	if mine.Requests != 4 || mine.Errors != 3 || mine.Services["web"].Memory <= 0 || mine.Services["web"].Copies != 1 {
 		t.Errorf("%+v", minute)
 	}
+	// somebody stops it by hand, or it dies again and again: it should run and does not
+	if _, err := s.agent.host.docker(ctx, "stop", strings.Fields(s.containers())[0]); err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := w.look(ctx)
+	if web := stopped.Apps[testApp].Services["web"]; err != nil || web.Wanted != 1 || web.Copies != 0 {
+		t.Errorf("%+v %v", stopped, err)
+	}
 	if minute.Server.Memory <= 0 || minute.Server.Disk <= 0 {
 		t.Errorf("%+v", minute.Server)
 	}

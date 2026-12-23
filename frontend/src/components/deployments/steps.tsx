@@ -38,9 +38,9 @@ function Step({ step, now, last }: { step: DeployStep; now: number; last: boolea
   const line = stepSummary(step)
 
   return (
-    <li className="relative pl-9">
-      {!last ? <span aria-hidden className="absolute top-7 bottom-[-0.75rem] left-3 w-px bg-border" /> : null}
-      <span className="absolute top-0.5 left-0">
+    <li className="relative ps-9">
+      {!last ? <span aria-hidden className="absolute top-7 bottom-[-0.75rem] start-3 w-px bg-border" /> : null}
+      <span className="absolute start-0 top-0.5">
         <Mark status={step.status} />
       </span>
       <button
@@ -48,14 +48,14 @@ function Step({ step, now, last }: { step: DeployStep; now: number; last: boolea
         disabled={!expandable}
         aria-expanded={expandable ? open : undefined}
         onClick={() => setChoice(!open)}
-        className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md px-2 py-1 text-left enabled:hover:bg-muted/60"
+        className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-md px-2 py-1 text-start enabled:hover:bg-muted"
       >
         <SpriteIcon name={copy.icon} className="size-4 text-muted-foreground" />
         <span className="min-w-0">
           <span
             className={cn(
               'block truncate text-sm',
-              running && 'shimmer-text font-medium',
+              running && 'font-medium',
               step.status === 'FAILED' && 'font-medium text-destructive',
               (step.status === 'QUEUED' || step.status === 'SKIPPED') && 'text-muted-foreground'
             )}
@@ -65,12 +65,12 @@ function Step({ step, now, last }: { step: DeployStep; now: number; last: boolea
           </span>
           {line ? <span className="block truncate text-xs text-muted-foreground">{line}</span> : null}
         </span>
-        <span className="ml-auto shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
+        <span className="ms-auto shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
           {started && ended && step.status !== 'SKIPPED' ? formatDuration(ended - started) : ''}
         </span>
         {expandable ? (
           <ChevronRight
-            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')}
+            className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open ? 'rotate-90' : 'rtl:rotate-180')}
             aria-hidden
           />
         ) : (
@@ -82,7 +82,7 @@ function Step({ step, now, last }: { step: DeployStep; now: number; last: boolea
         <pre
           tabIndex={0}
           aria-label={`Log: ${copy.title}`}
-          className="mt-2 max-h-96 overflow-auto rounded-lg bg-black p-3 font-mono text-xs leading-relaxed text-zinc-200 ring-1 ring-white/10"
+          className="mt-2 max-h-96 overflow-auto rounded-lg border bg-muted p-3 font-mono text-xs leading-relaxed"
         >
           {log.join('\n')}
         </pre>

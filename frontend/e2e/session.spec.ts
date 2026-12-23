@@ -42,6 +42,7 @@ test('a session that ends while somebody works loses nothing of the work', async
   await page.goto('/login')
   await signInAs(page, email)
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  await page.getByRole('button', { name: 'New project' }).click()
   await field(page, 'Project name').fill('Kept while away')
 
   // the same person ends every session from another device

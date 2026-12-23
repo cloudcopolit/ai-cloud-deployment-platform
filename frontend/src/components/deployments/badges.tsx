@@ -1,8 +1,8 @@
 import { ShieldAlert } from 'lucide-react'
 
 import { StatusBadge } from '@/components/app/status-badge'
-import type { EnvironmentSize } from '@/lib/api/schemas'
-import { deploymentStatus } from '@/lib/deployments/status'
+import type { EnvironmentSize, Health } from '@/lib/api/schemas'
+import { deploymentStatus, type Tone } from '@/lib/deployments/status'
 import { cn } from '@/lib/utils'
 
 /* Production is filled, everything else is an outline: it stands out in both themes and without
@@ -32,5 +32,29 @@ export function EnvironmentBadge({ name, size }: { name: string; size: Environme
       {name}
       {size === 'production' && !/prod/i.test(name) ? <span className="font-normal">production</span> : null}
     </span>
+  )
+}
+
+const HEALTH: Record<Health['state'], { label: string; tone: Tone }> = {
+  healthy: { label: 'Healthy', tone: 'ok' },
+  failing: { label: 'Does not answer', tone: 'bad' },
+  // never green when nobody looks
+  unwatched: { label: 'Not watched', tone: 'muted' },
+  nothing_runs: { label: 'Nothing runs', tone: 'muted' }
+}
+
+export function HealthBadge({ health }: { health: Health }) {
+  return <StatusBadge {...HEALTH[health.state]} />
+}
+
+/** On top of every page that changes production. */
+export function ProductionBand() {
+  return (
+    <p className="flex items-center gap-2 rounded-lg bg-foreground px-3.5 py-2 text-sm font-semibold text-background">
+      <ShieldAlert className="size-4 shrink-0" aria-hidden />
+      <span>
+        Production. <span className="font-normal">What you change here, your customers see.</span>
+      </span>
+    </p>
   )
 }

@@ -1,5 +1,5 @@
 ---
-title: The architecture
+title: The design
 summary: Requirements, parts, ways to run it, and how to change the design.
 ---
 
@@ -13,8 +13,8 @@ The page compares what CloudPilot can deploy today: a small size at AWS, the pro
 
 ## Changing a design
 
-Use **Change this design** to add or remove parts or to say in words what you want. A changed design is a new version; the versions before stay as they were. A design with parts CloudPilot cannot deploy says so and cannot be deployed.
+Under **Change it** you add or leave out parts, or say in words what should be different. A changed design is a new version; the versions before stay as they were. A design with parts CloudPilot cannot deploy says so and cannot be deployed.
 
 ## Taking it with you
 
-The page shows the variables and commands to run the same stack yourself with OpenTofu, the open continuation of Terraform. The stack is public, so leaving CloudPilot does not mean rebuilding your infrastructure.
+**Take it with you** shows the variables and commands to run the same stack yourself with OpenTofu, the open continuation of Terraform. The stack is public, so leaving CloudPilot does not mean rebuilding your infrastructure.

@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from cloudpilot_ai.words import counted
 from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS, PRESETS, Shape, estimate, total
 from cloudpilot_ai.architecture.pricing import PriceTable
 from cloudpilot_ai.automation import MANAGED_CACHES, MANAGED_DATABASES, WEB_APP, not_automated
@@ -147,7 +148,7 @@ def eligibility(report: AnalysisReport) -> Eligibility:
     """Why this report does (not) fit the archetype. Reasons are shown to the user."""
     fit = Eligibility()
     if report.blockers:
-        fit.reasons.append(f"the analysis has {len(report.blockers)} blocker(s)")
+        fit.reasons.append(f"the analysis has {counted(len(report.blockers), 'blocker')}")
     method = report.recommendation.method if report.recommendation else None
     if method not in (None, "container", "static_site"):
         fit.reasons.append(f"the recommended deployment is {method}")
@@ -612,7 +613,7 @@ def _assumptions(fit: Eligibility, by_preset: str, env_names: list[str]) -> list
         items.append(
             Assumption(
                 statement=(
-                    f"The code reads {len(env_names)} variable(s) you set per environment, for "
+                    f"The code reads {counted(len(env_names), 'variable')} you set per environment, for "
                     f"example {', '.join(env_names[:5])}."
                 ),
                 impact=Impact.MEDIUM,

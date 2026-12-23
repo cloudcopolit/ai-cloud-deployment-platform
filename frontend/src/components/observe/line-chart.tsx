@@ -62,7 +62,7 @@ export function LineChart({
     <figure className="min-w-0 space-y-2">
       <figcaption className="flex items-baseline justify-between gap-3">
         <span className="text-sm text-muted-foreground">{title}</span>
-        <span className="text-right whitespace-nowrap">
+        <span className="text-end whitespace-nowrap">
           {pointed ? <span className="mr-2 text-xs text-muted-foreground">{formatMoment(pointed.at, hours)}</span> : null}
           <span className="font-semibold tabular-nums">{shown ? formatValue(shown.value, series.unit) : '—'}</span>
         </span>
@@ -76,7 +76,9 @@ export function LineChart({
             aria-valuemin={points[0]?.at}
             aria-valuemax={points.at(-1)?.at}
             aria-valuenow={shown?.at ?? points.at(-1)?.at}
-            aria-valuetext={shown ? `${formatValue(shown.value, series.unit)} at ${formatMoment(shown.at, hours)}` : 'nothing measured'}
+            aria-valuetext={
+              shown ? `${formatValue(shown.value, series.unit)} at ${formatMoment(shown.at, hours)}` : 'nothing measured'
+            }
             className="relative h-24 min-w-0 flex-1 touch-pan-y rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             onPointerMove={(event) => {
               const box = event.currentTarget.getBoundingClientRect()
@@ -93,7 +95,12 @@ export function LineChart({
               else if (move) step(move)
             }}
           >
-            <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden>
+            <svg
+              viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+              preserveAspectRatio="none"
+              className="absolute inset-0 size-full overflow-visible"
+              aria-hidden
+            >
               {[0, 0.5, 1].map((share) => (
                 <line
                   key={share}
@@ -126,12 +133,19 @@ export function LineChart({
               ))}
             {pointed ? (
               <>
-                <span aria-hidden className="absolute inset-y-0 w-px bg-border-strong" style={{ left: `${x(pointed.at) / 10}%` }} />
+                <span
+                  aria-hidden
+                  className="absolute inset-y-0 w-px bg-border-strong"
+                  style={{ left: `${x(pointed.at) / 10}%` }}
+                />
                 <Dot left={x(pointed.at) / 10} top={y(pointed.value)} />
               </>
             ) : null}
           </div>
-          <div aria-hidden className="flex w-12 shrink-0 flex-col justify-between text-xs text-muted-foreground tabular-nums [&>span]:leading-none">
+          <div
+            aria-hidden
+            className="flex w-12 shrink-0 flex-col justify-between text-xs text-muted-foreground tabular-nums [&>span]:leading-none"
+          >
             <span>{formatValue(highest, series.unit)}</span>
             <span>{formatValue(highest / 2, series.unit)}</span>
             <span>0</span>

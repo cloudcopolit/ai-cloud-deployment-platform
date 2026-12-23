@@ -23,6 +23,15 @@ export const TeamSchema = z.object({
 })
 export type Team = z.infer<typeof TeamSchema>
 
+/** Who did something. A name is missing when that person closed their account. */
+export const ActorSchema = z.object({
+  kind: z.enum(['person', 'token', 'rule', 'cloudpilot']),
+  name: z.string().nullable(),
+  token: z.string().nullable(),
+  you: z.boolean()
+})
+export type Actor = z.infer<typeof ActorSchema>
+
 /** The guide for customers, and passages of it that answer a question. */
 export const PageLinkSchema = z.object({ slug: z.string(), title: z.string(), summary: z.string() })
 export const GuideSectionSchema = z.object({
@@ -82,6 +91,12 @@ export const DesignReasonsSchema = z.object({
 })
 export type DesignReasons = z.infer<typeof DesignReasonsSchema>
 
+export const EnvironmentSizeSchema = z.enum(['development', 'staging', 'production'])
+export type EnvironmentSize = z.infer<typeof EnvironmentSizeSchema>
+/** An environment as other things name it. */
+export const EnvironmentNameSchema = z.object({ id: z.string(), name: z.string(), size: EnvironmentSizeSchema })
+export type EnvironmentName = z.infer<typeof EnvironmentNameSchema>
+
 export const ProjectSchema = z.object({
   id: z.string(),
   team_id: z.string(),
@@ -92,6 +107,7 @@ export const ProjectSchema = z.object({
   created_at: z.string(),
   updated_at: z.string(),
   repository_count: z.number(),
+  environments: z.array(EnvironmentNameSchema),
   /** only in the answer about one project */
   permissions: PermissionsSchema.nullable()
 })
@@ -237,10 +253,19 @@ export const ReportSchema = z.object({
   services: z.array(ServiceSchema).default([]),
   dependencies: z.array(z.object({ ecosystem: z.string(), name: z.string(), dev_only: z.boolean() })).default([]),
   config_files: z.array(z.object({ path: z.string(), kind: z.string() })).default([]),
-  data_stores: z.array(
-    z.object({ engine: z.string(), inferred_from: z.string(), confidence: z.number(), evidence: z.array(EvidenceSchema).default([]) })
-  ).default([]),
-  env_vars: z.array(z.object({ name: z.string(), required: z.boolean(), referenced_in: z.string().nullable().optional() })).default([]),
+  data_stores: z
+    .array(
+      z.object({
+        engine: z.string(),
+        inferred_from: z.string(),
+        confidence: z.number(),
+        evidence: z.array(EvidenceSchema).default([])
+      })
+    )
+    .default([]),
+  env_vars: z
+    .array(z.object({ name: z.string(), required: z.boolean(), referenced_in: z.string().nullable().optional() }))
+    .default([]),
   blockers: z.array(FindingSchema).default([]),
   warnings: z.array(FindingSchema).default([]),
   missing_info: z.array(QuestionSchema).default([]),
@@ -288,7 +313,10 @@ export const AnalysisJobSchema = z.object({
   error_code: z.string().nullable(),
   error_message: z.string().nullable(),
   warnings: z.array(z.object({ code: z.string(), message: z.string() }).passthrough()).default([]),
-  services_count: z.number().nullish().transform((v) => v ?? 0),
+  services_count: z
+    .number()
+    .nullish()
+    .transform((v) => v ?? 0),
   report: ReportSchema.nullish().transform((v) => v ?? null)
 })
 export type AnalysisJob = z.infer<typeof AnalysisJobSchema>
@@ -311,12 +339,30 @@ const UsageSchema = z
   .object({
     provider: z.string().nullish(),
     model: z.string().nullish(),
-    calls: z.number().nullish().transform((v) => v ?? 0),
-    input_tokens: z.number().nullish().transform((v) => v ?? 0),
-    output_tokens: z.number().nullish().transform((v) => v ?? 0),
-    cost_usd: z.number().nullish().transform((v) => v ?? 0),
-    latency_ms: z.number().nullish().transform((v) => v ?? 0),
-    mocked: z.boolean().nullish().transform((v) => v ?? false)
+    calls: z
+      .number()
+      .nullish()
+      .transform((v) => v ?? 0),
+    input_tokens: z
+      .number()
+      .nullish()
+      .transform((v) => v ?? 0),
+    output_tokens: z
+      .number()
+      .nullish()
+      .transform((v) => v ?? 0),
+    cost_usd: z
+      .number()
+      .nullish()
+      .transform((v) => v ?? 0),
+    latency_ms: z
+      .number()
+      .nullish()
+      .transform((v) => v ?? 0),
+    mocked: z
+      .boolean()
+      .nullish()
+      .transform((v) => v ?? false)
   })
   .passthrough()
 
@@ -470,18 +516,6 @@ export const ArchitectureEditResponseSchema = z.object({
 })
 export type ArchitectureEditResponse = z.infer<typeof ArchitectureEditResponseSchema>
 
-export const LlmProviderSchema = z.object({
-  provider: z.string(),
-  mode: z.enum(['REAL', 'MOCKED-ONLY']),
-  configured: z.boolean(),
-  reachable: z.boolean().nullable(),
-  models_listed: z.number().nullable(),
-  chosen_model: z.string().nullable(),
-  latency_ms: z.number().nullable(),
-  error: z.string().nullable()
-})
-export type LlmProvider = z.infer<typeof LlmProviderSchema>
-
 /* ── AWS accounts, environments and deployments (ADR-027..041) ── */
 
 export const AwsAccountSchema = z.object({
@@ -524,9 +558,7 @@ export const ServerSchema = z.object({
   public: z.boolean(),
   facts: ServerFactsSchema.nullable(),
   problems: z.array(z.string()),
-  environments: z.array(
-    z.object({ id: z.string(), name: z.string(), project_id: z.string(), project_name: z.string() })
-  )
+  environments: z.array(z.object({ id: z.string(), name: z.string(), project_id: z.string(), project_name: z.string() }))
 })
 export type Server = z.infer<typeof ServerSchema>
 export const InstallCommandSchema = z.object({
@@ -552,9 +584,6 @@ export const OnboardingSchema = z.object({
 export type Onboarding = z.infer<typeof OnboardingSchema>
 
 export const EgressIpSchema = z.object({ ip: z.string(), cidr: z.string(), source: z.string() })
-
-export const EnvironmentSizeSchema = z.enum(['development', 'staging', 'production'])
-export type EnvironmentSize = z.infer<typeof EnvironmentSizeSchema>
 
 /** How big one copy of a service is, and how many copies run. */
 export const ServiceSizeSchema = z.object({
@@ -582,7 +611,16 @@ export const EnvironmentSettingsSchema = ServiceSizeSchema.extend({
     final_snapshot: z.boolean(),
     require_tls: z.boolean()
   }),
-  cache: z.object({ node_type: z.string(), standby: z.boolean() })
+  cache: z.object({ node_type: z.string(), standby: z.boolean() }),
+  alerts: z.object({
+    /** opened from outside once a minute */
+    site: z.boolean(),
+    /** processor, memory, storage and errors */
+    resources: z.boolean(),
+    cpu_percent: z.number(),
+    memory_percent: z.number(),
+    errors_percent: z.number()
+  })
 })
 export type EnvironmentSettings = z.infer<typeof EnvironmentSettingsSchema>
 
@@ -607,7 +645,8 @@ export const EnvironmentSchema = z.object({
   url: z.string().nullable(),
   live_deployment_id: z.string().nullable(),
   latest_deployment_id: z.string().nullable(),
-  latest_deployment_status: z.string().nullable()
+  latest_deployment_status: z.string().nullable(),
+  open_alerts: z.number()
 })
 export type Environment = z.infer<typeof EnvironmentSchema>
 
@@ -676,7 +715,7 @@ export type DeployStep = z.infer<typeof DeployStepSchema>
 export const ApprovalSchema = z.object({
   id: z.string(),
   status: z.string(),
-  approved_by: z.string().nullable(),
+  by: ActorSchema.nullable(),
   reason: z.string().nullable(),
   decided_at: z.string().nullable(),
   plan_hash: z.string().nullable(),
@@ -690,7 +729,7 @@ export const PolicyCheckSchema = z.object({ id: z.string(), passed: z.boolean(),
 export const DeploymentSummarySchema = z.object({
   id: z.string(),
   project_id: z.string(),
-  environment: z.object({ id: z.string(), name: z.string(), size: EnvironmentSizeSchema }),
+  environment: EnvironmentNameSchema,
   status: z.string(),
   /** nothing moves until a person acts */
   terminal: z.boolean(),
@@ -698,7 +737,7 @@ export const DeploymentSummarySchema = z.object({
   commit_sha: z.string(),
   created_at: z.string(),
   completed_at: z.string().nullable(),
-  created_by: z.string().nullable(),
+  requested_by: ActorSchema,
   monthly_cost_usd: z.number().nullable(),
   error_code: z.string().nullable(),
   error_message: z.string().nullable()
@@ -715,6 +754,32 @@ export const DeployedServiceSchema = ServiceSizeSchema.extend({
   release_command: z.string().nullable()
 })
 export type DeployedService = z.infer<typeof DeployedServiceSchema>
+
+/** What a plan does to each resource. */
+export const PlanSummarySchema = z.object({
+  add: z.number(),
+  change: z.number(),
+  /** older plans counted a replacement as one removed and one new */
+  replace: z.number().default(0),
+  destroy: z.number(),
+  resources: z
+    .array(
+      z.object({
+        address: z.string(),
+        type: z.string(),
+        action: z.string(),
+        exposed: z.boolean().default(false),
+        /** names of the settings that force a replacement, never their values */
+        because: z.array(z.string()).default([])
+      })
+    )
+    .default([]),
+  tofu_version: z.string().nullable().optional()
+})
+export type PlanSummary = z.infer<typeof PlanSummarySchema>
+
+/** second_person: the reader asked for it, and this environment wants somebody else to decide */
+export const YourDecisionSchema = z.enum(['allowed', 'second_person', 'not_allowed'])
 
 export const DeploymentSchema = DeploymentSummarySchema.extend({
   repository_id: z.string(),
@@ -745,15 +810,9 @@ export const DeploymentSchema = DeploymentSummarySchema.extend({
   domain: z.string().nullable(),
   monthly_budget_usd: z.number().nullable(),
   plan_hash: z.string().nullable(),
-  plan_summary: z
-    .object({
-      add: z.number(),
-      change: z.number(),
-      destroy: z.number(),
-      resources: z.array(z.object({ address: z.string(), type: z.string(), action: z.string() })).default([]),
-      tofu_version: z.string().nullable().optional()
-    })
-    .nullable(),
+  plan_summary: PlanSummarySchema.nullable(),
+  /** while the plan waits */
+  your_decision: YourDecisionSchema.nullable(),
   cost_estimate: z
     .object({
       monthly_total: z.number(),
@@ -799,13 +858,107 @@ export const AuditEntrySchema = z.object({
   id: z.string(),
   created_at: z.string(),
   action: z.string(),
-  actor_user_id: z.string().nullable(),
+  actor: ActorSchema.nullable(),
   plan_hash: z.string().nullable(),
   ip: z.string().nullable(),
   details: z.record(z.string(), z.unknown()).default({}),
   entry_hash: z.string()
 })
 export type AuditEntry = z.infer<typeof AuditEntrySchema>
+
+// ───────────── the first page
+export const HealthSchema = z.object({
+  /** unwatched: the check from outside is off, so nobody knows */
+  state: z.enum(['healthy', 'failing', 'unwatched', 'nothing_runs']),
+  since: z.string().nullable(),
+  checked_at: z.string().nullable(),
+  result: z.string().nullable()
+})
+export type Health = z.infer<typeof HealthSchema>
+
+export const EnvironmentOverviewSchema = z.object({
+  environment: EnvironmentNameSchema,
+  team_id: z.string(),
+  project_id: z.string(),
+  project_name: z.string(),
+  on: z.enum(['aws', 'server']).nullable(),
+  url: z.string().nullable(),
+  health: HealthSchema,
+  release: z.object({ deployment_id: z.string(), commit_sha: z.string(), at: z.string(), by: ActorSchema }).nullable(),
+  monthly_usd: z.number().nullable(),
+  open_alerts: z.number(),
+  open_deployment_id: z.string().nullable(),
+  open_deployment_status: z.string().nullable()
+})
+export type EnvironmentOverview = z.infer<typeof EnvironmentOverviewSchema>
+
+export const WaitingPlanSchema = DeploymentSummarySchema.extend({
+  project_name: z.string(),
+  access: z.enum(['private', 'public']),
+  plan_summary: PlanSummarySchema.nullable(),
+  monthly_change: z.number().nullable(),
+  your_decision: YourDecisionSchema
+})
+export type WaitingPlan = z.infer<typeof WaitingPlanSchema>
+
+export const AttentionSchema = z.object({
+  kind: z.enum(['alert', 'failed', 'silent']),
+  environment: EnvironmentNameSchema,
+  project_id: z.string(),
+  project_name: z.string(),
+  text: z.string(),
+  since: z.string(),
+  deployment_id: z.string().nullable()
+})
+export type Attention = z.infer<typeof AttentionSchema>
+export const RecentDeploymentSchema = DeploymentSummarySchema.extend({ project_name: z.string() })
+export type RecentDeployment = z.infer<typeof RecentDeploymentSchema>
+
+export const OverviewSchema = z.object({
+  waiting: z.array(WaitingPlanSchema),
+  attention: z.array(AttentionSchema),
+  environments: z.array(EnvironmentOverviewSchema),
+  recent: z.array(RecentDeploymentSchema)
+})
+export type Overview = z.infer<typeof OverviewSchema>
+
+// ───────────── alerts, and who is told
+export const AlertSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  subject: z.string(),
+  status: z.enum(['OPEN', 'CLOSED']),
+  message: z.string(),
+  opened_at: z.string(),
+  closed_at: z.string().nullable()
+})
+export type Alert = z.infer<typeof AlertSchema>
+export const AlertsSchema = z.object({
+  open: z.array(AlertSchema),
+  past: z.array(AlertSchema),
+  site: z.object({ checked_at: z.string().nullable(), result: z.string().nullable() }).nullable(),
+  waits_for_deployment: z.boolean()
+})
+export type Alerts = z.infer<typeof AlertsSchema>
+
+export const CHANNEL_KINDS = ['EMAIL', 'SLACK', 'WEBHOOK'] as const
+export const TOPICS = ['alerts', 'approvals', 'failures', 'releases'] as const
+export type Topic = (typeof TOPICS)[number]
+export const ChannelSchema = z.object({
+  id: z.string(),
+  kind: z.enum(CHANNEL_KINDS),
+  name: z.string(),
+  user_id: z.string().nullable(),
+  project_id: z.string().nullable(),
+  topics: z.array(z.enum(TOPICS)),
+  last_sent_at: z.string().nullable(),
+  last_error: z.string().nullable()
+})
+export type Channel = z.infer<typeof ChannelSchema>
+export const ChannelCreatedSchema = ChannelSchema.extend({ signing_key: z.string().nullable() })
+export const ChannelsSchema = z.object({ channels: z.array(ChannelSchema), available: z.array(z.enum(CHANNEL_KINDS)) })
+export type Channels = z.infer<typeof ChannelsSchema>
+export const SlackStartSchema = z.object({ url: z.string() })
 
 // ───────────── delivery: new code that goes to an environment ─────────────
 export const DELIVERY_APPROVALS = ['always', 'new_versions', 'within_rules'] as const
@@ -910,7 +1063,11 @@ export const TeamAuditEntrySchema = z.object({
   id: z.string(),
   created_at: z.string(),
   action: z.string(),
+  /** null: CloudPilot itself */
+  actor_user_id: z.string().nullable(),
   actor_name: z.string().nullable(),
+  /** the name of the token that did it for that person */
+  actor_token: z.string().nullable(),
   target_type: z.string(),
   target_id: z.string().nullable(),
   target_name: z.string().nullable(),

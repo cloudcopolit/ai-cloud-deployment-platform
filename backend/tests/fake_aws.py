@@ -75,7 +75,7 @@ class FakeAWS:
         self.rollout = "COMPLETED"
         self.enforce_external_id = True
         self.bucket_ok = True
-        self.onboarding_version = "2"
+        self.onboarding_version = "3"
         self.fail: dict[str, str] = {}  # action -> error code
         self.unhealthy: set[str] = set()  # services whose new version never works
         self.services: dict[str, dict[str, Any]] = {}  # ECS

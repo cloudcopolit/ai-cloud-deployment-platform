@@ -7,7 +7,7 @@ import { ConfirmAction } from '@/components/app/confirm-action'
 import { CopyButton } from '@/components/app/copy-button'
 import { CheckboxField } from '@/components/app/field'
 import { MoneyChange } from '@/components/app/money'
-import { Person, type Actor } from '@/components/app/person'
+import { Person } from '@/components/app/person'
 import { Time } from '@/components/app/time'
 import { ChangeCounts } from '@/components/deployments/plan-changes'
 import { Button } from '@/components/ui/button'
@@ -27,13 +27,13 @@ function Row({ label, children, ...rest }: { label: string; children: React.Reac
 }
 
 /** Who decided, when and in which words. Stands where the buttons stood. */
-function Decided({ approval, by }: { approval: NonNullable<Deployment['approval']>; by: Actor | null }) {
+function Decided({ approval }: { approval: NonNullable<Deployment['approval']> }) {
   const approved = approval.status === 'APPROVED'
   return (
     <div className="space-y-3">
       <dl className="space-y-2">
-        <Row label="By" data-needs-api>
-          <Person actor={by} />
+        <Row label="By">
+          <Person actor={approval.by} />
         </Row>
         <Row label="On">
           <Time at={approval.decided_at} show="exact" />
@@ -61,15 +61,11 @@ function Decided({ approval, by }: { approval: NonNullable<Deployment['approval'
 export function DecisionPanel({
   deployment: d,
   changes,
-  requestedBy,
-  decidedBy,
   decide,
   start
 }: {
   deployment: Deployment
   changes: Changes
-  requestedBy: Actor | null
-  decidedBy: Actor | null
   decide: Decide
   start: () => Promise<string | void>
 }) {
@@ -83,8 +79,8 @@ export function DecisionPanel({
   const production = d.environment.size === 'production'
   const approval = d.approval?.plan_hash === d.plan_hash ? d.approval : null
   const decided = approval?.status === 'APPROVED' || approval?.status === 'REJECTED' ? approval : null
-  const waits = d.steps.find((step) => step.step_type === 'APPROVAL')?.output_data?.needs_a_person
-  const own = requestedBy?.kind === 'person' && Boolean(requestedBy.you) && typeof waits === 'string'
+  // why a standing approval did not count this time
+  const why = d.steps.find((step) => step.step_type === 'APPROVAL')?.output_data?.needs_a_person
 
   async function run(name: string, work: () => Promise<string | void>) {
     setBusy(name)
@@ -105,9 +101,14 @@ export function DecisionPanel({
         <h2 id={title} className="flex items-center gap-2 text-base font-semibold">
           {decided?.status === 'APPROVED' ? <CheckCircle2 className="size-5 text-success" aria-hidden /> : null}
           {decided?.status === 'REJECTED' ? <OctagonX className="size-5 text-destructive" aria-hidden /> : null}
-          {decided ? (decided.status === 'APPROVED' ? 'This plan is approved' : 'This plan was rejected') : `Release to ${d.environment.name}?`}
+          {decided
+            ? decided.status === 'APPROVED'
+              ? 'This plan is approved'
+              : 'This plan was rejected'
+            : `Release to ${d.environment.name}?`}
         </h2>
         <ChangeCounts counts={counts} />
+        {typeof why === 'string' && !decided ? <p className="text-sm">{why}</p> : null}
         <dl className="space-y-2">
           {changes.exposed.length ? <Row label="Open to the internet">{changes.exposed.length}</Row> : null}
           {d.cost_estimate ? (
@@ -115,34 +116,34 @@ export function DecisionPanel({
               <MoneyChange usd={d.cost_estimate.monthly_change} />
             </Row>
           ) : null}
-          <Row label="Requested by" data-needs-api>
-            <Person actor={requestedBy} />
+          <Row label="Requested by">
+            <Person actor={d.requested_by} />
           </Row>
           <Row label="Plan">
             <span className="inline-flex items-center gap-1">
               <code dir="ltr" className="font-mono text-xs">
                 {d.plan_hash?.slice(0, 12)}
               </code>
-              <CopyButton text={d.plan_hash ?? ''} what="the plan's full fingerprint" />
+              <CopyButton text={d.plan_hash ?? ''} what="the full fingerprint of the plan" />
             </span>
           </Row>
         </dl>
 
         {decided ? (
           <div className="space-y-4 border-t pt-4">
-            <Decided approval={decided} by={decidedBy} />
+            <Decided approval={decided} />
             {decided.status === 'APPROVED' && may(d, 'deploy') ? (
               <Button className="w-full" size="lg" disabled={busy !== ''} onClick={() => void run('start', start)}>
                 {busy ? 'Starting…' : `Deploy to ${d.environment.name}`}
               </Button>
             ) : null}
           </div>
-        ) : own ? (
+        ) : d.your_decision === 'second_person' ? (
           <p className="flex gap-2 border-t pt-4 text-sm">
             <LockKeyhole className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            {String(waits)}
+            You asked for this release, and {d.environment.name} needs two people. Somebody else has to approve it.
           </p>
-        ) : !may(d, 'approve') ? (
+        ) : d.your_decision !== 'allowed' ? (
           <p className="flex gap-2 border-t pt-4 text-sm">
             <LockKeyhole className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             Your role does not approve plans. An approver, admin or owner of the team can.
@@ -158,7 +159,11 @@ export function DecisionPanel({
               I read the changes, the price and the rules.
             </CheckboxField>
             <div className="grid grid-cols-[1fr_auto] gap-2">
-              <Button size="lg" disabled={!read || (deletesData.length > 0 && !loss) || busy !== ''} onClick={() => void run('approve', () => decide('APPROVED', null))}>
+              <Button
+                size="lg"
+                disabled={!read || (deletesData.length > 0 && !loss) || busy !== ''}
+                onClick={() => void run('approve', () => decide('APPROVED', null))}
+              >
                 {busy ? 'Approving…' : production ? 'Approve for production' : 'Approve'}
               </Button>
               <ConfirmAction

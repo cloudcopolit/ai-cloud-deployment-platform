@@ -29,7 +29,7 @@ Database migrations run once with the new image before the new release starts. I
 
 ## Go back
 
-**Go back** brings an earlier release with its image and its values. The database keeps its data and its structure, so go back before a migration removed something the old code needs, or restore a backup.
+**Go back…** on the page of an environment brings an earlier release with its image and its values. The database keeps its data and its structure, so go back before a migration removed something the old code needs, or restore a backup.
 
 ## Cancel
 

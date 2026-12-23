@@ -61,7 +61,7 @@ def invite(
         raise Forbidden("Only an owner can invite an owner.")
     limit_team(db, team_id, "invitations")
     waiting = db.scalars(_open(team_id)).all()
-    check_limit(db, team_id, "max_team_members", _seats(db, team_id) + len(waiting), "member(s)")
+    check_limit(db, team_id, "max_team_members", _seats(db, team_id) + len(waiting), "member")
     if any((w.email, w.github_login) == (data.email, data.github_login) for w in waiting):
         raise Conflict("This person already has an open invitation. Withdraw it first.")
     if data.email and db.scalar(
@@ -162,7 +162,7 @@ def accept(db: Session, key: str, user: User, request: Request | None = None) ->
             "person, or ask for an invitation of your own."
         )
     if db.get(TeamMember, (row.team_id, user.id)) is None:
-        check_limit(db, row.team_id, "max_team_members", _seats(db, row.team_id), "member(s)")
+        check_limit(db, row.team_id, "max_team_members", _seats(db, row.team_id), "member")
         db.add(TeamMember(team_id=row.team_id, user_id=user.id, role=row.role))
         audit.record(
             db,

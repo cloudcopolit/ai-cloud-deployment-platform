@@ -1,15 +1,21 @@
 'use client'
 
-import { Check, X } from 'lucide-react'
+import { Check, DraftingCompass, Rocket, ScanSearch, Workflow, X, type LucideIcon } from 'lucide-react'
 
-import { CapabilityBadge } from '@/components/app/states'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import type { AgentProfile } from '@/lib/agents'
+import type { AgentKey, AgentProfile } from '@/lib/agents'
 import { cn } from '@/lib/utils'
 
-const SIZES = { sm: 'size-8 rounded-lg', md: 'size-10 rounded-xl', lg: 'size-14 rounded-2xl' } as const
+const SIZES = { sm: 'size-8 [&_svg]:size-4', md: 'size-10 [&_svg]:size-5' } as const
 
-/** The agent's gradient avatar; a soft pulse while it is working. Decorative on its own. */
+const ICONS: Record<AgentKey, LucideIcon> = {
+  ORCHESTRATOR: Workflow,
+  ANALYSIS: ScanSearch,
+  ARCHITECTURE: DraftingCompass,
+  DEPLOYMENT: Rocket
+}
+
+/** The sign of an agent. While it works, its frame is blue; the word beside it says the same. */
 export function AgentPortrait({
   agent,
   size = 'md',
@@ -21,30 +27,31 @@ export function AgentPortrait({
   working?: boolean
   className?: string
 }) {
+  const Icon = ICONS[agent.key]
   return (
-    <span className={cn('relative inline-flex shrink-0', className)}>
-      {working ? (
-        <span aria-hidden className={cn('absolute inset-0 animate-ping bg-brand-teal/40', SIZES[size])} />
-      ) : null}
-      {/* eslint-disable-next-line @next/next/no-img-element -- tiny static SVG, no optimization needed */}
-      <img src={agent.avatar} alt="" className={cn('relative shadow-sm', SIZES[size])} />
+    <span
+      aria-hidden
+      className={cn(
+        'grid shrink-0 place-items-center rounded-lg border bg-secondary text-foreground',
+        working && 'border-info text-info',
+        SIZES[size],
+        className
+      )}
+    >
+      <Icon strokeWidth={1.75} />
     </span>
   )
 }
 
-/** What an agent does and never does, with its honesty label. */
+/** What an agent does and never does. */
 export function AgentCard({ agent, children }: { agent: AgentProfile; children?: React.ReactNode }) {
   return (
     <div className="space-y-3 text-sm">
       <div className="flex items-start gap-3">
-        <AgentPortrait agent={agent} size="lg" />
-        <div className="min-w-0 space-y-1">
-          <p className="font-display text-base font-semibold leading-tight">{agent.name}</p>
+        <AgentPortrait agent={agent} />
+        <div className="min-w-0">
+          <p className="text-base leading-snug font-semibold">{agent.name}</p>
           <p className="text-muted-foreground">{agent.tagline}</p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <CapabilityBadge level={agent.level} />
-            <span className="text-xs text-muted-foreground">{agent.isAi ? 'AI agent' : 'Deterministic, no AI'}</span>
-          </div>
         </div>
       </div>
       <ul className="space-y-1">
@@ -64,7 +71,7 @@ export function AgentCard({ agent, children }: { agent: AgentProfile; children?:
           </li>
         ))}
       </ul>
-      <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">{agent.levelNote}</p>
+      <p className="text-xs text-muted-foreground">{agent.how}</p>
       {children}
     </div>
   )
@@ -94,16 +101,14 @@ export function AgentAvatar({
     <Popover>
       <PopoverTrigger
         className={cn(
-          'group inline-flex items-center gap-2.5 rounded-xl text-left outline-offset-4',
-          showName && 'pr-1',
+          'group inline-flex items-center gap-2.5 rounded-xl text-start outline-offset-4',
+          showName && 'pe-1',
           className
         )}
         aria-label={`About the ${agent.name}`}
       >
-        <AgentPortrait agent={agent} size={size} working={working} className="transition-transform group-hover:scale-105" />
-        {showName ? (
-          <span className="font-medium underline-offset-4 group-hover:underline">{agent.name}</span>
-        ) : null}
+        <AgentPortrait agent={agent} size={size} working={working} />
+        {showName ? <span className="font-medium underline-offset-4 group-hover:underline">{agent.name}</span> : null}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[22rem]">
         <AgentCard agent={agent}>{details}</AgentCard>

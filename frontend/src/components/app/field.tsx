@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { CircleAlert } from 'lucide-react'
 
+import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
 type Control = { id: string; 'aria-describedby': string | undefined; 'aria-invalid': true | undefined }
@@ -52,5 +53,59 @@ export function CheckboxField({ children, className, ...props }: React.Component
       <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" {...props} />
       <span>{children}</span>
     </label>
+  )
+}
+
+export function NumberField({
+  value,
+  onChange,
+  label,
+  hint,
+  ...limits
+}: {
+  label: string
+  hint?: string
+  value: number
+  min: number
+  max: number
+  disabled?: boolean
+  onChange: (value: number) => void
+}) {
+  return (
+    <Field label={label} hint={hint}>
+      {(control) => (
+        <Input
+          {...control}
+          type="number"
+          inputMode="numeric"
+          required
+          value={Number.isNaN(value) ? '' : value}
+          onChange={(event) => onChange(event.target.valueAsNumber)}
+          {...limits}
+        />
+      )}
+    </Field>
+  )
+}
+
+/** Something that can be turned on, with what it means under it. */
+export function Option({
+  title,
+  text,
+  checked,
+  disabled,
+  onChange
+}: {
+  title: string
+  text: React.ReactNode
+  checked: boolean
+  disabled?: boolean
+  onChange: (value: boolean) => void
+}) {
+  return (
+    <CheckboxField checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)}>
+      {title}
+      <span className="block text-xs text-muted-foreground">{text}</span>
+    </CheckboxField>
   )
 }

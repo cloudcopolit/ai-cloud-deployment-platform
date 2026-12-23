@@ -55,29 +55,36 @@ function What({ change }: { change: Change }) {
 }
 
 /** Each loss gets its own paragraph: what, what it does to people, and why. */
-export function DangerousChanges({ changes, because }: { changes: Change[]; because?: Record<string, string[]> }) {
+export function DangerousChanges({ changes }: { changes: Change[] }) {
   return (
     <ul className="divide-y overflow-hidden rounded-xl border">
       {changes.map((change) => {
         const impact = change.loss && change.loss.impact !== 'routine' ? IMPACT[change.loss.impact] : null
-        const reasons = because?.[change.address]
         return (
           <li
             key={change.address}
-            className={cn('grid gap-x-4 gap-y-2 border-s-4 p-4 sm:grid-cols-[6.5rem_minmax(0,1fr)_auto]', change.loss?.impact === 'data' ? 'border-s-destructive' : 'border-s-warning')}
+            className={cn(
+              'grid gap-x-4 gap-y-2 border-s-4 p-4 sm:grid-cols-[6.5rem_minmax(0,1fr)_auto]',
+              change.loss?.impact === 'data' ? 'border-s-destructive' : 'border-s-warning'
+            )}
           >
             <Sign action={change.action} />
             <div className="min-w-0 space-y-2">
               <What change={change} />
               <p className="max-w-prose text-base">{change.loss?.text}</p>
-              {reasons ? (
-                <p data-needs-api className="text-sm text-muted-foreground">
-                  Because this setting changes: <code className="font-mono text-foreground">{reasons.join(', ')}</code>
+              {change.because.length ? (
+                <p className="text-sm text-muted-foreground">
+                  Because this setting changes: <code className="font-mono text-foreground">{change.because.join(', ')}</code>
                 </p>
               ) : null}
             </div>
             {impact ? (
-              <span className={cn('h-fit w-fit rounded-sm border px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap max-sm:row-start-1', impact.className)}>
+              <span
+                className={cn(
+                  'h-fit w-fit rounded-sm border px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap max-sm:row-start-1',
+                  impact.className
+                )}
+              >
                 {impact.label}
               </span>
             ) : null}
@@ -122,7 +129,12 @@ export function ChangeCounts({ counts, className }: { counts: Counts; className?
     <ul className={cn('grid grid-cols-4 divide-x rounded-lg border text-center', className)}>
       {rows.map(([action, count]) => (
         <li key={action} className="px-1 py-2">
-          <span className={cn('block text-lg leading-tight font-semibold tabular-nums', count ? ACTION[action].className : 'text-muted-foreground')}>
+          <span
+            className={cn(
+              'block text-lg leading-tight font-semibold tabular-nums',
+              count ? ACTION[action].className : 'text-muted-foreground'
+            )}
+          >
             {count}
           </span>
           <span className="block text-xs text-muted-foreground">{ACTION[action].word}</span>

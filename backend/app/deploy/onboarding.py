@@ -20,7 +20,8 @@ from textwrap import indent
 from typing import Any
 from urllib.parse import quote, urlencode
 
-VERSION = 2
+VERSION = 3
+ALARMS_SINCE = 3  # the version that lets deployments make topics for alarms
 # Roles of the applications live here; deployments create, change and delete them.
 APP_ROLE_PATH = "/cloudpilot/"
 # The onboarding stack's own roles live elsewhere, so the deploy role can never touch its own trust
@@ -158,6 +159,7 @@ def _deploy_permissions() -> list[dict[str, Any]]:
                 "logs:*",
                 "tag:GetResources",
                 "cloudwatch:*Alarm*",
+                "cloudwatch:*Tag*",
                 "cloudwatch:GetMetricData",
             ],
             condition=_IN_REGION,
@@ -172,10 +174,13 @@ def _deploy_permissions() -> list[dict[str, Any]]:
                 "cloudfront:*Tag*",
                 "acm:*Certificate",
                 "cloudwatch:GetMetricData",
+                "cloudwatch:*Alarm*",
+                "cloudwatch:*Tag*",
                 "tag:GetResources",
             ],
             condition=_GLOBAL,
         ),
+        _allow("AlarmTopics", "sns:*", _sub("arn:aws:sns:*:${AWS::AccountId}:cp-*")),
         _allow(
             "Secrets",
             "secretsmanager:*",

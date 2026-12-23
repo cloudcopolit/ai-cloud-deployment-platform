@@ -10,6 +10,7 @@ export const GUIDE_PAGES = [
   'deploying',
   'delivery',
   'watching',
+  'alerts',
   'domains',
   'team',
   'cli',

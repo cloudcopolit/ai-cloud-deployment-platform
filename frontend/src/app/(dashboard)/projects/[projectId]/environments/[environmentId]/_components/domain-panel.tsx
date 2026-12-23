@@ -1,14 +1,17 @@
 'use client'
 
-import { useCallback, useId, useState } from 'react'
-import { Check, Copy, Loader2 } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { z } from 'zod'
 
+import { ConfirmAction } from '@/components/app/confirm-action'
+import { CopyButton } from '@/components/app/copy-button'
+import { DataTable } from '@/components/app/data-table'
+import { Field } from '@/components/app/field'
 import { ErrorState, Notice } from '@/components/app/states'
 import { Panel } from '@/components/deployments/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { DomainSchema, type Domain } from '@/lib/api/schemas'
@@ -19,56 +22,32 @@ const PURPOSE = {
   traffic: 'Sends visitors to the application'
 } as const
 
-function CopyButton({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      aria-label={copied ? 'Copied' : `Copy ${label}`}
-      onClick={() => {
-        void navigator.clipboard?.writeText(value)
-        setCopied(true)
-        setTimeout(() => setCopied(false), 1500)
-      }}
-    >
-      {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-    </Button>
-  )
-}
-
 function Records({ domain }: { domain: Domain }) {
+  const text = (value: string, what: string) => (
+    <span className="flex items-start gap-1">
+      <code dir="ltr" className="font-mono text-xs break-all">
+        {value}
+      </code>
+      <CopyButton text={value} what={what} />
+    </span>
+  )
   return (
-    <div className="overflow-x-auto rounded-xl border">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">DNS records to add at your DNS provider</caption>
-        <thead className="bg-muted/50 text-xs text-muted-foreground">
-          <tr>
-            {['Type', 'Name', 'Value', 'What it does'].map((heading) => (
-              <th key={heading} scope="col" className="px-3 py-2 font-medium">
-                {heading}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {domain.records.map((r) => (
-            <tr key={r.purpose}>
-              <td className="px-3 py-2 font-mono text-xs">{r.type}</td>
-              {[r.name, r.value].map((value) => (
-                <td key={value} className="px-3 py-2 font-mono text-xs">
-                  <span className="flex items-center gap-1 break-all">
-                    {value} <CopyButton label={value} value={value} />
-                  </span>
-                </td>
-              ))}
-              <td className="px-3 py-2 text-xs text-muted-foreground">{PURPOSE[r.purpose]}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      caption="DNS records to add at your DNS provider"
+      rows={domain.records}
+      rowKey={(record) => record.purpose}
+      empty={null}
+      columns={[
+        { id: 'type', header: 'Type', lead: true, cell: (record) => <span className="font-medium">{record.type}</span> },
+        { id: 'name', header: 'Name', cell: (record) => text(record.name, 'the name') },
+        { id: 'value', header: 'Value', cell: (record) => text(record.value, 'the value') },
+        {
+          id: 'what',
+          header: 'What it does',
+          cell: (record) => <span className="text-muted-foreground">{PURPOSE[record.purpose]}</span>
+        }
+      ]}
+    />
   )
 }
 
@@ -83,7 +62,6 @@ export function DomainPanel({
   initial: Domain | null
   canAdmin: boolean
 }) {
-  const id = useId()
   const path = `/environments/${environmentId}/domain`
   const [domain, setDomain] = useState(initial)
   const [name, setName] = useState('')
@@ -112,12 +90,9 @@ export function DomainPanel({
   }
 
   async function remove() {
-    setBusy(true)
-    setFailure(null)
     const result = await apiFetch(path, z.unknown(), { method: 'DELETE' })
-    setBusy(false)
-    if (result.ok) setDomain(null)
-    else setFailure(result)
+    if (!result.ok) return result.message
+    setDomain(null)
   }
 
   if (!domain) {
@@ -132,18 +107,19 @@ export function DomainPanel({
       >
         {canAdmin ? (
           <form onSubmit={(event) => void add(event)} className="flex flex-wrap items-end gap-2">
-            <div className="min-w-64 flex-1 space-y-1.5">
-              <Label htmlFor={id}>Domain</Label>
-              <Input
-                id={id}
-                required
-                placeholder="app.example.com"
-                autoCapitalize="none"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </div>
-            <Button type="submit" size="lg" disabled={busy}>
+            <Field label="Domain" className="min-w-64 flex-1">
+              {(control) => (
+                <Input
+                  {...control}
+                  required
+                  placeholder="app.example.com"
+                  autoCapitalize="none"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              )}
+            </Field>
+            <Button type="submit" disabled={busy}>
               {busy ? 'Adding…' : 'Add domain'}
             </Button>
           </form>
@@ -161,9 +137,21 @@ export function DomainPanel({
       title={domain.name}
       actions={
         canAdmin ? (
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void remove()}>
-            Remove domain
-          </Button>
+          <ConfirmAction
+            strength="ask"
+            title={`Remove ${domain.name}?`}
+            consequences={
+              <p>
+                Visitors who use this name see an error after the next deployment. The environment keeps its own address, and you
+                can add the domain again.
+              </p>
+            }
+            confirm="Remove domain"
+            working="Removing…"
+            onConfirm={remove}
+          >
+            <Button variant="outline">Remove domain…</Button>
+          </ConfirmAction>
         ) : null
       }
     >

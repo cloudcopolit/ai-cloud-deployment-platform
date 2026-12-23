@@ -533,6 +533,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/channels/{channel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Channel */
+        delete: operations["remove_channel_channels__channel_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Channel */
+        patch: operations["change_channel_channels__channel_id__patch"];
+        trace?: never;
+    };
+    "/channels/{channel_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Channel
+         * @description Sends a message a moment later. How it went is in the list of channels.
+         */
+        post: operations["test_channel_channels__channel_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/deliveries/{delivery_id}": {
         parameters: {
             query?: never;
@@ -681,6 +719,23 @@ export interface paths {
          * @description Partial change of the settings. It reaches AWS with the next approved deployment.
          */
         patch: operations["update_environment_environments__environment_id__patch"];
+        trace?: never;
+    };
+    "/environments/{environment_id}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Alerts */
+        get: operations["list_alerts_environments__environment_id__alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/environments/{environment_id}/deliveries": {
@@ -991,27 +1046,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/llm/providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Llm Providers
-         * @description Which language-model providers are REAL or MOCKED-ONLY, whether they answer, and the
-         *     model the selection policy picks. Never includes keys. Cached for 10 minutes.
-         */
-        get: operations["get_llm_providers_llm_providers_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/meta": {
         parameters: {
             query?: never;
@@ -1041,6 +1075,26 @@ export interface paths {
         };
         /** Get Egress Ip */
         get: operations["get_egress_ip_network_egress_ip_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Overview
+         * @description What waits for a decision, what needs a look, and how every environment is doing.
+         */
+        get: operations["get_overview_overview_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1505,6 +1559,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Channels */
+        get: operations["list_channels_teams__team_id__channels_get"];
+        put?: never;
+        /** Add Channel */
+        post: operations["add_channel_teams__team_id__channels_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/exceptions": {
         parameters: {
             query?: never;
@@ -1658,6 +1730,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/slack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Slack */
+        post: operations["start_slack_teams__team_id__slack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/tokens": {
         parameters: {
             query?: never;
@@ -1691,6 +1780,26 @@ export interface paths {
         post?: never;
         /** Revoke Api Token */
         delete: operations["revoke_api_token_teams__team_id__tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/aws-alarms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take Alarm
+         * @description Amazon SNS brings alarms of customers' accounts. Its signature is what lets it in.
+         */
+        post: operations["take_alarm_webhooks_aws_alarms_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1882,6 +1991,76 @@ export interface components {
             /** Task Type */
             task_type: string;
         };
+        /** AlertRead */
+        AlertRead: {
+            /** Closed At */
+            closed_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "SITE_DOWN" | "NOT_RUNNING" | "CPU_HIGH" | "MEMORY_HIGH" | "ERRORS_HIGH" | "STORAGE_LOW" | "SERVER_SILENT";
+            /** Message */
+            message: string;
+            /**
+             * Opened At
+             * Format: date-time
+             */
+            opened_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OPEN" | "CLOSED";
+            /** Subject */
+            subject: string;
+        };
+        /**
+         * AlertSettings
+         * @description What to be told about. Nothing, until somebody turns it on.
+         */
+        AlertSettings: {
+            /**
+             * Cpu Percent
+             * @default 85
+             */
+            cpu_percent: number;
+            /**
+             * Errors Percent
+             * @default 5
+             */
+            errors_percent: number;
+            /**
+             * Memory Percent
+             * @default 85
+             */
+            memory_percent: number;
+            /**
+             * Resources
+             * @default false
+             */
+            resources: boolean;
+            /**
+             * Site
+             * @default false
+             */
+            site: boolean;
+        };
+        /** AlertsRead */
+        AlertsRead: {
+            /** Open */
+            open: components["schemas"]["AlertRead"][];
+            /** Past */
+            past: components["schemas"]["AlertRead"][];
+            site: components["schemas"]["SiteCheckRead"] | null;
+            /** Waits For Deployment */
+            waits_for_deployment: boolean;
+        };
         /**
          * AnalysisCreate
          * @description Which code to analyze. Defaults: the deployment branch and its head commit.
@@ -1981,6 +2160,17 @@ export interface components {
             /** Answers */
             answers: {
                 [key: string]: string;
+            };
+        };
+        /** AppDoing */
+        AppDoing: {
+            /** Errors */
+            errors: number;
+            /** Requests */
+            requests: number;
+            /** Services */
+            services: {
+                [key: string]: components["schemas"]["Doing"];
             };
         };
         /**
@@ -2210,6 +2400,31 @@ export interface components {
             /** Questions */
             questions?: components["schemas"]["Question"][];
         };
+        /** Attention */
+        Attention: {
+            /** Deployment Id */
+            deployment_id?: string | null;
+            environment: components["schemas"]["DeploymentEnvironment"];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "alert" | "failed" | "silent";
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Text */
+            text: string;
+        };
         /** AuditActions */
         AuditActions: {
             /** Actions */
@@ -2299,6 +2514,106 @@ export interface components {
             node_type: string;
             /** Standby */
             standby: boolean;
+        };
+        /**
+         * ChannelCreate
+         * @description E-mail goes to whoever asks for it. Slack is connected with /slack instead.
+         */
+        ChannelCreate: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "EMAIL" | "WEBHOOK";
+            /** Name */
+            name?: string | null;
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Topics
+             * @default [
+             *       "alerts",
+             *       "approvals",
+             *       "failures"
+             *     ]
+             */
+            topics: ("alerts" | "approvals" | "failures" | "releases")[];
+            /** Url */
+            url?: string | null;
+        };
+        /** ChannelCreated */
+        ChannelCreated: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "EMAIL" | "SLACK" | "WEBHOOK";
+            /** Last Error */
+            last_error: string | null;
+            /** Last Sent At */
+            last_sent_at: string | null;
+            /** Name */
+            name: string;
+            /** Project Id */
+            project_id: string | null;
+            /** Signing Key */
+            signing_key?: string | null;
+            /** Topics */
+            topics: ("alerts" | "approvals" | "failures" | "releases")[];
+            /** User Id */
+            user_id: string | null;
+        };
+        /** ChannelRead */
+        ChannelRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "EMAIL" | "SLACK" | "WEBHOOK";
+            /** Last Error */
+            last_error: string | null;
+            /** Last Sent At */
+            last_sent_at: string | null;
+            /** Name */
+            name: string;
+            /** Project Id */
+            project_id: string | null;
+            /** Topics */
+            topics: ("alerts" | "approvals" | "failures" | "releases")[];
+            /** User Id */
+            user_id: string | null;
+        };
+        /** ChannelUpdate */
+        ChannelUpdate: {
+            /** Topics */
+            topics: ("alerts" | "approvals" | "failures" | "releases")[];
+        };
+        /** ChannelsRead */
+        ChannelsRead: {
+            /** Available */
+            available: ("EMAIL" | "SLACK" | "WEBHOOK")[];
+            /** Channels */
+            channels: components["schemas"]["ChannelRead"][];
         };
         /** CommitRead */
         CommitRead: {
@@ -2708,6 +3023,8 @@ export interface components {
             trigger_type: string;
             /** Url */
             url?: string | null;
+            /** Your Decision */
+            your_decision?: ("allowed" | "second_person" | "not_allowed") | null;
         };
         /** DeploymentStepRead */
         DeploymentStepRead: {
@@ -2822,6 +3139,20 @@ export interface components {
             /** Value */
             value: string;
         };
+        /**
+         * Doing
+         * @description Averages of the last minutes, in percent of what something may use.
+         */
+        Doing: {
+            /** Cpu */
+            cpu: number;
+            /** Disk */
+            disk: number;
+            /** Down */
+            down: number;
+            /** Memory */
+            memory: number;
+        };
         /** DomainRead */
         DomainRead: {
             /** Name */
@@ -2874,6 +3205,39 @@ export interface components {
              */
             size: "development" | "staging" | "production";
         };
+        /**
+         * EnvironmentOverview
+         * @description An environment with what an operator asks first.
+         */
+        EnvironmentOverview: {
+            environment: components["schemas"]["DeploymentEnvironment"];
+            health: components["schemas"]["Health"];
+            /** Monthly Usd */
+            monthly_usd: number | null;
+            /** On */
+            on: ("aws" | "server") | null;
+            /** Open Alerts */
+            open_alerts: number;
+            /** Open Deployment Id */
+            open_deployment_id: string | null;
+            /** Open Deployment Status */
+            open_deployment_status: string | null;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            release: components["schemas"]["RunningRelease"] | null;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /** Url */
+            url: string | null;
+        };
         /** EnvironmentRead */
         EnvironmentRead: {
             /** Aws Account Id */
@@ -2903,6 +3267,11 @@ export interface components {
             live_deployment_id?: string | null;
             /** Name */
             name: string;
+            /**
+             * Open Alerts
+             * @default 0
+             */
+            open_alerts: number;
             /**
              * Pending Settings
              * @default []
@@ -2945,6 +3314,7 @@ export interface components {
              * @enum {string}
              */
             access: "private" | "public";
+            alerts?: components["schemas"]["AlertSettings"];
             /** Allowed Cidrs */
             allowed_cidrs?: string[];
             cache: components["schemas"]["CacheSettings"];
@@ -3151,6 +3521,7 @@ export interface components {
          */
         Greeting: {
             facts?: components["schemas"]["Facts"] | null;
+            state?: components["schemas"]["State"] | null;
             /** Version */
             version: string;
         };
@@ -3158,6 +3529,23 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * Health
+         * @description What CloudPilot knows, not what it hopes: without a check from outside nobody has looked.
+         */
+        Health: {
+            /** Checked At */
+            checked_at?: string | null;
+            /** Result */
+            result?: string | null;
+            /** Since */
+            since?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "healthy" | "failing" | "unwatched" | "nothing_runs";
         };
         /**
          * ImageSource
@@ -3485,6 +3873,17 @@ export interface components {
             /** Resources */
             resources?: components["schemas"]["Thing"][];
         };
+        /** OverviewRead */
+        OverviewRead: {
+            /** Attention */
+            attention: components["schemas"]["Attention"][];
+            /** Environments */
+            environments: components["schemas"]["EnvironmentOverview"][];
+            /** Recent */
+            recent: components["schemas"]["RecentDeployment"][];
+            /** Waiting */
+            waiting: components["schemas"]["WaitingPlan"][];
+        };
         /** PageLink */
         PageLink: {
             /** Slug */
@@ -3532,6 +3931,24 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * ProjectEnvironment
+         * @description Enough to lead there.
+         */
+        ProjectEnvironment: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "development" | "staging" | "production";
+        };
         /** ProjectRead */
         ProjectRead: {
             /**
@@ -3546,6 +3963,11 @@ export interface components {
             deployment_count: number;
             /** Description */
             description?: string | null;
+            /**
+             * Environments
+             * @default []
+             */
+            environments: components["schemas"]["ProjectEnvironment"][];
             /**
              * Id
              * Format: uuid
@@ -3632,6 +4054,49 @@ export interface components {
              * @enum {string}
              */
             state: "DONE" | "WAITING" | "FAILED";
+        };
+        /** RecentDeployment */
+        RecentDeployment: {
+            /** Commit Sha */
+            commit_sha: string;
+            /** Completed At */
+            completed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by?: string | null;
+            environment: components["schemas"]["DeploymentEnvironment"];
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "release" | "promotion" | "rollback";
+            /** Monthly Cost Usd */
+            monthly_cost_usd?: number | null;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            requested_by: components["schemas"]["Actor"];
+            /** Status */
+            status: string;
+            /** Terminal */
+            terminal: boolean;
         };
         /** Report */
         Report: {
@@ -3740,6 +4205,22 @@ export interface components {
         RollbackDeploymentRequest: {
             /** Target Deployment Id */
             target_deployment_id?: string | null;
+        };
+        /** RunningRelease */
+        RunningRelease: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            by: components["schemas"]["Actor"];
+            /** Commit Sha */
+            commit_sha: string;
+            /**
+             * Deployment Id
+             * Format: uuid
+             */
+            deployment_id: string;
         };
         /** Score */
         Score: {
@@ -3873,6 +4354,13 @@ export interface components {
             /** Min Tasks */
             min_tasks: number;
         };
+        /** SiteCheckRead */
+        SiteCheckRead: {
+            /** Checked At */
+            checked_at: string | null;
+            /** Result */
+            result: string | null;
+        };
         /** SizeRead */
         SizeRead: {
             /** Monthly Usd */
@@ -3883,6 +4371,36 @@ export interface components {
              * @enum {string}
              */
             size: "development" | "staging" | "production";
+        };
+        /** SlackRequest */
+        SlackRequest: {
+            /** Project Id */
+            project_id?: string | null;
+            /**
+             * Topics
+             * @default [
+             *       "alerts",
+             *       "approvals",
+             *       "failures"
+             *     ]
+             */
+            topics: ("alerts" | "approvals" | "failures" | "releases")[];
+        };
+        /** SlackStart */
+        SlackStart: {
+            /** Url */
+            url: string;
+        };
+        /**
+         * State
+         * @description How a server and the applications on it did lately. Compared, not kept (ADR-064).
+         */
+        State: {
+            /** Apps */
+            apps: {
+                [key: string]: components["schemas"]["AppDoing"];
+            };
+            server: components["schemas"]["Doing"];
         };
         /** StepReport */
         StepReport: {
@@ -4194,6 +4712,65 @@ export interface components {
             remove?: string[];
             /** Set */
             set?: components["schemas"]["VariableWrite"][];
+        };
+        /** WaitingPlan */
+        WaitingPlan: {
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "private" | "public";
+            /** Commit Sha */
+            commit_sha: string;
+            /** Completed At */
+            completed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By */
+            created_by?: string | null;
+            environment: components["schemas"]["DeploymentEnvironment"];
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "release" | "promotion" | "rollback";
+            /** Monthly Change */
+            monthly_change: number | null;
+            /** Monthly Cost Usd */
+            monthly_cost_usd?: number | null;
+            /** Plan Summary */
+            plan_summary: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            requested_by: components["schemas"]["Actor"];
+            /** Status */
+            status: string;
+            /** Terminal */
+            terminal: boolean;
+            /**
+             * Your Decision
+             * @enum {string}
+             */
+            your_decision: "allowed" | "second_person" | "not_allowed";
         };
         /** WorkloadProfileInput */
         WorkloadProfileInput: {
@@ -5168,6 +5745,101 @@ export interface operations {
             };
         };
     };
+    remove_channel_channels__channel_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_channel_channels__channel_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_channel_channels__channel_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_delivery_by_id_deliveries__delivery_id__get: {
         parameters: {
             query?: never;
@@ -5475,6 +6147,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvironmentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_alerts_environments__environment_id__alerts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertsRead"];
                 };
             };
             /** @description Validation Error */
@@ -6144,39 +6847,6 @@ export interface operations {
             };
         };
     };
-    get_llm_providers_llm_providers_get: {
-        parameters: {
-            query?: {
-                refresh?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     meta_meta_get: {
         parameters: {
             query?: never;
@@ -6215,6 +6885,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EgressIpRead"];
+                };
+            };
+        };
+    };
+    get_overview_overview_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7359,6 +8060,72 @@ export interface operations {
             };
         };
     };
+    list_channels_teams__team_id__channels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_channel_teams__team_id__channels_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_role_exceptions_teams__team_id__exceptions_get: {
         parameters: {
             query?: never;
@@ -7782,6 +8549,41 @@ export interface operations {
             };
         };
     };
+    start_slack_teams__team_id__slack_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackStart"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_api_tokens_teams__team_id__tokens_get: {
         parameters: {
             query?: never;
@@ -7875,6 +8677,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    take_alarm_webhooks_aws_alarms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

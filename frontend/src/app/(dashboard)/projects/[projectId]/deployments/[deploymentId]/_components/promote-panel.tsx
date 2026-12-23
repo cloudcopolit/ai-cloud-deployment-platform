@@ -1,13 +1,12 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useId, useState } from 'react'
-import { ArrowUpRight } from 'lucide-react'
+import { useState } from 'react'
 
+import { CheckboxField, Field } from '@/components/app/field'
+import { Section } from '@/components/app/section'
 import { ErrorState } from '@/components/app/states'
-import { Panel } from '@/components/deployments/panel'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
@@ -17,7 +16,6 @@ import { hasReason } from '@/lib/deployments/helpers'
 /** Send a release that works to another environment. */
 export function PromotePanel({ deployment, environments }: { deployment: Deployment; environments: Environment[] }) {
   const router = useRouter()
-  const id = useId()
   const targets = environments.filter((e) => e.id !== deployment.environment.id)
   const [target, setTarget] = useState(targets[0]?.id ?? '')
   const [allowMissing, setAllowMissing] = useState(false)
@@ -40,38 +38,33 @@ export function PromotePanel({ deployment, environments }: { deployment: Deploym
   }
 
   return (
-    <Panel
-      title="Promote"
-      description="The same version goes to another environment, with that environment's size, variables and domain. It gets its own plan and its own approval."
-    >
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-48 flex-1 space-y-1.5">
-          <Label htmlFor={id}>Environment</Label>
-          <Select id={id} value={target} onChange={(event) => setTarget(event.target.value)}>
-            {targets.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name} ({e.size})
-              </option>
-            ))}
-          </Select>
-        </div>
-        <Button type="button" size="lg" disabled={busy || !target} onClick={() => void promote()}>
-          <ArrowUpRight aria-hidden />
+    <Section id="promote" title="Promote">
+      <div className="space-y-4 rounded-xl border p-4">
+        <p className="text-sm text-muted-foreground">
+          The same version goes to another environment, with that environment&apos;s size, variables and domain. It gets its own
+          plan and its own approval.
+        </p>
+        <Field label="Environment">
+          {(control) => (
+            <Select {...control} value={target} onChange={(event) => setTarget(event.target.value)}>
+              {targets.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name} ({e.size})
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        {failure ? <ErrorState failure={failure} /> : null}
+        {hasReason(failure, 'MISSING_VARIABLES') ? (
+          <CheckboxField checked={allowMissing} onChange={(event) => setAllowMissing(event.target.checked)}>
+            Go on without these variables.
+          </CheckboxField>
+        ) : null}
+        <Button variant="outline" className="w-full" disabled={busy || !target} onClick={() => void promote()}>
           {busy ? 'Planning…' : 'Plan the promotion'}
         </Button>
       </div>
-      {failure ? <ErrorState failure={failure} /> : null}
-      {hasReason(failure, 'MISSING_VARIABLES') ? (
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={allowMissing}
-            onChange={(event) => setAllowMissing(event.target.checked)}
-          />
-          Go on without these variables.
-        </label>
-      ) : null}
-    </Panel>
+    </Section>
   )
 }

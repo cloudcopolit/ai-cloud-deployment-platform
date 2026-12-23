@@ -14,6 +14,19 @@
 | POST | `/agent/v1/work/{work_id}/report` | Report | Also without steps, every few seconds: the agent is still at it. While it works it does not ask for work, so questions reach it here. |
 | GET | `/agent/v1/work/{work_id}/source` |  | Get Source |
 
+## alerts
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| PATCH | `/channels/{channel_id}` | ChannelUpdate | Change Channel |
+| DELETE | `/channels/{channel_id}` |  | Remove Channel |
+| POST | `/channels/{channel_id}/test` |  | Sends a message a moment later. How it went is in the list of channels. |
+| GET | `/environments/{environment_id}/alerts` |  | List Alerts |
+| GET | `/teams/{team_id}/channels` |  | List Channels |
+| POST | `/teams/{team_id}/channels` | ChannelCreate | Add Channel |
+| POST | `/teams/{team_id}/slack` | SlackRequest | Start Slack |
+| POST | `/webhooks/aws-alarms` |  | Amazon SNS brings alarms of customers' accounts. Its signature is what lets it in. |
+
 ## analysis
 
 | Method | Path | Body | What it does |
@@ -123,12 +136,6 @@
 | GET | `/guide/{slug}` |  | Read Page |
 | GET | `/knowledge/search` |  | Passages of the guide that answer a question. No model writes anything here. |
 
-## llm
-
-| Method | Path | Body | What it does |
-|---|---|---|---|
-| GET | `/llm/providers` |  | Which language-model providers are REAL or MOCKED-ONLY, whether they answer, and the model the selection policy picks. Never includes keys. Cached for 10 minutes. |
-
 ## observe
 
 | Method | Path | Body | What it does |
@@ -143,6 +150,12 @@
 |---|---|---|---|
 | GET | `/health/db` |  | Health Db |
 | GET | `/meta` |  | For programs without a browser: where people open the same things. |
+
+## overview
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/overview` |  | What waits for a decision, what needs a look, and how every environment is doing. |
 
 ## projects
 

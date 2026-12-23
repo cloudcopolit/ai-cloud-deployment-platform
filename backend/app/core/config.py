@@ -94,6 +94,18 @@ class Settings(BaseSettings):
     agent_download_url: str | None = None
     agent_checksums: str = ""
 
+    # Alerts and notifications (ADR-064). Each way to reach somebody is offered when it is set up.
+    # 32 random bytes in base64: `openssl rand -base64 32`. For addresses of Slack and webhooks.
+    channel_key: str | None = None
+    smtp_host: str | None = None
+    smtp_port: int = Field(587, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_starttls: bool = True
+    mail_from: str | None = None  # "CloudPilot <alerts@example.com>"
+    slack_client_id: str | None = None
+    slack_client_secret: str | None = None
+
     # Rate limits (ADR-031)
     rate_limit_enabled: bool = True
     rate_limit_ip_per_minute: int = Field(120, ge=1)

@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
+import { DataTable } from '@/components/app/data-table'
+import { Disclosure } from '@/components/app/disclosure'
+import { Field } from '@/components/app/field'
 import { EmptyState, ErrorState } from '@/components/app/states'
 import { Panel } from '@/components/deployments/panel'
 import { LineChart } from '@/components/observe/line-chart'
@@ -13,7 +16,6 @@ import type { Environment, Metrics } from '@/lib/api/schemas'
 import { TITLES, formatValue, groups, summary, type Group } from '@/lib/observe/chart'
 import { look } from '@/lib/observe/read'
 import { cn } from '@/lib/utils'
-import { Field } from './fields'
 
 const SPANS = [
   { hours: 1, label: 'Last hour' },
@@ -66,9 +68,9 @@ export function MetricsPanel({ environment }: { environment: Environment }) {
     <div className="space-y-5">
       <div className="max-w-56">
         <Field label="Time">
-          {(id) => (
+          {(control) => (
             <Select
-              id={id}
+              {...control}
               value={hours}
               onChange={(event) => {
                 setBusy(true)
@@ -85,8 +87,10 @@ export function MetricsPanel({ environment }: { environment: Environment }) {
         </Field>
       </div>
       {failure ? <ErrorState failure={failure} /> : null}
-      {!shown && !failure ? <Skeleton className="h-80 w-full rounded-2xl" /> : null}
-      {shown && !found.length ? <EmptyState title="Nothing here is measured">A site made of files uses no processor and no memory.</EmptyState> : null}
+      {!shown && !failure ? <Skeleton className="h-80 w-full rounded-xl" /> : null}
+      {shown && !found.length ? (
+        <EmptyState title="Nothing here is measured">A site made of files uses no processor and no memory.</EmptyState>
+      ) : null}
       {shown && found.length ? (
         <div aria-busy={busy} className={cn('space-y-5 transition-opacity', busy && 'opacity-60')}>
           {found.map((group) => (
@@ -116,45 +120,30 @@ export function MetricsPanel({ environment }: { environment: Environment }) {
 
 /** The same as a table, for people who do not see charts and for copying. */
 function Numbers({ found }: { found: Group[] }) {
+  const rows = found.flatMap((group) => group.series.map((series) => ({ group: group.title, series, numbers: summary(series) })))
   return (
-    <details className="rounded-2xl border bg-card p-4 sm:p-5">
-      <summary className="cursor-pointer font-semibold">These numbers as a table</summary>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b text-left text-muted-foreground">
-              {['What', 'Measure'].map((name) => (
-                <th key={name} className="py-2 pr-4 font-medium">
-                  {name}
-                </th>
-              ))}
-              {['Lowest', 'Average', 'Highest', 'Latest'].map((name) => (
-                <th key={name} className="py-2 pr-4 text-right font-medium">
-                  {name}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {found.flatMap((group) =>
-              group.series.map((series) => {
-                const numbers = summary(series)
-                return (
-                  <tr key={`${group.of}/${series.name}`} className="border-b last:border-0">
-                    <td className="py-2 pr-4">{group.title}</td>
-                    <td className="py-2 pr-4 whitespace-nowrap">{TITLES[series.name]}</td>
-                    {(['lowest', 'average', 'highest', 'latest'] as const).map((key) => (
-                      <td key={key} className="py-2 pr-4 text-right whitespace-nowrap tabular-nums">
-                        {numbers ? formatValue(numbers[key], series.unit) : '—'}
-                      </td>
-                    ))}
-                  </tr>
-                )
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-    </details>
+    <Disclosure title="These numbers as a table">
+      <DataTable
+        caption="Lowest, average, highest and latest value of each measure"
+        rows={rows}
+        rowKey={(row) => `${row.group}/${row.series.name}`}
+        empty={null}
+        wide
+        columns={[
+          { id: 'of', header: 'What', lead: true, cell: (row) => <span className="font-medium">{row.group}</span> },
+          { id: 'name', header: 'Measure', cell: (row) => TITLES[row.series.name] },
+          ...(['lowest', 'average', 'highest', 'latest'] as const).map((key) => ({
+            id: key,
+            header: key.charAt(0).toUpperCase() + key.slice(1),
+            align: 'end' as const,
+            cell: (row: (typeof rows)[number]) => (
+              <span className="whitespace-nowrap tabular-nums">
+                {row.numbers ? formatValue(row.numbers[key], row.series.unit) : '—'}
+              </span>
+            )
+          }))
+        ]}
+      />
+    </Disclosure>
   )
 }

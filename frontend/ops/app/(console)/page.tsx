@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState, Notice } from '@/components/app/states'
 import { formatUsd } from '@/lib/format'
-import { Cell, Figure, Section, Table } from '~/components/table'
+import { Cell, Figure, Figures, Section, Table } from '~/components/table'
 import { get, type Schemas } from '~/lib/api'
 import { age, count, words } from '~/lib/text'
 
@@ -17,10 +17,13 @@ export default async function OverviewPage() {
       <PageHeader title="Overview" description="What waits, what fails, and how far customers come." />
       {now.switched_off.length ? (
         <Notice tone="warning" title={`Turned off: ${now.switched_off.map(words).join(', ')}`}>
-          Customers read a message when they ask for it. <Link href="/switches" className="underline">See the switches</Link>
+          Customers read a message when they ask for it.{' '}
+          <Link href="/switches" className="underline">
+            See the switches
+          </Link>
         </Notice>
       ) : null}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Figures label="Now">
         <Figure
           name="Customers"
           value={count.format(now.teams)}
@@ -41,7 +44,7 @@ export default async function OverviewPage() {
           value={count.format(now.servers_online)}
           note={now.servers_offline ? `${now.servers_offline} more do not answer` : 'None is silent'}
         />
-      </div>
+      </Figures>
       <Section title="Queues">
         <Table
           label="Queues"
@@ -62,17 +65,17 @@ export default async function OverviewPage() {
         </Table>
       </Section>
       <Section title="How far customers come">
-        <ol className="space-y-2 rounded-xl border bg-card p-4">
+        <ol className="space-y-2 rounded-xl border p-4">
           {now.funnel.map((step) => (
             <li key={step.name} className="grid grid-cols-[minmax(9rem,14rem)_1fr_3rem] items-center gap-3 text-sm">
               <span>{step.name}</span>
-              <span className="h-2 rounded-full bg-muted" aria-hidden>
+              <span className="h-1.5 rounded-full bg-muted" aria-hidden>
                 <span
-                  className="block h-2 rounded-full bg-primary"
+                  className="block h-1.5 rounded-full bg-foreground/70"
                   style={{ width: `${Math.round((step.teams / most) * 100)}%` }}
                 />
               </span>
-              <span className="text-right tabular-nums">{count.format(step.teams)}</span>
+              <span className="text-end tabular-nums">{count.format(step.teams)}</span>
             </li>
           ))}
         </ol>

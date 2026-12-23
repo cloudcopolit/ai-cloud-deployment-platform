@@ -10,6 +10,7 @@ from fastapi import Request
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from app.alerts import tell
 from app.core import audit
 from app.core.errors import Conflict
 from app.deploy.live import live_deployments
@@ -68,6 +69,7 @@ def close_account(db: Session, user: User, request: Request | None = None) -> No
         .values(revoked_at=now)
     )
     sessions.end_all(db, user)
+    tell.stop_telling(db, user_id=user.id)
     db.execute(delete(RoleOverride).where(RoleOverride.user_id == user.id))
     user.github_user_id = f"closed:{user.id.hex}"  # signing in again makes a new account
     user.name = user.email = user.avatar_url = user.github_login = None
@@ -110,6 +112,7 @@ def _keeps(db: Session, member: TeamMember, team: Team, *, alone: bool) -> str |
 def _close_team(db: Session, team: Team, now: datetime) -> None:
     """Nobody is left who could work with it, so nothing of it may work either."""
     team.paused_at, team.paused_reason = now, NOBODY_LEFT
+    tell.stop_telling(db, team_id=team.id)
     db.execute(update(Project).where(Project.team_id == team.id).values(status="ARCHIVED"))
     db.execute(
         update(AWSAccount).where(AWSAccount.team_id == team.id).values(status="DISCONNECTED")

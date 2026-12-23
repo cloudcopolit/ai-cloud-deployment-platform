@@ -1,22 +1,11 @@
-/* eslint-disable @next/next/no-location-assign-relative-destination */
 'use client'
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import {
-  Activity,
-  Bot,
-  Building2,
-  Gauge,
-  LogOut,
-  ScrollText,
-  Server,
-  ToggleRight,
-  UserCheck,
-  Users
-} from 'lucide-react'
+import { Activity, Bot, Building2, Gauge, LogOut, ScrollText, Server, ToggleRight, UserCheck, Users } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { loadPage } from '@/lib/load-page'
 import { act } from '~/lib/act'
 
 const PAGES = [
@@ -34,7 +23,7 @@ const PAGES = [
 export function Nav({ permissions, waiting }: { permissions: string[]; waiting: number }) {
   const path = usePathname()
   return (
-    <nav aria-label="Pages" className="flex gap-1 overflow-x-auto p-2 md:flex-col md:p-3">
+    <nav aria-label="Pages" className="flex gap-0.5 overflow-x-auto px-3 py-2 lg:flex-col">
       {PAGES.filter((page) => page.needs === null || permissions.includes(page.needs)).map(({ href, label, Icon }) => {
         const here = href === '/' ? path === '/' : path.startsWith(href)
         return (
@@ -42,14 +31,14 @@ export function Nav({ permissions, waiting }: { permissions: string[]; waiting: 
             key={href}
             href={href}
             aria-current={here ? 'page' : undefined}
-            className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
-              here ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+            className={`flex min-h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-secondary hover:text-foreground pointer-coarse:min-h-11 ${
+              here ? 'bg-secondary font-medium text-foreground' : 'text-muted-foreground'
             }`}
           >
             <Icon className="size-4" aria-hidden />
             {label}
             {href === '/changes' && waiting > 0 ? (
-              <span className="ml-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+              <span className="ms-auto rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
                 {waiting}
                 <span className="sr-only"> waiting for you</span>
               </span>
@@ -68,7 +57,7 @@ export function SignOut() {
       size="sm"
       onClick={async () => {
         await act('POST', '/auth/logout')
-        window.location.assign('/login')
+        loadPage('/login')
       }}
     >
       <LogOut aria-hidden /> Sign out

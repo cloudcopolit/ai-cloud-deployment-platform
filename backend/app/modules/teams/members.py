@@ -6,6 +6,7 @@ from fastapi import Request
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
+from app.alerts import tell
 from app.core import audit
 from app.core.errors import BadRequest, Conflict, Forbidden, NotFound
 from app.core.permissions import require
@@ -112,6 +113,7 @@ def remove_member(
     db.execute(
         delete(RoleOverride).where(RoleOverride.team_id == team_id, RoleOverride.user_id == user_id)
     )
+    tell.stop_telling(db, team_id=team_id, user_id=user_id)
     db.delete(member)
     audit.record(
         db,

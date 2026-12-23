@@ -1,14 +1,19 @@
-import { Badge } from '@/components/ui/badge'
+import { StatusBadge } from '@/components/app/status-badge'
+import { DEPLOYMENT_STATUS, type Tone } from '@/lib/deployments/status'
 import type { Schemas } from '~/lib/api'
 import { words } from '~/lib/text'
 
-const TONE = { waiting: 'outline', running: 'info', failed: 'destructive', done: 'secondary' } as const
+const TONE: Record<Schemas['WorkRow']['state'], Tone> = { waiting: 'muted', running: 'info', failed: 'bad', done: 'ok' }
 
 export function WorkStatus({ work }: { work: Schemas['WorkRow'] }) {
   return (
     <span className="flex flex-wrap items-center gap-1.5">
-      <Badge variant={TONE[work.state]}>{words(work.status)}</Badge>
-      {work.stuck ? <Badge variant="warning">No sign of life</Badge> : null}
+      <StatusBadge
+        tone={DEPLOYMENT_STATUS[work.status]?.tone ?? TONE[work.state]}
+        label={words(work.status)}
+        moving={work.state === 'running' && !work.stuck}
+      />
+      {work.stuck ? <StatusBadge tone="warn" label="No sign of life" /> : null}
     </span>
   )
 }

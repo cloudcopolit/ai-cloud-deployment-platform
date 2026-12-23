@@ -1,11 +1,12 @@
+import { Field } from '@/components/app/field'
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState, Notice } from '@/components/app/states'
-import { Badge } from '@/components/ui/badge'
+import { StatusBadge } from '@/components/app/status-badge'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { formatUsd } from '@/lib/format'
 import { Action } from '~/components/action'
-import { Cell, Figure, Section, Table } from '~/components/table'
+import { Back } from '~/components/back'
+import { Cell, Figure, Figures, Section, Table } from '~/components/table'
 import { Time } from '~/components/time'
 import { WorkTable } from '~/components/work-table'
 import { get, getMe, type Schemas } from '~/lib/api'
@@ -17,18 +18,15 @@ const KIND = { aws: 'AWS account', server: 'Server', repository: 'Repository' } 
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const [found, me] = await Promise.all([
-    get<Schemas['CustomerRead']>(`/customers/${encodeURIComponent(id)}`),
-    getMe()
-  ])
+  const [found, me] = await Promise.all([get<Schemas['CustomerRead']>(`/customers/${encodeURIComponent(id)}`), getMe()])
   if (!found.ok) return <ErrorState failure={found} />
   const team = found.data
   const may = (permission: string) => me.ok && me.data.permissions.includes(permission)
   return (
     <>
+      <Back href="/customers">Customers</Back>
       <PageHeader
         title={team.name}
-        crumbs={[{ label: 'Customers', href: '/customers' }, { label: team.name }]}
         description={
           <>
             {team.plan ?? 'No plan'} · customer since <Time at={team.created_at} /> ·{' '}
@@ -42,7 +40,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           {team.paused_reason} · since <Time at={team.paused_at} />. What runs keeps running, and they can remove it.
         </Notice>
       ) : null}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Figures label="Numbers">
         <Figure name="Live environments" value={team.environments.filter((e) => e.monthly_usd !== null).length} />
         <Figure
           name="AWS, as estimated"
@@ -51,7 +49,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         />
         <Figure name="Language models" value={formatUsd(team.ai_usd_30_days)} note="in 30 days, where a price is known" />
         <Figure name="Calls to models" value={count.format(team.ai_calls_30_days)} note="in 30 days" />
-      </div>
+      </Figures>
       <Section title="What failed lately">
         <WorkTable rows={team.failures} label="What failed lately" empty="Nothing failed." team={false} />
       </Section>
@@ -108,7 +106,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 </Cell>
                 <Cell number>{limit.used}</Cell>
                 <Cell number>
-                  {limit.override ?? limit.plan ?? 'Any'} {limit.until ? <Badge variant="info">Changed</Badge> : null}
+                  {limit.override ?? limit.plan ?? 'Any'} {limit.until ? <StatusBadge tone="info" label="Changed" /> : null}
                 </Cell>
                 <Cell>{may('limits') ? <LimitActions teamId={team.id} limit={limit} /> : null}</Cell>
               </tr>
@@ -161,14 +159,22 @@ function LimitActions({ teamId, limit }: { teamId: string; limit: Schemas['Custo
         seenBy="customer"
         fields={
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="value">Allowed</Label>
-              <Input id="value" name="value" type="number" min={0} max={100000} required defaultValue={limit.override ?? limit.plan ?? 1} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="days">For how many days</Label>
-              <Input id="days" name="days" type="number" min={1} max={365} required defaultValue={30} />
-            </div>
+            <Field label="Allowed">
+              {(control) => (
+                <Input
+                  {...control}
+                  name="value"
+                  type="number"
+                  min={0}
+                  max={100000}
+                  required
+                  defaultValue={limit.override ?? limit.plan ?? 1}
+                />
+              )}
+            </Field>
+            <Field label="For how many days">
+              {(control) => <Input {...control} name="days" type="number" min={1} max={365} required defaultValue={30} />}
+            </Field>
           </div>
         }
       />

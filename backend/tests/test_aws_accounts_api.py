@@ -110,7 +110,7 @@ def test_a_verified_account_is_active(
     result = client.post(f"/aws-accounts/{account['id']}/verify", headers=h).json()
     assert result["status"] == "ACTIVE"
     assert result["external_id_enforced"] is True
-    assert result["onboarding_version"] == 2
+    assert result["onboarding_version"] == 3
     assert result["last_verified_at"] is not None
 
 

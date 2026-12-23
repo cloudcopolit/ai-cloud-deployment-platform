@@ -59,6 +59,9 @@ The complete list with bodies is generated from the code: [generated/api-endpoin
 | Reasons of a design | `GET /architectures/{id}/versions/{n}/reasons`: requirements with their origin, options with scores, what was left out |
 | Servers | `POST /teams/{id}/servers` answers with the install command, shown once. `/agent/v1/*` is for the agent: signed requests, no user. An environment has `aws_account_id` or `server_id`, never both |
 | Logs and metrics | `POST /environments/{id}/logs` and `/metrics` read from where the application runs. On AWS the answer is there at once; for a server it is `WAITING` with an `id`, and `GET /readings/{id}` gives it once. Permission `details` ([ADR-063](12-decisions-adr.md)) |
+| Overview | `GET /overview?project_id=` answers the first page: plans that wait with `your_decision` (`allowed`, `second_person`, `not_allowed`), what needs a look, every environment with its health, release and price, and the last changes ([ADR-066](12-decisions-adr.md)) |
+| Alerts | `GET /environments/{id}/alerts`: open and past ones and the last look from outside. What is watched is part of the environment's settings (`alerts`). `POST /webhooks/aws-alarms` takes alarms that Amazon signed ([ADR-064](12-decisions-adr.md)) |
+| Channels | `GET` and `POST /teams/{id}/channels`, `PATCH` and `DELETE /channels/{id}`, `POST /channels/{id}/test`, `POST /teams/{id}/slack`. Own e-mail: every member; Slack and webhooks: permission `connections`. An address is never shown again; the signing key of a webhook once |
 | Operations console | `/ops/v1/*` of another process (`app.ops.main`), for staff only; not part of this API |
 | Audit log | `GET /teams/{id}/audit` is read in pages with `before`; `/export` answers with CSV or JSON lines; `/verification` recomputes the chain of hashes |
 | Domains | `POST` returns the DNS records to create; repeat `GET` until the certificate is issued; the next deployment starts using it |

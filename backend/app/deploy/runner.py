@@ -25,9 +25,11 @@ from typing import Any
 
 from botocore.exceptions import ClientError
 from cloudpilot_ai.architecture.pricing import load_prices
+from cloudpilot_ai.words import counted
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.alerts.rest import came_to_rest
 from app.core import metrics
 from app.core.config import settings
 from app.db.session import SessionLocal
@@ -262,7 +264,8 @@ def run_plan(job: Job) -> None:
             ExtraArgs={"ServerSideEncryption": "AES256"},
         )
     except TofuError as exc:
-        job.fail("PLAN", "PLAN_FAILED", f"{exc}; see the plan step's log.", _tail(exc))
+        message = "The changes could not be worked out. The lines under this step say why."
+        job.fail("PLAN", "PLAN_FAILED", message, _tail(exc))
         return
     finally:
         ws.cleanup()
@@ -342,7 +345,8 @@ def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
             job.fail(
                 "APPLY",
                 "APPLY_FAILED",
-                f"{exc}. {len(found)} resource(s) exist in AWS. Deploy again to continue, or "
+                f"AWS refused one of the changes, so the release stopped halfway. The environment "
+                f"now has {counted(len(found), 'resource')}. Deploy again to go on from there, or "
                 "destroy the environment.",
                 {**_tail(exc), "resources_created": len(found)},
             )
@@ -426,7 +430,10 @@ def run_destroy(job: Job) -> None:
             result = ws.destroy()
         except TofuError as exc:
             left = _record_resources(job, ws, "ACTIVE")
-            message = f"{exc}. {len(left)} resource(s) remain; retry destroy."
+            message = (
+                f"AWS refused to delete something. Still there: {counted(len(left), 'resource')}. "
+                "Destroy the environment again."
+            )
             job.step(
                 "DESTROY",
                 "FAILED",
@@ -467,7 +474,10 @@ def run_destroy(job: Job) -> None:
         job.finish("DESTROYED")
         job.audit("DESTROYED", kept=check.kept, indexed_but_gone=len(check.indexed_but_gone))
         return
-    message = f"{len(check.remaining)} tagged resource(s) still exist; retry destroy."
+    message = (
+        f"Still there: {counted(len(check.remaining), 'resource')} of this environment. "
+        "Destroy it again."
+    )
     job.step(
         "VERIFY_CLEAN",
         "FAILED",
@@ -529,6 +539,7 @@ def execute(db: Session, deployment_id: uuid.UUID, action: str) -> str:
         deployment.error_message = "The AWS account is missing or no longer verified."
         deployment.locked_by = None
         deployment.completed_at = jobs.now()
+        came_to_rest(db, deployment)
         db.commit()
         return deployment.status
     job = Job(db, deployment, environment, project, action, account)
@@ -544,6 +555,7 @@ def execute(db: Session, deployment_id: uuid.UUID, action: str) -> str:
             deployment.error_message = _explain(exc)
             deployment.locked_by = None
             deployment.completed_at = jobs.now()
+            came_to_rest(db, deployment)
             db.commit()
     if deployment is None:
         return "FAILED"

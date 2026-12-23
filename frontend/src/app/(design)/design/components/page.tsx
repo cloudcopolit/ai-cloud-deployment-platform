@@ -1,9 +1,20 @@
 import { CodeBlock } from '@/components/app/code-block'
 import { DiffView } from '@/components/app/diff-view'
-import { Section } from '../_components/parts'
-import { ButtonsAndConfirmations, Choices, DecisionStates, FormDemo, Logs, SearchDemo, StatesDemo, Tables, Words } from './demos'
+import { Section } from '@/components/app/section'
+import {
+  ButtonsAndConfirmations,
+  Choices,
+  Dangers,
+  DecisionStates,
+  FormDemo,
+  Logs,
+  SearchDemo,
+  StatesDemo,
+  Tables,
+  Words
+} from './demos'
 
-export const metadata = { title: 'Components (prototype)' }
+export const metadata = { title: 'Components' }
 
 const BEFORE = `FROM node:22-slim AS build
 WORKDIR /app
@@ -35,8 +46,16 @@ CMD ["node", "dist/server.js"]`
 
 const SAMPLE = 'Removing the cache deletes every session stored in it. Il1 O0 — $1,148.60 a month.'
 const FACES = [
-  ['Rajdhani (today)', 'var(--font-rajdhani)', 'Narrow: this line is 11% shorter than in Plex. I and l are the same stroke, and digits differ in width.'],
-  ['IBM Plex Sans (proposed)', 'var(--font-plex)', 'I, l, 1, O and 0 differ; digits have one width; an Arabic face of the same family exists.'],
+  [
+    'Rajdhani (today)',
+    'var(--font-rajdhani)',
+    'Narrow: this line is 11% shorter than in Plex. I and l are the same stroke, and digits differ in width.'
+  ],
+  [
+    'IBM Plex Sans (proposed)',
+    'var(--font-plex)',
+    'I, l, 1, O and 0 differ; digits have one width; an Arabic face of the same family exists.'
+  ],
   ['IBM Plex Mono (proposed for code)', 'var(--font-plex-mono)', 'Commits, addresses of resources, log lines.']
 ] as const
 
@@ -82,6 +101,7 @@ export default function ComponentsPage() {
       <Words />
       <StatesDemo />
       <Tables />
+      <Dangers />
       <DecisionStates />
 
       <Section id="code" title="Code and differences" aside="Read only; colored on the server">

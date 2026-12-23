@@ -1,7 +1,8 @@
 import type { AWS_ICONS } from '@/lib/aws-icons/manifest'
-import type { Deployment } from '@/lib/api/schemas'
+import type { Deployment, PlanSummary } from '@/lib/api/schemas'
 
-type Resource = NonNullable<Deployment['plan_summary']>['resources'][number]
+/** An older plan says less about its resources. */
+type Resource = Pick<PlanSummary['resources'][number], 'address' | 'type' | 'action'> & Partial<PlanSummary['resources'][number]>
 export type Action = 'delete' | 'replace' | 'update' | 'create'
 
 /**
@@ -117,6 +118,24 @@ const KINDS: Record<string, Kind> = {
   aws_iam_role_policy_attachment: { title: 'Rights of a role', icon: 'users', gone: DOOR, replaced: DOOR },
   aws_appautoscaling_target: { title: 'Limits for the number of copies', icon: 'ecs_service', gone: SCALING, replaced: SCALING },
   aws_appautoscaling_policy: { title: 'Rule for the number of copies', icon: 'ecs_service', gone: SCALING, replaced: SCALING },
+  aws_cloudwatch_metric_alarm: {
+    title: 'Alarm',
+    icon: 'cloudwatch',
+    gone: routine('Nobody is told about this any more.'),
+    replaced: routine('The alarm is made again and starts from zero.')
+  },
+  aws_sns_topic: {
+    title: 'Way alarms take to CloudPilot',
+    icon: 'cloudwatch',
+    gone: routine('Alarms no longer reach CloudPilot.'),
+    replaced: routine('Alarms take a new way to CloudPilot.')
+  },
+  aws_sns_topic_subscription: {
+    title: 'Way alarms take to CloudPilot',
+    icon: 'cloudwatch',
+    gone: routine('Alarms no longer reach CloudPilot.'),
+    replaced: routine('Alarms take a new way to CloudPilot.')
+  },
   aws_db_subnet_group: { title: 'Place of the database', icon: 'rds', gone: NETWORK, replaced: NETWORK },
   aws_elasticache_subnet_group: { title: 'Place of the cache', icon: 'elasticache', gone: NETWORK, replaced: NETWORK },
   aws_db_parameter_group: {
@@ -185,6 +204,8 @@ export type Change = {
   loss: Loss | null
   /** people on the internet can reach it */
   exposed: boolean
+  /** names of the settings that force a replacement */
+  because: string[]
 }
 
 const IMPACT: Impact[] = ['data', 'outage', 'access', 'routine']
@@ -207,7 +228,8 @@ export function describe(resource: Resource, access: Deployment['access']): Chan
     name: own ? (quoted ?? null) : null,
     icon: kind.icon,
     loss: action === 'delete' ? kind.gone : action === 'replace' ? kind.replaced : null,
-    exposed: resource.type === 'aws_cloudfront_distribution' && access === 'public' && action !== 'delete'
+    exposed: resource.exposed || (resource.type === 'aws_cloudfront_distribution' && access === 'public' && action !== 'delete'),
+    because: resource.because ?? []
   }
 }
 
@@ -238,7 +260,7 @@ export function groupChanges(resources: Resource[], reach: Deployment['access'])
 
 export type Counts = { removed: number; replaced: number; changed: number; added: number; exposed: number }
 
-/** Counted from the list itself: the API's own numbers put a replacement under "changed". */
+/** Counted from the list itself, so that the numbers and the list cannot differ. */
 export function countChanges(changes: Changes): Counts {
   const losing = [...changes.dangerous, ...changes.routine]
   return {
@@ -251,6 +273,29 @@ export function countChanges(changes: Changes): Counts {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** "1 removed, 4 changed": only what there is. */
+export function countsText(counts: { removed: number; replaced: number; changed: number; added: number }): string {
+  const parts = [
+    [counts.removed, 'removed'],
+    [counts.replaced, 'replaced'],
+    [counts.changed, 'changed'],
+    [counts.added, 'new']
+  ] as const
+  const there = parts.filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`)
+  return there.join(', ') || 'no change'
+}
+
+/** The message of a rule names resources by their address; people get the name the plan uses. */
+export function ruleText(message: string, resources: Resource[]): string {
+  return resources
+    .filter((resource) => message.includes(resource.address))
+    .toSorted((a, b) => b.address.length - a.address.length)
+    .reduce((text, resource) => {
+      const { title, name } = describe(resource, 'private')
+      return text.replaceAll(resource.address, `${title}${name ? ` ${name}` : ''}`)
+    }, message)
+}
 
 /** The plan in one sentence, danger first. */
 export function planSentence(changes: Changes): string {

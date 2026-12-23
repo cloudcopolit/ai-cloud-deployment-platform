@@ -411,7 +411,7 @@ def read(db: Session, staff: StaffUser, kind: WorkKind, id_: uuid.UUID) -> WorkR
         summary = deployment.plan_summary or {}
         counted = ("add", "change", "replace", "destroy")
         plan = {key: summary[key] for key in counted if key in summary}
-        sessions = [str(name) for name in deployment.sessions]
+        sessions = [str(s["session_name"]) for s in deployment.sessions]
     owner, name = db.execute(
         select(Repository.owner, Repository.name).where(Repository.id == repository_id)
     ).one()

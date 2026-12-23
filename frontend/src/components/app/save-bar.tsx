@@ -19,11 +19,14 @@ export function useLeaveWarning(unsaved: boolean) {
 export function SaveBar({
   changed,
   state,
+  said = 'Saved. The next deployment uses these settings.',
   onDiscard
 }: {
   /** names of the changed settings, for people */
   changed: string[]
   state: 'editing' | 'saving' | 'saved' | 'failed'
+  /** what saving meant */
+  said?: string
   onDiscard: () => void
 }) {
   useLeaveWarning(changed.length > 0)
@@ -49,7 +52,7 @@ export function SaveBar({
         </>
       ) : (
         <span className="flex items-center gap-1.5">
-          <Check className="size-4 text-success" aria-hidden /> Saved. The next deployment uses these settings.
+          <Check className="size-4 text-success" aria-hidden /> {said}
         </span>
       )}
     </div>

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-import { DESCRIBED_TYPES, countChanges, groupChanges, planSentence } from './changes'
+import { DESCRIBED_TYPES, countChanges, countsText, ruleText, groupChanges, planSentence } from './changes'
 
 const one = (type: string, action: string, address = `module.x[0].${type}.this`) => ({ address, type, action })
 
@@ -63,5 +63,22 @@ describe('a plan, in the order a person should read it', () => {
     [[one('aws_lb', 'create')], 'Nothing is removed and no stored data is deleted.']
   ])('says it in one sentence', (plan, sentence) => {
     expect(planSentence(groupChanges(plan, 'private'))).toBe(sentence)
+  })
+})
+
+describe('texts about a plan', () => {
+  it('counts only what there is', () => {
+    expect(countsText({ removed: 0, replaced: 0, changed: 0, added: 46 })).toBe('46 new')
+    expect(countsText({ removed: 1, replaced: 2, changed: 0, added: 0 })).toBe('1 removed, 2 replaced')
+    expect(countsText({ removed: 0, replaced: 0, changed: 0, added: 0 })).toBe('no change')
+  })
+
+  it('names resources in the message of a rule as the plan does', () => {
+    const resources = [
+      { address: 'module.database[0].aws_db_instance.this', type: 'aws_db_instance', action: 'replace' },
+      { address: 'module.database[0].aws_db_instance.this["b"]', type: 'aws_db_instance', action: 'delete' }
+    ]
+    const message = 'Would be deleted or replaced: module.database[0].aws_db_instance.this'
+    expect(ruleText(message, resources)).toBe('Would be deleted or replaced: Database')
   })
 })

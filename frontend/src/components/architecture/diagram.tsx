@@ -50,7 +50,7 @@ function NodeTile({ src, size = 'md', glow = false }: { src: string | null; size
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" className={size === 'md' ? 'size-10' : 'size-7'} />
       ) : (
-        <SpriteIcon name="ui-box" className="size-6 text-slate-500" />
+        <SpriteIcon name="ui-box" className="size-6 text-muted-foreground" />
       )}
     </span>
   )
@@ -96,7 +96,7 @@ function ComponentNode({
       >
         <NodeTile src={info.iconSrc} glow={fresh} />
         <span className="text-xs font-medium leading-tight">{info.label}</span>
-        <span className="max-w-full truncate font-mono text-[10px] text-muted-foreground">{component.id}</span>
+        <span className="max-w-full truncate font-mono text-xs text-muted-foreground">{component.id}</span>
       </PopoverTrigger>
       <PopoverContent className="w-96 space-y-3 text-sm">
         <div className="flex items-start gap-3">
@@ -152,13 +152,13 @@ function Frame({
   children: React.ReactNode
 }) {
   return (
-    <div className={cn('relative rounded-2xl border-2 p-4 pt-10', className)}>
+    <div className={cn('relative rounded-xl border-2 p-4 pt-10', className)}>
       <div className="absolute left-0 top-0 flex items-center gap-2">
         {/* official group icon; it is the frame's corner tab */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={icon} alt="" className="size-8 rounded-tl-xl" />
         <span className="text-xs font-semibold">{title}</span>
-        {subtitle ? <span className="font-mono text-[11px] text-muted-foreground">{subtitle}</span> : null}
+        {subtitle ? <span className="font-mono text-xs text-muted-foreground">{subtitle}</span> : null}
       </div>
       {children}
     </div>
@@ -228,7 +228,7 @@ export function ArchitectureDiagram({
   const column = (title: string, items: PlanComponent[]) =>
     items.length ? (
       <div className="flex flex-col items-center gap-2">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</p>
+        <p className="text-xs font-medium text-muted-foreground">{title}</p>
         {items.map(node)}
       </div>
     ) : null
@@ -243,14 +243,30 @@ export function ArchitectureDiagram({
 
   return (
     <figure aria-label="Architecture diagram" className="space-y-3">
-      <div className="overflow-x-auto rounded-2xl border bg-muted/30">
+      <div className="overflow-x-auto rounded-xl border bg-muted/30">
         <div ref={canvas} className="bg-grid relative min-w-[760px] p-6">
           <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
             <defs>
-              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <marker
+                id="arrow"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto-start-reverse"
+              >
                 <path d="M0 0 10 5 0 10z" className="fill-primary" />
               </marker>
-              <marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <marker
+                id="arrow-muted"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto-start-reverse"
+              >
                 <path d="M0 0 10 5 0 10z" className="fill-border-strong" />
               </marker>
             </defs>
@@ -282,7 +298,7 @@ export function ArchitectureDiagram({
             <div className="flex flex-col items-center gap-1.5" data-node="users">
               <NodeTile src={AWS_ICONS.users.src} glow={reveal !== null && reveal.links.size === 0} />
               <span className="text-xs font-medium">Users</span>
-              <span className="text-[10px] text-muted-foreground">Internet</span>
+              <span className="text-xs text-muted-foreground">Internet</span>
             </div>
 
             <Frame
@@ -291,9 +307,7 @@ export function ArchitectureDiagram({
               subtitle={plan.region}
               className="flex-1 space-y-5 border-border-strong/60 bg-background/60"
             >
-              {zones.edge.length ? (
-                <div className="flex flex-wrap justify-center gap-4">{zones.edge.map(node)}</div>
-              ) : null}
+              {zones.edge.length ? <div className="flex flex-wrap justify-center gap-4">{zones.edge.map(node)}</div> : null}
               {hasVpc ? (
                 <Frame
                   icon={AWS_ICONS.group_vpc.src}
@@ -310,22 +324,24 @@ export function ArchitectureDiagram({
               )}
               {zones.regional.length ? (
                 <div className="space-y-2 border-t border-dashed pt-4">
-                  <p className="text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    Regional services
-                  </p>
+                  <p className="text-center text-xs font-medium text-muted-foreground">Regional services</p>
                   <div className="flex flex-wrap justify-center gap-4">{zones.regional.map(node)}</div>
                 </div>
               ) : null}
             </Frame>
           </div>
 
-          <div className="absolute bottom-3 right-3 flex items-center gap-2 rounded-full border bg-background/90 py-1 pl-1 pr-3 text-xs shadow-sm">
-            <AgentPortrait agent={AGENTS.ARCHITECTURE} size="sm" working={reveal !== null} />
-            {reveal ? <span className="shimmer-text">The Architect is drawing…</span> : 'Drawn from the Architect agent’s plan'}
-          </div>
+          {reveal ? (
+            <div className="absolute end-3 bottom-3 flex items-center gap-2 rounded-lg border bg-popover py-1 ps-1 pe-3 text-xs">
+              <AgentPortrait agent={AGENTS.ARCHITECTURE} size="sm" working />
+              The Architect is drawing…
+            </div>
+          ) : null}
         </div>
       </div>
-      <figcaption className={cn('flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground', !footer && 'sr-only')}>
+      <figcaption
+        className={cn('flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground', !footer && 'sr-only')}
+      >
         <span className="flex items-center gap-1.5">
           <svg aria-hidden width="28" height="6">
             <path d="M0 3h28" className="stroke-primary" strokeWidth="2" strokeDasharray="6 6" />

@@ -1,13 +1,28 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { GitBranch, Lock } from 'lucide-react'
+import { Lock } from 'lucide-react'
 
+import { Disclosure } from '@/components/app/disclosure'
 import { PageHeader } from '@/components/app/page-header'
-import { EmptyState, ErrorState } from '@/components/app/states'
+import { Section } from '@/components/app/section'
+import { EmptyState, ErrorState, Notice } from '@/components/app/states'
+import { Time } from '@/components/app/time'
+import { EnvironmentsTable } from '@/components/deployments/environments-table'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  ArchitectureSchema,
+  GitHubAccessSchema,
+  OverviewSchema,
+  ProjectSchema,
+  RepositorySchema,
+  type Architecture,
+  type Repository
+} from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
-import { ProjectSchema, RepositorySchema } from '@/lib/api/schemas'
-import { formatRelative } from '@/lib/format'
+import { formatUsd } from '@/lib/format'
+import { may } from '@/lib/permissions'
+import { AttentionList, RecentChanges, WaitingPlans } from '../../dashboard/_components/decisions'
 import { ConnectRepositoryForm } from './_components/connect-repository-form'
 import { ProjectTabs } from './_components/project-tabs'
 
@@ -15,81 +30,147 @@ export const metadata = { title: 'Project' }
 
 export default function ProjectPage({ params }: { params: Promise<{ projectId: string }> }) {
   return (
-    <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+    <Suspense
+      fallback={
+        <div role="status" className="space-y-6">
+          <span className="sr-only">Loading the project</span>
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-48 rounded-xl" />
+        </div>
+      }
+    >
       <ProjectContent params={params} />
     </Suspense>
   )
 }
 
+/** Private repositories need the GitHub App; people learn that here, where they need it. */
+async function PrivateRepositories() {
+  const access = await apiGet('/github/access', GitHubAccessSchema)
+  if (!access.ok || access.data.app_installations || !access.data.app_install_url) return null
+  return (
+    <p className="text-sm text-muted-foreground">
+      Is it private?{' '}
+      <a href={access.data.app_install_url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+        Install the CloudPilot GitHub App
+      </a>{' '}
+      on it first. GitHub asks you which repositories we may read.
+    </p>
+  )
+}
+
+function Code({ project, repositories }: { project: string; repositories: Repository[] }) {
+  return (
+    <ul className="divide-y rounded-xl border">
+      {repositories.map((r) => (
+        <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <h3 className="flex items-center gap-2 font-medium">
+              <Link href={`/projects/${project}/repositories/${r.id}`} className="break-words underline-offset-4 hover:underline">
+                {r.owner}/{r.name}
+              </Link>
+              {r.is_private ? <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-label="Private" /> : null}
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              Branch <span className="font-mono">{r.deployment_branch ?? r.default_branch}</span>, read{' '}
+              <Time at={r.last_synced_at} />
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link href={`/projects/${project}/repositories/${r.id}`}>
+              Analyze a commit<span className="sr-only"> of {r.name}</span>
+            </Link>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Designs({ project, designs }: { project: string; designs: Architecture[] }) {
+  const shown = designs.flatMap((design) => (design.latest_version ? [{ design, version: design.latest_version }] : []))
+  return (
+    <ul className="divide-y rounded-xl border">
+      {shown.map(({ design, version }) => {
+        const href = `/projects/${project}/architectures/${design.id}/versions/${version.version_number}`
+        return (
+          <li key={design.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+            <div className="min-w-0 flex-1 basis-64">
+              <h3 className="font-medium">
+                <Link href={href} className="underline-offset-4 hover:underline">
+                  {design.name}
+                </Link>
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                Version {version.version_number}, <Time at={version.created_at} />
+                {version.monthly_cost ? `, about ${formatUsd(version.monthly_cost)} a month` : ''}
+              </p>
+            </div>
+            <Button asChild variant="outline">
+              <Link href={href}>
+                Open the design<span className="sr-only"> {design.name}</span>
+              </Link>
+            </Button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 async function ProjectContent({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params
-  const [project, repos] = await Promise.all([
+  const [project, repositories, designs, overview] = await Promise.all([
     apiGet(`/projects/${projectId}`, ProjectSchema),
-    apiGet(`/projects/${projectId}/repositories`, RepositorySchema.array())
+    apiGet(`/projects/${projectId}/repositories`, RepositorySchema.array()),
+    apiGet(`/projects/${projectId}/architectures`, ArchitectureSchema.array()),
+    apiGet(`/overview?project_id=${projectId}`, OverviewSchema)
   ])
   if (!project.ok) return <ErrorState failure={project} />
-
   const p = project.data
+  const connect = may(p, 'connections') && p.status === 'ACTIVE'
+  const code = repositories.ok ? repositories.data : []
+  const page = overview.ok ? overview.data : null
+  const connecting = (
+    <div className="space-y-3">
+      <ConnectRepositoryForm projectId={p.id} />
+      <Suspense fallback={null}>
+        <PrivateRepositories />
+      </Suspense>
+    </div>
+  )
+
   return (
     <>
-      <PageHeader
-        title={p.name}
-        crumbs={[{ label: 'Overview', href: '/dashboard' }, { label: p.team_name ?? 'Team' }, { label: p.name }]}
-        description={p.description ?? undefined}
-      />
-
+      <PageHeader title={p.name} description={p.description ?? undefined} />
       <ProjectTabs projectId={p.id} />
-
       {p.status === 'ARCHIVED' ? (
-        <EmptyState title="This project is archived">It keeps its history but accepts no new work.</EmptyState>
-      ) : (
-        <section aria-labelledby="connect" className="space-y-3 rounded-xl border p-4">
-          <h2 id="connect" className="text-sm font-medium">
-            Connect a repository
-          </h2>
-          <ConnectRepositoryForm projectId={p.id} />
-        </section>
-      )}
+        <Notice title="This project is archived">It keeps its history but accepts no new work.</Notice>
+      ) : null}
+      {page ? (
+        <>
+          <WaitingPlans plans={page.waiting} />
+          <AttentionList items={page.attention} />
+          <EnvironmentsTable rows={page.environments} oneProject />
+        </>
+      ) : null}
 
-      <section aria-labelledby="repos" className="space-y-3">
-        <h2 id="repos" className="text-lg font-semibold">
-          Repositories
-        </h2>
-        {!repos.ok ? (
-          <ErrorState failure={repos} />
-        ) : repos.data.length === 0 ? (
-          <EmptyState title="No repositories connected">
-            Paste a public GitHub URL above. CloudPilot resolves the repository, its branches and
-            commits from GitHub.
-          </EmptyState>
-        ) : (
-          <ul className="divide-y rounded-xl border">
-            {repos.data.map((r) => (
-              <li key={r.id}>
-                <Link
-                  href={`/projects/${p.id}/repositories/${r.id}`}
-                  className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-muted/40"
-                >
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-2 font-medium">
-                      {r.owner}/{r.name}
-                      {r.is_private ? <Lock className="size-3.5 text-muted-foreground" aria-label="Private" /> : null}
-                    </span>
-                    <span className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-                      <GitBranch className="size-3.5" aria-hidden />
-                      deploys from <span className="font-mono">{r.deployment_branch ?? '—'}</span> ·{' '}
-                      {r.branch_count} branch{r.branch_count === 1 ? '' : 'es'}
-                    </span>
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    synced {r.last_synced_at ? formatRelative(r.last_synced_at) : 'never'}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <Section id="repositories" title="Repositories">
+        {!repositories.ok ? <ErrorState failure={repositories} /> : null}
+        {code.length ? <Code project={p.id} repositories={code} /> : null}
+        {repositories.ok && !code.length && !connect ? (
+          <EmptyState title="No repository is connected">An admin or owner of the team can connect one.</EmptyState>
+        ) : null}
+        {connect && code.length ? <Disclosure title="Connect another repository">{connecting}</Disclosure> : null}
+        {connect && !code.length ? <div className="rounded-xl border p-4">{connecting}</div> : null}
+      </Section>
+
+      {designs.ok && designs.data.length ? (
+        <Section id="designs" title="Designs">
+          <Designs project={p.id} designs={designs.data} />
+        </Section>
+      ) : null}
+      {page ? <RecentChanges deployments={page.recent} /> : null}
     </>
   )
 }

@@ -19,11 +19,21 @@ mock_provider "aws" {
   mock_resource "aws_iam_role" {
     defaults = { arn = "arn:aws:iam::111122223333:role/cloudpilot/app" }
   }
+  mock_resource "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:eu-west-1:111122223333:cp-0b8f7f0e-alarms" }
+  }
   mock_resource "aws_cloudfront_function" {
     defaults = { arn = "arn:aws:cloudfront::111122223333:function/access" }
   }
   mock_resource "aws_cloudfront_distribution" {
     defaults = { domain_name = "d111111abcdef8.cloudfront.net" }
+  }
+}
+
+mock_provider "aws" {
+  alias = "edge"
+  mock_resource "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:us-east-1:111122223333:cp-0b8f7f0e-alarms" }
   }
 }
 
@@ -54,6 +64,10 @@ run "smallest_public_app_without_a_database" {
   assert {
     condition     = length(module.edge.function_names) == 0 && length(module.edge.paths) == 0
     error_message = "A public application with one service needs no function and no path rules."
+  }
+  assert {
+    condition     = length(module.alarms) == 0 && length(module.edge_alarms) == 0
+    error_message = "Alarms cost money: none without asking for them."
   }
   assert {
     condition     = output.services["app"].autoscaled == false
@@ -252,4 +266,50 @@ run "unknown_engines_are_refused" {
     }
   }
   expect_failures = [var.database]
+}
+
+run "alarms_for_everything_there_is" {
+  command = apply
+
+  variables {
+    alarms = { endpoint = "https://api.example.com/webhooks/aws-alarms", cpu_percent = 80, memory_percent = 90, errors_percent = 5 }
+    database = {
+      engine         = "postgres"
+      engine_version = "17"
+      instance_class = "db.t4g.micro"
+      storage_gb     = 20
+      max_storage_gb = 20
+      multi_az       = false
+      backup_days    = 1
+      final_snapshot = false
+      require_tls    = false
+    }
+    cache = { node_type = "cache.t4g.micro", standby = false }
+  }
+
+  assert {
+    condition = toset(module.alarms[0].names) == toset([
+      "cp-0b8f7f0e-cpu-app", "cp-0b8f7f0e-memory-app", "cp-0b8f7f0e-cpu-database",
+      "cp-0b8f7f0e-storage-database", "cp-0b8f7f0e-memory-cache",
+    ])
+    error_message = "Every part has its alarms, with names CloudPilot can read."
+  }
+  assert {
+    condition     = one(module.edge_alarms).names == ["cp-0b8f7f0e-errors-site"] && startswith(one(module.edge_alarms).topic_arn, "arn:aws:sns:us-east-1:")
+    error_message = "Errors are watched where CloudFront tells them."
+  }
+}
+
+run "one_topic_in_the_region_of_cloudfront" {
+  command = plan
+
+  variables {
+    region = "us-east-1"
+    alarms = { endpoint = "https://api.example.com/webhooks/aws-alarms", cpu_percent = 80, memory_percent = 90, errors_percent = 5 }
+  }
+
+  assert {
+    condition     = length(module.edge_alarms) == 0 && contains(module.alarms[0].names, "cp-0b8f7f0e-errors-site")
+    error_message = "Two topics with one name cannot exist in one region."
+  }
 }

@@ -26,7 +26,7 @@ function deployment(overrides: Partial<DeploymentSummary> = {}): DeploymentSumma
     commit_sha: 'c'.repeat(40),
     created_at: '2026-12-08T10:00:00Z',
     completed_at: null,
-    created_by: null,
+    requested_by: { kind: 'person', name: 'Mariam Adel', token: null, you: false },
     monthly_cost_usd: 31.5,
     error_code: null,
     error_message: null,
@@ -163,14 +163,11 @@ describe('services of one environment', () => {
 })
 
 describe('what a step produced', () => {
-  const build = (status: string, output_data: Record<string, unknown>) =>
-    stepSummary({ step_type: 'BUILD', status, output_data })
+  const build = (status: string, output_data: Record<string, unknown>) => stepSummary({ step_type: 'BUILD', status, output_data })
 
   it('follows every build of a release', () => {
     expect(build('RUNNING', { phase: 'PRE_BUILD', services: { api: 'PRE_BUILD' } })).toBe('pre build')
-    expect(build('RUNNING', { phase: 'BUILD', services: { api: 'BUILD', web: 'COMPLETED' } })).toBe(
-      'api: build, web: completed'
-    )
+    expect(build('RUNNING', { phase: 'BUILD', services: { api: 'BUILD', web: 'COMPLETED' } })).toBe('api: build, web: completed')
     expect(build('SUCCESS', { built: ['web'], reused: ['api'] })).toBe('web, api (built before)')
     expect(build('SUCCESS', { built: [], reused: ['api'] })).toBe('this version was built before')
     expect(build('SUCCESS', { built: ['api'], reused: [] })).toBeNull()

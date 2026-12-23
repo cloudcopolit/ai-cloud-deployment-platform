@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Copy, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { CheckboxField, Field } from '@/components/app/field'
 import { EmptyState, ErrorState } from '@/components/app/states'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,7 +16,6 @@ import type { Environment, Logs } from '@/lib/api/schemas'
 import { SPANS, asText, lineTime, looksLikeTrouble, withEarlier } from '@/lib/observe/logs'
 import { look } from '@/lib/observe/read'
 import { cn } from '@/lib/utils'
-import { Field } from './fields'
 
 const FOLLOW_MS = 5000
 type Filter = { service: string; minutes: number; search: string }
@@ -92,8 +92,8 @@ export function LogsPanel({ environment }: { environment: Environment }) {
       >
         <div className="w-full sm:w-44">
           <Field label="Time">
-            {(id) => (
-              <Select id={id} value={filter.minutes} onChange={(event) => change({ minutes: Number(event.target.value) })}>
+            {(control) => (
+              <Select {...control} value={filter.minutes} onChange={(event) => change({ minutes: Number(event.target.value) })}>
                 {SPANS.map((span) => (
                   <option key={span.minutes} value={span.minutes}>
                     {span.label}
@@ -105,8 +105,8 @@ export function LogsPanel({ environment }: { environment: Environment }) {
         </div>
         <div className="w-full sm:w-44">
           <Field label="Service">
-            {(id) => (
-              <Select id={id} value={filter.service} onChange={(event) => change({ service: event.target.value })}>
+            {(control) => (
+              <Select {...control} value={filter.service} onChange={(event) => change({ service: event.target.value })}>
                 <option value="">All of them</option>
                 {seen.map((name) => (
                   <option key={name} value={name}>
@@ -119,11 +119,10 @@ export function LogsPanel({ environment }: { environment: Environment }) {
         </div>
         <div className="min-w-48 flex-1">
           <Field label="Lines that contain">
-            {(id) => (
+            {(control) => (
               <Input
-                id={id}
+                {...control}
                 type="search"
-                className="h-9"
                 value={words}
                 maxLength={200}
                 autoComplete="off"
@@ -132,25 +131,25 @@ export function LogsPanel({ environment }: { environment: Environment }) {
             )}
           </Field>
         </div>
-        <Button type="submit" variant="outline" size="lg">
+        <Button type="submit" variant="outline">
           {words.trim() === filter.search ? <RefreshCw aria-hidden /> : <Search aria-hidden />}
           {words.trim() === filter.search ? 'Refresh' : 'Search'}
         </Button>
       </form>
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={follow}
-            onChange={(event) => {
-              atEnd.current = true
-              setFollow(event.target.checked)
-            }}
-          />
+        <CheckboxField
+          checked={follow}
+          onChange={(event) => {
+            atEnd.current = true
+            setFollow(event.target.checked)
+          }}
+        >
           Follow new lines
-        </label>
+        </CheckboxField>
         <span className="flex items-center gap-3 text-muted-foreground">
-          <span role="status">{busy ? (environment.server_id ? 'Asking the server…' : 'Reading…') : `${lines.length} lines`}</span>
+          <span role="status">
+            {busy ? (environment.server_id ? 'Asking the server…' : 'Reading…') : `${lines.length} lines`}
+          </span>
           <Button
             type="button"
             variant="ghost"
@@ -163,7 +162,7 @@ export function LogsPanel({ environment }: { environment: Environment }) {
         </span>
       </div>
       {failure ? <ErrorState failure={failure} /> : null}
-      {!logs && !failure ? <Skeleton className="h-96 w-full rounded-2xl" /> : null}
+      {!logs && !failure ? <Skeleton className="h-96 w-full rounded-xl" /> : null}
       {logs && !lines.length ? (
         <EmptyState title={filter.search ? 'No line contains this' : 'Nothing was written in this time'}>
           CloudPilot shows what the application writes to its standard output. It keeps no copy.
@@ -177,7 +176,7 @@ export function LogsPanel({ environment }: { environment: Environment }) {
           aria-busy={busy}
           tabIndex={0}
           className={cn(
-            'h-[60vh] min-h-72 overflow-auto rounded-2xl border bg-card py-2 font-mono text-xs leading-5 outline-none transition-opacity focus-visible:ring-3 focus-visible:ring-ring/50',
+            'h-[60vh] min-h-72 overflow-auto rounded-xl border bg-card py-2 font-mono text-xs leading-5 outline-none transition-opacity focus-visible:ring-3 focus-visible:ring-ring/50',
             busy && !follow && 'opacity-60'
           )}
           onScroll={(event) => {
@@ -208,7 +207,7 @@ export function LogsPanel({ environment }: { environment: Environment }) {
               <li
                 key={`${line.at}/${line.copy_id}/${i}`}
                 className={cn(
-                  'flex flex-wrap gap-x-3 border-l-2 border-transparent px-4 hover:bg-muted',
+                  'flex flex-wrap gap-x-3 border-s-2 border-transparent px-4 hover:bg-muted',
                   looksLikeTrouble(line.text) && 'border-destructive bg-destructive/5'
                 )}
               >

@@ -1,50 +1,36 @@
 'use client'
 
-import { useId, useState } from 'react'
 import { z } from 'zod'
 
-import { ErrorState } from '@/components/app/states'
+import { ConfirmAction } from '@/components/app/confirm-action'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
-import type { ApiFailure } from '@/lib/api/result'
 import { loadPage } from '@/lib/load-page'
-
-const WORDS = 'close my account'
 
 /** Cannot be taken back, so it asks for words and not for a click. */
 export function CloseAccount() {
-  const id = useId()
-  const [typed, setTyped] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState<ApiFailure | null>(null)
-
-  async function close(event: React.FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setFailure(null)
+  async function close() {
     const result = await apiFetch('/auth/me', z.null(), { method: 'DELETE' })
-    if (result.ok) {
-      loadPage('/')
-      return
-    }
-    setBusy(false)
-    setFailure(result)
+    if (!result.ok) return result.message
+    loadPage('/')
   }
-
   return (
-    <form onSubmit={close} className="space-y-3">
-      <div className="max-w-sm space-y-1.5">
-        <Label htmlFor={id}>
-          Type <span className="font-mono">{WORDS}</span> to confirm
-        </Label>
-        <Input id={id} value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
-      </div>
-      {failure ? <ErrorState failure={failure} /> : null}
-      <Button type="submit" variant="destructive" disabled={busy || typed.trim().toLowerCase() !== WORDS}>
-        {busy ? 'Closing…' : 'Close my account'}
-      </Button>
-    </form>
+    <ConfirmAction
+      strength="type"
+      phrase="close my account"
+      title="Close your account?"
+      consequences={
+        <p>
+          Your name, address and picture are deleted, you leave every team, and your tokens stop working. This cannot be undone.
+          What runs in your AWS account or on your servers is not touched.
+        </p>
+      }
+      cancel="Keep my account"
+      confirm="Close my account"
+      working="Closing…"
+      onConfirm={close}
+    >
+      <Button variant="destructive">Close my account…</Button>
+    </ConfirmAction>
   )
 }

@@ -53,6 +53,15 @@ x-backend-environment: &backend-environment
   API_URL: ${API_URL:-http://localhost:8000}
   AGENT_DOWNLOAD_URL: ${AGENT_DOWNLOAD_URL:-}
   AGENT_CHECKSUMS: ${AGENT_CHECKSUMS:-}
+  # Telling people about alerts and approvals (ADR-064); each way is offered once it is set up
+  CHANNEL_KEY: ${CHANNEL_KEY:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-}
+  SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+  SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET:-}
   # Addresses health checks of private environments come from; empty = detected
   PLATFORM_EGRESS_CIDRS: ${PLATFORM_EGRESS_CIDRS:-}
   AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://localstack:4566}
@@ -226,6 +235,10 @@ services:
       RUN_MIGRATIONS: "false"
       # signs orders for customers' servers; no other process may have it
       AGENT_SIGNING_KEY: ${AGENT_SIGNING_KEY:-}
+      # it writes messages and never sends one, so it needs none of these
+      CHANNEL_KEY: ""
+      SMTP_PASSWORD: ""
+      SLACK_CLIENT_SECRET: ""
       AWS_ENDPOINT_URL: ""
       HTTPS_PROXY: http://egress-proxy:3128
       HTTP_PROXY: http://egress-proxy:3128

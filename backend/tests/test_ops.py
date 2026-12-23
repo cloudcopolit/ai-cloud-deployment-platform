@@ -576,6 +576,9 @@ def test_what_changed_something_already_is_the_customers(
     support = hire("SUPPORT")
     [row] = support.get("/work?kind=deployment&state=failed")
     assert (row["can_stop"], row["can_retry"]) == (False, False)
+    # what the customer finds in their CloudTrail, by name
+    sessions = support.get(f"/work/deployment/{live['id']}")["sessions"]
+    assert [name.rsplit("-", 2)[1] for name in sessions] == ["plan", "apply"]
     support.post(f"/work/deployment/{live['id']}/retry", 409)
     support.post(f"/work/deployment/{live['id']}/stop", 409)
     support.get(f"/work/deployment/{uuid.uuid4()}", 404)

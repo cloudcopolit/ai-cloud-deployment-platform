@@ -1,8 +1,8 @@
+import { Field } from '@/components/app/field'
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
-import { Badge } from '@/components/ui/badge'
+import { StatusBadge } from '@/components/app/status-badge'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Action } from '~/components/action'
 import { Time } from '~/components/time'
 import { get, getMe, type Schemas } from '~/lib/api'
@@ -23,8 +23,8 @@ export default async function SwitchesPage() {
         {found.data.map((part) => (
           <li key={part.key} className="flex flex-wrap items-start justify-between gap-4 rounded-xl border bg-card p-4">
             <div className="max-w-2xl min-w-0 space-y-1 text-sm">
-              <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
-                {part.name} <Badge variant={part.on ? 'success' : 'destructive'}>{part.on ? 'On' : 'Off'}</Badge>
+              <h2 className="flex items-center gap-2 text-lg font-semibold">
+                {part.name} <StatusBadge tone={part.on ? 'ok' : 'bad'} label={part.on ? 'On' : 'Off'} />
               </h2>
               <p className="text-muted-foreground">When off: {part.when_off}</p>
               {part.except_teams.length ? (
@@ -61,15 +61,15 @@ function Turn({ part }: { part: Schemas['SwitchRead'] }) {
       fields={
         <>
           {part.on ? (
-            <div className="grid gap-1.5">
-              <Label htmlFor="note">What customers read (optional)</Label>
-              <Input id="note" name="note" maxLength={300} placeholder="We look into a problem with AWS." />
-            </div>
+            <Field label="What customers read" optional>
+              {(control) => <Input {...control} name="note" maxLength={300} placeholder="We look into a problem with AWS." />}
+            </Field>
           ) : null}
-          <div className="grid gap-1.5">
-            <Label htmlFor="except_teams">The other way round for these teams (optional)</Label>
-            <Input id="except_teams" name="except_teams" placeholder="Ids of teams, separated by spaces" className="font-mono" />
-          </div>
+          <Field label="The other way round for these teams" optional>
+            {(control) => (
+              <Input {...control} name="except_teams" placeholder="Ids of teams, separated by spaces" className="font-mono" />
+            )}
+          </Field>
         </>
       }
     />

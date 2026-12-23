@@ -11,7 +11,8 @@ import { GuideSearch } from './_components/search'
 
 export const metadata: Metadata = {
   title: 'Guide',
-  description: 'How to deploy a GitHub repository to your own AWS account or server with CloudPilot, and what to do when something fails.',
+  description:
+    'How to deploy a GitHub repository to your own AWS account or server with CloudPilot, and what to do when something fails.',
   alternates: { canonical: '/guide' }
 }
 
@@ -19,13 +20,15 @@ export default function GuidePage() {
   return (
     <div className="space-y-8">
       <div className="max-w-2xl space-y-2">
-        <h1 className="font-display text-3xl font-semibold sm:text-4xl">Guide</h1>
-        <p className="text-muted-foreground">From a repository to a running application, and what to do when something fails.</p>
+        <h1 className="font-brand text-4xl font-semibold sm:text-5xl">Guide</h1>
+        <p className="text-lg text-muted-foreground">
+          From a repository to a running application, and what to do when something fails.
+        </p>
       </div>
       <Suspense fallback={null}>
         <SearchForMembers />
       </Suspense>
-      <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
         <Pages />
       </Suspense>
     </div>
@@ -41,10 +44,10 @@ async function Pages() {
   const pages = await apiGet('/guide', PageLinkSchema.array())
   if (!pages.ok) return <ErrorState failure={pages} />
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid gap-x-8 sm:grid-cols-2">
       {pages.data.map((page) => (
-        <li key={page.slug} className="relative rounded-2xl border bg-card p-5 hover:border-border-strong">
-          <h2 className="font-display text-lg font-semibold">
+        <li key={page.slug} className="relative border-t py-4 hover:border-foreground">
+          <h2 className="text-lg font-semibold">
             <Link href={`/guide/${page.slug}`} className="after:absolute after:inset-0">
               {page.title}
             </Link>

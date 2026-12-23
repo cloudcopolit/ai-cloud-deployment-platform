@@ -104,6 +104,18 @@ resource "aws_vpc_security_group_egress_rule" "worker_to_servers" {
   description       = "Applications on servers of customers"
 }
 
+# Messages about alerts and approvals, when a mail server is set (backend/app/alerts/send.py).
+# trivy:ignore:AWS-0104
+resource "aws_vpc_security_group_egress_rule" "worker_to_mail" {
+  count             = lookup(var.settings, "SMTP_HOST", "") == "" ? 0 : 1
+  security_group_id = aws_security_group.service["worker"].id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = tonumber(lookup(var.settings, "SMTP_PORT", "587"))
+  to_port           = tonumber(lookup(var.settings, "SMTP_PORT", "587"))
+  description       = "Mail server"
+}
+
 # To start: image, secrets and log through the addresses inside the VPC.
 resource "aws_vpc_security_group_egress_rule" "runner_to_endpoints" {
   security_group_id            = aws_security_group.service["runner"].id

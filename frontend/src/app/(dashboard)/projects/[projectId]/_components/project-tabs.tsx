@@ -10,7 +10,7 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
   const pathname = usePathname()
   const base = `/projects/${projectId}`
   const tabs = [
-    { label: 'Repositories', href: base, active: pathname === base || pathname.startsWith(`${base}/repositories`) },
+    { label: 'Overview', href: base, active: pathname === base || pathname.startsWith(`${base}/repositories`) },
     { label: 'Environments', href: `${base}/environments`, active: pathname.startsWith(`${base}/environments`) },
     { label: 'Deployments', href: `${base}/deployments`, active: pathname.startsWith(`${base}/deployments`) }
   ]
@@ -22,10 +22,8 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
           href={tab.href}
           aria-current={tab.active ? 'page' : undefined}
           className={cn(
-            'shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors',
-            tab.active
-              ? 'border-primary text-foreground'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
+            'inline-flex min-h-9 shrink-0 items-center border-b-2 px-3 text-sm font-medium transition-colors pointer-coarse:min-h-11',
+            tab.active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
           )}
         >
           {tab.label}

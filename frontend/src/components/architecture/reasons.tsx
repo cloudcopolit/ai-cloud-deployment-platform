@@ -1,5 +1,9 @@
+'use client'
+
+import { DataTable } from '@/components/app/data-table'
+import { Disclosure } from '@/components/app/disclosure'
+import { Section } from '@/components/app/section'
 import { Notice } from '@/components/app/states'
-import { Badge } from '@/components/ui/badge'
 import type { DesignReasons, Requirement } from '@/lib/api/schemas'
 import { Comparison } from './comparison'
 
@@ -17,15 +21,10 @@ export function DesignReasonsSection({ reasons }: { reasons: DesignReasons }) {
   const met = reasons.requirements.filter((requirement) => requirement.met_by.length > 0)
   return (
     <>
-      <section aria-labelledby="requirements" className="min-w-0 space-y-3">
-        <div>
-          <h2 id="requirements" className="font-display text-lg font-semibold">
-            What it has to do
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Every requirement says where it comes from, and every part of the design answers at least one.
-          </p>
-        </div>
+      <Section id="requirements" title="What it has to do">
+        <p className="max-w-prose text-sm text-muted-foreground">
+          Every requirement says where it comes from, and every part of the design answers at least one.
+        </p>
         {open.length ? (
           <Notice tone="warning" title="Nothing in this design answers">
             <ul className="space-y-1">
@@ -42,52 +41,50 @@ export function DesignReasonsSection({ reasons }: { reasons: DesignReasons }) {
             Somebody added it by hand. It costs money and answers no requirement we know of.
           </Notice>
         ) : null}
-        <div tabIndex={0} role="region" aria-label="Requirements" className="overflow-x-auto rounded-2xl border">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 text-xs text-muted-foreground">
-              <tr>
-                {['Requirement', 'Where it comes from', 'Answered by'].map((title) => (
-                  <th key={title} scope="col" className="px-3 py-2 font-medium whitespace-nowrap">
-                    {title}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {met.map((requirement) => (
-                <tr key={requirement.id} className="align-top">
-                  <td className="min-w-56 px-3 py-2">{requirement.statement}</td>
-                  <td className="px-3 py-2">
-                    <Badge variant="secondary">{ORIGIN[requirement.source]}</Badge>
-                    {requirement.where.map((place) => (
-                      <code key={place} className="mt-1 block text-xs break-all text-muted-foreground">
-                        {place}
-                      </code>
-                    ))}
-                  </td>
-                  <td className="px-3 py-2 font-mono text-xs">{requirement.met_by.join(', ')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        <DataTable
+          caption="Requirements"
+          rows={met}
+          rowKey={(requirement) => requirement.id}
+          empty={null}
+          columns={[
+            {
+              id: 'what',
+              header: 'Requirement',
+              lead: true,
+              cell: (r) => <span className="block max-w-prose font-medium">{r.statement}</span>
+            },
+            {
+              id: 'from',
+              header: 'Where it comes from',
+              cell: (r) => (
+                <>
+                  {ORIGIN[r.source]}
+                  {r.where.map((place) => (
+                    <code key={place} className="block font-mono text-xs break-all text-muted-foreground">
+                      {place}
+                    </code>
+                  ))}
+                </>
+              )
+            },
+            {
+              id: 'by',
+              header: 'Answered by',
+              cell: (r) => <span className="font-mono text-xs break-words">{r.met_by.join(', ')}</span>
+            }
+          ]}
+        />
+      </Section>
 
       {reasons.options.length ? (
-        <section aria-labelledby="ways" className="space-y-3">
-          <div>
-            <h2 id="ways" className="font-display text-lg font-semibold">
-              Ways to run it
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              What CloudPilot can deploy today, scored by fixed rules. You choose the place and the size for each
-              environment, so testing can be small and production safe. Prices as of {reasons.pricing_as_of}.
-            </p>
-          </div>
+        <Section id="ways" title="Ways to run it">
+          <p className="max-w-prose text-sm text-muted-foreground">
+            What CloudPilot can deploy today, scored by fixed rules. You choose the place and the size for each environment, so
+            testing can be small and production safe. Prices as of {reasons.pricing_as_of}.
+          </p>
           <Comparison reasons={reasons} />
-          <details className="rounded-2xl border p-4 text-sm">
-            <summary className="cursor-pointer font-medium">What we left out, and why</summary>
-            <dl className="mt-3 space-y-2">
+          <Disclosure title="What we left out, and why">
+            <dl className="space-y-2 pt-2 text-sm">
               {reasons.left_out.map((other) => (
                 <div key={other.name} className="grid gap-x-3 sm:grid-cols-[14rem_1fr]">
                   <dt className="font-medium">{other.name}</dt>
@@ -95,8 +92,8 @@ export function DesignReasonsSection({ reasons }: { reasons: DesignReasons }) {
                 </div>
               ))}
             </dl>
-          </details>
-        </section>
+          </Disclosure>
+        </Section>
       ) : null}
     </>
   )

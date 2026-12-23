@@ -1,5 +1,0 @@
-/* The review switch "Show what needs new API": outlines what today's answers cannot fill. */
-[data-reveal='true'] [data-needs-api] {
-  outline: 2px dashed var(--chart-4);
-  outline-offset: -2px;
-}

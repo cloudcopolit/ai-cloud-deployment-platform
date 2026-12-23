@@ -23,16 +23,16 @@ const STACKED = {
   normal: {
     table: '@max-xl:block',
     head: '@max-xl:sr-only',
-    row: '@max-xl:grid @max-xl:gap-1.5 @max-xl:p-3.5',
-    cell: '@max-xl:p-0 @max-xl:text-start',
+    row: '@max-xl:grid @max-xl:grid-cols-[minmax(0,1fr)] @max-xl:gap-1.5 @max-xl:p-3.5',
+    cell: '@max-xl:p-0 @max-xl:text-start @max-xl:wrap-anywhere',
     label:
       '@max-xl:grid @max-xl:grid-cols-[7rem_minmax(0,1fr)] @max-xl:before:text-xs @max-xl:before:leading-5 @max-xl:before:text-muted-foreground @max-xl:before:content-[attr(data-label)]'
   },
   wide: {
     table: '@max-4xl:block',
     head: '@max-4xl:sr-only',
-    row: '@max-4xl:grid @max-4xl:gap-1.5 @max-4xl:p-3.5',
-    cell: '@max-4xl:p-0 @max-4xl:text-start',
+    row: '@max-4xl:grid @max-4xl:grid-cols-[minmax(0,1fr)] @max-4xl:gap-1.5 @max-4xl:p-3.5',
+    cell: '@max-4xl:p-0 @max-4xl:text-start @max-4xl:wrap-anywhere',
     label:
       '@max-4xl:grid @max-4xl:grid-cols-[7rem_minmax(0,1fr)] @max-4xl:before:text-xs @max-4xl:before:leading-5 @max-4xl:before:text-muted-foreground @max-4xl:before:content-[attr(data-label)]'
   }

@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import type { ServiceEstimate, ServiceSize } from '@/lib/api/schemas'
 import { FARGATE, memoryFor, sizeText } from '@/lib/deployments/sizes'
-import { Field, NumberField } from './fields'
+import { Field, NumberField } from '@/components/app/field'
 
 function SizeFields({
   size,
@@ -20,9 +20,9 @@ function SizeFields({
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Processor of one copy">
-        {(id) => (
+        {(control) => (
           <Select
-            id={id}
+            {...control}
             value={size.cpu}
             disabled={disabled}
             onChange={(event) => {
@@ -39,9 +39,9 @@ function SizeFields({
         )}
       </Field>
       <Field label="Memory of one copy">
-        {(id) => (
+        {(control) => (
           <Select
-            id={id}
+            {...control}
             value={size.memory}
             disabled={disabled}
             onChange={(event) => onChange({ memory: Number(event.target.value) })}
@@ -114,8 +114,8 @@ export function ServicesPanel({
         <div className="space-y-2 pt-2">
           <h3 className="text-sm font-medium">Services of this project</h3>
           <p className="text-xs text-muted-foreground">
-            They use the size above until you give one its own. A worker runs as one copy, because two copies of a
-            scheduler would do everything twice.
+            They use the size above until you give one its own. A worker runs as one copy, because two copies of a scheduler would
+            do everything twice.
           </p>
           <ul className="divide-y rounded-xl border">
             {services.map((service) => {
@@ -136,9 +136,7 @@ export function ServicesPanel({
                       size="sm"
                       disabled={disabled}
                       aria-label={`${chosen ? 'Use the shared size for' : 'Own size for'} ${service.name}`}
-                      onClick={() =>
-                        onOwn(chosen ? without(own, service.name) : { ...own, [service.name]: service.size })
-                      }
+                      onClick={() => onOwn(chosen ? without(own, service.name) : { ...own, [service.name]: service.size })}
                     >
                       {chosen ? 'Use the shared size' : 'Own size'}
                     </Button>

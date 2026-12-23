@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 
-import { Badge } from '@/components/ui/badge'
+import { Field } from '@/components/app/field'
+import { StatusBadge } from '@/components/app/status-badge'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import type { DesignReasons } from '@/lib/api/schemas'
 import { formatUsd } from '@/lib/format'
@@ -18,25 +18,25 @@ export function Comparison({ reasons }: { reasons: DesignReasons }) {
   const name = Object.fromEntries(reasons.criteria.map((criterion) => [criterion.id, criterion.name]))
   return (
     <div className="space-y-4">
-      <fieldset className="rounded-2xl border p-4">
+      <fieldset className="rounded-xl border p-4">
         <legend className="px-1 text-sm font-medium">What matters to you</legend>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {reasons.criteria.map((criterion) => (
-            <div key={criterion.id} className="grid content-start gap-1.5">
-              <Label htmlFor={`weight-${criterion.id}`}>{criterion.name}</Label>
-              <Select
-                id={`weight-${criterion.id}`}
-                value={weights[criterion.id]}
-                onChange={(event) => setWeights({ ...weights, [criterion.id]: Number(event.target.value) })}
-              >
-                {WEIGHT_WORDS.map((words, weight) => (
-                  <option key={words} value={weight}>
-                    {words}
-                  </option>
-                ))}
-              </Select>
-              <p className="text-xs text-muted-foreground">{criterion.why}</p>
-            </div>
+            <Field key={criterion.id} label={criterion.name} hint={criterion.why}>
+              {(control) => (
+                <Select
+                  {...control}
+                  value={weights[criterion.id]}
+                  onChange={(event) => setWeights({ ...weights, [criterion.id]: Number(event.target.value) })}
+                >
+                  {WEIGHT_WORDS.map((words, weight) => (
+                    <option key={words} value={weight}>
+                      {words}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
           ))}
         </div>
         {changed ? (
@@ -47,14 +47,14 @@ export function Comparison({ reasons }: { reasons: DesignReasons }) {
       </fieldset>
       <ol className="grid gap-4 lg:grid-cols-3" aria-live="polite">
         {ranked(reasons.options, weights).map(({ option, percent }, place) => (
-          <li key={option.id} className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+          <li key={option.id} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display text-lg font-semibold">{option.name}</h3>
-              {place === 0 ? <Badge variant="success">Suits best</Badge> : null}
+              <h3 className="text-base font-semibold">{option.name}</h3>
+              {place === 0 ? <StatusBadge tone="ok" label="Suits best" /> : null}
             </div>
             <div>
-              <div className="h-2 rounded-full bg-muted" aria-hidden>
-                <div className="h-2 rounded-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
+              <div className="h-1.5 rounded-full bg-muted" aria-hidden>
+                <div className="h-1.5 rounded-full bg-foreground/70 transition-[width]" style={{ width: `${percent}%` }} />
               </div>
               <p className="mt-1 text-xs text-muted-foreground">Suits {percent}%</p>
             </div>
@@ -62,7 +62,7 @@ export function Comparison({ reasons }: { reasons: DesignReasons }) {
             <p>
               {option.monthly_usd === null ? null : (
                 <>
-                  <span className="font-display text-2xl font-semibold">{formatUsd(option.monthly_usd)}</span>
+                  <span className="text-xl font-semibold tabular-nums">{formatUsd(option.monthly_usd)}</span>
                   <span className="text-sm text-muted-foreground"> a month</span>
                 </>
               )}

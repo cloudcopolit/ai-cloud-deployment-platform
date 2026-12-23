@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
 import { formatDuration, formatUsd } from '@/lib/format'
-import { Cell, Figure, Section, Table } from '~/components/table'
+import { Cell, Figure, Figures, Section, Table } from '~/components/table'
 import { Time } from '~/components/time'
 import { get, type Schemas } from '~/lib/api'
 import { count, words } from '~/lib/text'
@@ -18,12 +18,12 @@ export default async function AiPage() {
   return (
     <>
       <PageHeader title="Language models" description={`The last ${found.data.days} days. Prompts and answers are not kept.`} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Figures label="Use">
         <Figure name="Cost" value={usd(total)} />
         <Figure name="Calls" value={count.format(total.calls)} note={`${count.format(total.failed)} did not work`} />
         <Figure name="Tokens in" value={count.format(total.input_tokens)} />
         <Figure name="Tokens out" value={count.format(total.output_tokens)} />
-      </div>
+      </Figures>
       <UseTable title="By model" rows={by_model} />
       <UseTable title="By task" rows={by_task} />
       <UseTable title="By customer" rows={by_team} />
@@ -48,7 +48,11 @@ export default async function AiPage() {
 function UseTable({ title, rows }: { title: string; rows: Use[] }) {
   return (
     <Section title={title}>
-      <Table label={title} head={['Name', '#Cost', '#Calls', '#Did not work', '#Tokens in', '#Tokens out', '#Takes']} empty="No calls.">
+      <Table
+        label={title}
+        head={['Name', '#Cost', '#Calls', '#Did not work', '#Tokens in', '#Tokens out', '#Takes']}
+        empty="No calls."
+      >
         {rows.map((row) => (
           <tr key={row.name}>
             <Cell className="font-medium">{row.name}</Cell>

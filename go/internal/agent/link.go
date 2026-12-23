@@ -129,12 +129,16 @@ type next struct {
 	Seconds   int        `json:"seconds"`
 }
 
-// work says that the server is there and asks what to do. Facts are nil when nothing changed.
-func (l *Link) work(ctx context.Context, facts *Facts) (next, error) {
+// work says that the server is there and asks what to do. Facts and state are nil when
+// there is nothing new.
+func (l *Link) work(ctx context.Context, facts *Facts, state *State) (next, error) {
 	var answer next
 	greeting := map[string]any{"version": l.version}
 	if facts != nil {
 		greeting["facts"] = facts
+	}
+	if state != nil {
+		greeting["state"] = state
 	}
 	return answer, l.call(ctx, http.MethodPost, "/agent/v1/work", greeting, &answer)
 }

@@ -6,6 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.actors import Actor
 
+# whether the reader can decide about a plan; "second_person": they asked for it themselves, and
+# this environment wants somebody else
+YourDecision = Literal["allowed", "second_person", "not_allowed"]
 IMAGE_DIGEST = r"^[a-z0-9][a-z0-9._/:-]{0,250}@sha256:[0-9a-f]{64}$"
 
 
@@ -220,4 +223,5 @@ class DeploymentRead(DeploymentSummary):
     resources: list[InfrastructureResourceRead] = []
     # what the reader may do here, and whether something is left out for them
     permissions: list[str] = []
+    your_decision: YourDecision | None = None  # while the plan waits
     details_hidden: bool = False

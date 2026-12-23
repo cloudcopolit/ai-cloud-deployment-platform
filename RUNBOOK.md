@@ -170,6 +170,7 @@ CloudPilot itself, design and prices in [ADR-060](project_context/12-decisions-a
    ```
 
 4. Fill the secret `cloudpilot/platform-production/app` in Secrets Manager with one JSON object. A task that misses a name does not start: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `ANTHROPIC_API_KEY`, `AGENT_SIGNING_KEY`, `OPS_GITHUB_CLIENT_ID`, `OPS_GITHUB_CLIENT_SECRET`. `python -m app.servers.signing` makes the pair of signing keys.
+   To send messages about alerts and approvals, add `CHANNEL_KEY` (`openssl rand -base64 32`), `SMTP_PASSWORD` and `SLACK_CLIENT_SECRET` to the secret, name them in `optional_secrets` (`{"api": ["CHANNEL_KEY", "SLACK_CLIENT_SECRET"], "worker": ["CHANNEL_KEY", "SMTP_PASSWORD"]}`), and put `SMTP_HOST`, `SMTP_USERNAME`, `MAIL_FROM` and `SLACK_CLIENT_ID` into `settings`. Without `CHANNEL_KEY` neither Slack nor webhooks are offered; if it is lost, those channels have to be connected again.
 5. The GitHub OAuth app's callback is `https://<domain>/api/auth/github/callback`, the GitHub App's webhook `https://<domain>/api/webhooks/github`.
 6. Run the workflow **Platform**, read `plan.txt` in the bucket, approve. Point the DNS records to the output `dns`. Confirm the subscription that AWS sends to the alarm address.
 7. Add the first two superadmins: run the task `cloudpilot-production-release` once with the command `python -m app.ops.staff add <github login> SUPERADMIN`.

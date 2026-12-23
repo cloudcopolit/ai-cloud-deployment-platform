@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 /** The page broke, not the application: the menu stays, and trying again is one click. */
 export default function DashboardError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <div role="alert" className="rounded-2xl border border-destructive/40 bg-destructive/5 p-6">
+    <div role="alert" className="rounded-xl border border-destructive/50 p-5">
       <div className="flex items-start gap-3">
         <OctagonX className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden />
         <div className="space-y-2">

@@ -2,7 +2,7 @@
 
 # Database schema
 
-41 tables.
+45 tables.
 
 ## agent_runs
 
@@ -69,6 +69,26 @@ One call to a language model, for costs, limits and the health of providers. No 
 | latency_ms | INTEGER | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
+
+## alerts
+
+Something that is wrong with an environment, from when it began until it was over. One row for each time; at most one is open for the same thing.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| environment_id | UUID | no | environments.id |
+| kind | VARCHAR(20) | no |  |
+| subject | VARCHAR(64) | no |  |
+| status | VARCHAR(8) | no |  |
+| message | VARCHAR(500) | no |  |
+| opened_at | TIMESTAMP WITH TIME ZONE | no |  |
+| closed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_alerts_ck_alerts_closed_has_time`: (status = 'CLOSED') = (closed_at IS NOT NULL)
+- `ck_alerts_ck_alerts_kind`: kind IN ('SITE_DOWN','NOT_RUNNING','CPU_HIGH','MEMORY_HIGH','ERRORS_HIGH','STORAGE_LOW','SERVER_SILENT')
+- `ck_alerts_ck_alerts_status`: status IN ('OPEN','CLOSED')
+- `uq_alerts_one_open`: unique on environment_id, kind, subject
 
 ## api_tokens
 
@@ -427,6 +447,48 @@ Another limit than the plan's, for one team and until a day.
 - `ck_limit_overrides_ck_limit_overrides_value`: value >= 0
 - `uq_limit_overrides_team_id_limit_key`: unique on team_id, limit_key
 
+## notification_channels
+
+Where a team wants to be told, and about what.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| kind | VARCHAR(10) | no |  |
+| name | VARCHAR(80) | no |  |
+| user_id | UUID | yes | users.id |
+| project_id | UUID | yes | projects.id |
+| topics | JSONB | no |  |
+| sealed | TEXT | yes |  |
+| last_sent_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| last_error | VARCHAR(300) | yes |  |
+| created_by | UUID | no | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| removed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_notification_channels_ck_channels_email_user`: (kind = 'EMAIL') = (user_id IS NOT NULL)
+- `ck_notification_channels_ck_channels_have_address`: kind = 'EMAIL' OR sealed IS NOT NULL OR removed_at IS NOT NULL
+- `ck_notification_channels_ck_channels_kind`: kind IN ('EMAIL','SLACK','WEBHOOK')
+
+## notifications
+
+One message to one channel. It is written with what it tells about, in one transaction, and sent by a worker.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| channel_id | UUID | no | notification_channels.id |
+| environment_id | UUID | yes | environments.id |
+| event | VARCHAR(32) | no |  |
+| message | JSONB | no |  |
+| status | VARCHAR(10) | no |  |
+| attempts | INTEGER | no |  |
+| next_at | TIMESTAMP WITH TIME ZONE | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ck_notifications_ck_notifications_status`: status IN ('QUEUED','SENT','GIVEN_UP')
+
 ## plans
 
 Catalog of subscription plans (FREE, STANDARD).
@@ -622,6 +684,18 @@ A machine of the customer with CloudPilot's agent on it. It proves who it is wit
 | **id** | UUID | no |  |
 
 - `ck_services_ck_services_port`: port IS NULL OR (port >= 1 AND port <= 65535)
+
+## site_checks
+
+An environment that is opened from outside once a minute, and how the last times went.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| **environment_id** | UUID | no | environments.id |
+| next_at | TIMESTAMP WITH TIME ZONE | no |  |
+| checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| streak | INTEGER | no |  |
+| result | VARCHAR(200) | yes |  |
 
 ## staff_audit_logs
 

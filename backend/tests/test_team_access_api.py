@@ -187,7 +187,7 @@ def test_open_invitations_take_a_seat(office: Office) -> None:
     office.db.expire_all()
     office.ask(office.admin, "POST", "invitations", {"email": "one@example.com"}, 201)
     full = office.ask(office.admin, "POST", "invitations", {"email": "two@example.com"}, 403)
-    assert "max 4 member(s)" in full["error"]["message"]
+    assert "holds 4 members" in full["error"]["message"]
 
 
 # ───────────────────────── API tokens ─────────────────────────

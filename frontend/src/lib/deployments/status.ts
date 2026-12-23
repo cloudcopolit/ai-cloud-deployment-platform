@@ -1,4 +1,5 @@
 import type { DeployStep } from '@/lib/api/schemas'
+import { countsText } from './changes'
 
 export type Tone = 'info' | 'ok' | 'warn' | 'bad' | 'muted'
 
@@ -16,7 +17,11 @@ export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string
   },
   BLOCKED: { label: 'Blocked', sentence: 'The plan breaks a rule, so it cannot be approved.', tone: 'bad' },
   APPLY_QUEUED: { label: 'Approved', sentence: 'Approved. Waiting for the deploy runner.', tone: 'info' },
-  SERVER_QUEUED: { label: 'Waiting for the server', sentence: 'Approved and signed. The server fetches it in a moment.', tone: 'info' },
+  SERVER_QUEUED: {
+    label: 'Waiting for the server',
+    sentence: 'Approved and signed. The server fetches it in a moment.',
+    tone: 'info'
+  },
   APPLYING: {
     label: 'Deploying',
     sentence: 'Applying the approved plan. The first deployment of an environment takes the longest.',
@@ -35,7 +40,11 @@ export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string
   DESTROY_QUEUED: { label: 'Destroying', sentence: 'Waiting for the deploy runner to destroy the environment.', tone: 'info' },
   DESTROYING: { label: 'Destroying', sentence: 'Deleting everything this environment has.', tone: 'info' },
   DESTROYED: { label: 'Destroyed', sentence: 'Everything was deleted, and a check found that nothing is left.', tone: 'muted' },
-  DESTROY_FAILED: { label: 'Destroy incomplete', sentence: 'Some resources are still there. Destroy again to retry.', tone: 'bad' }
+  DESTROY_FAILED: {
+    label: 'Destroy incomplete',
+    sentence: 'Some resources are still there. Destroy again to retry.',
+    tone: 'bad'
+  }
 }
 
 export function deploymentStatus(status: string): { label: string; sentence: string; tone: Tone } {
@@ -88,7 +97,12 @@ export function stepSummary(step: Pick<DeployStep, 'step_type' | 'status' | 'out
   }
   if (step.step_type === 'APPROVAL' && typeof out.in_advance === 'string') return out.in_advance
   if (step.step_type === 'PLAN' && typeof out.add === 'number')
-    return `${out.add} new, ${String(out.change)} changed, ${String(out.destroy)} removed`
+    return countsText({
+      removed: Number(out.destroy ?? 0),
+      replaced: Number(out.replace ?? 0),
+      changed: Number(out.change ?? 0),
+      added: out.add
+    })
   if (step.step_type === 'RELEASE' && typeof out.command === 'string') return out.command
   if (step.step_type === 'ROLLOUT' && typeof out.running === 'number') return `${out.running} running`
   if (typeof out.note === 'string') return out.note

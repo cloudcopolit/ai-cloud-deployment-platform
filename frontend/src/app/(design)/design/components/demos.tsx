@@ -22,6 +22,7 @@ import { StepProgress } from '@/components/app/step-progress'
 import { Time } from '@/components/app/time'
 import { EnvironmentBadge } from '@/components/deployments/badges'
 import { DecisionPanel } from '@/components/deployments/decision-panel'
+import { DangerousChanges, RoutineChanges } from '@/components/deployments/plan-changes'
 import { LogView } from '@/components/observe/log-view'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,8 +31,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip } from '@/components/ui/tooltip'
 import { groupChanges } from '@/lib/deployments/changes'
 import { useRemoteSearch } from '@/lib/use-remote-search'
-import { Section } from '../_components/parts'
-import { NOW, YOU, facts, logs, plan } from '../_data/examples'
+import { Section } from '@/components/app/section'
+import { NOW, PEOPLE, logs, plan } from '../_data/examples'
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
@@ -72,7 +73,9 @@ export function ButtonsAndConfirmations() {
           <ConfirmAction
             strength="ask"
             title="Revoke the token ci-release?"
-            consequences={<p>Pipelines that use it stop working at once. A revoked token cannot come back; you can make a new one.</p>}
+            consequences={
+              <p>Pipelines that use it stop working at once. A revoked token cannot come back; you can make a new one.</p>
+            }
             confirm="Revoke the token"
             working="Revoking…"
             onConfirm={() => wait(700)}
@@ -120,7 +123,22 @@ export function ButtonsAndConfirmations() {
   )
 }
 
-const REPOSITORIES = ['bookshop', 'bookshop-search', 'invoices', 'landing', 'mailer', 'admin', 'reports', 'mobile-api', 'design-tokens', 'infra-notes', 'old-shop', 'loyalty', 'gift-cards', 'warehouse'].map((name, i) => ({
+const REPOSITORIES = [
+  'bookshop',
+  'bookshop-search',
+  'invoices',
+  'landing',
+  'mailer',
+  'admin',
+  'reports',
+  'mobile-api',
+  'design-tokens',
+  'infra-notes',
+  'old-shop',
+  'loyalty',
+  'gift-cards',
+  'warehouse'
+].map((name, i) => ({
   value: name,
   label: `nile-books/${name}`,
   detail: i % 3 === 0 ? 'private' : 'public',
@@ -142,7 +160,16 @@ export function Choices() {
           )}
         </Field>
         <Field label="Repository" hint="Only what the GitHub App may read.">
-          {(control) => <Combobox {...control} options={REPOSITORIES} value={repository} onChange={setRepository} placeholder="Choose a repository" noun="repositories" />}
+          {(control) => (
+            <Combobox
+              {...control}
+              options={REPOSITORIES}
+              value={repository}
+              onChange={setRepository}
+              placeholder="Choose a repository"
+              noun="repositories"
+            />
+          )}
         </Field>
         <Field label="Server" error="Choose a server that is connected.">
           {(control) => (
@@ -157,7 +184,15 @@ export function Choices() {
   )
 }
 
-const GUIDE = ['Connect an AWS account', 'Approve a plan', 'Roll back a release', 'Add a variable', 'Watch logs and metrics', 'Use your own server', 'Use your own domain']
+const GUIDE = [
+  'Connect an AWS account',
+  'Approve a plan',
+  'Roll back a release',
+  'Add a variable',
+  'Watch logs and metrics',
+  'Use your own server',
+  'Use your own domain'
+]
 
 export function SearchDemo() {
   const [filter, setFilter] = useState('')
@@ -174,26 +209,47 @@ export function SearchDemo() {
       <div className="grid gap-6 md:grid-cols-2">
         <div className="space-y-3 rounded-xl border p-4">
           <p className="text-sm text-muted-foreground">Filter: narrows what is on the page, at once.</p>
-          <SearchField kind="filter" noun="repositories" value={filter} onChange={setFilter} status={`${shown.length} of ${REPOSITORIES.length}`} />
+          <SearchField
+            kind="filter"
+            noun="repositories"
+            value={filter}
+            onChange={setFilter}
+            status={`${shown.length} of ${REPOSITORIES.length}`}
+          />
           <ul className="text-sm">
             {shown.slice(0, 4).map((r) => (
-              <li key={r.value} className="py-0.5">{r.label}</li>
+              <li key={r.value} className="py-0.5">
+                {r.label}
+              </li>
             ))}
             {shown.length > 4 ? <li className="text-muted-foreground">and {shown.length - 4} more</li> : null}
           </ul>
         </div>
         <div className="space-y-3 rounded-xl border p-4">
-          <p className="text-sm text-muted-foreground">Search: asks the server after a pause; an older question is cancelled. Write “fail” to see it fail.</p>
-          <SearchField kind="search" noun="the guide" value={remote.query} onChange={remote.change} busy={remote.state === 'asking'} status={words} />
+          <p className="text-sm text-muted-foreground">
+            Search: asks the server after a pause; an older question is cancelled. Write “fail” to see it fail.
+          </p>
+          <SearchField
+            kind="search"
+            noun="the guide"
+            value={remote.query}
+            onChange={remote.change}
+            busy={remote.state === 'asking'}
+            status={words}
+          />
           {remote.state === 'failed' ? (
             <p role="alert" className="flex items-center gap-3 text-sm text-destructive">
               The search does not answer.
-              <Button size="sm" variant="outline" onClick={remote.again}>Try again</Button>
+              <Button size="sm" variant="outline" onClick={remote.again}>
+                Try again
+              </Button>
             </p>
           ) : (
             <ul className={remote.state === 'asking' ? 'text-sm opacity-60' : 'text-sm'}>
               {remote.results.map((title) => (
-                <li key={title} className="py-0.5">{title}</li>
+                <li key={title} className="py-0.5">
+                  {title}
+                </li>
               ))}
             </ul>
           )}
@@ -213,7 +269,11 @@ const NAMES = { copies: 'copies', budget: 'budget', note: 'note', watch: 'check 
 
 export function FormDemo() {
   const [state, setState] = useState<'editing' | 'saving' | 'saved' | 'failed'>('editing')
-  const form = useForm({ resolver: zodResolver(SizeForm), defaultValues: { copies: 2 as unknown, budget: 200 as unknown, note: '', watch: true }, mode: 'onTouched' })
+  const form = useForm({
+    resolver: zodResolver(SizeForm),
+    defaultValues: { copies: 2 as unknown, budget: 200 as unknown, note: '', watch: true },
+    mode: 'onTouched'
+  })
   const { errors, dirtyFields } = form.formState
   const changed = (Object.keys(dirtyFields) as (keyof typeof NAMES)[]).map((name) => NAMES[name])
   const note = useWatch({ control: form.control, name: 'note' })
@@ -241,9 +301,14 @@ export function FormDemo() {
             {(control) => <Input {...control} {...form.register('note')} />}
           </Field>
           <div className="space-y-2 self-center">
-            <CheckboxField {...form.register('watch')}>Open the address once a minute and tell us when it does not answer</CheckboxField>
+            <CheckboxField {...form.register('watch')}>
+              Open the address once a minute and tell us when it does not answer
+            </CheckboxField>
             <CheckboxField disabled className="text-muted-foreground">
-              Needs a paid plan: <a href="#forms" className="underline">see plans</a>
+              Needs a paid plan:{' '}
+              <a href="#forms" className="underline">
+                see plans
+              </a>
             </CheckboxField>
           </div>
         </div>
@@ -271,11 +336,10 @@ export function Words() {
           <EnvironmentBadge name="staging" size="staging" />
           <EnvironmentBadge name="mariam-dev" size="development" />
         </Case>
-        <Case name="Who: a person, a token of a person, a rule, nobody known">
-          <Person actor={YOU} />
-          <Person actor={{ kind: 'token', name: 'ci-release', of: 'Mariam Adel' }} />
-          <Person actor={{ kind: 'rule', name: 'main goes to staging' }} />
-          <Person actor={null} />
+        <Case name="Who: a person, a token of a person, a rule, somebody who left, CloudPilot">
+          {Object.entries(PEOPLE).map(([key, actor]) => (
+            <Person key={key} actor={actor} />
+          ))}
         </Case>
         <Case name="When: in lists, in decisions, both">
           <Time at="2026-12-23T04:18:00Z" />
@@ -318,16 +382,35 @@ export function StatesDemo() {
           When something is wrong, it appears here and in the channels you choose.
         </EmptyState>
         <ErrorState
-          failure={{ ok: false, kind: 'refused', status: 409, code: 'DEPLOYMENT_RUNNING', message: 'Another deployment is running here. Wait until it ends.' }}
+          failure={{
+            ok: false,
+            kind: 'refused',
+            status: 409,
+            code: 'DEPLOYMENT_RUNNING',
+            message: 'Another deployment is running here. Wait until it ends.'
+          }}
           action={<Button variant="outline">Open it</Button>}
         />
         <div className="space-y-3">
-          <Notice tone="warning" title="2 settings are not live yet">The next release takes them along: cache size, copies.</Notice>
+          <Notice tone="warning" title="2 settings are not live yet">
+            The next release takes them along: cache size, copies.
+          </Notice>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => toast.success('The invitation was sent to mona@example.com.')}>Show a toast: worked</Button>
-            <Button variant="outline" onClick={() => toast.error('The release to staging failed.', { action: { label: 'Look', onClick: () => undefined } })}>Show a toast: failed</Button>
+            <Button variant="outline" onClick={() => toast.success('The invitation was sent to mona@example.com.')}>
+              Show a toast: worked
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() =>
+                toast.error('The release to staging failed.', { action: { label: 'Look', onClick: () => undefined } })
+              }
+            >
+              Show a toast: failed
+            </Button>
           </div>
-          <p className="text-xs text-muted-foreground">A toast tells about something away from where you look. Errors of a form stay at the form.</p>
+          <p className="text-xs text-muted-foreground">
+            A toast tells about something away from where you look. Errors of a form stay at the form.
+          </p>
         </div>
       </div>
     </Section>
@@ -340,16 +423,22 @@ export function Tables() {
       <DataTable
         caption="API tokens"
         rows={[
-          { name: 'ci-release', may: 'Deploy to staging', used: '2026-12-23T03:50:00Z', by: 'Mariam Adel' },
-          { name: 'laptop', may: 'Everything Omar may do', used: '2026-12-19T12:00:00Z', by: 'Omar Khaled' }
+          { name: 'ci-release', may: 'Deploy to staging', used: '2026-12-23T03:50:00Z', by: PEOPLE.mariam },
+          { name: 'laptop', may: 'Everything Omar may do', used: '2026-12-19T12:00:00Z', by: PEOPLE.you }
         ]}
         rowKey={(row) => row.name}
         empty={null}
         sort={{ id: 'used', down: true }}
         columns={[
-          { id: 'name', header: 'Token', lead: true, by: (r) => r.name, cell: (r) => <span className="font-medium">{r.name}</span> },
+          {
+            id: 'name',
+            header: 'Token',
+            lead: true,
+            by: (r) => r.name,
+            cell: (r) => <span className="font-medium">{r.name}</span>
+          },
           { id: 'may', header: 'May', cell: (r) => r.may },
-          { id: 'by', header: 'Belongs to', by: (r) => r.by, cell: (r) => <Person actor={{ kind: 'person', name: r.by }} /> },
+          { id: 'by', header: 'Belongs to', by: (r) => r.by.name, cell: (r) => <Person actor={r.by} /> },
           { id: 'used', header: 'Last used', by: (r) => r.used, cell: (r) => <Time at={r.used} /> }
         ]}
       />
@@ -364,24 +453,57 @@ export function Tables() {
   )
 }
 
-const APPROVAL = { id: 'x', approved_by: null, decided_at: NOW, plan_hash: plan.plan_hash, consumed_at: null }
+const APPROVAL = { id: 'x', by: PEOPLE.you, decided_at: NOW, plan_hash: plan.plan_hash, consumed_at: null }
 
 export function DecisionStates() {
   const changes = groupChanges(plan.plan_summary?.resources ?? [], plan.access)
   const calm = { ...changes, dangerous: [], routine: [], exposed: [] }
-  const same = { changes, requestedBy: facts.requested_by, decide: () => wait(600), start: () => wait(600) }
+  const same = { changes, decide: () => wait(600), start: () => wait(600) }
+  const staging = { ...plan.environment, name: 'staging', size: 'staging' as const }
   return (
     <Section id="decisions" title="A decision, in its states">
       <div className="grid items-start gap-4 sm:grid-cols-[repeat(auto-fill,minmax(21rem,1fr))]">
-        <DecisionPanel {...same} deployment={plan} decidedBy={null} />
-        <DecisionPanel {...same} changes={calm} deployment={{ ...plan, environment: { ...plan.environment, name: 'staging', size: 'staging' }, permissions: ['view'] }} decidedBy={null} />
-        <DecisionPanel {...same} deployment={{ ...plan, approval: { ...APPROVAL, status: 'APPROVED', reason: null, expires_at: '2026-12-24T04:25:00Z' } }} decidedBy={YOU} />
+        <DecisionPanel {...same} deployment={plan} />
+        <DecisionPanel {...same} changes={calm} deployment={{ ...plan, environment: staging, your_decision: 'not_allowed' }} />
         <DecisionPanel
           {...same}
-          deployment={{ ...plan, approval: { ...APPROVAL, status: 'REJECTED', reason: 'The queue of the mailer lives in this cache. Empty it first.', expires_at: null } }}
-          decidedBy={YOU}
+          deployment={{
+            ...plan,
+            environment: { ...plan.environment, name: 'production-eu' },
+            requested_by: PEOPLE.you,
+            your_decision: 'second_person'
+          }}
+        />
+        <DecisionPanel
+          {...same}
+          deployment={{
+            ...plan,
+            approval: { ...APPROVAL, status: 'APPROVED', reason: null, expires_at: '2026-12-24T04:25:00Z' }
+          }}
+        />
+        <DecisionPanel
+          {...same}
+          deployment={{
+            ...plan,
+            approval: {
+              ...APPROVAL,
+              status: 'REJECTED',
+              reason: 'The queue of the mailer lives in this cache. Empty it first.',
+              expires_at: null
+            }
+          }}
         />
       </div>
+    </Section>
+  )
+}
+
+export function Dangers() {
+  const changes = groupChanges(plan.plan_summary?.resources ?? [], plan.access)
+  return (
+    <Section id="dangers" title="What a plan removes and replaces">
+      <DangerousChanges changes={changes.dangerous} />
+      <RoutineChanges changes={changes.routine} />
     </Section>
   )
 }

@@ -1,90 +1,110 @@
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
 import { z } from 'zod'
 
+import { ConfirmAction } from '@/components/app/confirm-action'
+import { DataTable } from '@/components/app/data-table'
+import { Disclosure } from '@/components/app/disclosure'
+import { Section } from '@/components/app/section'
 import { ErrorState } from '@/components/app/states'
-import { Panel } from '@/components/deployments/panel'
+import { Time } from '@/components/app/time'
 import { RoleSelect } from '@/components/team/role-select'
 import { Button } from '@/components/ui/button'
 import { ROLES, TeamMemberSchema, type Team, type TeamMember } from '@/lib/api/schemas'
 import { may, ROLE_TEXT } from '@/lib/permissions'
 import { useChange } from './use-change'
 
-/** Asks once more before somebody loses their access. */
-function RemoveButton({ label, question, busy, onConfirm }: { label: string; question: string; busy: boolean; onConfirm: () => void }) {
-  const [asking, setAsking] = useState(false)
-  return asking ? (
-    <span className="flex flex-wrap items-center gap-2 text-sm">
-      {question}
-      <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={onConfirm}>
-        Yes
-      </Button>
-      <Button type="button" variant="outline" size="sm" onClick={() => setAsking(false)}>
-        No
-      </Button>
-    </span>
-  ) : (
-    <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setAsking(true)}>
-      {label}
-    </Button>
-  )
-}
-
 export function MembersPanel({ team, myId, members }: { team: Team; myId: string; members: TeamMember[] }) {
   const router = useRouter()
   const { busy, failure, change } = useChange()
   const manages = may(team, 'members')
   const owns = may(team, 'own')
+  const pathOf = (m: TeamMember) => `/teams/${team.id}/members/${m.user_id}`
+  const nameOf = (m: TeamMember) => m.name ?? m.email ?? 'Somebody without a name'
+  const changeable = (m: TeamMember) => manages && m.user_id !== myId && (owns || m.role !== 'OWNER')
 
   return (
-    <Panel title="People" description="A role counts for the whole team. A project or an environment can have exceptions.">
+    <Section id="people" title="People">
       {failure ? <ErrorState failure={failure} /> : null}
-      <ul className="divide-y">
-        {members.map((m) => {
-          const name = m.name ?? m.email ?? 'Unknown'
-          const isMe = m.user_id === myId
-          const changeable = manages && !isMe && (owns || m.role !== 'OWNER')
-          const path = `/teams/${team.id}/members/${m.user_id}`
-          return (
-            <li key={m.user_id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
-              <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
-                <p className="truncate text-sm font-medium">
-                  {name} {isMe ? <span className="font-normal text-muted-foreground">(you)</span> : null}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">{m.email ?? 'no email address'}</p>
-              </div>
-              {changeable ? (
+      <DataTable
+        caption="People in this team"
+        rows={members}
+        rowKey={(m) => m.user_id}
+        empty={null}
+        columns={[
+          {
+            id: 'name',
+            header: 'Name',
+            lead: true,
+            by: nameOf,
+            cell: (m) => (
+              <>
+                <span className="block font-medium break-words">
+                  {nameOf(m)}
+                  {m.user_id === myId ? <span className="font-normal text-muted-foreground"> (you)</span> : null}
+                </span>
+                <span className="block text-xs break-all text-muted-foreground">{m.email ?? 'no e-mail address'}</span>
+              </>
+            )
+          },
+          {
+            id: 'role',
+            header: 'Role',
+            by: (m) => ROLES.indexOf(m.role),
+            cell: (m) =>
+              changeable(m) ? (
                 <div className="w-40">
                   <RoleSelect
-                    label={`Role of ${name}`}
+                    label={`Role of ${nameOf(m)}`}
                     value={m.role}
                     without={owns ? [] : ['OWNER']}
                     disabled={busy}
-                    onChange={(role) => void change('PATCH', path, TeamMemberSchema, { role })}
+                    onChange={(role) => void change('PATCH', pathOf(m), TeamMemberSchema, { role })}
                   />
                 </div>
               ) : (
-                <span className="text-sm">{ROLE_TEXT[m.role].label}</span>
-              )}
-              {changeable || isMe ? (
-                <RemoveButton
-                  label={isMe ? 'Leave' : 'Remove'}
-                  question={isMe ? 'Leave this team?' : `Remove ${name}? Their tokens stop working.`}
-                  busy={busy}
-                  onConfirm={() =>
-                    void change('DELETE', path, z.unknown()).then((left) => {
-                      if (isMe && left !== null) router.push('/dashboard')
-                    })
+                ROLE_TEXT[m.role].label
+              )
+          },
+          { id: 'since', header: 'Since', by: (m) => m.joined_at, cell: (m) => <Time at={m.joined_at} /> },
+          {
+            id: 'leave',
+            header: 'Access',
+            align: 'end',
+            cell: (m) => {
+              const me = m.user_id === myId
+              if (!me && !changeable(m)) return null
+              return (
+                <ConfirmAction
+                  strength="ask"
+                  title={me ? `Leave ${team.name}?` : `Remove ${nameOf(m)}?`}
+                  consequences={
+                    <p>
+                      {me ? 'You no longer see this team.' : 'They no longer see this team.'} Tokens and messages to{' '}
+                      {me ? 'you' : 'them'} stop at once. What was done stays in the audit log, and coming back takes an
+                      invitation.
+                    </p>
                   }
-                />
-              ) : null}
-            </li>
-          )
-        })}
-      </ul>
-      <details className="text-sm">
-        <summary className="cursor-pointer text-muted-foreground">What each role may do</summary>
-        <dl className="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-[7rem_1fr]">
+                  cancel={me ? 'Stay' : 'Keep them'}
+                  confirm={me ? 'Leave the team' : 'Remove'}
+                  working={me ? 'Leaving…' : 'Removing…'}
+                  onConfirm={async () => {
+                    const left = await change('DELETE', pathOf(m), z.unknown())
+                    if (left === null) return 'It did not work. The page says why.'
+                    if (me) router.push('/dashboard')
+                  }}
+                >
+                  <Button variant="outline" size="sm" disabled={busy}>
+                    {me ? 'Leave…' : 'Remove…'}
+                    {me ? null : <span className="sr-only"> {nameOf(m)}</span>}
+                  </Button>
+                </ConfirmAction>
+              )
+            }
+          }
+        ]}
+      />
+      <Disclosure title="What each role may do">
+        <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[7rem_1fr]">
           {ROLES.map((role) => (
             <div key={role} className="contents">
               <dt className="font-medium">{ROLE_TEXT[role].label}</dt>
@@ -92,7 +112,10 @@ export function MembersPanel({ team, myId, members }: { team: Team; myId: string
             </div>
           ))}
         </dl>
-      </details>
-    </Panel>
+        <p className="mt-2 text-sm text-muted-foreground">
+          A role counts for the whole team. A project or an environment can have exceptions.
+        </p>
+      </Disclosure>
+    </Section>
   )
 }

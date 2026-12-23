@@ -1,13 +1,13 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useState } from 'react'
 
+import { Field } from '@/components/app/field'
+import { Section } from '@/components/app/section'
 import { ErrorState } from '@/components/app/states'
-import { Panel } from '@/components/deployments/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
@@ -17,7 +17,6 @@ import { CommandToRun } from './command-to-run'
 
 export function AddServer({ teams }: { teams: Team[] }) {
   const router = useRouter()
-  const id = useId()
   const [teamId, setTeamId] = useState(teams[0]?.id ?? '')
   const [name, setName] = useState('')
   const [made, setMade] = useState<InstallCommand | null>(null)
@@ -49,38 +48,41 @@ export function AddServer({ teams }: { teams: Team[] }) {
   }
 
   return (
-    <Panel title="Add a server" description="You get one command to run on it. It works once, for half an hour.">
+    <Section id="add" title="Add a server">
       <form onSubmit={(event) => void add(event)} className="flex flex-wrap items-end gap-3">
         {teams.length > 1 ? (
-          <div className="min-w-44 space-y-1.5">
-            <Label htmlFor={`${id}-team`}>Team</Label>
-            <Select id={`${id}-team`} value={teamId} onChange={(event) => setTeamId(event.target.value)}>
-              {teams.map((team) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <Field label="Team" className="min-w-44">
+            {(control) => (
+              <Select {...control} value={teamId} onChange={(event) => setTeamId(event.target.value)}>
+                {teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
         ) : null}
-        <div className="min-w-56 flex-1 space-y-1.5">
-          <Label htmlFor={`${id}-name`}>Name</Label>
-          <Input
-            id={`${id}-name`}
-            required
-            maxLength={60}
-            autoComplete="off"
-            placeholder="hetzner-1"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
-        <Button type="submit" size="lg" disabled={busy}>
+        <Field label="Name" className="min-w-56">
+          {(control) => (
+            <Input
+              {...control}
+              required
+              maxLength={60}
+              autoComplete="off"
+              placeholder="hetzner-1"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          )}
+        </Field>
+        <Button type="submit" disabled={busy}>
           {busy ? 'Adding…' : 'Add server'}
         </Button>
       </form>
+      <p className="text-xs text-muted-foreground">You get one command to run on it. It works once, for half an hour.</p>
       {failure ? <ErrorState failure={failure} /> : null}
       {made ? <CommandToRun made={made} /> : null}
-    </Panel>
+    </Section>
   )
 }

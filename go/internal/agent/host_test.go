@@ -650,7 +650,7 @@ func TestJoiningAndLeaving(t *testing.T) {
 	if err != nil || id.ServerID != "s" || id.API != c.url {
 		t.Fatal(id, err)
 	}
-	if _, err := NewLink(id, "1").work(ctx, nil); err != nil {
+	if _, err := NewLink(id, "1").work(ctx, nil, nil); err != nil {
 		t.Fatal("the new keys are the ones CloudPilot knows:", err)
 	}
 	if !m.did("systemctl restart cloudpilot-agent") {

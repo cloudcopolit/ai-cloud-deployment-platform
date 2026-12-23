@@ -11,12 +11,11 @@ Every icon is an SVG. Stroke and glyph icons use `currentColor`, so they take th
 | `docker/` | 7 | Concepts: image, container, dockerfile, compose, volume, network, registry |
 | `github/octicons/` | 721 | All GitHub Octicons, 16px and 24px (`name-16.svg`, `name-24.svg`) |
 | `brands/` | 66 | Technology logos: React, Python, PostgreSQL, Pydantic, FastAPI, Docker, Kubernetes, GitHub, GitHub Actions, Terraform, AWS, and more |
-| `agents/` | 8 | Gradient agent avatars (64x64) |
 | `status/` | 6 | Filled status icons with fixed colors |
 
 `index.json` lists every name. `sprite.svg` bundles `ui`, `cloud`, `aws`, `k8s`, and `docker` as symbols. Open `frontend/design/icons/preview.html` to browse and search everything (kept out of `public/` so it is not served).
 
-Served as files in this folder: `agents/`, `status/`, `brands/`, `aws/`, `cloud/` (recovered unmodified from the preview, where they were inlined). `ui/`, `kubernetes/`, `docker/` and `github/` are used through the sprite or not yet needed.
+Served as files in this folder: `status/`, `brands/`, `aws/`, `cloud/` (recovered unmodified from the preview, where they were inlined). `ui/`, `kubernetes/`, `docker/` and `github/` are used through the sprite or not yet needed.
 
 ## Usage
 

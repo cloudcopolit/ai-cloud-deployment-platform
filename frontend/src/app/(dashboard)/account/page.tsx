@@ -17,7 +17,7 @@ export default function AccountPage() {
   return (
     <>
       <PageHeader title="Your account" description="What CloudPilot knows about you, and how to leave." />
-      <Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
+      <Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
         <Account />
       </Suspense>
     </>
@@ -32,7 +32,7 @@ async function Account() {
   const known = [
     ['Name', user.name],
     ['E-mail address', user.email],
-    ['Identifier of your sign-in', user.github_user_id]
+    ['Number of your GitHub or Google account', user.github_user_id]
   ]
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -61,7 +61,7 @@ async function Account() {
         <ul className="divide-y text-sm">
           {(teams.ok ? teams.data : []).map((team) => (
             <li key={team.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-              <Link href={`/team/${team.id}`} className="truncate font-medium hover:underline">
+              <Link href={`/team/${team.id}`} className="inline-flex min-h-6 items-center truncate font-medium hover:underline">
                 {team.name}
               </Link>
               <span className="text-muted-foreground">{ROLE_TEXT[team.role].label}</span>

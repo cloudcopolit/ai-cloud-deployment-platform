@@ -3,6 +3,9 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
+import { ConfirmAction } from '@/components/app/confirm-action'
+import { Field, NumberField, Option } from '@/components/app/field'
+import { SaveBar } from '@/components/app/save-bar'
 import { ErrorState } from '@/components/app/states'
 import { Panel } from '@/components/deployments/panel'
 import { ConnectLinks, PlaceSelect } from '@/components/deployments/place-select'
@@ -11,18 +14,13 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
-import {
-  EnvironmentSchema,
-  type Environment,
-  type EnvironmentSettings,
-  type Estimate
-} from '@/lib/api/schemas'
+import { EnvironmentSchema, type Environment, type EnvironmentSettings, type Estimate } from '@/lib/api/schemas'
 import { parseCidrs } from '@/lib/deployments/helpers'
+import { changedNames } from '@/lib/deployments/setting-names'
 import { LOG_DAYS, serviceChanges } from '@/lib/deployments/sizes'
 import { formatMemory, formatUsd } from '@/lib/format'
 import { placeFields, placeOf, type Places } from '@/lib/places'
 import { CachePanel, DatabasePanel, ServerDatabasePanel } from './data-panels'
-import { Field, NumberField, Option } from './fields'
 import { ServicesPanel } from './services-panel'
 import { useEstimate } from './use-estimate'
 
@@ -31,6 +29,7 @@ const PART: Record<string, string> = {
   network: 'Public addresses',
   balancer: 'Load balancer',
   cdn: 'CloudFront (free tier)',
+  alarms: 'Alarms',
   site: 'Files of the site',
   logs: 'Logs',
   registry: 'Images',
@@ -42,7 +41,7 @@ const PART: Record<string, string> = {
 function AwsPrice({ estimate, children }: { estimate: Estimate | null; children: React.ReactNode }) {
   return (
     <>
-      <p aria-live="polite" className="font-display text-3xl font-semibold">
+      <p aria-live="polite" className="text-2xl font-semibold tabular-nums">
         {estimate ? formatUsd(estimate.monthly_usd) : '—'}
         <span className="text-sm font-normal text-muted-foreground"> a month to AWS</span>
       </p>
@@ -51,7 +50,7 @@ function AwsPrice({ estimate, children }: { estimate: Estimate | null; children:
           {estimate.lines.map((line) => (
             <li key={line.part} className="flex justify-between gap-3" title={line.basis}>
               <span className="text-muted-foreground">{PART[line.part] ?? line.part}</span>
-              <span className="font-mono text-xs">{formatUsd(line.monthly_usd)}</span>
+              <span className="tabular-nums">{formatUsd(line.monthly_usd)}</span>
             </li>
           ))}
         </ul>
@@ -76,16 +75,22 @@ export function SettingsForm({
   isOwner: boolean
 }) {
   const router = useRouter()
+  // what is saved, as far as this page knows; a form that began anew would lose what somebody typed
+  const [base, setBase] = useState<EnvironmentSettings>(e.settings)
   const [s, setS] = useState<EnvironmentSettings>(e.settings)
   const [cidrs, setCidrs] = useState(e.settings.allowed_cidrs.join(', '))
   const [ports, setPorts] = useState(e.settings.egress_ports.join(', '))
   const [busy, setBusy] = useState(false)
+  const [state, setState] = useState<'editing' | 'saving' | 'saved' | 'failed'>('editing')
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const settings = {
     ...s,
-    services: serviceChanges(e.settings.services, s.services),
+    services: serviceChanges(base.services, s.services),
     allowed_cidrs: parseCidrs(cidrs),
-    egress_ports: ports.split(/[\s,]+/).filter(Boolean).map(Number)
+    egress_ports: ports
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .map(Number)
   }
   const onServer = e.server_id !== null
   const estimate = useEstimate(e.id, saved, settings)
@@ -97,30 +102,57 @@ export function SettingsForm({
   const setCache = (change: Partial<EnvironmentSettings['cache']>) =>
     setS((old) => ({ ...old, cache: { ...old.cache, ...change } }))
 
-  async function patch(body: unknown) {
+  const changed = changedNames(base, { ...settings, services: s.services })
+
+  function show(all: EnvironmentSettings) {
+    setS(all)
+    setCidrs(all.allowed_cidrs.join(', '))
+    setPorts(all.egress_ports.join(', '))
+  }
+
+  function discard() {
+    show(base)
+    setFailure(null)
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault()
+    setState('saving')
+    const now = await patch({ settings })
+    if (now) show(now)
+    setState(now ? 'saved' : 'failed')
+  }
+
+  /** The settings as they are afterwards; null when it did not work. */
+  async function patch(body: unknown): Promise<EnvironmentSettings | null> {
     setBusy(true)
     setFailure(null)
     const result = await apiFetch(`/environments/${e.id}`, EnvironmentSchema, { method: 'PATCH', body })
     setBusy(false)
-    if (!result.ok) return setFailure(result)
+    if (!result.ok) {
+      setFailure(result)
+      return null
+    }
+    // another place can change a setting with it; what somebody changed here and did not save stays
+    const now = result.data.settings
+    const moved = Object.entries(now).filter(
+      ([name, value]) => JSON.stringify(value) !== JSON.stringify(base[name as keyof EnvironmentSettings])
+    )
+    setBase(now)
+    set(Object.fromEntries(moved))
     router.refresh()
+    return now
   }
 
   return (
-    <form
-      className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void patch({ settings })
-      }}
-    >
+    <form className="grid gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_22rem]" onSubmit={(event) => void save(event)}>
       <div className="space-y-6">
         {e.has_infrastructure ? null : (
           <Panel title="Where it runs">
             <Field label="Place">
-              {(id) => (
+              {(control) => (
                 <PlaceSelect
-                  id={id}
+                  {...control}
                   value={placeOf(e)}
                   places={places}
                   empty={placeOf(e) ? undefined : 'Not chosen yet'}
@@ -145,10 +177,11 @@ export function SettingsForm({
                 ['public', 'Everyone on the internet']
               ] as const
             ).map(([value, text]) => (
-              <label key={value} className="flex items-center gap-2">
+              <label key={value} className="flex min-h-6 items-start gap-2.5">
                 <input
                   type="radio"
                   name="access"
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
                   checked={s.access === value}
                   disabled={disabled}
                   onChange={() => set({ access: value })}
@@ -158,10 +191,13 @@ export function SettingsForm({
             ))}
           </div>
           {s.access === 'private' ? (
-            <Field label="Addresses" hint="IPv4 addresses or ranges, separated by commas. Search the web for “my IP” to find yours.">
-              {(id) => (
+            <Field
+              label="Addresses"
+              hint="IPv4 addresses or ranges, separated by commas. Search the web for “my IP” to find yours."
+            >
+              {(control) => (
                 <Input
-                  id={id}
+                  {...control}
                   className="font-mono"
                   placeholder="203.0.113.7, 198.51.100.0/24"
                   value={cidrs}
@@ -189,9 +225,9 @@ export function SettingsForm({
           <Panel title="Logs and outgoing connections">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Keep logs for">
-                {(id) => (
+                {(control) => (
                   <Select
-                    id={id}
+                    {...control}
                     value={s.log_days}
                     disabled={disabled}
                     onChange={(event) => set({ log_days: Number(event.target.value) })}
@@ -205,9 +241,9 @@ export function SettingsForm({
                 )}
               </Field>
               <Field label="Extra outgoing ports" hint="HTTPS (443) is always open. For example 587 for mail.">
-                {(id) => (
+                {(control) => (
                   <Input
-                    id={id}
+                    {...control}
                     className="font-mono"
                     inputMode="numeric"
                     value={ports}
@@ -226,19 +262,20 @@ export function SettingsForm({
           <DatabasePanel value={s.database} disabled={disabled} onChange={setDatabase} />
         )}
         {estimate?.cache && !onServer ? <CachePanel value={s.cache} disabled={disabled} onChange={setCache} /> : null}
+        {canAdmin ? <SaveBar changed={changed} state={state} onDiscard={discard} /> : null}
       </div>
 
-      <div className="space-y-6 xl:sticky xl:top-6 xl:self-start">
+      <div className="space-y-6 xl:sticky xl:top-20 xl:self-start">
         <Panel title={onServer ? 'Room these settings take' : 'Price of these settings'}>
           {onServer ? (
             <>
-              <p aria-live="polite" className="font-display text-3xl font-semibold">
+              <p aria-live="polite" className="text-2xl font-semibold tabular-nums">
                 {estimate?.memory_mb ? formatMemory(estimate.memory_mb) : '—'}
                 <span className="text-sm font-normal text-muted-foreground"> of memory at most</span>
               </p>
               <p className="text-sm text-muted-foreground">
-                You pay nothing to AWS for it. A plan that needs more than the server has is blocked before anybody can
-                approve it.
+                You pay nothing to AWS for it. A plan that needs more than the server has is blocked before anybody can approve
+                it.
               </p>
             </>
           ) : (
@@ -256,22 +293,15 @@ export function SettingsForm({
           )}
           {failure ? <ErrorState failure={failure} /> : null}
           {failure?.details ? (
-            <ul className="list-disc space-y-1 pl-5 text-sm text-destructive">
+            <ul className="list-disc space-y-1 ps-5 text-sm text-destructive">
               {failure.details.map((d) => (
                 <li key={`${d.setting}-${d.message}`}>{d.message}</li>
               ))}
             </ul>
           ) : null}
-          {canAdmin ? (
-            <>
-              <Button type="submit" size="lg" className="w-full" disabled={busy}>
-                {busy ? 'Saving…' : 'Save settings'}
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                Saving changes nothing that runs. The next deployment shows the exact plan for approval.
-              </p>
-            </>
-          ) : null}
+          <p className="text-xs text-muted-foreground">
+            Saving changes nothing that runs. The next release shows the exact plan for approval.
+          </p>
         </Panel>
         {canAdmin ? (
           <Panel title="People" description="Both count at once, without a deployment.">
@@ -300,14 +330,27 @@ export function SettingsForm({
                 : 'Protect the environment from being destroyed by mistake.'
             }
           >
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy || (e.protected && !isOwner)}
-              onClick={() => void patch({ protected: !e.protected })}
-            >
-              {e.protected ? 'Lift the protection' : 'Protect this environment'}
-            </Button>
+            {e.protected ? (
+              <ConfirmAction
+                strength="ask"
+                title="Lift the protection?"
+                consequences={
+                  <p>Admins can destroy {e.name} and everything in it after that. Protect it again when you are done.</p>
+                }
+                cancel="Keep it protected"
+                confirm="Lift the protection"
+                working="Lifting…"
+                onConfirm={async () => ((await patch({ protected: false })) ? undefined : 'It did not work. The page says why.')}
+              >
+                <Button variant="outline" disabled={busy || !isOwner}>
+                  Lift the protection…
+                </Button>
+              </ConfirmAction>
+            ) : (
+              <Button type="button" variant="outline" disabled={busy} onClick={() => void patch({ protected: true })}>
+                Protect this environment
+              </Button>
+            )}
           </Panel>
         ) : null}
       </div>

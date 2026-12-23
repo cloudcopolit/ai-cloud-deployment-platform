@@ -1,11 +1,11 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 
+import { Field } from '@/components/app/field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
 import { RepositorySchema } from '@/lib/api/schemas'
 
@@ -13,63 +13,52 @@ const GITHUB_URL = /^(https?:\/\/(www\.)?github\.com\/|git@github\.com:)?[A-Za-z
 
 export function ConnectRepositoryForm({ projectId }: { projectId: string }) {
   const router = useRouter()
-  const inputId = useId()
-  const hintId = useId()
-  const errorId = useId()
   const [url, setUrl] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (!GITHUB_URL.test(url.trim())) {
-      setError('Enter a GitHub repository URL such as https://github.com/owner/repository.')
-      return
-    }
+    if (!GITHUB_URL.test(url.trim()))
+      return setError('Enter a GitHub repository URL such as https://github.com/owner/repository.')
     setBusy(true)
-    setError(null)
-    const res = await apiFetch(`/projects/${projectId}/repositories`, RepositorySchema, {
+    setError(undefined)
+    const made = await apiFetch(`/projects/${projectId}/repositories`, RepositorySchema, {
       method: 'POST',
       body: { url: url.trim() }
     })
-    setBusy(false)
-    if (!res.ok) {
-      setError(res.message)
-      return
+    if (!made.ok) {
+      setBusy(false)
+      return setError(made.message)
     }
-    router.push(`/projects/${projectId}/repositories/${res.data.id}`)
+    router.push(`/projects/${projectId}/repositories/${made.data.id}`)
     router.refresh()
   }
 
   return (
-    <form onSubmit={submit} className="space-y-2" noValidate>
-      <Label htmlFor={inputId}>GitHub repository URL</Label>
-      <div className="flex flex-wrap gap-2">
-        <Input
-          id={inputId}
-          className="min-w-64 flex-1 font-mono"
-          inputMode="url"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="https://github.com/owner/repository"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          aria-describedby={`${hintId}${error ? ` ${errorId}` : ''}`}
-          aria-invalid={error ? true : undefined}
-        />
-        <Button type="submit" size="lg" disabled={busy || !url.trim()}>
-          {busy ? 'Reading GitHub…' : 'Connect'}
-        </Button>
-      </div>
-      <p id={hintId} className="text-xs text-muted-foreground">
-        CloudPilot reads the repository&apos;s metadata, branches and recent commits from GitHub. Source
-        code is never stored.
-      </p>
-      {error ? (
-        <p id={errorId} role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
+    <form onSubmit={submit} className="flex flex-wrap items-start gap-2" noValidate>
+      <Field
+        label="GitHub repository URL"
+        hint="We read its branches, commits and files from GitHub, and store no source code."
+        error={error}
+        className="min-w-64 flex-1"
+      >
+        {(control) => (
+          <Input
+            {...control}
+            className="font-mono"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://github.com/owner/repository"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+          />
+        )}
+      </Field>
+      <Button type="submit" className="mt-6.5" disabled={busy}>
+        {busy ? 'Reading GitHub…' : 'Connect'}
+      </Button>
     </form>
   )
 }

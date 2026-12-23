@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,6 +15,16 @@ class ProjectUpdate(BaseModel):
     description: str | None = None
 
 
+class ProjectEnvironment(BaseModel):
+    """Enough to lead there."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    size: Literal["development", "staging", "production"]
+
+
 class ProjectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -27,5 +38,6 @@ class ProjectRead(BaseModel):
     updated_at: datetime
     repository_count: int = 0
     deployment_count: int = 0
+    environments: list[ProjectEnvironment] = []
     # what the reader may do in it; only in the answer about one project
     permissions: list[str] | None = None

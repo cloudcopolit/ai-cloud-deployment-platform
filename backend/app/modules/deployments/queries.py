@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.actors import CLOUDPILOT, Actor, Actors
 from app.core.errors import NotFound
-from app.core.permissions import Permission, access_to, get_project_for_user, require
+from app.core.permissions import Access, Permission, access_to, get_project_for_user, require
 from app.models import (
     Approval,
     AuditLog,
@@ -32,6 +32,7 @@ from app.modules.deployments.schemas import (
     DeploymentStepRead,
     DeploymentSummary,
     InfrastructureResourceRead,
+    YourDecision,
 )
 from app.modules.environments.lookup import live_deployment
 
@@ -83,13 +84,24 @@ def approval_read(approval: Approval, actors: Actors) -> ApprovalRead:
     return ApprovalRead.model_validate(approval).model_copy(update={"by": by})
 
 
-def _requested_by(deployment: Deployment, actors: Actors) -> Actor:
+def requested_by(deployment: Deployment, actors: Actors) -> Actor:
     if deployment.trigger_type == "AUTO":
         return CLOUDPILOT
     return actors.of(deployment.created_by, deployment.created_with)
 
 
-def _summary(
+def your_decision(
+    deployment: Deployment, environment: Environment, access: Access, user: User
+) -> YourDecision:
+    """The rule of decisions.decide_approval, told before somebody presses the button."""
+    if "approve" not in access.permissions:
+        return "not_allowed"
+    if environment.four_eyes and deployment.created_by == user.id:
+        return "second_person"
+    return "allowed"
+
+
+def summary(
     deployment: Deployment, environment: Environment, sha: str, actors: Actors
 ) -> DeploymentSummary:
     return DeploymentSummary(
@@ -107,7 +119,7 @@ def _summary(
         created_at=deployment.created_at,
         completed_at=deployment.completed_at,
         created_by=deployment.created_by,
-        requested_by=_requested_by(deployment, actors),
+        requested_by=requested_by(deployment, actors),
         monthly_cost_usd=(deployment.cost_estimate or {}).get("monthly_total"),
         error_code=deployment.error_code,
         error_message=deployment.error_message,
@@ -173,7 +185,7 @@ def read(db: Session, deployment: Deployment, user: User) -> DeploymentRead:
     project = db.get_one(Project, deployment.project_id)
     access = access_to(db, user, project.team_id, project_id=project.id, environment=environment)
     full = DeploymentRead(
-        **_summary(deployment, environment, commit.sha, actors).model_dump(),
+        **summary(deployment, environment, commit.sha, actors).model_dump(),
         repository_id=deployment.repository_id,
         commit_id=deployment.commit_id,
         architecture_version_id=deployment.architecture_version_id,
@@ -210,6 +222,9 @@ def read(db: Session, deployment: Deployment, user: User) -> DeploymentRead:
         approval=approval_read(approval, actors) if approval else None,
         resources=[InfrastructureResourceRead.model_validate(r) for r in resources],
         permissions=sorted(access.permissions),
+        your_decision=your_decision(deployment, environment, access, user)
+        if deployment.status == "AWAITING_APPROVAL"
+        else None,
     )
     return full if "details" in access.permissions else _without_details(full)
 
@@ -235,7 +250,7 @@ def list_deployments(
         query = query.where(Deployment.environment_id == environment_id)
     rows = db.execute(query).all()
     actors = Actors(db, [d.created_by for d, _, _ in rows], user)
-    return [_summary(d, environment, sha, actors) for d, environment, sha in rows]
+    return [summary(d, environment, sha, actors) for d, environment, sha in rows]
 
 
 def deployment_audit(db: Session, deployment_id: uuid.UUID, user: User) -> list[AuditEntryRead]:

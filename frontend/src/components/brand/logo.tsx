@@ -1,9 +1,9 @@
 import Image from 'next/image'
 
 import { cn } from '@/lib/utils'
-import mark from '/public/logos/logo-icon.svg'
-import fullOnDark from '/public/logos/logo-full-on-dark.svg'
-import fullOnLight from '/public/logos/logo-full-on-light.svg'
+import mark from '../../../public/logos/logo-icon.svg'
+import fullOnDark from '../../../public/logos/logo-full-on-dark.svg'
+import fullOnLight from '../../../public/logos/logo-full-on-light.svg'
 
 /**
  * The CloudPilot wordmark from public/logos. The light and dark artwork are both rendered and
@@ -25,12 +25,7 @@ export function Logo({
   return (
     <>
       <Image src={fullOnLight} alt="CloudPilot" priority={priority} className={cn('h-8 w-auto dark:hidden', className)} />
-      <Image
-        src={fullOnDark}
-        alt="CloudPilot"
-        priority={priority}
-        className={cn('hidden h-8 w-auto dark:block', className)}
-      />
+      <Image src={fullOnDark} alt="CloudPilot" priority={priority} className={cn('hidden h-8 w-auto dark:block', className)} />
     </>
   )
 }

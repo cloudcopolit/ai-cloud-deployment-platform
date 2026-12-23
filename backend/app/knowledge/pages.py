@@ -19,6 +19,7 @@ ORDER = (
     "deploying",
     "delivery",
     "watching",
+    "alerts",
     "domains",
     "team",
     "cli",
