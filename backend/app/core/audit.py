@@ -34,7 +34,7 @@ def request_info(request: Request | None) -> RequestInfo:
     )
 
 
-def _entry_hash(prev_hash: str | None, payload: dict[str, Any]) -> str:
+def entry_hash_of(prev_hash: str | None, payload: dict[str, Any]) -> str:
     body = json.dumps({"prev": prev_hash, **payload}, sort_keys=True, default=str)
     return hashlib.sha256(body.encode()).hexdigest()
 
@@ -82,7 +82,7 @@ def record(
         correlation_id=info.correlation_id,
         details=details or {},
         prev_hash=prev,
-        entry_hash=_entry_hash(prev, payload),
+        entry_hash=entry_hash_of(prev, payload),
         # wall-clock, not now(): entries written in one transaction must stay ordered
         created_at=datetime.now(UTC),
     )
@@ -113,7 +113,7 @@ def check_chain(db: Session, team_id: uuid.UUID) -> tuple[int, uuid.UUID | None]
                 "plan_hash": row.plan_hash,
                 "details": row.details or {},
             }
-            if row.prev_hash != prev or row.entry_hash != _entry_hash(prev, payload):
+            if row.prev_hash != prev or row.entry_hash != entry_hash_of(prev, payload):
                 return count, row.id
             prev = row.entry_hash
             count += 1

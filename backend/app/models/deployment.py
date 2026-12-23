@@ -152,6 +152,9 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
+    # staff asked for the plan once more after it failed (ADR-057); the deploy runner makes it, and
+    # the customer still has to approve it
+    replan_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class DeploymentStep(UUIDPrimaryKeyMixin, Base):

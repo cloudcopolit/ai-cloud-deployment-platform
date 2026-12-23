@@ -7,9 +7,17 @@ import logging
 
 from cloudpilot_ai.architecture.follow import follow_design
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.errors import CloudPilotError, Conflict, RateLimited, UpstreamError
+from app.core import audit
+from app.core.errors import (
+    CloudPilotError,
+    Conflict,
+    RateLimited,
+    ServiceUnavailable,
+    UpstreamError,
+)
 from app.models import (
     ArchitectureVersion,
     Delivery,
@@ -19,7 +27,7 @@ from app.models import (
     RepositoryAnalysis,
 )
 from app.modules.architectures.service import add_version
-from app.modules.delivery.progress import again, claim, end, is_too_old, move
+from app.modules.delivery.progress import again, claim, end, is_held, is_too_old, move
 from app.modules.deployments.service import Origin, go_back, release_version, version_of
 from app.modules.environments.lookup import in_progress, live_deployment
 from app.modules.environments.variables import needed_variables
@@ -81,7 +89,7 @@ def _undo(db: Session, delivery: Delivery, environment: Environment, project: Pr
     try:
         go_back(db, environment, project, Origin(automatic=True))
         note = "CloudPilot is going back to the release before."
-    except (RateLimited, UpstreamError):
+    except (RateLimited, ServiceUnavailable, UpstreamError):
         raise
     except CloudPilotError as exc:
         db.rollback()
@@ -121,14 +129,72 @@ def _advance(db: Session, delivery: Delivery) -> None:
     move(db, delivery, "DEPLOYING")
 
 
+def replan_next(db: Session) -> bool:
+    """The plan of a deployment that failed before anything changed, once more, because staff asked
+    for it (ADR-057). Everything is as its customer wanted it then, and the customer approves the
+    new plan: no standing approval covers it. False: nothing was asked."""
+    failed = db.scalar(
+        select(Deployment)
+        .where(Deployment.replan_at.is_not(None))
+        .order_by(Deployment.replan_at)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if failed is None:
+        return False
+    failed.replan_at = None
+    db.commit()
+    environment = db.get_one(Environment, failed.environment_id)
+    project = db.get_one(Project, environment.project_id)
+    origin = Origin(failed.created_by)
+    try:
+        if environment.archived_at is not None or project.status != "ACTIVE":
+            raise Conflict("The environment was removed.")
+        if in_progress(db, environment.id) is not None:
+            raise Conflict("Another deployment of this environment is under way.")
+        if failed.rollback_target_id is not None:
+            go_back(db, environment, project, origin, failed.rollback_target_id)
+        else:
+            version = version_of(db, failed.architecture_version_id, project, failed.analysis_id)
+            release_version(
+                db,
+                environment,
+                project,
+                version,
+                origin,
+                allow_missing=True,  # as decided when it was asked for the first time
+                image=None if failed.config.get("recipes") else failed.image_uri,
+                promoted_from=failed.promoted_from_id,
+            )
+    except CloudPilotError as exc:
+        db.rollback()
+        audit.record(
+            db,
+            team_id=project.team_id,
+            action="STAFF_DEPLOYMENT_NOT_RETRIED",
+            target_type="deployment",
+            target_id=failed.id,
+            details={"environment": environment.name, "reason": exc.message},
+        )
+        db.commit()
+    return True
+
+
 def start_next(db: Session) -> bool:
     """One delivery that waits for the runner. False: none is due."""
     delivery = claim(db, ("READY", "UNDOING"))
     if delivery is None:
         return False
+    if delivery.status == "READY" and is_held(db, delivery):
+        return True
     try:
         _advance(db, delivery)
-    except (Conflict, RateLimited, UpstreamError) as exc:  # it can work a little later
+    except (
+        Conflict,
+        RateLimited,
+        ServiceUnavailable,
+        UpstreamError,
+    ) as exc:  # it can work a little later
         db.rollback()
         if is_too_old(delivery):
             end(db, delivery, "FAILED", exc.message)

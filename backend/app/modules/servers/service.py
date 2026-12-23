@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.core.errors import Conflict, NotFound, ServiceUnavailable
 from app.core.one_time_secrets import SERVER_JOIN, new_secret
 from app.core.permissions import Permission, require
+from app.core.switches import require_on
 from app.models import Environment, Project, Server, ServerWork, User
 from app.modules.agent.install import can_install
 from app.modules.servers.schemas import (
@@ -132,6 +133,7 @@ def add_server(
     db: Session, team_id: uuid.UUID, user: User, data: ServerCreate, request: Request | None = None
 ) -> InstallCommand:
     require(db, user, team_id, "connections")
+    require_on(db, "servers", team_id)
     if not settings.agent_signing_public_key:
         raise ServiceUnavailable(
             "Servers are disabled: AGENT_SIGNING_PUBLIC_KEY is not configured on this installation."

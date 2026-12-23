@@ -9,7 +9,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import Forbidden, NotFound
-from app.models import Environment, Project, Repository, RoleOverride, TeamMember, User
+from app.models import Environment, Project, Repository, RoleOverride, Team, TeamMember, User
 
 Permission = Literal[
     "view",  # projects, designs, plans, prices, states
@@ -36,6 +36,10 @@ ROLES: dict[str, frozenset[Permission]] = {
     "ADMIN": EVERYTHING - {"own", "billing"},
     "OWNER": EVERYTHING,
 }
+# While staff paused a team: look, tidy up, and stop paying for what runs.
+WHILE_PAUSED: frozenset[Permission] = frozenset(
+    {"view", "details", "environments", "members", "audit", "billing", "own"}
+)
 NEEDED: dict[str, str] = {
     "view": "see this",
     "details": "see the details of this environment",
@@ -58,6 +62,7 @@ class Access:
 
     role: str
     permissions: frozenset[Permission]
+    paused: str | None = None  # why staff stopped new work of the team
 
 
 def _override(
@@ -83,12 +88,15 @@ def access_to(
     environment: Environment | None = None,
 ) -> Access:
     """404 for people outside the team, so other tenants' objects stay invisible (08 §3)."""
-    role = db.scalar(
-        select(TeamMember.role).where(TeamMember.team_id == team_id, TeamMember.user_id == user.id)
-    )
+    member = db.execute(
+        select(TeamMember.role, Team.paused_at, Team.paused_reason)
+        .join(Team, Team.id == TeamMember.team_id)
+        .where(TeamMember.team_id == team_id, TeamMember.user_id == user.id)
+    ).one_or_none()
     token = user.token
-    if role is None or (token is not None and token.team_id != team_id):
+    if member is None or (token is not None and token.team_id != team_id):
         raise NotFound("Not found.")
+    role, paused_at, reason = member
     named = False
     if project_id is not None and role != "OWNER":
         environment_id = environment.id if environment is not None else None
@@ -100,7 +108,9 @@ def access_to(
         permissions &= {"view"}
     if token is not None:
         permissions &= token.permissions
-    return Access(role, permissions)
+    if paused_at is not None:
+        permissions &= WHILE_PAUSED
+    return Access(role, permissions, (reason or "Ask support.") if paused_at else None)
 
 
 def require(
@@ -113,6 +123,10 @@ def require(
     environment: Environment | None = None,
 ) -> Access:
     access = access_to(db, user, team_id, project_id=project_id, environment=environment)
+    if access.paused and permission not in WHILE_PAUSED:
+        raise Forbidden(
+            f"CloudPilot paused new work of this team. {access.paused}", details={"paused": True}
+        )
     if permission not in access.permissions:
         by = "This token" if user.token is not None else f"Your role ({access.role.lower()})"
         raise Forbidden(f"{by} may not {NEEDED[permission]}.", details={"permission": permission})

@@ -584,7 +584,7 @@ def keep_alive(deployment_id: uuid.UUID, owner: str) -> Callable[[], None]:
 
 def _start_delivery(db: Session) -> bool:
     try:
-        return delivery.start_next(db)
+        return delivery.replan_next(db) or delivery.start_next(db)
     except Exception:  # a mistake in one must not stop the others; it comes back later
         logger.exception("a delivery could not be started")
         return True

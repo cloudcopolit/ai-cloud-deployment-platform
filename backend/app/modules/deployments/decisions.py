@@ -15,7 +15,8 @@ from app.core.config import settings
 from app.core.errors import BadRequest, Conflict, Forbidden
 from app.core.permissions import access_to
 from app.core.ratelimit import limit_team
-from app.deploy.jobs import close, revoke_approvals
+from app.core.switches import require_on
+from app.deploy.jobs import BEFORE_APPLY, CANCELLABLE, close, revoke_approvals
 from app.models import (
     Approval,
     Deployment,
@@ -34,13 +35,6 @@ from app.modules.deployments.schemas import (
     DestroyRequest,
 )
 from app.modules.environments.lookup import applied_deployment, environment_for, in_progress
-
-# nobody works on these yet, and nothing changed
-CANCELLABLE = frozenset(
-    {"SOURCE_QUEUED", "QUEUED", "AWAITING_APPROVAL", "APPLY_QUEUED", "SERVER_QUEUED"}
-)
-# somebody does; they are asked to stop, and do within seconds
-STOPPABLE = frozenset({"FETCHING_SOURCE", "BUILDING", "PLANNING"})
 
 
 def _now() -> datetime:
@@ -90,6 +84,8 @@ def decide_approval(
             "The plan changed since you reviewed it; review the current plan and approve that one."
         )
     now, approved = _now(), data.decision == "APPROVED"
+    if approved:
+        require_on(db, "deployments", project.team_id)
     environment = db.get_one(Environment, deployment.environment_id)
     if approved and environment.four_eyes and deployment.created_by == user.id:
         raise Forbidden(
@@ -187,7 +183,7 @@ def cancel_deployment(
 ) -> DeploymentRead:
     deployment, project = deployment_for(db, deployment_id, user, "deploy", lock=True)
     was = deployment.status
-    if was in STOPPABLE:
+    if was in BEFORE_APPLY:
         deployment.cancel_requested = True
     elif was in CANCELLABLE and not _is_being_destroyed(db, deployment):
         close(db, deployment, code="CANCELLED", message="Cancelled before anything changed.")

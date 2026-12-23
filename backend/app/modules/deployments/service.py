@@ -22,6 +22,7 @@ from app.core import audit
 from app.core.errors import BadRequest, Conflict, NotFound, UpstreamError
 from app.core.permissions import get_project_for_user
 from app.core.ratelimit import limit_team
+from app.core.switches import require_on
 from app.deploy import aws, build, preflight
 from app.deploy.jobs import SERVER_STEPS, STEPS, close
 from app.deploy.network import platform_cidrs
@@ -415,6 +416,7 @@ def _queue(
 
 
 def _limit(db: Session, project: Project, origin: Origin) -> None:
+    require_on(db, "deployments", project.team_id)
     limit_team(db, project.team_id, "deploy_auto" if origin.automatic else "deploy_plan")
 
 

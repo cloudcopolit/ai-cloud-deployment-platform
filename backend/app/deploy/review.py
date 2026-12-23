@@ -48,6 +48,8 @@ def conclude(
 
 def use_approval(job: jobs.DeploymentJob) -> Approval | None:
     """Spend the approval of exactly this plan, or end the deployment (fail closed)."""
+    if job.stopped():
+        return None
     approval = job.db.scalar(
         select(Approval)
         .where(Approval.deployment_id == job.deployment.id, Approval.status == "APPROVED")

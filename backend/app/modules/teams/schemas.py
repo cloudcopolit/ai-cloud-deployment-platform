@@ -33,6 +33,8 @@ class TeamRead(BaseModel):
     member_count: int = 1
     project_count: int = 0
     plan_code: str = "FREE"
+    # why CloudPilot stopped new work of this team; None: it did not
+    paused_reason: str | None = None
 
 
 class TeamCreate(BaseModel):

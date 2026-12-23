@@ -6,6 +6,7 @@ import jwt
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import ASGIApp
 
 from app.core.config import settings
 from app.core.one_time_secrets import API_TOKEN
@@ -63,17 +64,28 @@ def _apply_security_headers(response):
 
 
 class OriginSecurityMiddleware(BaseHTTPMiddleware):
+    """Changes only from our own pages. With ``only_origin`` (the operations console) there is
+    neither a signed address nor a token that makes up for a foreign origin."""
+
+    def __init__(self, app: ASGIApp, only_origin: str | None = None) -> None:
+        super().__init__(app)
+        self._only_origin = only_origin
+
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        signed = path in ORIGIN_EXEMPT_PATHS or path.startswith(ORIGIN_EXEMPT_PREFIX)
+        exempt = path in ORIGIN_EXEMPT_PATHS or path.startswith(ORIGIN_EXEMPT_PREFIX)
+        signed = exempt and self._only_origin is None
         if request.method in CSRF_METHODS and not signed:
-            if _valid_bearer_token(request.headers.get("Authorization")):
+            if self._only_origin is None and _valid_bearer_token(
+                request.headers.get("Authorization")
+            ):
                 response = await call_next(request)
                 return _apply_security_headers(response)
 
             origin = request.headers.get("Origin")
             referer = request.headers.get("Referer")
-            allowed_origin = _origin_from_url(settings.frontend_url)
+            page = self._only_origin or settings.frontend_url
+            allowed_origin = _origin_from_url(page)
 
             if origin is not None:
                 if _origin_from_url(origin) != allowed_origin:
@@ -88,7 +100,7 @@ class OriginSecurityMiddleware(BaseHTTPMiddleware):
                         },
                     )
                     return _apply_security_headers(response)
-            elif not _is_allowed_reference(referer, allowed_origin or settings.frontend_url):
+            elif not _is_allowed_reference(referer, allowed_origin or page):
                 response = JSONResponse(
                     status_code=403,
                     content={

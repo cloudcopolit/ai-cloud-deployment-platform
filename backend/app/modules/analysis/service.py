@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.errors import BadRequest, Conflict, NotFound, RateLimited
 from app.core.permissions import Permission, get_project_for_user, get_repository_for_user
+from app.core.switches import require_on
 from app.integrations.github_app import GitHubClient
 from app.models import (
     AgentRun,
@@ -82,6 +83,7 @@ def _job_for_user(
 
 
 def _enforce_capacity(db: Session, team_id: UUID) -> None:
+    require_on(db, "analysis", team_id)
     active = db.scalar(
         select(func.count())
         .select_from(RepositoryAnalysis)

@@ -29,6 +29,7 @@ def _read(db: Session, team: Team, access: Access) -> TeamRead:
         member_count=members or 0,
         project_count=projects or 0,
         plan_code=plan.code if plan else "FREE",
+        paused_reason=access.paused,
     )
 
 

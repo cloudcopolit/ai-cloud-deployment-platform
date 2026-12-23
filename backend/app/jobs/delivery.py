@@ -26,7 +26,7 @@ from app.models import (
 )
 from app.models.deployment import IN_PROGRESS
 from app.modules.delivery import service
-from app.modules.delivery.progress import again, claim, end, is_too_old, move, now
+from app.modules.delivery.progress import again, claim, end, is_held, is_too_old, move, now
 from app.modules.delivery.schemas import stored
 from app.modules.environments.lookup import live_deployment
 from app.modules.repositories.service import upsert_commits
@@ -199,6 +199,9 @@ def advance(db: Session, github: GitHubClient) -> bool:
     delivery = claim(db, tuple(STEPS))
     if delivery is None:
         return False
+    # what is being deployed already is followed to its end
+    if delivery.status != "DEPLOYING" and is_held(db, delivery):
+        return True
     try:
         STEPS[delivery.status](db, delivery, github)
     except CloudPilotError as exc:  # GitHub is busy, away, or refuses

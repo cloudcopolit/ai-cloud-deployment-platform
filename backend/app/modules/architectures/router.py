@@ -51,10 +51,11 @@ def get_project_architectures(
 )
 def clarify_architecture_workload(
     data: ArchitectureClarifyRequest,
+    db: DbSession,
     user: SignedInPerson,
 ) -> ArchitectureClarifyResponse:
     _ = user
-    return service.clarify_workload_requirements(data)
+    return service.clarify_workload_requirements(db, data)
 
 
 @router.post(

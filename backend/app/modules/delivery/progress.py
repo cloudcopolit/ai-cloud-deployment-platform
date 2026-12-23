@@ -8,7 +8,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Delivery
+from app.core.switches import is_on, is_paused
+from app.models import Delivery, Environment, Project
 
 LEASE = timedelta(minutes=2)  # another process takes over when this one disappears
 GIVE_UP_AFTER = timedelta(hours=2)
@@ -41,6 +42,28 @@ def again(db: Session, delivery: Delivery, seconds: float, reason: str | None = 
     """Look at it again later; ``reason`` is what it waits for."""
     delivery.next_at, delivery.reason = now() + timedelta(seconds=seconds), reason
     db.commit()
+
+
+def is_held(db: Session, delivery: Delivery) -> bool:
+    """Whether staff stopped it: for good when the team is paused, until later when automatic
+    delivery is turned off for a while. Somebody's own request is not automatic."""
+    team_id = db.scalar(
+        select(Project.team_id)
+        .join(Environment, Environment.project_id == Project.id)
+        .where(Environment.id == delivery.environment_id)
+    )
+    if team_id is None:  # pragma: no cover - an environment has a project
+        return False
+    if is_paused(db, team_id):
+        end(db, delivery, "BLOCKED", "CloudPilot paused new work of this team.")
+        return True
+    if delivery.requested_by is None and not is_on(db, "delivery", team_id):
+        if is_too_old(delivery):
+            end(db, delivery, "FAILED", "Automatic delivery was paused for too long.")
+        else:
+            again(db, delivery, 60, "Automatic delivery is paused for the moment.")
+        return True
+    return False
 
 
 def move(db: Session, delivery: Delivery, status: str, reason: str | None = None) -> None:

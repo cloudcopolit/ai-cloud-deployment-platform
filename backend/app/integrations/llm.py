@@ -3,12 +3,23 @@ gateway; nothing here logs or returns them."""
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
+from collections.abc import Callable
+from dataclasses import asdict, replace
+from uuid import UUID
 
-from cloudpilot_ai.llm import GatewayConfig, MultiProviderGateway, ProviderStatus
+from cloudpilot_ai.llm import CallRecord, GatewayConfig, MultiProviderGateway, ProviderStatus
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.switches import is_on
+from app.db.session import SessionLocal
+from app.models import AiCall
+
+logger = logging.getLogger("cloudpilot.llm")
 
 # Keep this list synchronized with the provider settings in config.py.
 PROVIDERS = ("groq", "anthropic", "openai", "gemini", "xai")
@@ -49,8 +60,28 @@ def gateway_config() -> GatewayConfig:
 
 
 def build_gateway() -> MultiProviderGateway:
-    """A fresh gateway per job, so budgets and usage are per job."""
     return MultiProviderGateway(gateway_config())
+
+
+def gateway_for(
+    db: Session, team_id: UUID | None, *, sessions: Callable[[], Session] = SessionLocal
+) -> MultiProviderGateway:
+    """A fresh gateway for one job of a team, so budgets and usage are per job. Every call is
+    noted (AiCall). While staff have models turned off it has no keys and calls nobody."""
+    config = gateway_config()
+    if not is_on(db, "ai", team_id):
+        config = replace(config, keys={})
+
+    def note(call: CallRecord) -> None:
+        # a session of its own: what was spent stays noted when the job is rolled back
+        try:
+            with sessions() as own:
+                own.add(AiCall(team_id=team_id, **asdict(call)))
+                own.commit()
+        except SQLAlchemyError:  # accounting must not break the work
+            logger.warning("ai_call_not_noted", exc_info=True)
+
+    return MultiProviderGateway(config, on_call=note)
 
 
 _status: tuple[float, list[ProviderStatus]] | None = None

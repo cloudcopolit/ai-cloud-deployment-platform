@@ -1,12 +1,13 @@
 """What a team's plan allows."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import QuotaExceeded
-from app.models import Plan, Subscription
+from app.models import LimitOverride, Plan, Subscription
 
 
 def plan_of(db: Session, team_id: UUID) -> Plan | None:
@@ -18,11 +19,27 @@ def plan_of(db: Session, team_id: UUID) -> Plan | None:
     )
 
 
+def override_of(db: Session, team_id: UUID, limit: str) -> int | None:
+    """Another limit that staff gave this team for a while."""
+    return db.scalar(
+        select(LimitOverride.value).where(
+            LimitOverride.team_id == team_id,
+            LimitOverride.limit_key == limit,
+            LimitOverride.ended_at.is_(None),
+            LimitOverride.until > datetime.now(UTC),
+        )
+    )
+
+
 def check_limit(db: Session, team_id: UUID, limit: str, current: int, noun: str) -> None:
     """Room for one more, or an answer that names the limit."""
     plan = plan_of(db, team_id)
     most = (plan.limits or {}).get(limit) if plan else None
-    if plan is not None and most is not None and current >= most:
+    if plan is None or most is None:
+        return
+    own = override_of(db, team_id, limit)
+    most = most if own is None else own
+    if current >= most:
         raise QuotaExceeded(
             f"Plan limit: max {most} {noun} on {plan.name} plan.",
             details={"limit": most, "current": current},

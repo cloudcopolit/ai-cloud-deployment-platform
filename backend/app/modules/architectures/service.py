@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.errors import BadRequest, NotFound
 from app.core.permissions import get_project_for_user
-from app.integrations.llm import build_gateway
+from app.integrations.llm import gateway_for
 from app.models import (
     Architecture,
     ArchitectureVersion,
@@ -123,7 +123,7 @@ def generate_architecture_proposal(
         else None
     )
     if settings.architect_automated_archetypes or wp is not None:
-        gw = build_gateway()
+        gw = gateway_for(db, project.team_id)
         plan = propose_architecture(
             report,
             source_analysis_id=analysis.id,
@@ -234,10 +234,11 @@ def list_project_architectures(
 
 
 def clarify_workload_requirements(
+    db: Session,
     request: ArchitectureClarifyRequest,
 ) -> ArchitectureClarifyResponse:
     """Phase 2 pre-step: extract a WorkloadProfile or return 2-3 high-signal questions."""
-    gw = build_gateway()
+    gw = gateway_for(db, None)
     outcome = clarify_workload(request.conversation_history, llm=gw if gw.available else None)
     if isinstance(outcome, ClarificationNeeded):
         return ArchitectureClarifyResponse(
@@ -262,7 +263,7 @@ def edit_architecture_version(
     arch = db.get(Architecture, architecture_id)
     if not arch:
         raise NotFound("Architecture not found.")
-    get_project_for_user(db, user, arch.project_id, "develop")
+    project = get_project_for_user(db, user, arch.project_id, "develop")
 
     current = db.scalar(
         select(ArchitectureVersion).where(
@@ -275,7 +276,7 @@ def edit_architecture_version(
 
     plan = ArchitecturePlan.model_validate(current.architecture_data, strict=False)
     events = [CanvasEvent.model_validate(ev, strict=False) for ev in request.canvas_events]
-    gw = build_gateway()
+    gw = gateway_for(db, project.team_id)
     turn = edit_architecture_turn(
         plan,
         chat_message=request.chat_message,

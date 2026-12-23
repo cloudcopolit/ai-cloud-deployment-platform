@@ -5,7 +5,7 @@ finished application, no AWS credentials)."""
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -44,6 +44,10 @@ SERVER_STEPS = (
 RUNNING = ("FETCHING_SOURCE", "BUILDING", "PLANNING", "APPLYING", "VERIFYING", "DESTROYING")
 # nothing in AWS changed yet when these stop
 BEFORE_APPLY = frozenset({"FETCHING_SOURCE", "BUILDING", "PLANNING"})
+# nobody works on these yet
+CANCELLABLE = frozenset(
+    {"SOURCE_QUEUED", "QUEUED", "AWAITING_APPROVAL", "APPLY_QUEUED", "SERVER_QUEUED"}
+)
 STEPS = (
     "SOURCE",
     "BUILD",
@@ -120,8 +124,30 @@ def sweep(db: Session) -> int:
         d.error_message = f"The process stopped responding while {was.lower().replace('_', ' ')}."
         d.completed_at = now()
         d.locked_by = None
+    unwanted = _unwanted(db)
+    for d in unwanted:
+        close(db, d, code="CANCELLED", message="Cancelled before anything changed.")
     db.commit()
-    return len(rows)
+    return len(rows) + len(unwanted)
+
+
+def _unwanted(db: Session) -> Sequence[Deployment]:
+    """Somebody asked to stop these while nobody worked on them: staff, or a customer in the moment
+    a job changed hands."""
+    changed = (
+        select(DeploymentStep.id)
+        .where(
+            DeploymentStep.deployment_id == Deployment.id,
+            DeploymentStep.step_type.in_(["APPLY", "DESTROY"]),
+            DeploymentStep.started_at.is_not(None),
+        )
+        .exists()
+    )
+    return db.scalars(
+        select(Deployment)
+        .where(Deployment.cancel_requested, Deployment.status.in_(CANCELLABLE), ~changed)
+        .with_for_update(skip_locked=True)
+    ).all()
 
 
 # ───────────────────────── before AWS changes ─────────────────────────
