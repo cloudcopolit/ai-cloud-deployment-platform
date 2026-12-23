@@ -9,6 +9,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { GuidePageSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 
+import { ScrollToHash } from '../_components/scroll-to-hash'
+
 type Params = Promise<{ slug: string }>
 
 const readPage = cache((slug: string) => apiGet(`/guide/${encodeURIComponent(slug)}`, GuidePageSchema))
@@ -57,6 +59,7 @@ async function Article({ params }: { params: Params }) {
         </ul>
       </nav>
       <article className="max-w-3xl space-y-10">
+        <ScrollToHash />
         <header className="space-y-2 border-b pb-6">
           <h1 className="font-display text-3xl font-semibold sm:text-4xl">{title}</h1>
           <p className="text-lg text-muted-foreground">{summary}</p>
