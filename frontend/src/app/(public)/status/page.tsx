@@ -58,7 +58,7 @@ export default async function StatusPage() {
           </p>
           {status ? (
             <p className="text-sm text-muted-foreground">
-              Read <Time at={status.at} show="both" />
+              Read <Time at={status.at} show="exact" />
             </p>
           ) : null}
         </header>
