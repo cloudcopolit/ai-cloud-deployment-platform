@@ -168,7 +168,7 @@ def _by_meaning(db: Session, question: str) -> list[Passage]:
         db.scalars(
             select(Passage)
             .where(Passage.embedding_model == model, distance < FAR)
-            .order_by(distance)
+            .order_by(distance, Passage.source, Passage.anchor)
             .limit(CANDIDATES)
         )
     )

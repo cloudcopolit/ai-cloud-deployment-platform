@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 )
 
 // One proxy (Caddy) answers for every environment of the server. It is the only container with
@@ -161,6 +162,16 @@ func (h *Host) applySites(ctx context.Context, s *sites) error {
 	if _, err := h.docker(ctx, "compose", "-f", file, "up", "--detach", "--wait"); err != nil {
 		return err
 	}
-	_, err = h.docker(ctx, "exec", proxyName, "caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile")
-	return err
+	for try := 0; ; try++ {
+		_, err = h.docker(ctx, "exec", proxyName, "caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile")
+		// a proxy that was started just now does not listen yet
+		if err == nil || try == 20 || !strings.Contains(err.Error(), "connection refused") {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
 }

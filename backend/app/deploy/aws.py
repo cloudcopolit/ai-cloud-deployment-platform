@@ -195,7 +195,7 @@ class JobAccess:
                 try:
                     write()
                 except (BotoCoreError, ClientError) as exc:  # tried again long before they end
-                    logger.warning("credentials were not renewed: %s", type(exc).__name__)
+                    logger.warning("the session of a job was not renewed: %s", type(exc).__name__)
 
         write()
         thread = threading.Thread(target=keep, daemon=True)

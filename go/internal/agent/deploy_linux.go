@@ -501,10 +501,13 @@ func (d *deployment) containersOf(ctx context.Context, service string) ([]contai
 
 // crashed is the reason to stop waiting, with what the container said last.
 func (d *deployment) crashed(ctx context.Context, name string, c container) error {
-	if c.State.Status != "exited" && c.State.Status != "dead" && c.RestartCount < crashes {
-		return nil
+	switch {
+	case c.State.Status == "exited", c.State.Status == "dead", c.State.Status == "restarting" && c.RestartCount >= crashes:
+		return d.whatItSaid(ctx, c, fmt.Errorf("%s stopped with exit code %d", name, c.State.ExitCode))
+	case c.RestartCount >= 2*crashes: // up again just now, when Docker no longer knows the exit code
+		return d.whatItSaid(ctx, c, fmt.Errorf("%s keeps stopping: it was started %d times", name, c.RestartCount+1))
 	}
-	return d.whatItSaid(ctx, c, fmt.Errorf("%s stopped with exit code %d", name, c.State.ExitCode))
+	return nil
 }
 
 func (d *deployment) whatItSaid(ctx context.Context, c container, reason error) error {

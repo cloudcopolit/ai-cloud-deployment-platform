@@ -7,7 +7,6 @@ locals {
 
 # ───────────────────────── state ─────────────────────────
 # Holds the state, which knows the database's passwords, and the plans that wait for approval.
-# trivy:ignore:AWS-0132
 resource "aws_s3_bucket" "state" {
   bucket = "cloudpilot-platform-state-${local.account}"
 
@@ -24,6 +23,8 @@ resource "aws_s3_bucket_versioning" "state" {
   }
 }
 
+# A key of our own would add a second permission to the same two roles that may open the bucket.
+# trivy:ignore:AWS-0132
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
   bucket = aws_s3_bucket.state.id
 
