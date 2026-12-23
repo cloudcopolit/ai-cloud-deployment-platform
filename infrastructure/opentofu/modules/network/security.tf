@@ -31,7 +31,7 @@ resource "aws_vpc_security_group_ingress_rule" "edge_from_task" {
   ip_protocol                  = "tcp"
   from_port                    = var.listener_ports.from
   to_port                      = var.listener_ports.to
-  description                  = "From the environment's own services"
+  description                  = "From the services of this environment"
 }
 
 resource "aws_vpc_security_group_egress_rule" "edge_to_task" {
@@ -66,7 +66,7 @@ resource "aws_vpc_security_group_egress_rule" "task_to_edge" {
   ip_protocol                  = "tcp"
   from_port                    = var.listener_ports.from
   to_port                      = var.listener_ports.to
-  description                  = "To the environment's other services"
+  description                  = "To the other services of this environment"
 }
 
 # HTTPS is always open: image pulls, Secrets Manager and logs use public endpoints because there
