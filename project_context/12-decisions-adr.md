@@ -95,6 +95,7 @@
 | 086 | Pages in two languages: the English sentence is its own key, and a page is offered in Arabic only when all of it is | Accepted |
 | 087 | Work of all teams takes turns | Accepted |
 | 088 | A team keeps its clients apart, and somebody of one client learns nothing of the others | Accepted |
+| 089 | Hosting is a repository of its own; this one ends with images | Accepted |
 
 ---
 
@@ -435,7 +436,7 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 
 ## ADR-060 · CloudPilot runs as separate tasks on Fargate, each with only what it needs — Accepted (2026-12-23)
 **Context.** One EC2 host with Compose served the pilot. Paying customers need two zones, releases without downtime, workers that follow the load, and processes that do not share one machine's secrets. The runner is the sensitive one: it works in customers' accounts and holds the key their servers obey.
-**Decision.** The stack `infrastructure/platform`, written and tested, applied when the owner says so.
+**Decision.** The stack `stacks/fargate` (since ADR-089 in `cloudpilot-infrastructure`), written and tested, applied when the owner says so.
 - *One address.* CloudFront sends `/api` to the API and everything else to the site, so the session cookie belongs to one site. The operations console has its own address, which answers listed networks only.
 - *A table of services.* Site, API, worker, runner, console, console API and proxy, each with its own image digest, security group and list of secrets. Two of them have an identity in AWS, the API and the runner, and all it can do is take one role; customers trust that role. No key of AWS exists.
 - *The runner has no way to the internet.* Its security group knows the database, the proxy and four AWS endpoints inside the VPC that it needs to start.
@@ -784,6 +785,18 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - *A handover sheet* for each project says where the code and every part is, which values it takes (names only), and how to go on with CloudPilot or without it.
 **Alternatives.** A team for each client (works today, and stays right for clients who pay by themselves; but the agency would have thirty teams, thirty invoices and no view over all of them); a link to a report without signing in (a secret that is forwarded; an invitation is as quick); roles for each project (we have them as exceptions; thirty people times thirty projects is no way to keep clients apart).
 **Consequences.** People of a client see the names of members who asked for or approved a deployment in their projects. A client who takes over completely gets the sheet and detaches the environments: moving a project with its history to another team is not built. SSO and SCIM for large customers are not built either.
+
+
+## ADR-089 · Hosting is a repository of its own; this one ends with images — Accepted (2026-12-23)
+**Context.** How CloudPilot itself runs in AWS stood beside its code: a stack for Fargate, files for one host, and two workflows that could enter an AWS account. This repository is public, many people will change it, and a change of a page has nothing to do with a change of a network. The owner decided to separate them before the first installation.
+**Decision.** `cloudpilot-infrastructure`, which is private, holds everything about where CloudPilot runs. The two meet at one place: five images of one commit, published by `images.yml` with the token of the job.
+- *No way into a cloud from here.* The only workflow that still signs in to AWS is the release of the programs for customers' machines, and all it can do is sign.
+- *One image for every address.* The site finds its API at `/api` of its own address and reads its public address (`SITE_URL`) when it starts. Before, the address was built in, so a new address needed new images. A build for `/api` had also never been started: the policy for scripts could not be written for an address without a host, and every page would have failed.
+- *Public images.* The code is public, and nothing in them is secret; a server needs no account to fetch them. What runs is named by digest.
+- *One virtual machine first.* The owner's decision. The larger setup (ADR-060) moved along and waits for paying customers. Both use the same images, the same settings and the same kind of secret, so growing is a new stack and a restore of the database.
+- *What stays.* `infrastructure/opentofu` is not hosting: it is what CloudPilot builds for customers, tested with the code that fills it in, and part of the runner's image.
+**Alternatives.** One repository with folders (simple, but everybody who may change a page may change the pipeline into AWS); three repositories, with the stack for customers in a third (every change of a plan would need two pull requests that fit); images in ECR, built by the infrastructure (then a public build would need a role in AWS).
+**Consequences.** A release is two steps: images here, then a release there. Changes that need a new setting touch both repositories, the infrastructure first. Workflows do not start each other across the border on purpose: that would need a token of one repository in the other.
 
 ---
 

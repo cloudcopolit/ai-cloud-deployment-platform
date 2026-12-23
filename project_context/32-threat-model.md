@@ -205,7 +205,7 @@ flowchart LR
 ## 5. Three bad days
 
 **Somebody controls the runner.** They have one job's session in one customer's account, and with the database and the platform role they can open the others; with the signing key they can order servers. This is the worst case, and the reason the runner is alone: no internet but the AWS services it has a use for, no code of customers, a fresh container for every job, no login. The key for servers cannot be copied: once they are out, they sign nothing. What would help next: an alarm when accounts are opened that have no job.
-*What to do:* turn off deployments and servers in the console, delete the platform role's policy (every account is closed at once), then put a new key in front of the old one (RUNBOOK, 9) and take the old one away as soon as the servers moved.
+*What to do:* turn off deployments and servers in the console, delete the platform role's policy (every account is closed at once), then put a new key in front of the old one (runbook of `cloudpilot-infrastructure`) and take the old one away as soon as the servers moved.
 
 **Somebody reads the database.** They know every customer's resources and external ids, but the ids open nothing without the platform role, and there are no secrets to use. *What to do:* tell the customers and the authority within the time the law sets, make new external ids.
 

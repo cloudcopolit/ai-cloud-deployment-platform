@@ -1,7 +1,10 @@
 import type { Plain } from '@/lib/text/say'
 
-/** Public address of this installation; links for search engines and previews start with it. */
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
+/**
+ * Public address of this installation; links for search engines and previews start with it. Read when
+ * the server starts and not when it is built: one image serves every address. For the server only.
+ */
+export const SITE_URL = process.env.SITE_URL ?? 'http://localhost:3000'
 
 export const SITE = {
   name: 'CloudPilot',

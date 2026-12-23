@@ -4,7 +4,9 @@ import { pageOfOurs } from '@/lib/return-to'
 import { asLanguage, hasArabic, inLanguage, LANGUAGE_COOKIE, readAddress, type Language } from '@/lib/text/language'
 
 const PROTECTED = ['/dashboard', '/projects', '/agents', '/aws', '/servers', '/account', '/team']
-const API = new URL(process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000').origin
+const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
+/** For the policy: the API's own address. Behind the address of the site ("/api") it needs none. */
+const OTHER_ORIGIN = API.startsWith('/') ? '' : ` ${new URL(API).origin}`
 
 /**
  * A script that somebody smuggles into a page would act as the customer, so only scripts with the
@@ -17,12 +19,12 @@ function policy(nonce: string): string {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${development ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com",
-    `connect-src 'self' ${API}${development ? ' ws:' : ''}`,
+    `connect-src 'self'${OTHER_ORIGIN}${development ? ' ws:' : ''}`,
     "font-src 'self'",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'none'",
-    `form-action 'self' ${API}`
+    `form-action 'self'${OTHER_ORIGIN}`
   ].join('; ')
 }
 

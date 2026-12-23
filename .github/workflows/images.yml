@@ -1,0 +1,109 @@
+name: Images
+
+# What a release of CloudPilot is made of: five images of one commit,
+# ghcr.io/cloudcopolit/cloudpilot-<name>:<commit>. This repository builds and publishes them and
+# knows no server and no cloud; where they run is decided in cloudpilot-infrastructure (ADR-089).
+#
+# They run at every address: the site finds its API at /api of its own address, and reads its
+# public address when it starts.
+
+on:
+  push:
+    branches: [dev]
+    tags: ["v*"]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "project_context/**"
+      - "assets/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/cloudcopolit
+
+jobs:
+  build:
+    name: Build ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # this repository's own images, with the token of this job
+    strategy:
+      matrix:
+        include:
+          - { image: api, context: ., file: backend/Dockerfile, target: runtime }
+          - { image: runner, context: ., file: backend/Dockerfile, target: deploy-runner }
+          - { image: frontend, context: frontend, file: frontend/Dockerfile, target: runtime }
+          - { image: ops, context: frontend, file: frontend/Dockerfile, target: ops }
+          - { image: proxy, context: docker/egress-proxy, file: docker/egress-proxy/Dockerfile, target: "" }
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sign in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+          WHO: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$WHO" --password-stdin
+
+      # a commit that was built before is not built again: its name stays with the same image
+      - name: Look for the image of this commit
+        id: there
+        env:
+          IMAGE: ${{ env.REGISTRY }}/cloudpilot-${{ matrix.image }}:${{ github.sha }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Docker Buildx
+        if: steps.there.outputs.built != 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build and push
+        if: steps.there.outputs.built != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          build-args: NEXT_PUBLIC_API_URL=/api
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=${{ github.event.repository.license.spdx_id }}
+          tags: ${{ env.REGISTRY }}/cloudpilot-${{ matrix.image }}:${{ github.sha }}
+
+  fetch:
+    name: Anybody can fetch them
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      # A server has no account at the registry. This job has none either.
+      - name: Fetch each without an account
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          {
+            echo "### Images of \`$COMMIT\`"
+            for image in api runner frontend ops proxy; do
+              name="$REGISTRY/cloudpilot-$image"
+              docker pull --quiet "$name:$COMMIT" > /dev/null
+              echo "- \`$(docker image inspect --format '{{index .RepoDigests 0}}' "$name:$COMMIT")\`"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

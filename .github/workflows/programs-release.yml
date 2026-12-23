@@ -2,7 +2,7 @@ name: Release the programs
 
 # A tag like programs-v0.1.0 builds the cloudpilot command for every system and the agent for
 # Linux servers. The list of their fingerprints is signed with a key in AWS KMS that only the
-# environment "programs" may use (infrastructure/platform/bootstrap/keys.tf); the installer and
+# environment "programs" may use (cloudpilot-infrastructure, stacks/fargate/bootstrap/keys.tf); the installer and
 # `cloudpilot-agent update` believe nothing else. GitHub adds a statement of where they were built
 # (`gh attestation verify`). AGENT_DOWNLOAD_URL and AGENT_VERSION then name this release.
 
