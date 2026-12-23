@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, load_only
 from app.core.config import settings
 from app.core.errors import BadRequest, Conflict, NotFound
 from app.deploy.jobs import BEFORE_APPLY, CANCELLABLE, RUNNING
+from app.jobs.watch import WAITING
 from app.models import (
     AgentRun,
     AgentTask,
@@ -37,14 +38,6 @@ from app.ops.permissions import require
 from app.ops.record import record
 from app.ops.schemas import WorkKind, WorkRead, WorkRow, WorkState, WorkStep
 
-WAITING = (
-    "SOURCE_QUEUED",
-    "QUEUED",
-    "APPLY_QUEUED",
-    "SERVER_QUEUED",
-    "VERIFY_QUEUED",
-    "DESTROY_QUEUED",
-)
 FAILED = ("FAILED", "TIMED_OUT", "DESTROY_FAILED")
 RETRY_WITHIN = timedelta(days=7)
 # steps that change nothing at the customer

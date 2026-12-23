@@ -10,7 +10,7 @@ import sys
 import threading
 import uuid
 from contextlib import nullcontext
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +24,11 @@ from tests.fake_aws import FakeAWS, FakeSession
 from tests.fakes import FakeGitHub
 
 CREDS = TempCredentials(
-    "ASIAFAKEFAKEFAKEFAKE", "secret-part", "token-part", datetime.now(UTC), "cp-x-plan-1"
+    "ASIAFAKEFAKEFAKEFAKE",
+    "secret-part",
+    "token-part",
+    datetime.now(UTC) + timedelta(hours=1),
+    "cp-x-plan-1",
 )
 
 FAKE_TOFU = r'''#!{python}
@@ -86,7 +90,7 @@ def workspace() -> tofu_mod.Workspace:
         region="us-east-1",
         state_bucket="cloudpilot-state-1-ab",
         variables={"image": "x"},
-        creds=CREDS,
+        creds=aws.JobAccess(lambda: CREDS),
     )
 
 
@@ -112,7 +116,9 @@ def test_workspace_runs_tofu_with_a_minimal_environment(fake_tofu: Path) -> None
     assert "-backend-config=key=environments/e-1/terraform.tfstate" in init
     assert "-backend-config=use_lockfile=true" in init
     env = set(calls[0]["env"])
-    assert {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "HTTPS_PROXY"} <= env
+    assert {"AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "HTTPS_PROXY"} <= env
+    assert "AWS_SECRET_ACCESS_KEY" not in env  # they stand in a file that is renewed
+    assert not list(ws.library.glob("aws-credentials*"))  # and gone when tofu is
     assert "CLOUDPILOT_AWS_SECRET_ACCESS_KEY" not in env  # CloudPilot's own key never reaches tofu
     assert "AWS_ENDPOINT_URL" not in env  # nor the LocalStack endpoint
     assert ws.plan_key("abc") == "environments/e-1/plans/abc.tfplan"
@@ -300,3 +306,7 @@ def test_client_ip_trusts_forwarded_for_only_from_trusted_proxies(
         client_ip(request("198.51.100.1", "203.0.113.7")) == "198.51.100.1"
     )  # spoofed header ignored
     assert client_ip(request("10.0.0.2", "not-an-ip")) == "10.0.0.2"
+    # what a visitor puts into the header himself stands before what our proxy saw
+    assert client_ip(request("10.0.0.2", "1.1.1.1, 203.0.113.7")) == "203.0.113.7"
+    monkeypatch.setattr(settings, "trusted_proxies", "10.60.0.0/16")
+    assert client_ip(request("10.60.10.4", "203.0.113.7, 10.60.11.9")) == "203.0.113.7"

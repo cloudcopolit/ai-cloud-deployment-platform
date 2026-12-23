@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core import audit
+from app.core import audit, metrics
 from app.core.config import settings
 from app.models import Approval, Deployment, DeploymentStep, Environment, Project
 
@@ -44,6 +44,8 @@ SERVER_STEPS = (
 RUNNING = ("FETCHING_SOURCE", "BUILDING", "PLANNING", "APPLYING", "VERIFYING", "DESTROYING")
 # nothing in AWS changed yet when these stop
 BEFORE_APPLY = frozenset({"FETCHING_SOURCE", "BUILDING", "PLANNING"})
+# nobody could have avoided these but us; an alarm tells us about each
+OUR_FAULT = frozenset({"RUNNER_ERROR", "WORKER_ERROR", "RESULT_MISSING", "PLAN_HASH_MISMATCH"})
 # nobody works on these yet
 CANCELLABLE = frozenset(
     {"SOURCE_QUEUED", "QUEUED", "AWAITING_APPROVAL", "APPLY_QUEUED", "SERVER_QUEUED"}
@@ -121,6 +123,7 @@ def sweep(db: Session) -> int:
         was = d.status
         d.status = "FAILED" if was in BEFORE_APPLY else "TIMED_OUT"
         d.error_code = "RUNNER_LOST"
+        metrics.emit({"OurFault": (1, "Count")}, Service="deployments")
         d.error_message = f"The process stopped responding while {was.lower().replace('_', ' ')}."
         d.completed_at = now()
         d.locked_by = None
@@ -271,6 +274,8 @@ class DeploymentJob:
 
     def finish(self, status: str, *, error: tuple[str, str] | None = None) -> None:
         d = self.deployment
+        if error and error[0] in OUR_FAULT:
+            metrics.emit({"OurFault": (1, "Count")}, Service="deployments")
         d.status = status
         d.locked_by = None
         d.completed_at = now()

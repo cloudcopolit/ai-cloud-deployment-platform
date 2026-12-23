@@ -14,6 +14,7 @@ from cloudpilot_ai.llm import CallRecord, GatewayConfig, MultiProviderGateway, P
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core import metrics
 from app.core.config import settings
 from app.core.switches import is_on
 from app.db.session import SessionLocal
@@ -73,6 +74,8 @@ def gateway_for(
         config = replace(config, keys={})
 
     def note(call: CallRecord) -> None:
+        failed = int(call.outcome != "ok")
+        metrics.emit({"Calls": (1, "Count"), "Failed": (failed, "Count")}, Provider=call.provider)
         # a session of its own: what was spent stays noted when the job is rolled back
         try:
             with sessions() as own:

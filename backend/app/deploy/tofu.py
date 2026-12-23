@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from app.deploy.aws import TempCredentials
+from app.deploy.aws import JobAccess
 
 LIBRARY_DIR = Path(os.environ.get("CLOUDPILOT_IAC_DIR", "/opt/cloudpilot/opentofu"))
 # Fixed name, resolved on the runner image's PATH; never taken from the environment.
@@ -66,7 +66,7 @@ class Workspace:
     region: str
     state_bucket: str
     variables: dict[str, Any]
-    creds: TempCredentials
+    creds: JobAccess
     library: Path = field(init=False)
     workdir: Path = field(init=False)
 
@@ -99,19 +99,31 @@ class Workspace:
                 "AWS_EC2_METADATA_DISABLED": "true",
             }
         )
-        env.update(self.creds.env())
+        # renewed while a long apply runs, so they stand in a file and not in the environment
+        config = self.library / "aws-config"
+        config.write_text(f"[default]\ncredential_process = cat {self._creds_file}\n")
+        env["AWS_CONFIG_FILE"] = str(config)
+        env["AWS_SHARED_CREDENTIALS_FILE"] = str(self.library / "none")
         return env
 
+    @property
+    def _creds_file(self) -> Path:
+        return self.library / "aws-credentials.json"
+
+    def _call(self, args: list[str], timeout_s: int) -> subprocess.CompletedProcess[str]:
+        with self.creds.kept_in(self._creds_file):
+            return subprocess.run(  # noqa: S603 - fixed binary, arguments built here
+                [TOFU, *args],
+                cwd=self.workdir,
+                env=self._env(),
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+                check=False,
+            )
+
     def run(self, step: str, args: list[str], *, timeout_s: int, check: bool = True) -> RunResult:
-        proc = subprocess.run(  # noqa: S603 - fixed binary, arguments built here
-            [TOFU, *args, "-no-color"],
-            cwd=self.workdir,
-            env=self._env(),
-            capture_output=True,
-            text=True,
-            timeout=timeout_s,
-            check=False,
-        )
+        proc = self._call([*args, "-no-color"], timeout_s)
         lines = sanitize((proc.stdout or "") + (proc.stderr or "")).splitlines()
         result = RunResult(proc.returncode, lines[-OUTPUT_TAIL:])
         if check and proc.returncode != 0:
@@ -143,15 +155,7 @@ class Workspace:
 
     def show_json(self, plan: Path | None = None) -> dict[str, Any]:
         args = ["show", "-json"] + ([str(plan)] if plan else [])
-        proc = subprocess.run(  # noqa: S603
-            [TOFU, *args],
-            cwd=self.workdir,
-            env=self._env(),
-            capture_output=True,
-            text=True,
-            timeout=300,
-            check=False,
-        )
+        proc = self._call(args, 300)
         if proc.returncode != 0:
             raise TofuError(
                 "show", proc.returncode, sanitize(proc.stderr).splitlines()[-OUTPUT_TAIL:]
@@ -171,15 +175,7 @@ class Workspace:
         )
 
     def outputs(self) -> dict[str, Any]:
-        proc = subprocess.run(  # noqa: S603
-            [TOFU, "output", "-json"],
-            cwd=self.workdir,
-            env=self._env(),
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
+        proc = self._call(["output", "-json"], 120)
         if proc.returncode != 0:
             return {}
         raw = json.loads(proc.stdout or "{}")

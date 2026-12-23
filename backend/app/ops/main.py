@@ -25,7 +25,7 @@ configure_logging()
 
 app = FastAPI(title="CloudPilot operations", docs_url=None, redoc_url=None)
 
-app.add_middleware(RequestIDMiddleware)
+app.add_middleware(RequestIDMiddleware, service="ops-api")
 app.add_middleware(OriginSecurityMiddleware, only_origin=ops_settings.url)
 app.add_middleware(IpRateLimitMiddleware, session_factory=SessionLocal)
 app.add_exception_handler(CloudPilotError, handle_cloudpilot_error)

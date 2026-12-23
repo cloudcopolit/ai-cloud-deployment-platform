@@ -612,7 +612,8 @@ def get_github_client() -> GitHubClient:
                 raw_url=settings.github_raw_url,
                 token=settings.github_token,
                 app_id=settings.github_app_id,
-                app_private_key=_read_private_key(settings.github_app_private_key_path),
+                app_private_key=settings.github_app_private_key
+                or _read_private_key(settings.github_app_private_key_path),
                 mirror=mirror,
                 mirror_owner=settings.github_dev_mirror_owner if mirror else None,
             )

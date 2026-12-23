@@ -556,7 +556,6 @@ def render_template() -> str:
                 "Properties": {
                     "RoleName": _sub("CloudPilotDeployRole-${Suffix}"),
                     "Path": ROLE_PATH,
-                    "MaxSessionDuration": 7200,
                     "PermissionsBoundary": {"Ref": "DeployBoundary"},
                     "ManagedPolicyArns": [{"Ref": "DeployBoundary"}],
                     "AssumeRolePolicyDocument": {

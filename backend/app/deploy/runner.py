@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import signal
 import socket
 import sys
 import threading
@@ -27,6 +28,7 @@ from cloudpilot_ai.architecture.pricing import load_prices
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.core import metrics
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.deploy import (
@@ -42,6 +44,7 @@ from app.deploy import (
     verify,
 )
 from app.deploy.onboarding import OnboardingNames, build_project
+from app.deploy.protection import protected
 from app.deploy.tofu import TofuError, Workspace, file_sha256
 from app.models import (
     AWSAccount,
@@ -55,7 +58,6 @@ from app.servers import runner as on_server
 from app.servers import signing
 
 logger = logging.getLogger("cloudpilot.deploy")
-SESSION_SECONDS = 7200  # a first apply creates a database and a CloudFront distribution
 
 
 @dataclass
@@ -91,22 +93,21 @@ class Job(jobs.DeploymentJob):
         self.deployment.image_uri = next((s["image"] for s in services.values()), None)
         self.update_config(variables={**variables, "services": services, "site": site})
 
-    def credentials(self) -> aws.TempCredentials:
+    def credentials(self) -> aws.JobAccess:
         name = f"cp-{self.deployment.id.hex[:8]}-{self.action}-{self.deployment.attempts}"
-        creds = aws.assume(
-            self.account.role_arn or "",
-            external_id=self.account.external_id,
-            session_name=name,
-            duration_s=SESSION_SECONDS,
+        # read here: a renewal happens in another thread, where the row may not be touched
+        role_arn, external_id = self.account.role_arn or "", self.account.external_id
+        access = aws.JobAccess(
+            lambda: aws.assume(role_arn, external_id=external_id, session_name=name)
         )
         self.deployment.sessions = [
             *(self.deployment.sessions or []),
             {"action": self.action, "session_name": name, "at": jobs.now().isoformat()},
         ]
         self.db.commit()
-        return creds
+        return access
 
-    def workspace(self, creds: aws.TempCredentials) -> Workspace:
+    def workspace(self, creds: aws.JobAccess) -> Workspace:
         return Workspace(
             stack=self.config["stack"],
             environment_id=str(self.environment.id),
@@ -320,7 +321,7 @@ def run_apply(job: Job) -> None:
         job.hand_over("VERIFY_QUEUED")
 
 
-def _apply_infrastructure(job: Job, creds: aws.TempCredentials, session: Any) -> bool:
+def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
     d = job.deployment
     ws = job.workspace(creds)
     try:
@@ -609,11 +610,12 @@ def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None)
         logger.info("claimed deployment job", extra=context)
         finish = keep_alive(deployment_id, runner_id)
         try:
-            with SessionLocal() as db:
+            with protected(settings.deploy_job_timeout_s // 60), SessionLocal() as db:
                 status = execute(db, deployment_id, action)
         finally:
             finish()
         logger.info("deployment job finished", extra={**context, "status": status})
+        metrics.emit({"Jobs": (1, "Count")}, Action=action, Status=status)
         if once:
             return 0
     return 0
@@ -626,10 +628,15 @@ def main() -> int:
         "--once", action="store_true", help="exit after one job (a fresh container per job)"
     )
     args = parser.parse_args()
+    # asked to stop: finish the job, take no other
+    stop = threading.Event()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, lambda *_: stop.set())
     if not (aws.deploy_enabled() or signing.can_sign()):
         logger.warning("neither CLOUDPILOT_AWS_* nor AGENT_SIGNING_KEY is set; idling")
-        threading.Event().wait()
-    return run(once=args.once)
+        stop.wait()
+        return 0
+    return run(once=args.once, stop=stop)
 
 
 if __name__ == "__main__":

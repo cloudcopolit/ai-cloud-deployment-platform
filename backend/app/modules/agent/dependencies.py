@@ -1,9 +1,11 @@
 from datetime import UTC, datetime
 from typing import Annotated
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import Depends, Header, Request
 
+from app.core.config import settings
 from app.core.dependencies import DbSession
 from app.core.errors import Unauthorized
 from app.core.ratelimit import client_ip
@@ -33,7 +35,9 @@ def get_server(
         raise refused from None
     if server is None or server.status != "ACTIVE" or server.public_key is None:
         raise refused
-    target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    # what the server signed: the path it asked for, which a proxy in front may have shortened
+    path = urlsplit(settings.api_url).path.rstrip("/") + request.url.path
+    target = path + (f"?{request.url.query}" if request.url.query else "")
     if not signing.is_from(
         server.public_key,
         x_cloudpilot_signature,

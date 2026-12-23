@@ -19,7 +19,7 @@ from app.db.session import SessionLocal
 from app.deploy import jobs as deploy_jobs
 from app.deploy.runner import keep_alive
 from app.integrations.github_app import GitHubClient, get_github_client
-from app.jobs import delivery, deployments
+from app.jobs import delivery, deployments, watch
 from app.jobs.queue import claim_next, sweep
 from app.jobs.runner import execute
 from app.knowledge.store import embed_missing
@@ -85,6 +85,8 @@ def run(stop: threading.Event, *, once: bool = False) -> int:
             with SessionLocal() as db:
                 delivery.look_at_branches(db, github)
             _embed_knowledge()
+            with SessionLocal() as db:
+                watch.tell(db)
             last_sweep = time.monotonic()
         if _run_deployment_step(me, github):
             processed += 1

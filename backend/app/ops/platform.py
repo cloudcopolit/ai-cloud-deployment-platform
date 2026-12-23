@@ -9,13 +9,11 @@ from typing import Any
 from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
-from app.deploy.jobs import RUNNING
+from app.jobs import watch
 from app.models import (
     AiCall,
     Architecture,
     AWSAccount,
-    Delivery,
     Deployment,
     Environment,
     Project,
@@ -26,12 +24,10 @@ from app.models import (
     Switch,
     Team,
 )
-from app.models.delivery import OPEN_DELIVERIES
 from app.modules.servers.service import ONLINE_FOR
 from app.ops.customers import live_deployments
 from app.ops.permissions import require
 from app.ops.schemas import AiFailure, AiRead, AiUse, Overview, Queue, ServerRow, Step
-from app.ops.work import WAITING
 
 
 def _now() -> datetime:
@@ -43,61 +39,16 @@ def _count(db: Session, *conditions: ColumnElement[bool]) -> int:
 
 
 # ───────────────────────── overview ─────────────────────────
-def _queue(
-    db: Session,
-    name: str,
-    waiting: ColumnElement[bool],
-    running: ColumnElement[bool],
-    late: ColumnElement[bool],
-    since: Any,
-) -> Queue:
-    n_waiting, n_running, n_stuck, oldest = db.execute(
-        select(
-            func.count().filter(waiting),
-            func.count().filter(running),
-            func.count().filter(running & late),
-            func.min(since).filter(waiting),
-        ).where(waiting | running)
-    ).one()
-    return Queue(
-        name=name,
-        waiting=n_waiting,
-        running=n_running,
-        stuck=n_stuck,
-        oldest_waiting_s=int((_now() - oldest).total_seconds()) if oldest else None,
-    )
-
-
 def _queues(db: Session) -> list[Queue]:
-    now = _now()
-    analysis, deployment = RepositoryAnalysis, Deployment
-    worker_late = now - timedelta(seconds=settings.worker_stale_after_s)
-    runner_late = now - timedelta(seconds=settings.deploy_runner_stale_after_s)
     return [
-        _queue(
-            db,
-            "Analyses",
-            analysis.status == "QUEUED",
-            analysis.status == "RUNNING",
-            analysis.heartbeat_at < worker_late,
-            analysis.created_at,
-        ),
-        _queue(
-            db,
-            "Deployments",
-            deployment.status.in_(WAITING),
-            deployment.status.in_(RUNNING),
-            deployment.heartbeat_at < runner_late,
-            func.coalesce(deployment.heartbeat_at, deployment.created_at),
-        ),
-        _queue(
-            db,
-            "Deliveries",
-            Delivery.status.in_(OPEN_DELIVERIES) & (Delivery.next_at <= now),
-            Delivery.status.in_(OPEN_DELIVERIES) & (Delivery.next_at > now),
-            Delivery.next_at < now - timedelta(minutes=5),
-            Delivery.next_at,
-        ),
+        Queue(
+            name=queue.name,
+            waiting=queue.waiting,
+            running=queue.running,
+            stuck=queue.stuck,
+            oldest_waiting_s=queue.oldest_waiting_s if queue.waiting else None,
+        )
+        for queue in watch.queues(db)
     ]
 
 

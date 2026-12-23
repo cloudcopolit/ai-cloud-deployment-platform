@@ -10,6 +10,9 @@ from typing import Any
 
 from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import ASGIApp
+
+from app.core import metrics
 
 logger = logging.getLogger("cloudpilot")
 
@@ -76,6 +79,10 @@ class JsonFormatter(logging.Formatter):
 
 
 class RequestIDMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app: ASGIApp, service: str = "api") -> None:
+        super().__init__(app)
+        self.service = service
+
     async def dispatch(self, request: Request, call_next):
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
         request.state.correlation_id = request_id
@@ -84,6 +91,18 @@ class RequestIDMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
 
         duration_ms = int((time.perf_counter() - start) * 1000)
+        if request.url.path.startswith("/health"):
+            # asked every few seconds: silence means that no process is left
+            metrics.emit({"Alive": (1, "Count")}, Service=self.service)
+        else:
+            metrics.emit(
+                {
+                    "Requests": (1, "Count"),
+                    "Errors": (int(response.status_code >= 500), "Count"),
+                    "Latency": (duration_ms, "Milliseconds"),
+                },
+                Service=self.service,
+            )
         response.headers["X-Request-ID"] = request_id
 
         logger.info(
