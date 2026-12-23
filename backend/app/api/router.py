@@ -12,6 +12,7 @@ from app.modules.delivery.router import router as delivery_router
 from app.modules.deployments.router import router as deployments_router
 from app.modules.environments.router import router as environments_router
 from app.modules.guide.router import router as guide_router
+from app.modules.hours.router import router as hours_router
 from app.modules.observe.router import router as observe_router
 from app.modules.overview.router import router as overview_router
 from app.modules.previews.router import router as previews_router
@@ -37,6 +38,7 @@ api_router.include_router(servers_router)
 api_router.include_router(agent_router)
 api_router.include_router(environments_router)
 api_router.include_router(previews_router)
+api_router.include_router(hours_router)
 api_router.include_router(deployments_router)
 api_router.include_router(observe_router)
 api_router.include_router(alerts_router)

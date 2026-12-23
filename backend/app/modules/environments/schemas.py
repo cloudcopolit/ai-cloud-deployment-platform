@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from app.modules.environments.settings import EnvironmentSettings, ServiceSize, Size
+from app.modules.previews.schemas import PullRequest
 
 ENVIRONMENT_NAME = r"^[a-z][a-z0-9-]{0,18}[a-z0-9]$"
 VARIABLE_NAME = r"^[A-Za-z_][A-Za-z0-9_]{0,127}$"
@@ -90,6 +91,12 @@ class EnvironmentRead(BaseModel):
     restricted: bool
     four_eyes: bool
     assistant_logs: bool
+    # OFF: outside of its working hours, stopped until they begin
+    power: Literal["ON", "STOPPING", "OFF", "STARTING"] = "ON"
+    # the copy for a pull request: of which environment, for which one, and until when
+    preview_of_id: UUID | None = None
+    preview: PullRequest | None = None
+    expires_at: datetime | None = None
     # what the reader may do here
     permissions: list[str]
     created_at: datetime

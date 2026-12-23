@@ -54,8 +54,10 @@ from app.modules.environments.settings import (
     defaults,
     merged,
     monthly_lines,
+    stoppable_usd,
 )
 from app.modules.environments.variables import delete_secrets, newest_report
+from app.modules.previews.schemas import PullRequest
 from app.servers.checks import CACHE_MB, DATABASE_MB
 
 # ───────────────────────── access ─────────────────────────
@@ -92,6 +94,10 @@ def _read(db: Session, environment: Environment, project: Project, user: User) -
         restricted=environment.restricted,
         four_eyes=environment.four_eyes,
         assistant_logs=environment.assistant_logs,
+        power=environment.power,
+        preview_of_id=environment.preview_of_id,
+        preview=PullRequest.model_validate(environment.preview) if environment.preview else None,
+        expires_at=environment.expires_at,
         permissions=sorted(
             access_to(
                 db, user, project.team_id, project_id=project.id, environment=environment
@@ -203,6 +209,15 @@ def estimate_settings(
         ],
         pricing_as_of=prices.pricing_as_of,
     )
+
+
+def stoppable(db: Session, environment: Environment, *, with_database: bool) -> float:
+    """What a month of it costs that would not be paid while it sleeps."""
+    account = account_of(db, environment)
+    settings = merged(environment.size, environment.settings, {})  # type: ignore[arg-type]
+    prices = _prices(account.default_region if account else "us-east-1")
+    shape = _shape(db, environment.project_id)
+    return stoppable_usd(settings, shape, prices, with_database=with_database)
 
 
 def list_environments(db: Session, project_id: uuid.UUID, user: User) -> list[EnvironmentRead]:

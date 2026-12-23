@@ -165,6 +165,8 @@ def _alarm(db: Session, environment: Environment, text: str) -> None:
     if found is None or now not in {"ALARM", "OK"}:  # INSUFFICIENT_DATA: nothing is known
         return
     wanted = merged(environment.size, environment.settings, {}).alerts  # type: ignore[arg-type]
+    if environment.power != "ON":  # it sleeps: a visitor's error is not one of the application
+        return
     if not wanted.resources:  # turned off; the alarms go with the next deployment
         return
     state.note(db, environment, _KINDS[found[1]], found[2], wrong=now == "ALARM")

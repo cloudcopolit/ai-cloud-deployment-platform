@@ -99,6 +99,7 @@ def _only_what_cloudpilot_created() -> dict[str, Any]:
         "Action": [
             "rds:ModifyDBInstance",
             "rds:DeleteDBInstance",
+            "rds:StopDBInstance",
             "elasticache:ModifyReplicationGroup",
             "elasticache:DeleteReplicationGroup",
             "ecs:UpdateService",

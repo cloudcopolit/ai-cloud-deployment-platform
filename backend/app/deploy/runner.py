@@ -39,6 +39,7 @@ from app.deploy import (
     delivery,
     jobs,
     policy,
+    power,
     quotas,
     release,
     review,
@@ -313,6 +314,14 @@ def run_apply(job: Job) -> None:
     job.audit("APPLY_STARTED")
     creds = job.credentials()
     session = aws.session_for(creds, job.region)
+    if not power.wake_for(job.db, job.environment.id, session):
+        job.fail(
+            "APPLY",
+            "ENVIRONMENT_ASLEEP",
+            "The environment was outside of its working hours, and its database did not start "
+            "again in time. Nothing was changed.",
+        )
+        return
     if not _apply_infrastructure(job, creds, session):
         return
     if _run_release_command(job, session) and _roll_out(job, session):
@@ -426,6 +435,8 @@ def run_destroy(job: Job) -> None:
     creds = job.credentials()
     ws = job.workspace(creds)
     session = aws.session_for(creds, job.region)
+    if job.environment.power != "ON":
+        power.wake_for(job.db, job.environment.id, session)  # AWS deletes no stopped database
     try:
         ws.init()
         try:
@@ -593,6 +604,16 @@ def keep_alive(deployment_id: uuid.UUID, owner: str) -> Callable[[], None]:
     return finish
 
 
+def _keep_hours(db: Session) -> bool:
+    """One short step for an environment that should run and does not, or the other way round."""
+    try:
+        return power.step(db)
+    except Exception:
+        logger.exception("working hours could not be kept")
+        db.rollback()
+        return False
+
+
 def _start_delivery(db: Session) -> bool:
     try:
         return delivery.replan_next(db) or delivery.start_next(db)
@@ -610,7 +631,7 @@ def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None)
             on_server.sweep(db)
             claimed = jobs.claim(db, runner_id, jobs.RUNNER_JOBS)
             # new code becomes a deployment; its build is the next job
-            if claimed is None and _start_delivery(db):
+            if claimed is None and (_keep_hours(db) or _start_delivery(db)):
                 continue
         if claimed is None:
             stop.wait(poll_s)

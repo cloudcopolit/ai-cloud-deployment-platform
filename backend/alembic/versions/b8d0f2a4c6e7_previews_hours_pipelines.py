@@ -112,6 +112,9 @@ def upgrade() -> None:
     )
     op.add_column("environments", sa.Column("power_error", sa.String(length=300), nullable=True))
     op.add_column(
+        "environments", sa.Column("power_next_at", sa.DateTime(timezone=True), nullable=True)
+    )
+    op.add_column(
         "environments", sa.Column("awake_until", sa.DateTime(timezone=True), nullable=True)
     )
     op.create_index(
@@ -145,6 +148,7 @@ def downgrade() -> None:
     )
     op.drop_index(op.f("ix_environments_preview_of_id"), table_name="environments")
     op.drop_column("environments", "awake_until")
+    op.drop_column("environments", "power_next_at")
     op.drop_column("environments", "power_error")
     op.drop_column("environments", "power_since")
     op.drop_column("environments", "power")

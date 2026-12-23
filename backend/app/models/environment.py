@@ -92,6 +92,8 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     power: Mapped[str] = mapped_column(String(8), default="ON", server_default="ON")
     power_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     power_error: Mapped[str | None] = mapped_column(String(300))
+    # when to look again; also the lease of the runner that works on it
+    power_next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # somebody works late: it stays on until then, whatever the hours say
     awake_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # last look at the branch, for repositories that send no webhook
