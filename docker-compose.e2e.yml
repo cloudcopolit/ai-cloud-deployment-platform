@@ -39,6 +39,10 @@ services:
     entrypoint: ["python", "/e2e/fake_gitlab.py", "http://fake-gitlab:8080", "8080", "/e2e/fake_github/repos.json"]
     environment:
       PYTHONPATH: /app:/with-tests
+      # what it shares with the tests reads the settings, and these have no defaults; it uses none
+      DATABASE_URL: postgresql+psycopg://nobody@nowhere/nothing
+      GITHUB_CLIENT_ID: unused
+      GITHUB_CLIENT_SECRET: unused
     volumes:
       - ./e2e:/e2e:ro
       - ./backend/tests:/with-tests/tests:ro
