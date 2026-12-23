@@ -14,7 +14,7 @@ from cloudpilot_ai import analyze_repository
 from cloudpilot_ai.analysis.ambiguity import AmbiguityAnswer
 from cloudpilot_ai.contracts import ErrorCode
 from cloudpilot_ai.errors import AgentError, Budget
-from cloudpilot_ai.llm import GatewayConfig, MultiProviderGateway
+from cloudpilot_ai.llm import CallRecord, GatewayConfig, MultiProviderGateway
 from cloudpilot_ai.llm.providers import (
     AnthropicProvider,
     Completion,
@@ -63,7 +63,10 @@ class FakeProvider:
 
 
 def gateway(
-    *providers: FakeProvider, keys: dict[str, str | None] | None = None, **kwargs
+    *providers: FakeProvider,
+    keys: dict[str, str | None] | None = None,
+    on_call: Callable[[CallRecord], None] | None = None,
+    **kwargs,
 ) -> MultiProviderGateway:
     by_name = {p.name: p for p in providers}
     config = GatewayConfig(
@@ -75,7 +78,9 @@ def gateway(
     def factory(provider: FakeProvider) -> Callable[[str], FakeProvider]:
         return lambda key: provider
 
-    return MultiProviderGateway(config, factories={n: factory(p) for n, p in by_name.items()})
+    return MultiProviderGateway(
+        config, factories={n: factory(p) for n, p in by_name.items()}, on_call=on_call
+    )
 
 
 def test_priority_parsing_ignores_unknown_and_defaults() -> None:
@@ -95,6 +100,23 @@ def test_falls_back_to_the_next_provider_on_errors() -> None:
         1,
     )
     assert response.usage.cost_usd is None  # no price configured: unknown, not zero
+
+
+def test_every_call_is_reported_for_accounting_without_prompt_or_answer() -> None:
+    calls: list[CallRecord] = []
+    gw = gateway(
+        FakeProvider("anthropic", [ProviderError("rate_limit", "slow down")]),
+        FakeProvider("openai", ["not json", '{"value": 7}']),
+        prices={"openai": (1.0, 2.0)},
+        on_call=calls.append,
+    )
+    gw.complete_json(task="pick", system="s", user="u", schema=Answer)
+    assert [(c.task, c.provider, c.outcome, c.input_tokens, c.cost_usd) for c in calls] == [
+        ("pick", "anthropic", "rate_limit", 0, None),
+        ("pick", "openai", "invalid_output", 10, 0.00002),
+        ("pick", "openai", "ok", 10, 0.00002),
+    ]
+    assert gw.usage().cost_usd == 0.00004
 
 
 def test_every_provider_failing_is_llm_unavailable_and_retryable() -> None:

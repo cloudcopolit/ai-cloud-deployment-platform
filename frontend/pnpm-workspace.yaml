@@ -4,8 +4,8 @@ allowBuilds:
 
 # Reviewed exceptions for `pnpm audit`. Every entry needs a reason and an exit
 # condition; re-check them whenever dependencies change.
-auditConfig:
-  ignoreGhsas:
+audit:
+  ignore:
     # braces <=3.0.3 stack-exhaustion DoS (high). No patched release exists.
     # Reached only through build/dev tooling (shadcn CLI, eslint-config-next via
     # fast-glob/micromatch) that expands developer-written glob patterns; it is
@@ -18,6 +18,7 @@ auditConfig:
 overrides:
   undici: ">=7.30.1 <8"
   fast-uri: ">=3.1.9 <4"
+  postcss-selector-parser: ">=7.1.8 <8"
   body-parser: ">=2.4.0 <3"
   ip-address: ">=10.7.4 <11"
   cross-spawn: ">=7.1.1 <8"

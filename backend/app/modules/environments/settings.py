@@ -8,11 +8,13 @@ import ipaddress
 from typing import Any, Literal, Self
 
 from cloudpilot_ai.architecture.presets import (
+    CACHE_NODES,
     DATABASE_CLASSES,
     FARGATE_SIZES,
     PRESETS,
     Line,
     Preset,
+    Shape,
     estimate,
 )
 from cloudpilot_ai.architecture.pricing import PriceTable
@@ -47,13 +49,43 @@ class DatabaseSettings(BaseModel):
         return self
 
 
-class EnvironmentSettings(BaseModel):
+class CacheSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    node_type: str
+    standby: bool
+
+    @field_validator("node_type")
+    @classmethod
+    def _known_node(cls, value: str) -> str:
+        if value not in CACHE_NODES:
+            raise ValueError(f"Choose one of: {', '.join(CACHE_NODES)}.")
+        return value
+
+
+class ServiceSize(BaseModel):
+    """How big one service is and how many copies run."""
+
     model_config = ConfigDict(extra="forbid")
 
     cpu: int
     memory: int
     min_tasks: int = Field(ge=1, le=20)
     max_tasks: int = Field(ge=1, le=50)
+
+    @model_validator(mode="after")
+    def _sizes(self) -> Self:
+        if self.memory not in FARGATE_SIZES.get(self.cpu, ()):
+            allowed = "; ".join(f"{c}: {', '.join(map(str, m))}" for c, m in FARGATE_SIZES.items())
+            raise ValueError(f"CPU and memory must be a Fargate combination ({allowed}).")
+        if self.max_tasks < self.min_tasks:
+            raise ValueError("The most tasks cannot be fewer than the least.")
+        return self
+
+
+class EnvironmentSettings(ServiceSize):
+    # services that differ from the size above, by the name they have in the design
+    services: dict[str, ServiceSize] = Field(default_factory=dict, max_length=10)
     log_days: Literal[1, 3, 5, 7, 14, 30, 60, 90, 180, 365]
     monthly_budget_usd: float = Field(gt=0, le=10_000)
     # who can open the application; private needs at least one address before a deployment
@@ -62,6 +94,7 @@ class EnvironmentSettings(BaseModel):
     # outbound ports besides 443, for example 587 for mail or 5432 for a database elsewhere
     egress_ports: list[int] = Field(default_factory=list, max_length=10)
     database: DatabaseSettings
+    cache: CacheSettings
 
     @field_validator("allowed_cidrs")
     @classmethod
@@ -81,14 +114,12 @@ class EnvironmentSettings(BaseModel):
             raise ValueError("Ports are between 1 and 65535.")
         return sorted(set(values) - {443})
 
-    @model_validator(mode="after")
-    def _sizes(self) -> Self:
-        if self.memory not in FARGATE_SIZES.get(self.cpu, ()):
-            allowed = "; ".join(f"{c}: {', '.join(map(str, m))}" for c, m in FARGATE_SIZES.items())
-            raise ValueError(f"CPU and memory must be a Fargate combination ({allowed}).")
-        if self.max_tasks < self.min_tasks:
-            raise ValueError("The most tasks cannot be fewer than the least.")
-        return self
+    def size_of(self, service: str, *, worker: bool) -> ServiceSize:
+        """A worker runs once unless its own size says more: two schedulers do everything twice."""
+        if service in self.services:
+            return self.services[service]
+        tasks = (1, 1) if worker else (self.min_tasks, self.max_tasks)
+        return ServiceSize(cpu=self.cpu, memory=self.memory, min_tasks=tasks[0], max_tasks=tasks[1])
 
 
 def defaults(size: Size) -> EnvironmentSettings:
@@ -108,12 +139,11 @@ def defaults(size: Size) -> EnvironmentSettings:
             backup_days=preset.backup_days,
             final_snapshot=preset.final_snapshot,
         ),
+        cache=CacheSettings(node_type=preset.cache_node, standby=preset.cache_standby),
     )
 
 
-def monthly_lines(
-    settings: EnvironmentSettings, engine: str | None, prices: PriceTable
-) -> list[Line]:
+def monthly_lines(settings: EnvironmentSettings, shape: Shape, prices: PriceTable) -> list[Line]:
     """Monthly price of these settings with the least number of tasks, before any plan exists."""
     database = settings.database
     return estimate(
@@ -130,9 +160,12 @@ def monthly_lines(
             final_snapshot=database.final_snapshot,
             log_days=settings.log_days,
             monthly_budget_usd=settings.monthly_budget_usd,
+            cache_node=settings.cache.node_type,
+            cache_standby=settings.cache.standby,
         ),
-        engine,
+        shape,
         prices,
+        settings.services,
     )
 
 
@@ -140,8 +173,10 @@ def merged(size: Size, stored: dict[str, Any], change: dict[str, Any]) -> Enviro
     """Stored settings with a partial change on top, validated as a whole."""
     base = defaults(size).model_dump()
     for layer in (stored, change):
-        database = {**base["database"], **(layer.get("database") or {})}
-        base = {**base, **layer, "database": database}
+        parts = {name: {**base[name], **(layer.get(name) or {})} for name in ("database", "cache")}
+        services = {**base["services"], **(layer.get("services") or {})}
+        services = {name: size for name, size in services.items() if size is not None}
+        base = {**base, **layer, **parts, "services": services}
     return EnvironmentSettings.model_validate(base)
 
 

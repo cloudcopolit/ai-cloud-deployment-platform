@@ -47,7 +47,13 @@ def planned(address: str, type_: str, **after: Any) -> Plan:
 
 @pytest.mark.parametrize(
     ("name", "private"),
-    [("private_postgres", True), ("public_no_database", False), ("public_mysql", False)],
+    [
+        ("private_postgres", True),
+        ("public_no_database", False),
+        ("public_mysql", False),
+        ("site_only", False),
+        ("site_api_worker", False),
+    ],
 )
 def test_what_the_stack_plans_keeps_every_rule(name: str, private: bool) -> None:
     assert failing(plan_for(ENVIRONMENT, name), private=private) == []
@@ -92,6 +98,12 @@ EVERYWHERE = json.dumps({"Statement": {"Action": ["s3:GetObject"], "Resource": "
         (_actions("aws_cloudfront_distribution", "delete"), "data_is_kept"),
         (_set("aws_db_instance", publicly_accessible=True), "database_is_private"),
         (_set("aws_db_instance", storage_encrypted=False), "database_is_private"),
+        (
+            _add(
+                planned("x.cache", "aws_elasticache_replication_group", node_type="cache.t4g.micro")
+            ),
+            "database_is_private",
+        ),
         (_add(planned("x.wild", "aws_iam_role_policy", policy=WILD)), "no_iam_wildcards"),
         (_add(planned("x.all", "aws_iam_role_policy", policy=EVERYWHERE)), "no_iam_wildcards"),
         (_set("aws_vpc.this", tags_all={}), "environment_tag"),
@@ -136,6 +148,31 @@ def test_the_price_follows_the_price_list() -> None:
 def test_without_a_database_nothing_is_paid_for_one() -> None:
     cost = policy.plan_cost(plan_for(ENVIRONMENT, "public_no_database"), load_prices(REGION))
     assert "Database" not in {line["item"] for line in cost["lines"]}
+
+
+def test_a_site_costs_next_to_nothing() -> None:
+    cost = policy.plan_cost(plan_for(ENVIRONMENT, "site_only"), load_prices(REGION))
+    assert cost["monthly_total"] < 1
+
+
+def test_every_service_and_the_cache_have_their_own_line() -> None:
+    prices = load_prices(REGION)
+    plan = plan_for(ENVIRONMENT, "site_api_worker")
+    plan["variables"]["services"]["value"]["api"]["min_tasks"] = 2
+    lines = {x["item"]: x["monthly_usd"] for x in policy.plan_cost(plan, prices)["lines"]}
+    assert lines["Service api"] == pytest.approx(2 * lines["Service worker"], abs=0.02)
+    assert lines["Cache"] == pytest.approx(
+        prices["elasticache_valkey_t4g_micro_hour"].usd * 730, abs=0.01
+    )
+    addresses = 5 * prices["public_ipv4_hour"].usd * 730
+    assert lines["Public IPv4 addresses"] == pytest.approx(addresses, abs=0.01)
+
+
+def test_every_path_of_a_private_environment_checks_the_address() -> None:
+    plan = plan_for(ENVIRONMENT, "site_api_worker")
+    check = results(plan, private=True)["https_only"]
+    assert not check.passed
+    assert "/api/admin" in check.message  # its behaviour has no function
 
 
 def test_an_update_shows_what_it_changes() -> None:

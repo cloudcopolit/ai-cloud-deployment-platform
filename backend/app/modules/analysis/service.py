@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import BadRequest, Conflict, NotFound, RateLimited
-from app.core.permissions import get_project_for_user, get_repository_for_user
+from app.core.permissions import Permission, get_project_for_user, get_repository_for_user
+from app.core.switches import require_on
 from app.integrations.github_app import GitHubClient
 from app.models import (
     AgentRun,
@@ -72,16 +73,17 @@ def _to_read(db: Session, job: RepositoryAnalysis, project_id: UUID) -> Analysis
 
 
 def _job_for_user(
-    db: Session, analysis_id: UUID, user: User
+    db: Session, analysis_id: UUID, user: User, permission: Permission = "view"
 ) -> tuple[RepositoryAnalysis, Repository, Project]:
     job = db.get(RepositoryAnalysis, analysis_id)
     if job is None:
         raise NotFound("Analysis not found.")
-    repo, project = get_repository_for_user(db, user, job.repository_id)
+    repo, project = get_repository_for_user(db, user, job.repository_id, permission)
     return job, repo, project
 
 
 def _enforce_capacity(db: Session, team_id: UUID) -> None:
+    require_on(db, "analysis", team_id)
     active = db.scalar(
         select(func.count())
         .select_from(RepositoryAnalysis)
@@ -104,7 +106,7 @@ def create_analysis_job(
     data: AnalysisCreate,
     idempotency_key: str | None = None,
 ) -> AnalysisJobRead:
-    repo, project = get_repository_for_user(db, user, repo_id)
+    repo, project = get_repository_for_user(db, user, repo_id, "develop")
     if idempotency_key:
         existing = db.scalar(
             select(RepositoryAnalysis).where(
@@ -138,7 +140,7 @@ def create_analysis_job(
 def answer_and_rerun(
     db: Session, analysis_id: UUID, user: User, data: AnswersCreate
 ) -> AnalysisJobRead:
-    parent, repo, project = _job_for_user(db, analysis_id, user)
+    parent, repo, project = _job_for_user(db, analysis_id, user, "develop")
     if parent.status != "BLOCKED":
         raise Conflict("Only a BLOCKED analysis can be answered.")
     asked = {m.get("key") for m in (parent.analysis_data or {}).get("missing_info", [])}
@@ -164,7 +166,7 @@ def answer_and_rerun(
 
 
 def cancel_analysis(db: Session, analysis_id: UUID, user: User) -> AnalysisJobRead:
-    job, _, project = _job_for_user(db, analysis_id, user)
+    job, _, project = _job_for_user(db, analysis_id, user, "develop")
     locked = db.scalar(
         select(RepositoryAnalysis).where(RepositoryAnalysis.id == job.id).with_for_update()
     )

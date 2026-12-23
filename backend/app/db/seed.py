@@ -56,14 +56,17 @@ def seed_dev_data(db: Session, plans: dict[str, Plan]) -> None:
         db, User, {"github_user_id": "1002"}, {"name": "Bob Developer", "email": "bob@example.com"}
     )
     carol = get_or_create(
-        db, User, {"github_user_id": "1003"}, {"name": "Carol Developer", "email": None}
+        db,
+        User,
+        {"github_user_id": "1003"},
+        {"name": "Carol Developer", "email": None, "github_login": "carol-developer"},
     )  # hidden email
 
     team = get_or_create(db, Team, {"name": "Acme Startup"})
 
     get_or_create(db, TeamMember, {"team_id": team.id, "user_id": alice.id}, {"role": "OWNER"})
     get_or_create(db, TeamMember, {"team_id": team.id, "user_id": bob.id}, {"role": "ADMIN"})
-    get_or_create(db, TeamMember, {"team_id": team.id, "user_id": carol.id}, {"role": "MEMBER"})
+    get_or_create(db, TeamMember, {"team_id": team.id, "user_id": carol.id}, {"role": "DEVELOPER"})
 
     get_or_create(
         db,

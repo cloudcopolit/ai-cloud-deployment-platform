@@ -90,7 +90,7 @@ export function ArchitectureStudio({
   }
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <ArchitectureDiagram plan={plan} reveal={reveal} />
 
       <aside
@@ -154,8 +154,8 @@ export function ArchitectureStudio({
         ) : null}
 
         <p className="border-t px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-          A replay of the stored plan, step by step. The prototype architect writes the plan in one go; live reasoning
-          from a language model arrives with the real Architect agent (WORKLOG S4).
+          A replay of what the design records, step by step. Rules made this design, so the same code always gets the
+          same one.
         </p>
       </aside>
     </div>

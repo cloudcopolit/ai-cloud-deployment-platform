@@ -81,22 +81,26 @@ flowchart TD
     dec -- invalid --> e401
     dec --> usr[load User from DB]
     usr -- missing --> e401
-    usr --> role["check_team_role(min=ADMIN)<br/>read team_members.role from DB"]
+    usr --> role["require(permission)<br/>role and exceptions from the DB"]
     role -- insufficient --> e403[403]
     role --> ok[handler]
 ```
 
-Role matrix:
+Services ask for a permission, never for a role (`core/permissions.py`, ADR-052):
 
-| Action | MEMBER | ADMIN | OWNER |
-|---|:-:|:-:|:-:|
-| View projects, analyses, architectures, deployments | ✔ | ✔ | ✔ |
-| Trigger analysis, create/edit architecture versions | ✔ | ✔ | ✔ |
-| Connect repository, create/archive project | – | ✔ | ✔ |
-| Connect AWS account | – | ✔ | ✔ |
-| **Approve & run deployment**, approve healing actions | – | ✔ | ✔ |
-| Manage members/roles | – | members only | ✔ |
-| Change plan, delete team data | – | – | ✔ |
+| Permission | Viewer | Billing | Approver | Developer | Admin | Owner |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| `view`: projects, designs, plans, prices, states | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `details`: logs, names of variables, resource addresses | ✔ | – | ✔ | ✔ | ✔ | ✔ |
+| `develop`: analyze, design | – | – | – | ✔ | ✔ | ✔ |
+| `deploy`: ask for a plan, promote, go back | – | – | – | ✔ | ✔ | ✔ |
+| `variables` | – | – | – | ✔ | ✔ | ✔ |
+| `approve`: let a plan change the account | – | – | ✔ | – | ✔ | ✔ |
+| `environments`, `connections`, `members`, `audit` | – | – | – | – | ✔ | ✔ |
+| `billing` | – | ✔ | – | – | – | ✔ |
+| `own`: owners, lifting a protection or the two-person rule | – | – | – | – | – | ✔ |
+
+A person can have another role in one project or environment. A restricted environment shows only `view` to everyone else. An API token has at most the rights of its scopes and of its owner.
 
 JWT carries **only** `sub/iat/exp`. Roles are re-read per request because "roles can change while a token is still valid" (README).
 

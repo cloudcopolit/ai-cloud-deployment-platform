@@ -96,21 +96,27 @@ Full sequence diagrams: [`07-workflows-and-sequences.md`](07-workflows-and-seque
 
 ### 5.1 Today (local development) ✅
 ```
-Docker:  postgres:16 (cloudpilot-db, :5432)
+Docker:  pgvector/pgvector:pg16 (cloudpilot-db, :5432)
 Host:    uvicorn app.main:app  (:8000)   ←→   Next.js (:3000)
 ```
 
-### 5.2 Target for the first release 💡
+### 5.2 In AWS ([ADR-060](12-decisions-adr.md); written, not applied yet)
 ```mermaid
 flowchart LR
-    u([Users]) --> cf[app.example.com<br/>frontend]
-    u --> apidomain[api.example.com<br/>FastAPI container]
-    apidomain --> rds[(RDS PostgreSQL)]
-    apidomain --> wk[Worker container]
-    wk --> rds
-    wk --> out[GitHub · LLM · customer AWS]
+    u([Customers]) --> cf[CloudFront + firewall]
+    st([Staff, listed networks]) --> cf2[CloudFront]
+    cf -- "/" --> web[Site]
+    cf -- "/api" --> api[API]
+    cf2 --> ops[Console] --> opsapi[Console API]
+    web --> api
+    api --> db[(PostgreSQL)]
+    opsapi -- own role --> db
+    wk[Workers] --> db
+    wk --> out[GitHub · models · finished applications]
+    rn[Runners, one job each] --> db
+    rn --> px[Proxy: only amazonaws.com] --> cust[Customers' accounts]
 ```
-The README requires frontend and API to share a **parent domain** (`app.` / `api.`) so the auth cookie is not third-party. Single-region, containers on ECS Fargate or one EC2 with Docker Compose is enough for a demo; see `09`.
+Everything stands in private subnets behind one internal load balancer. Workers read the internet and have no identity in AWS; runners have one and no way to the internet.
 
 ## 6. Scalability posture (deliberately deferred)
 
@@ -128,7 +134,7 @@ The AI brief says the same: *"standard PostgreSQL is sufficient; job queues or o
 
 | Concern | Approach | Doc |
 |---|---|---|
-| Observability | structured JSON logs, `correlation_id` threaded API → Orchestrator → agents → DB | `03` §6 |
+| Observability | structured JSON logs with a `correlation_id`; metrics as log lines, dashboards and alarms as code (ADR-061) | `03` §6, `09` |
 | Errors | one error envelope (`ErrorInfo`) from agents to API | `contracts/` |
 | Security | untrusted repo, no secrets in logs/prompts, STS+External ID, RBAC from DB | `08` |
 | Idempotency | seeds, upserts, deployment-per-project unique active index, job re-runs | `04` |

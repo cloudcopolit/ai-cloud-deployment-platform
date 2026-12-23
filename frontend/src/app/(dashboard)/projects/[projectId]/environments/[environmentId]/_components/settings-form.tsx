@@ -1,148 +1,77 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useId, useState } from 'react'
+import { useState } from 'react'
 
 import { ErrorState } from '@/components/app/states'
 import { Panel } from '@/components/deployments/panel'
+import { ConnectLinks, PlaceSelect } from '@/components/deployments/place-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import {
   EnvironmentSchema,
-  EstimateSchema,
-  type AwsAccount,
   type Environment,
   type EnvironmentSettings,
   type Estimate
 } from '@/lib/api/schemas'
 import { parseCidrs } from '@/lib/deployments/helpers'
-import { DATABASE_CLASSES, FARGATE, LOG_DAYS, memoryFor } from '@/lib/deployments/sizes'
-import { formatUsd } from '@/lib/format'
+import { LOG_DAYS, serviceChanges } from '@/lib/deployments/sizes'
+import { formatMemory, formatUsd } from '@/lib/format'
+import { placeFields, placeOf, type Places } from '@/lib/places'
+import { CachePanel, DatabasePanel, ServerDatabasePanel } from './data-panels'
+import { Field, NumberField, Option } from './fields'
+import { ServicesPanel } from './services-panel'
+import { useEstimate } from './use-estimate'
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => React.ReactNode }) {
-  const id = useId()
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children(id)}
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-    </div>
-  )
-}
-
-function NumberField({
-  label,
-  hint,
-  value,
-  min,
-  max,
-  disabled,
-  onChange
-}: {
-  label: string
-  hint?: string
-  value: number
-  min: number
-  max: number
-  disabled: boolean
-  onChange: (value: number) => void
-}) {
-  return (
-    <Field label={label} hint={hint}>
-      {(id) => (
-        <Input
-          id={id}
-          type="number"
-          required
-          min={min}
-          max={max}
-          value={Number.isNaN(value) ? '' : value}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.valueAsNumber)}
-        />
-      )}
-    </Field>
-  )
-}
-
-function Option({
-  title,
-  text,
-  checked,
-  disabled,
-  onChange
-}: {
-  title: string
-  text: string
-  checked: boolean
-  disabled: boolean
-  onChange: (value: boolean) => void
-}) {
-  return (
-    <label className="flex items-start gap-2 text-sm">
-      <input
-        type="checkbox"
-        className="mt-1"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span>
-        {title}
-        <span className="block text-xs text-muted-foreground">{text}</span>
-      </span>
-    </label>
-  )
-}
-
+/** Lines of the price that are not a service of the project. */
 const PART: Record<string, string> = {
-  service: 'Application',
   network: 'Public addresses',
   balancer: 'Load balancer',
   cdn: 'CloudFront (free tier)',
+  site: 'Files of the site',
   logs: 'Logs',
   registry: 'Images',
   database: 'Database',
+  cache: 'Cache',
   secrets: 'Secrets'
 }
 
-/** The price of what is on the form now, before it is saved. */
-function useEstimate(environmentId: string, settings: EnvironmentSettings): Estimate | null {
-  const [estimate, setEstimate] = useState<Estimate | null>(null)
-  const body = JSON.stringify({ settings })
-  useEffect(() => {
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      apiFetch(`/environments/${environmentId}/estimate`, EstimateSchema, {
-        method: 'POST',
-        body: JSON.parse(body),
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal
-      })
-        .then((result) => setEstimate(result.ok ? result.data : null))
-        .catch(() => undefined) // a newer change replaced this one
-    }, 400)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [environmentId, body])
-  return estimate
+function AwsPrice({ estimate, children }: { estimate: Estimate | null; children: React.ReactNode }) {
+  return (
+    <>
+      <p aria-live="polite" className="font-display text-3xl font-semibold">
+        {estimate ? formatUsd(estimate.monthly_usd) : '—'}
+        <span className="text-sm font-normal text-muted-foreground"> a month to AWS</span>
+      </p>
+      {estimate ? (
+        <ul className="space-y-1 text-sm">
+          {estimate.lines.map((line) => (
+            <li key={line.part} className="flex justify-between gap-3" title={line.basis}>
+              <span className="text-muted-foreground">{PART[line.part] ?? line.part}</span>
+              <span className="font-mono text-xs">{formatUsd(line.monthly_usd)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {children}
+    </>
+  )
 }
 
 export function SettingsForm({
   environment: e,
-  accounts,
+  estimate: saved,
+  places,
   canAdmin,
   isOwner
 }: {
   environment: Environment
-  accounts: AwsAccount[]
+  /** what the project's code needs here; null when the API did not answer */
+  estimate: Estimate | null
+  places: Places
   canAdmin: boolean
   isOwner: boolean
 }) {
@@ -152,16 +81,21 @@ export function SettingsForm({
   const [ports, setPorts] = useState(e.settings.egress_ports.join(', '))
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
-  const settings: EnvironmentSettings = {
+  const settings = {
     ...s,
+    services: serviceChanges(e.settings.services, s.services),
     allowed_cidrs: parseCidrs(cidrs),
     egress_ports: ports.split(/[\s,]+/).filter(Boolean).map(Number)
   }
-  const estimate = useEstimate(e.id, settings)
+  const onServer = e.server_id !== null
+  const estimate = useEstimate(e.id, saved, settings)
   const disabled = !canAdmin || busy
+  const runsCode = !estimate?.site || estimate.services.length > 0
   const set = (change: Partial<EnvironmentSettings>) => setS((old) => ({ ...old, ...change }))
   const setDatabase = (change: Partial<EnvironmentSettings['database']>) =>
     setS((old) => ({ ...old, database: { ...old.database, ...change } }))
+  const setCache = (change: Partial<EnvironmentSettings['cache']>) =>
+    setS((old) => ({ ...old, cache: { ...old.cache, ...change } }))
 
   async function patch(body: unknown) {
     setBusy(true)
@@ -183,30 +117,21 @@ export function SettingsForm({
       <div className="space-y-6">
         {e.has_infrastructure ? null : (
           <Panel title="Where it runs">
-            <Field label="AWS account">
+            <Field label="Place">
               {(id) => (
-                <Select
+                <PlaceSelect
                   id={id}
-                  value={e.aws_account_id ?? ''}
+                  value={placeOf(e)}
+                  places={places}
+                  empty={placeOf(e) ? undefined : 'Not chosen yet'}
                   disabled={disabled}
-                  onChange={(event) => void patch({ aws_account_id: event.target.value })}
-                >
-                  {e.aws_account_id === null ? <option value="">Not chosen yet</option> : null}
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.aws_account_id} · {a.default_region}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={(value) => void patch(placeFields(value))}
+                />
               )}
             </Field>
-            {accounts.length ? null : (
+            {places.accounts.length || places.servers.length ? null : (
               <p className="text-sm text-muted-foreground">
-                No verified account yet.{' '}
-                <Link href="/aws" className="underline underline-offset-4">
-                  Connect your AWS account
-                </Link>
-                .
+                Nothing to choose from yet. <ConnectLinks />.
               </p>
             )}
           </Panel>
@@ -248,187 +173,87 @@ export function SettingsForm({
           ) : null}
         </Panel>
 
-        <Panel title="Application" description="Each copy has its own processor and memory. More copies start by themselves under load and stop when it is over.">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Processor of one copy">
-              {(id) => (
-                <Select
-                  id={id}
-                  value={s.cpu}
-                  disabled={disabled}
-                  onChange={(event) => {
-                    const cpu = Number(event.target.value)
-                    set({ cpu, memory: memoryFor(cpu, s.memory) })
-                  }}
-                >
-                  {Object.keys(FARGATE).map((cpu) => (
-                    <option key={cpu} value={cpu}>
-                      {Number(cpu) / 1024} vCPU
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Field label="Memory of one copy">
-              {(id) => (
-                <Select
-                  id={id}
-                  value={s.memory}
-                  disabled={disabled}
-                  onChange={(event) => set({ memory: Number(event.target.value) })}
-                >
-                  {(FARGATE[s.cpu] ?? [s.memory]).map((memory) => (
-                    <option key={memory} value={memory}>
-                      {memory / 1024} GB
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <NumberField
-              label="Copies that always run"
-              hint="Two or more keep the application up while one is replaced."
-              value={s.min_tasks}
-              min={1}
-              max={20}
-              disabled={disabled}
-              onChange={(min_tasks) => set({ min_tasks, max_tasks: Math.max(min_tasks || 1, s.max_tasks) })}
-            />
-            <NumberField
-              label="Most copies under load"
-              value={s.max_tasks}
-              min={s.min_tasks || 1}
-              max={50}
-              disabled={disabled}
-              onChange={(max_tasks) => set({ max_tasks })}
-            />
-            <Field label="Keep logs for">
-              {(id) => (
-                <Select
-                  id={id}
-                  value={s.log_days}
-                  disabled={disabled}
-                  onChange={(event) => set({ log_days: Number(event.target.value) })}
-                >
-                  {LOG_DAYS.map((days) => (
-                    <option key={days} value={days}>
-                      {days} day{days === 1 ? '' : 's'}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <Field label="Extra outgoing ports" hint="HTTPS (443) is always open. For example 587 for mail.">
-              {(id) => (
-                <Input
-                  id={id}
-                  className="font-mono"
-                  inputMode="numeric"
-                  value={ports}
-                  disabled={disabled}
-                  onChange={(event) => setPorts(event.target.value)}
-                />
-              )}
-            </Field>
-          </div>
-        </Panel>
+        {runsCode ? (
+          <ServicesPanel
+            size={s}
+            services={estimate?.services ?? []}
+            own={s.services}
+            fixed={onServer}
+            disabled={disabled}
+            onSize={set}
+            onOwn={(services) => set({ services })}
+          />
+        ) : null}
 
-        <Panel title="Database" description="Used when the code needs PostgreSQL or MySQL.">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Size">
-              {(id) => (
-                <Select
-                  id={id}
-                  value={s.database.instance_class}
-                  disabled={disabled}
-                  onChange={(event) => setDatabase({ instance_class: event.target.value })}
-                >
-                  {DATABASE_CLASSES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-            <NumberField
-              label="Backups kept for (days)"
-              hint="0 turns backups off."
-              value={s.database.backup_days}
-              min={0}
-              max={35}
-              disabled={disabled}
-              onChange={(backup_days) => setDatabase({ backup_days })}
-            />
-            <NumberField
-              label="Storage (GB)"
-              hint="Storage can grow later, never shrink."
-              value={s.database.storage_gb}
-              min={20}
-              max={1000}
-              disabled={disabled}
-              onChange={(storage_gb) => setDatabase({ storage_gb })}
-            />
-            <NumberField
-              label="Grow by itself up to (GB)"
-              value={s.database.max_storage_gb}
-              min={20}
-              max={4000}
-              disabled={disabled}
-              onChange={(max_storage_gb) => setDatabase({ max_storage_gb })}
-            />
-          </div>
-          <div className="space-y-3 pt-1">
-            <Option
-              title="Standby copy in another data center"
-              text="Takes over by itself when the first one fails. Doubles the price of the database."
-              checked={s.database.multi_az}
-              disabled={disabled}
-              onChange={(multi_az) => setDatabase({ multi_az })}
-            />
-            <Option
-              title="Final snapshot"
-              text="Keeps a last copy of the data when the environment is destroyed."
-              checked={s.database.final_snapshot}
-              disabled={disabled}
-              onChange={(final_snapshot) => setDatabase({ final_snapshot })}
-            />
-            <Option
-              title="Encrypted connections only"
-              text="Refuses connections without TLS. The application has to use TLS for its database."
-              checked={s.database.require_tls}
-              disabled={disabled}
-              onChange={(require_tls) => setDatabase({ require_tls })}
-            />
-          </div>
-        </Panel>
+        {runsCode && !onServer ? (
+          <Panel title="Logs and outgoing connections">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Keep logs for">
+                {(id) => (
+                  <Select
+                    id={id}
+                    value={s.log_days}
+                    disabled={disabled}
+                    onChange={(event) => set({ log_days: Number(event.target.value) })}
+                  >
+                    {LOG_DAYS.map((days) => (
+                      <option key={days} value={days}>
+                        {days} day{days === 1 ? '' : 's'}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Extra outgoing ports" hint="HTTPS (443) is always open. For example 587 for mail.">
+                {(id) => (
+                  <Input
+                    id={id}
+                    className="font-mono"
+                    inputMode="numeric"
+                    value={ports}
+                    disabled={disabled}
+                    onChange={(event) => setPorts(event.target.value)}
+                  />
+                )}
+              </Field>
+            </div>
+          </Panel>
+        ) : null}
+
+        {estimate?.database === null ? null : onServer ? (
+          <ServerDatabasePanel value={s.database} disabled={disabled} onChange={setDatabase} />
+        ) : (
+          <DatabasePanel value={s.database} disabled={disabled} onChange={setDatabase} />
+        )}
+        {estimate?.cache && !onServer ? <CachePanel value={s.cache} disabled={disabled} onChange={setCache} /> : null}
       </div>
 
       <div className="space-y-6 xl:sticky xl:top-6 xl:self-start">
-        <Panel title="Price of these settings">
-          <p aria-live="polite" className="font-display text-3xl font-semibold">
-            {estimate ? formatUsd(estimate.monthly_usd) : '—'}
-            <span className="text-sm font-normal text-muted-foreground"> a month to AWS</span>
-          </p>
-          {estimate ? (
-            <ul className="space-y-1 text-sm">
-              {estimate.lines.map((line) => (
-                <li key={line.part} className="flex justify-between gap-3" title={line.basis}>
-                  <span className="text-muted-foreground">{PART[line.part] ?? line.part}</span>
-                  <span className="font-mono text-xs">{formatUsd(line.monthly_usd)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <NumberField
-            label="Budget (USD a month)"
-            hint="A plan that costs more is blocked before anybody can approve it."
-            value={s.monthly_budget_usd}
-            min={1}
-            max={10000}
-            disabled={disabled}
-            onChange={(monthly_budget_usd) => set({ monthly_budget_usd })}
-          />
+        <Panel title={onServer ? 'Room these settings take' : 'Price of these settings'}>
+          {onServer ? (
+            <>
+              <p aria-live="polite" className="font-display text-3xl font-semibold">
+                {estimate?.memory_mb ? formatMemory(estimate.memory_mb) : '—'}
+                <span className="text-sm font-normal text-muted-foreground"> of memory at most</span>
+              </p>
+              <p className="text-sm text-muted-foreground">
+                You pay nothing to AWS for it. A plan that needs more than the server has is blocked before anybody can
+                approve it.
+              </p>
+            </>
+          ) : (
+            <AwsPrice estimate={estimate}>
+              <NumberField
+                label="Budget (USD a month)"
+                hint="A plan that costs more is blocked before anybody can approve it."
+                value={s.monthly_budget_usd}
+                min={1}
+                max={10000}
+                disabled={disabled}
+                onChange={(monthly_budget_usd) => set({ monthly_budget_usd })}
+              />
+            </AwsPrice>
+          )}
           {failure ? <ErrorState failure={failure} /> : null}
           {failure?.details ? (
             <ul className="list-disc space-y-1 pl-5 text-sm text-destructive">
@@ -443,11 +268,29 @@ export function SettingsForm({
                 {busy ? 'Saving…' : 'Save settings'}
               </Button>
               <p className="text-xs text-muted-foreground">
-                Saving changes nothing in AWS. The next deployment shows the exact plan and price for approval.
+                Saving changes nothing that runs. The next deployment shows the exact plan for approval.
               </p>
             </>
           ) : null}
         </Panel>
+        {canAdmin ? (
+          <Panel title="People" description="Both count at once, without a deployment.">
+            <Option
+              title="Two people for every deployment"
+              text="Whoever asks for a deployment cannot approve it. Only an owner can switch this off."
+              checked={e.four_eyes}
+              disabled={busy || (e.four_eyes && !isOwner)}
+              onChange={(four_eyes) => void patch({ four_eyes })}
+            />
+            <Option
+              title="Restrict this environment"
+              text="Variables and logs only for admins, and for people with a role in this environment."
+              checked={e.restricted}
+              disabled={busy}
+              onChange={(restricted) => void patch({ restricted })}
+            />
+          </Panel>
+        ) : null}
         {canAdmin ? (
           <Panel
             title="Protection"

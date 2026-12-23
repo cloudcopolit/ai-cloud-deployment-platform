@@ -20,18 +20,43 @@
 | CSRF on OAuth | random `state` → HttpOnly cookie `oauth_state` (10 min) → `compare_digest` |
 | OAuth token | used once to fetch the profile, **not stored** |
 | Session | JWT in HttpOnly cookie `access_token` (or `Authorization: Bearer`); 30 min; claims `sub`/`iat`/`exp` only |
+| Sessions of a closed account | refused at once |
 | JWT hardening | algorithm pinned (no `alg:none`), `exp` and `sub` required, signature verified, tests for tampering/expiry |
 | Cookie flags | `HttpOnly`, `SameSite=Lax`, `Secure` outside `ENVIRONMENT=development` |
 | `dev-login` | exists only when `ENVIRONMENT=development` (404 otherwise, test-covered) |
 
 
-## 3. Authorization 📋
+## 3. Authorization ✅
 
-- `require_team_role(min_role)` dependency: reads `team_members.role` **from the DB on every request** (roles can change while a token is valid).
-- Role matrix: `03` §4. Default deny: an endpoint without an explicit role check is a bug.
-- **Tenant isolation:** every query on a team-owned entity must be scoped by the caller's team membership. Use one helper (`get_project_for_user(db, user, project_id, min_role)`) so no router builds its own query. Return **404, not 403**, for objects of other teams (no existence leak).
+- `require(db, user, team_id, permission, …)` reads the role and its exceptions **from the DB on every request** (they can change while a session is valid). ADR-052.
+- Which role has which permission: `03` §4. Default deny: an endpoint without an explicit permission is a bug; a test walks through every route with a read-only token.
+- **Restricted environments** hide variables, logs and resource addresses from everyone without a role in them. **Two people**: whoever asked for a deployment cannot approve it, also not through a standing approval. Both are options per environment; the second one and the protection from being destroyed can only be lifted by an owner.
+- **Invitations and API tokens** (ADR-053) are 256 random bits, stored as a hash, shown once, and end by themselves. The key of an invitation stands behind the `#` of its link and reaches no log.
+- **Tenant isolation:** every query on a team-owned entity must be scoped by the caller's team membership. Use one helper (`get_project_for_user(db, user, project_id, permission)`) so no router builds its own query. Return **404, not 403**, for objects of other teams (no existence leak).
 - 💡 Test: for each endpoint, a user from team B gets 404 on team A's resource (parametrized "IDOR" test).
 - Plan limits (`plans.limits`) are enforced in services, not routers.
+
+## 3a. Customers' own servers ✅
+
+| Question | Answer |
+|---|---|
+| Who can write an order for a server? | Only the deploy runner: it has the only copy of `AGENT_SIGNING_KEY`, and signs after it checked the approval. The API passes orders on |
+| What can an order ask for? | Containers of images built on that server or pinned by digest, with limits. There is no field for a command of the server, a mount, a port of a service or a privilege, and the agent validates every name again |
+| Can an order be repeated or sent elsewhere? | It names one server, ends after an hour, and the agent notes its id before it starts |
+| How does a server prove itself? | Ed25519 signature over method, address, time and body, five minutes of clock difference; the private key never leaves the server |
+| What if a server is taken over? | It can lie about itself and its own deployment. It cannot read other servers' work, secrets or source. Removing it in CloudPilot ends its access at once |
+| Where are secrets? | Sealed with the server's key (ADR-056); in clear text only in memory of the API while they arrive and in files of root on the server |
+| Can a customer's address lead CloudPilot into its own network? | Health checks of servers resolve the name once, refuse everything that is not a public address, and connect to that address |
+
+## 3b. CloudPilot's staff ✅
+
+| Question | Answer |
+|---|---|
+| Who is staff? | An active member of our GitHub organization with two-factor authentication who is also on our own list, with a role |
+| What can staff never do? | Read a secret, a customer's source, report or build output; approve a plan; change an environment; use a customer's AWS account. The database role of the console has no right to |
+| What can they do? | See teams and their work, stop what has not changed anything, have it planned again (the customer approves), pause a team, turn a part of CloudPilot off, change a limit for a while |
+| Who sees that? | Everybody of the staff with the right to, and the customer, in the customer's own audit log |
+| What if somebody leaves? | Removing them from either list is enough; from ours it ends their session at once |
 
 ## 4. GitHub access model
 
@@ -100,7 +125,7 @@ One role is used for planning and applying. A separate read-only role (ADR-010) 
 | Customer secrets | the customer's Secrets Manager; PostgreSQL has names, the ARN and the version (ADR-038) |
 | Terraform plan output | store a **summary**; scrub sensitive values (`sensitive = true`) |
 | Logs | JSON; **never** log `Authorization`, cookies, tokens, repo content, env values, full prompts. Use an allow-list logger for `agent_runs` |
-| PII | only GitHub id, name, email, avatar. Provide deletion/anonymization path for `users` 💡 |
+| Personal data | GitHub or Google id, name, email, avatar, login. `DELETE /auth/me` removes them at once and keeps what was done under an id that leads to nobody. What is deleted after which time: `backend/app/jobs/housekeeping.py`; the public promise: `/privacy` |
 | Backups | encrypted at rest; restore tested (09) |
 
 ## 8. Web/API hardening
@@ -113,10 +138,10 @@ One role is used for planning and applying. A separate read-only role (ADR-010) 
 | `Origin` check on state-changing requests (CSRF) | ✅ |
 | Rate limits per address and per team, in PostgreSQL (ADR-031) | ✅ |
 | Page size at most 100 | ✅ |
-| Largest request body | 💡 set at the reverse proxy |
+| Largest request body: 2 MB, also when the sender does not say how much is coming | ✅ |
 | Idempotency-Key on job-creating POSTs | 💡 |
 | Dependency audit (`pip-audit`) in CI | ✅ |
-| Container runs as non-root, read-only FS where possible | 💡 verify Dockerfile |
+| Containers run as non-root; the processes of the backend with a read-only file system in AWS (ADR-060) | ✅ |
 | Error messages never leak stack traces, SQL or refused input | ✅ |
 
 ## 9. Isolation of builds and deployments
@@ -130,26 +155,9 @@ One role is used for planning and applying. A separate read-only role (ADR-010) 
 
 Only modules from this repository run in OpenTofu, with a provider baked into the image and no provisioners. The plan is checked by code before a person sees it, and the approved file is the one applied (ADR-029).
 
-## 10. Threat list (STRIDE-style)
+## 10. Threats
 
-| # | Threat | Likelihood | Impact | Mitigation | Status |
-|---|---|:-:|:-:|---|:-:|
-| T1 | Stolen JWT / XSS reads token | L | H | HttpOnly cookie, short expiry, CSP on frontend | ✅/💡 |
-| T2 | CSRF state-changing request | M | M | SameSite=Lax + Origin check | ✅ |
-| T3 | IDOR: user reads other team's project | M | H | central scoped getters + tests | ✅ |
-| T4 | Privilege escalation (MEMBER approves deploy) | M | H | `require_team_role`, DB-read role | ✅ |
-| T5 | Confused deputy on AssumeRole | M | **Critical** | unique server-generated External ID | ✅ |
-| T6 | Leaked GitHub App key | L | H | secret manager, rotation, minimal perms | 💡 |
-| T7 | Forged webhook | M | M | HMAC verify, replay guard | ✅ |
-| T8 | Prompt injection steers analysis | H | M | data-only prompts, schema validation, no tools | ✅ |
-| T9 | Malicious repo executes code on our servers | L | **Critical** | never execute; text parsing only; isolated worker | ✅ |
-| T10 | LLM proposes destructive AWS change | M | **Critical** | `requires_human_approval: Literal[True]`, approvals, deploy role only after approval | ✅ |
-| T11 | Secrets leak via logs/prompts | M | H | redaction at Comm. Module, log allow-list | ✅ |
-| T12 | Concurrent deployments corrupt state | M | H | partial unique index per project, remote state lock | ✅ |
-| T13 | Terraform `local-exec` abuse | L | H | generated-only TF, static check, sandbox | ✅ |
-| T14 | Cost abuse / DoS via analyses | M | M | quotas, rate limit, size limits | ✅ |
-| T15 | Supply-chain (deps, base image) | M | M | pip-audit, pinned deps, image scan | ✅/💡 |
-| T16 | Audit tampering | L | M | append-only tables, no UPDATE grants for app role on audit | ✅ |
+Who could attack, how, what stops them and what is left: [32](32-threat-model.md).
 
 ## 11. Before the first customer's AWS account
 

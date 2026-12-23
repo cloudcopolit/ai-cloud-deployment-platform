@@ -8,6 +8,8 @@ from cloudpilot_ai.architecture import (
     edit_architecture_turn,
     propose_architecture,
 )
+from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
+from cloudpilot_ai.architecture.reasons import DesignReasons, reasons_for
 from cloudpilot_ai.automation import WEB_APP
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, WorkloadProfile
 from cloudpilot_ai.deployment import (
@@ -23,12 +25,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import BadRequest, NotFound
-from app.core.permissions import check_team_role
-from app.integrations.llm import build_gateway
+from app.core.permissions import get_project_for_user
+from app.integrations.llm import gateway_for
 from app.models import (
     Architecture,
     ArchitectureVersion,
-    Project,
     Repository,
     RepositoryAnalysis,
     User,
@@ -62,6 +63,38 @@ def _to_version_read(v: ArchitectureVersion) -> ArchitectureVersionRead:
     )
 
 
+def add_version(
+    db: Session,
+    architecture_id: UUID,
+    plan: ArchitecturePlan,
+    *,
+    analysis_id: UUID | None,
+    created_by: UUID | None,
+) -> ArchitectureVersion:
+    """The next version of an architecture; the ones before it are superseded. ``created_by`` is
+    empty when the design followed new code by itself. The caller commits."""
+    db.get(Architecture, architecture_id, with_for_update=True)  # numbers are given out in turn
+    versions = select(ArchitectureVersion).where(
+        ArchitectureVersion.architecture_id == architecture_id
+    )
+    for earlier in db.scalars(
+        versions.where(ArchitectureVersion.status.in_(["VALIDATED", "APPROVED"]))
+    ):
+        earlier.status = "SUPERSEDED"
+    newest = db.scalar(select(func.max(versions.subquery().c.version_number)))
+    version = ArchitectureVersion(
+        architecture_id=architecture_id,
+        version_number=(newest or 0) + 1,
+        source_analysis_id=analysis_id,
+        status="VALIDATED",
+        architecture_data=plan.model_dump(mode="json"),
+        created_by=created_by,
+    )
+    db.add(version)
+    db.flush()
+    return version
+
+
 def generate_architecture_proposal(
     db: Session,
     analysis_id: UUID,
@@ -80,11 +113,7 @@ def generate_architecture_proposal(
     if not repo:
         raise NotFound("Repository not found.")
 
-    project = db.get(Project, repo.project_id)
-    if not project:
-        raise NotFound("Project not found.")
-
-    check_team_role(db, user, project.team_id, "MEMBER")
+    project = get_project_for_user(db, user, repo.project_id, "develop")
 
     # Validate and reconstruct the AnalysisReport
     report = AnalysisReport.model_validate(analysis.analysis_data, strict=False)
@@ -96,7 +125,7 @@ def generate_architecture_proposal(
         else None
     )
     if settings.architect_automated_archetypes or wp is not None:
-        gw = build_gateway()
+        gw = gateway_for(db, project.team_id)
         plan = propose_architecture(
             report,
             source_analysis_id=analysis.id,
@@ -127,58 +156,21 @@ def generate_architecture_proposal(
         db.add(arch)
         db.flush()
 
-    # Determine next version number
-    max_ver = (
-        db.scalar(
-            select(func.max(ArchitectureVersion.version_number)).where(
-                ArchitectureVersion.architecture_id == arch.id
-            )
-        )
-        or 0
-    )
-    next_ver = max_ver + 1
-
-    # Mark prior active versions as SUPERSEDED
-    if max_ver > 0:
-        prior_versions = db.scalars(
-            select(ArchitectureVersion).where(
-                ArchitectureVersion.architecture_id == arch.id,
-                ArchitectureVersion.status.in_(["VALIDATED", "APPROVED"]),
-            )
-        ).all()
-        for pv in prior_versions:
-            pv.status = "SUPERSEDED"
-
-    version = ArchitectureVersion(
-        architecture_id=arch.id,
-        version_number=next_ver,
-        source_analysis_id=analysis.id,
-        status="VALIDATED",
-        architecture_data=plan.model_dump(mode="json"),
-        created_by=user.id,
-    )
-    db.add(version)
+    version = add_version(db, arch.id, plan, analysis_id=analysis.id, created_by=user.id)
     db.commit()
     db.refresh(version)
 
     return _to_version_read(version)
 
 
-def get_architecture_version(
-    db: Session,
-    architecture_id: UUID,
-    version_number: int,
-    user: User,
-) -> ArchitectureVersionRead:
+def _version_for(
+    db: Session, architecture_id: UUID, version_number: int, user: User
+) -> ArchitectureVersion:
     arch = db.get(Architecture, architecture_id)
     if not arch:
         raise NotFound("Architecture not found.")
 
-    project = db.get(Project, arch.project_id)
-    if not project:
-        raise NotFound("Project not found.")
-
-    check_team_role(db, user, project.team_id, "MEMBER")
+    get_project_for_user(db, user, arch.project_id)
 
     version = db.scalar(
         select(ArchitectureVersion).where(
@@ -188,8 +180,38 @@ def get_architecture_version(
     )
     if not version:
         raise NotFound(f"Architecture version {version_number} not found.")
+    return version
 
-    return _to_version_read(version)
+
+def get_architecture_version(
+    db: Session,
+    architecture_id: UUID,
+    version_number: int,
+    user: User,
+) -> ArchitectureVersionRead:
+    return _to_version_read(_version_for(db, architecture_id, version_number, user))
+
+
+def explain_version(
+    db: Session, architecture_id: UUID, version_number: int, user: User
+) -> DesignReasons:
+    """What the design has to do and where that comes from, and how the ways to run it compare.
+    Worked out from the stored report and design, so it fits one that was edited too."""
+    version = _version_for(db, architecture_id, version_number, user)
+    analysis = db.get(RepositoryAnalysis, version.source_analysis_id)
+    if analysis is None or not analysis.analysis_data:
+        raise NotFound("The analysis of this design is not there any more.")
+    plan = ArchitecturePlan.model_validate(version.architecture_data or {}, strict=False)
+    try:
+        prices = load_prices(plan.region)
+    except PriceTableMissing:
+        prices = None
+    return reasons_for(
+        AnalysisReport.model_validate(analysis.analysis_data, strict=False),
+        plan,
+        prices,
+        analysis.user_answers,
+    )
 
 
 def list_project_architectures(
@@ -197,11 +219,7 @@ def list_project_architectures(
     project_id: UUID,
     user: User,
 ) -> list[ArchitectureRead]:
-    project = db.get(Project, project_id)
-    if not project:
-        raise NotFound("Project not found.")
-
-    check_team_role(db, user, project.team_id, "MEMBER")
+    get_project_for_user(db, user, project_id)
 
     architectures = db.scalars(
         select(Architecture)
@@ -245,10 +263,11 @@ def list_project_architectures(
 
 
 def clarify_workload_requirements(
+    db: Session,
     request: ArchitectureClarifyRequest,
 ) -> ArchitectureClarifyResponse:
     """Phase 2 pre-step: extract a WorkloadProfile or return 2-3 high-signal questions."""
-    gw = build_gateway()
+    gw = gateway_for(db, None)
     outcome = clarify_workload(request.conversation_history, llm=gw if gw.available else None)
     if isinstance(outcome, ClarificationNeeded):
         return ArchitectureClarifyResponse(
@@ -273,10 +292,7 @@ def edit_architecture_version(
     arch = db.get(Architecture, architecture_id)
     if not arch:
         raise NotFound("Architecture not found.")
-    project = db.get(Project, arch.project_id)
-    if not project:
-        raise NotFound("Project not found.")
-    check_team_role(db, user, project.team_id, "MEMBER")
+    project = get_project_for_user(db, user, arch.project_id, "develop")
 
     current = db.scalar(
         select(ArchitectureVersion).where(
@@ -289,7 +305,7 @@ def edit_architecture_version(
 
     plan = ArchitecturePlan.model_validate(current.architecture_data, strict=False)
     events = [CanvasEvent.model_validate(ev, strict=False) for ev in request.canvas_events]
-    gw = build_gateway()
+    gw = gateway_for(db, project.team_id)
     turn = edit_architecture_turn(
         plan,
         chat_message=request.chat_message,
@@ -301,32 +317,9 @@ def edit_architecture_version(
         turn.plan, "sam" if request.use_sam else request.format, request.network_mode
     )
 
-    max_ver = (
-        db.scalar(
-            select(func.max(ArchitectureVersion.version_number)).where(
-                ArchitectureVersion.architecture_id == arch.id
-            )
-        )
-        or version_number
+    new_version = add_version(
+        db, arch.id, turn.plan, analysis_id=current.source_analysis_id, created_by=user.id
     )
-    prior_versions = db.scalars(
-        select(ArchitectureVersion).where(
-            ArchitectureVersion.architecture_id == arch.id,
-            ArchitectureVersion.status.in_(["VALIDATED", "APPROVED"]),
-        )
-    ).all()
-    for pv in prior_versions:
-        pv.status = "SUPERSEDED"
-
-    new_version = ArchitectureVersion(
-        architecture_id=arch.id,
-        version_number=max_ver + 1,
-        source_analysis_id=current.source_analysis_id,
-        status="VALIDATED",
-        architecture_data=turn.plan.model_dump(mode="json"),
-        created_by=user.id,
-    )
-    db.add(new_version)
     db.commit()
     db.refresh(new_version)
 

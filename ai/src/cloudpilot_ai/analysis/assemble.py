@@ -12,7 +12,7 @@ from cloudpilot_ai.analysis.candidate_selection import reportable_service_candid
 from cloudpilot_ai.analysis.dockerfiles import plan_dockerfiles
 from cloudpilot_ai.analysis.facts import Facts, ServiceCandidate
 from cloudpilot_ai.analysis.files import LANGUAGE_BY_EXT
-from cloudpilot_ai.automation import MANAGED_DATABASES, not_automated
+from cloudpilot_ai.automation import MANAGED_CACHES, MANAGED_DATABASES, not_automated
 from cloudpilot_ai.contracts import (
     AnalysisMeta,
     AnalysisReport,
@@ -97,14 +97,16 @@ def _apply_answers(
         if value.isdigit() and 0 < int(value) < 65536:
             svc.set_port(int(value), 1.0, "answered by the user")
 
-            if svc.service_type is None:
+            if svc.service_type in {None, ServiceType.WORKER}:
                 svc.service_type = ServiceType.API
+                svc.assumed_worker = None
 
         elif value in {"none", "worker", "no"} and svc.service_type in {
             None,
             ServiceType.WORKER,
         }:
             svc.service_type = ServiceType.WORKER
+            svc.assumed_worker = None
 
 
 def _settle_secrets(facts: Facts, answers: dict[str, str]) -> None:
@@ -185,6 +187,83 @@ def _settle_engine(facts: Facts, answers: dict[str, str]) -> None:
         )
 
 
+# Stores CloudPilot does not create, and the variable an application usually reads their address
+# from. Many teams already have one, for example MongoDB Atlas.
+BRING_YOUR_OWN = {
+    "mongodb": "MONGODB_URI",
+    "elasticsearch": "ELASTICSEARCH_URL",
+    "kafka": "KAFKA_BROKERS",
+    "rabbitmq": "RABBITMQ_URL",
+    "cassandra": "CASSANDRA_HOSTS",
+    "nats": "NATS_URL",
+    "memcached": "MEMCACHED_URL",
+}
+
+
+def _settle_existing_stores(facts: Facts, answers: dict[str, str]) -> None:
+    for engine in sorted(BRING_YOUR_OWN.keys() & set(facts.data_stores)):
+        name = DISPLAY[engine]
+        choice = answers.get(f"datastore:{engine}", "").strip().lower()
+        if choice not in {"existing", "not-needed"}:
+            facts.ask(
+                f"datastore:{engine}",
+                f"CloudPilot does not create {name}. How will the application get it?",
+                required=False,
+                options={
+                    "existing": f"I have {name}; I will give its address as a variable",
+                    "not-needed": "The application runs without it",
+                },
+            )
+            continue
+        store = facts.data_stores.pop(engine)
+        if choice == "existing":
+            known = sorted(
+                v for v in facts.env_vars if engine[:5] in v.lower() or v == BRING_YOUR_OWN[engine]
+            )
+            variable = known[0] if known else BRING_YOUR_OWN[engine]
+            facts.finding(
+                "EXISTING_DATA_STORE",
+                Severity.WARNING,
+                f"The application uses your own {name}.",
+                evidence=list(store.evidence),
+                action=f"Set {variable} in every environment, let {name} accept connections from "
+                "the internet with a password, and open its port in the environment's settings.",
+            )
+
+
+def _workers(
+    facts: Facts, services: list[ServiceCandidate], outcomes: dict[str, GenerationOutcome]
+) -> list[DetectedService]:
+    """Commands that run beside a service in its image, as services of their own."""
+    by_root = {s.root: s for s in services if not s.files_only}
+    used = {s.name for s in services}
+    found = []
+    for process in facts.processes:
+        owner = by_root.get(process.root)
+        if owner is None or not (
+            owner.dockerfile or (owner.name in outcomes and outcomes[owner.name].generated)
+        ):
+            continue
+        name = process.name if process.name not in used else f"{owner.name}-{process.name}"
+        if name in used:
+            continue
+        used.add(name)
+        found.append(
+            DetectedService(
+                name=name,
+                service_type=ServiceType.WORKER,
+                language=owner.language,
+                framework=owner.framework,
+                path=owner.root,
+                has_dockerfile=owner.dockerfile is not None,
+                metadata={"runs_in": owner.name, "start_command": process.command},
+                confidence=0.85,
+                evidence=[process.evidence],
+            )
+        )
+    return found
+
+
 def _languages(facts: Facts) -> list[Language]:
     total = sum(facts.snapshot.language_bytes.values()) or 1
     out = []
@@ -220,6 +299,7 @@ def _recommend(
     facts: Facts,
     services: list[ServiceCandidate],
     dockerfiles: dict[str, GenerationOutcome],
+    workers: list[DetectedService],
 ) -> DeploymentRecommendation:
     stores = sorted(facts.data_stores)
 
@@ -245,56 +325,58 @@ def _recommend(
             confidence=0.6,
         )
 
-    servers = [s for s in runnable if not s.static_site]
+    servers = [s for s in runnable if not s.files_only]
 
     if not servers:
         needs_build = [s.name for s in runnable if s.needs_build]
 
+        ready = [s for s in runnable if s.name in dockerfiles and dockerfiles[s.name].generated]
         reasons = [
-            "Only static front-end content was found; S3 static website hosting "
-            "(with CloudFront on real AWS) serves it without servers."
+            "Only static files were found: a private bucket behind CloudFront serves them without "
+            "a server, for close to nothing."
         ]
 
         if needs_build:
-            reasons.append(f"{', '.join(needs_build)} must be built first (npm run build).")
-
-        reasons.append("CloudPilot does not deploy static websites by itself yet.")
+            reasons.append(f"CloudPilot builds {', '.join(needs_build)} first.")
+        if len(runnable) > 1:
+            reasons.append("One site can be deployed per environment.")
 
         return DeploymentRecommendation(
             method="static_site",
             reasoning=" ".join(reasons)[:1000],
             services=[s.name for s in runnable][:50],
-            automated_by_cloudpilot=False,
+            automated_by_cloudpilot=len(runnable) == 1 and len(ready) == 1,
             confidence=0.85,
         )
 
     reasons = []
     automated = True
 
-    if len(servers) > 1:
+    reachable = [s for s in servers if s.service_type is not ServiceType.WORKER]
+    background = [s.name for s in servers if s.service_type is ServiceType.WORKER]
+    background += [w.name for w in workers]
+
+    if not reachable:
         automated = False
-
         reasons.append(
-            f"{len(servers)} services were found "
-            f"({', '.join(s.name for s in servers[:8])}"
-            f"{'…' if len(servers) > 8 else ''}). "
-            "Each runs as its own container service; CloudPilot automates "
-            "single-service deployments only, so this plan needs manual completion."
+            f"Only background work was found ({', '.join(background)}); CloudPilot needs a "
+            "service that answers HTTP."
         )
-
+    elif len(reachable) == 1:
+        reasons.append(
+            f"One {reachable[0].framework or reachable[0].language or 'container'} service "
+            f"({reachable[0].name}) runs well as a container on ECS Fargate behind CloudFront."
+        )
     else:
-        if servers[0].service_type is ServiceType.WORKER:
-            automated = False
-            reasons.append(
-                f"One background worker ({servers[0].name}) was found; "
-                "the automated archetype requires an HTTP service behind a load balancer."
-            )
-        else:
-            reasons.append(
-                f"One {servers[0].framework or servers[0].language or 'container'} "
-                f"service ({servers[0].name}) runs well as a container on ECS Fargate "
-                "behind a load balancer."
-            )
+        reasons.append(
+            f"{len(reachable)} services ({', '.join(s.name for s in reachable[:8])}) run as "
+            "containers on ECS Fargate behind one address, each with a path of its own."
+        )
+    if reachable and background:
+        reasons.append(f"{', '.join(background[:8])} runs beside them without an address.")
+    sites = [s.name for s in runnable if s.files_only]
+    if sites:
+        reasons.append(f"{', '.join(sites)} is served as files by the same address.")
 
     written = [s.name for s in servers if s.name in dockerfiles and dockerfiles[s.name].generated]
     missing_docker = [s.name for s in servers if not s.dockerfile and s.name not in written]
@@ -317,11 +399,13 @@ def _recommend(
 
         reasons.append(
             f"Needs {', '.join(DISPLAY.get(e, e) for e in missing_stores)}, which CloudPilot does "
-            "not create yet (it creates PostgreSQL and MySQL)."
+            "not create (it creates PostgreSQL, MySQL and Redis)."
         )
 
     for engine in sorted(MANAGED_DATABASES.keys() & set(stores)):
         reasons.append(f"{DISPLAY[engine]} maps to Amazon RDS.")
+    if MANAGED_CACHES & set(stores):
+        reasons.append("Redis maps to Amazon ElastiCache.")
 
     return DeploymentRecommendation(
         method="container",
@@ -406,6 +490,7 @@ def assemble(
     _apply_answers(facts, services, answers)
     _settle_secrets(facts, answers)
     _settle_engine(facts, answers)
+    _settle_existing_stores(facts, answers)
 
     if not services:
         facts.finding(
@@ -420,7 +505,7 @@ def assemble(
 
     for svc in services:
         runnable_http = (
-            svc.service_type in {ServiceType.API, ServiceType.WEB} and not svc.static_site
+            svc.service_type in {ServiceType.API, ServiceType.WEB} and not svc.files_only
         )
 
         if svc.root in facts.escalations and not svc.static_site and svc.port is None:
@@ -435,6 +520,14 @@ def assemble(
             facts.ask(
                 f"port:{svc.name}",
                 f"Which port does the service '{svc.name}' ({svc.root}) listen on?",
+            )
+
+        if svc.assumed_worker:
+            facts.ask(
+                f"port:{svc.name}",
+                f"'{svc.name}' publishes no port in {svc.assumed_worker}, so it will run in the "
+                "background. If it accepts HTTP requests, answer its port.",
+                required=False,
             )
 
         if svc.service_type is None and not svc.static_site:
@@ -537,7 +630,8 @@ def assemble(
             "results may be incomplete.",
         )
 
-    recommendation = _recommend(facts, services, dockerfiles)
+    workers = _workers(facts, services, dockerfiles)
+    recommendation = _recommend(facts, services, dockerfiles, workers)
 
     confidences = [s.confidence for s in services] or [0.3]
 
@@ -563,12 +657,13 @@ def assemble(
                 "needs_build": s.needs_build,
                 "compose_service": s.compose_name,
                 "start_command": s.entry_command,
+                "serves_api_path": s.serves_api_path,
             },
             confidence=round(min(1.0, s.confidence), 2),
             evidence=s.evidence[:10],
         )
         for s in services[:50]
-    ]
+    ] + workers[:20]
 
     def _fw_kind(
         raw: str,

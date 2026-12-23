@@ -47,6 +47,14 @@ class FakeRepo:
     commits: dict[str, list[dict]] = field(default_factory=dict)
     # sha -> {path: content}
     files: dict[str, dict[str, str]] = field(default_factory=dict)
+    submodules: dict[str, str] = field(default_factory=dict)  # path -> commit
+    # the repository's own checks: name -> (status, conclusion) and context -> state
+    check_runs: dict[str, tuple[str, str | None]] = field(default_factory=dict)
+    statuses: dict[str, str] = field(default_factory=dict)
+    app_installed: bool = False
+    app_may_write: bool = True
+    deployments: list[dict] = field(default_factory=list)
+    deployment_states: list[dict] = field(default_factory=list)
 
     def add_commit(self, branch: str, message: str, files: dict[str, str] | None = None) -> str:
         history = self.commits.setdefault(branch, [])
@@ -114,6 +122,10 @@ class FakeGitHub:
             return httpx.Response(200, json={"resources": {"core": {"limit": 60, "remaining": 57}}})
         if path == "/app/installations":
             return httpx.Response(200, json=[])
+        if re.fullmatch(r"/app/installations/\d+/access_tokens", path):
+            return httpx.Response(
+                201, json={"token": "ghs_fake", "expires_at": "2099-01-01T00:00:00Z"}
+            )
         match = re.match(r"^/repos/([^/]+)/([^/]+)(/.*)?$", path)
         if not match:
             return httpx.Response(404, json={"message": "Not Found"})
@@ -123,7 +135,19 @@ class FakeGitHub:
         rest = match.group(3) or ""
         if repo.private and "authorization" not in request.headers:
             return httpx.Response(404, json={"message": "Not Found"})
+        if request.method == "POST":
+            return self._write(repo, rest, json.loads(request.content))
         return self._repo_route(repo, rest, query)
+
+    def _write(self, repo: FakeRepo, rest: str, body: dict) -> httpx.Response:
+        if not repo.app_may_write:
+            return httpx.Response(403, json={"message": "Resource not accessible by integration"})
+        if rest == "/deployments":
+            repo.deployments.append(body)
+            return httpx.Response(201, json={"id": len(repo.deployments)})
+        assert re.fullmatch(r"/deployments/\d+/statuses", rest)
+        repo.deployment_states.append(body)
+        return httpx.Response(201, json={"id": 1})
 
     def _repo_route(self, repo: FakeRepo, rest: str, query: dict[str, str]) -> httpx.Response:
         if rest == "":
@@ -140,7 +164,18 @@ class FakeGitHub:
                 },
             )
         if rest == "/installation":
+            if repo.app_installed:
+                return httpx.Response(200, json={"id": 7})
             return httpx.Response(404, json={"message": "Not Found"})
+        if re.fullmatch(r"/commits/[0-9a-f]{40}/check-runs", rest):
+            runs = [
+                {"name": name, "status": status, "conclusion": conclusion}
+                for name, (status, conclusion) in repo.check_runs.items()
+            ]
+            return httpx.Response(200, json={"check_runs": runs})
+        if re.fullmatch(r"/commits/[0-9a-f]{40}/status", rest):
+            states = [{"context": c, "state": s} for c, s in repo.statuses.items()]
+            return httpx.Response(200, json={"statuses": states})
         if rest == "/branches":
             page = int(query.get("page", "1"))
             names = sorted(repo.commits)
@@ -162,6 +197,17 @@ class FakeGitHub:
                     if c["sha"] == commit_match.group(1):
                         return httpx.Response(200, json=c)
             return httpx.Response(422, json={"message": "No commit found for SHA"})
+        compare = re.match(r"^/compare/(.+)\.\.\.([0-9a-f]{40})$", rest)
+        if compare:
+            shas = [c["sha"] for c in repo.commits.get(compare.group(1), [])]
+            status = "behind" if compare.group(2) in shas else "diverged"
+            return httpx.Response(200, json={"status": status})
+        contents_match = re.match(r"^/contents/(.+)$", rest)
+        if contents_match:
+            content = repo.files.get(query.get("ref", ""), {}).get(contents_match.group(1))
+            if content is None:
+                return httpx.Response(404, json={"message": "Not Found"})
+            return httpx.Response(200, content=content.encode())
         archive_match = re.match(r"^/tarball/([0-9a-f]{40})$", rest)
         if archive_match:
             files = repo.files.get(archive_match.group(1))
@@ -182,6 +228,9 @@ class FakeGitHub:
                     "size": len(c.encode()),
                 }
                 for p, c in sorted(files.items())
+            ] + [
+                {"path": p, "mode": "160000", "type": "commit", "sha": commit}
+                for p, commit in repo.submodules.items()
             ]
             return httpx.Response(200, json={"tree": tree, "truncated": False})
         return httpx.Response(404, json={"message": "Not Found"})
@@ -209,5 +258,10 @@ def push_payload(repo: FakeRepo, branch: str, shas: list[str]) -> bytes:
         for sha in shas
     ]
     return json.dumps(
-        {"ref": f"refs/heads/{branch}", "repository": {"id": repo.github_id}, "commits": commits}
+        {
+            "ref": f"refs/heads/{branch}",
+            "after": shas[-1] if shas else "0" * 40,
+            "repository": {"id": repo.github_id},
+            "commits": commits,
+        }
     ).encode()

@@ -4,7 +4,9 @@ import { PageHeader } from '@/components/app/page-header'
 import { CapabilityBadge, EmptyState, ErrorState } from '@/components/app/states'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiGet } from '@/lib/api/server'
-import { AwsAccountSchema, TeamSchema } from '@/lib/api/schemas'
+import { getTeams } from '@/lib/session'
+import { AwsAccountSchema } from '@/lib/api/schemas'
+import { may, ROLE_TEXT } from '@/lib/permissions'
 import { AwsAccountCard } from './_components/aws-account-card'
 import { ConnectAwsForm } from './_components/connect-aws-form'
 
@@ -31,12 +33,12 @@ export default function AwsAccountsPage() {
 }
 
 async function Accounts() {
-  const teams = await apiGet('/teams', TeamSchema.array())
+  const teams = await getTeams()
   if (!teams.ok) return <ErrorState failure={teams} />
   const lists = await Promise.all(
     teams.data.map(async (t) => ({ team: t, accounts: await apiGet(`/teams/${t.id}/aws-accounts`, AwsAccountSchema.array()) }))
   )
-  const adminTeams = teams.data.filter((t) => t.role === 'OWNER' || t.role === 'ADMIN')
+  const adminTeams = teams.data.filter((t) => may(t, 'connections'))
 
   return (
     <div className="space-y-8">
@@ -53,7 +55,7 @@ async function Accounts() {
         <section key={team.id} aria-labelledby={`aws-${team.id}`} className="space-y-3">
           <h2 id={`aws-${team.id}`} className="flex items-baseline gap-2 font-semibold">
             {team.name}
-            <span className="font-mono text-xs font-normal text-muted-foreground">{team.role}</span>
+            <span className="font-mono text-xs font-normal text-muted-foreground">{ROLE_TEXT[team.role].label}</span>
           </h2>
           {!accounts.ok ? (
             <ErrorState failure={accounts} />
@@ -62,7 +64,7 @@ async function Accounts() {
           ) : (
             <ul className="space-y-4">
               {accounts.data.map((a) => (
-                <AwsAccountCard key={a.id} account={a} canAdmin={team.role === 'OWNER' || team.role === 'ADMIN'} />
+                <AwsAccountCard key={a.id} account={a} canAdmin={may(team, 'connections')} />
               ))}
             </ul>
           )}

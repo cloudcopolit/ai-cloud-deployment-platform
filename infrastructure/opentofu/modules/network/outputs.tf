@@ -28,6 +28,11 @@ output "database_security_group_id" {
   value       = one(aws_security_group.database[*].id)
 }
 
+output "cache_security_group_id" {
+  description = "Security group of the cache, or null."
+  value       = one(aws_security_group.cache[*].id)
+}
+
 output "outbound_ports" {
   description = "Ports the tasks may reach on the internet."
   value       = keys(aws_vpc_security_group_egress_rule.task_to_internet)

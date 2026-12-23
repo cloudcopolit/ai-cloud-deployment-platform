@@ -74,7 +74,8 @@ def design_architecture(
             + "."
         ),
         suggested_action=(
-            "Automated today: one HTTP service, with or without PostgreSQL or MySQL."
+            "Automated today: a static site, up to ten services and workers, PostgreSQL or "
+            "MySQL, and Redis."
         ),
     )
     return plan.model_copy(

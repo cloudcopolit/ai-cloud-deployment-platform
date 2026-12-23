@@ -3,8 +3,8 @@ account, and exits. Compose restarts the container, so every job gets a fresh on
 
     python -m app.deploy.runner --once
 
-QUEUED         -> build the image if there is none yet, then plan and check
-APPLY_QUEUED   -> apply the approved plan, run the release command, roll out
+QUEUED         -> build what does not exist yet, then plan and check
+APPLY_QUEUED   -> apply the approved plan, run the release commands, roll out
 DESTROY_QUEUED -> destroy, then prove that nothing is left
 Every AWS call uses short-lived credentials from AssumeRole with the account's External ID.
 """
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import signal
 import socket
 import sys
 import threading
@@ -27,13 +28,25 @@ from cloudpilot_ai.architecture.pricing import load_prices
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.core import metrics
 from app.core.config import settings
 from app.db.session import SessionLocal
-from app.deploy import aws, build, jobs, policy, release, secrets_store, verify
-from app.deploy.onboarding import build_project
+from app.deploy import (
+    aws,
+    build,
+    delivery,
+    jobs,
+    policy,
+    quotas,
+    release,
+    review,
+    secrets_store,
+    verify,
+)
+from app.deploy.onboarding import OnboardingNames, build_project
+from app.deploy.protection import protected
 from app.deploy.tofu import TofuError, Workspace, file_sha256
 from app.models import (
-    Approval,
     AWSAccount,
     Deployment,
     Environment,
@@ -41,9 +54,10 @@ from app.models import (
     InfrastructureResource,
     Project,
 )
+from app.servers import runner as on_server
+from app.servers import signing
 
 logger = logging.getLogger("cloudpilot.deploy")
-SESSION_SECONDS = 7200  # a first apply creates a database and a CloudFront distribution
 
 
 @dataclass
@@ -58,22 +72,42 @@ class Job(jobs.DeploymentJob):
     def region(self) -> str:
         return str(self.variables.get("region") or self.account.default_region)
 
-    def credentials(self) -> aws.TempCredentials:
+    @property
+    def sites_bucket(self) -> str:
+        return OnboardingNames(self.account.aws_account_id, self.account.id.hex[:8]).sites_bucket
+
+    @property
+    def is_built(self) -> bool:
+        """Every container has an image and a planned site has its files."""
+        images = [s["image"] for s in self.variables.get("services", {}).values()]
+        return all(images) and bool(self.variables.get("site") or not self.config.get("has_site"))
+
+    def use_results(self, results: dict[str, Any]) -> None:
+        """Put images and the site's folder where the stack expects them."""
+        owners, variables = self.config["image_owners"], self.variables
+        services = {
+            name: {**service, "image": service["image"] or results[owners[name]]}
+            for name, service in variables["services"].items()
+        }
+        site = next((r for r in results.values() if isinstance(r, dict)), variables.get("site"))
+        self.deployment.image_uri = next((s["image"] for s in services.values()), None)
+        self.update_config(variables={**variables, "services": services, "site": site})
+
+    def credentials(self) -> aws.JobAccess:
         name = f"cp-{self.deployment.id.hex[:8]}-{self.action}-{self.deployment.attempts}"
-        creds = aws.assume(
-            self.account.role_arn or "",
-            external_id=self.account.external_id,
-            session_name=name,
-            duration_s=SESSION_SECONDS,
+        # read here: a renewal happens in another thread, where the row may not be touched
+        role_arn, external_id = self.account.role_arn or "", self.account.external_id
+        access = aws.JobAccess(
+            lambda: aws.assume(role_arn, external_id=external_id, session_name=name)
         )
         self.deployment.sessions = [
             *(self.deployment.sessions or []),
             {"action": self.action, "session_name": name, "at": jobs.now().isoformat()},
         ]
         self.db.commit()
-        return creds
+        return access
 
-    def workspace(self, creds: aws.TempCredentials) -> Workspace:
+    def workspace(self, creds: aws.JobAccess) -> Workspace:
         return Workspace(
             stack=self.config["stack"],
             environment_id=str(self.environment.id),
@@ -112,54 +146,86 @@ def _record_resources(job: Job, ws: Workspace, status: str) -> list[dict[str, st
 
 
 # ───────────────────────── build ─────────────────────────
-def _build_image(job: Job, session: Any) -> bool:
-    """Turn the uploaded source into an image in the customer's registry. False = job finished."""
-    d, recipe = job.deployment, job.config["recipe"]
+def _known_results(job: Job, session: Any, recipes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Results of recipes that were built before, by service: an image, or a published site."""
+    repository = build.repository_name(str(job.project.id))
+    registry = f"{job.account.aws_account_id}.dkr.ecr.{job.region}.amazonaws.com/{repository}"
+    found: dict[str, Any] = {}
+    for recipe in recipes:
+        if recipe["output"] == "site":
+            result: Any = build.site_release(
+                session, job.sites_bucket, build.site_prefix(str(job.project.id)), recipe["tag"]
+            )
+        else:
+            digest = build.image_digest(session, repository, recipe["tag"])
+            result = f"{registry}@{digest}" if digest else None
+        if result:
+            found[recipe["service"]] = result
+    return found
+
+
+def _build(job: Job, session: Any) -> bool:
+    """Turn the uploaded source into images in the customer's registry and files in the bucket of
+    their sites. False = the job is finished."""
+    d, recipes = job.deployment, job.config["recipes"]
     source = job.config.get("source") or {}
     job.status("BUILDING")
     job.step("BUILD", "RUNNING")
     tags = {"cloudpilot:project-id": str(job.project.id), "cloudpilot:managed-by": "cloudpilot"}
-    repository = build.repository_name(str(job.project.id))
-    uri = build.ensure_repository(session, repository, tags)
-    digest = build.image_digest(session, repository, recipe["tag"])
-    reused, seconds = digest is not None, 0
-    if digest is None:
+    name = build.repository_name(str(job.project.id))
+    uri = f"{job.account.aws_account_id}.dkr.ecr.{job.region}.amazonaws.com/{name}"
+    if any(r["output"] == "image" for r in recipes):
+        uri = build.ensure_repository(session, name, tags)
+    known = _known_results(job, session, recipes)
+    todo = [r for r in recipes if r["service"] not in known]
+    seconds = 0
 
-        def show(progress: build.BuildProgress) -> None:
-            job.step(
-                "BUILD",
-                "RUNNING",
-                output={"phase": progress.phase, "log_tail": progress.log},
-            )
+    def show(progress: dict[str, build.BuildProgress]) -> None:
+        if job.is_unwanted():
+            raise build.Unwanted
+        newest = next((p for p in progress.values() if p.phase != "COMPLETED"), None)
+        job.step(
+            "BUILD",
+            "RUNNING",
+            output={
+                "phase": newest.phase if newest else "COMPLETED",
+                "services": {name: p.phase for name, p in progress.items()},
+                "log_tail": newest.log if newest else [],
+            },
+        )
 
-        try:
-            seconds = build.run_build(
+    try:
+        if todo:
+            seconds = build.run_builds(
                 session,
+                [build.Build(r["service"], r, f"{uri}:{r['tag']}") for r in todo],
                 project=build_project(job.account.id.hex[:8]),
                 bucket=job.bucket,
                 archive_sha256=source["sha256"],
                 deployment_id=str(d.id),
-                image=f"{uri}:{recipe['tag']}",
-                recipe=recipe,
+                sites_bucket=job.sites_bucket,
+                prefix=build.site_prefix(str(job.project.id)),
                 report=show,
             )
-        except build.BuildFailed as exc:
-            job.fail("BUILD", "BUILD_FAILED", str(exc), {"log_tail": exc.log})
-            return False
-        finally:
-            build.delete_source(session, job.bucket, str(d.id))
-        digest = build.image_digest(session, repository, recipe["tag"])
-        if digest is None:
-            job.fail("BUILD", "IMAGE_MISSING", "The build ended without an image in the registry.")
-            return False
-    d.image_uri = f"{uri}@{digest}"
-    job.update_config(variables={**job.variables, "image": d.image_uri})
-    job.step(
-        "BUILD",
-        "SUCCESS",
-        output={"image": d.image_uri, "seconds": seconds, "reused": reused},
-    )
-    job.audit("IMAGE_BUILT", image=d.image_uri, seconds=seconds)
+            known |= _known_results(job, session, todo)
+    except build.BuildFailed as exc:
+        job.fail("BUILD", "BUILD_FAILED", str(exc), {"log_tail": exc.log})
+        return False
+    except build.Unwanted:
+        job.stopped()
+        return False
+    finally:
+        build.delete_source(session, job.bucket, str(d.id))
+    if missing := [r["service"] for r in recipes if r["service"] not in known]:
+        job.fail(
+            "BUILD", "RESULT_MISSING", f"The build of {', '.join(missing)} left nothing behind."
+        )
+        return False
+    job.use_results(known)
+    built = [r["service"] for r in todo]
+    output = {"built": built, "reused": sorted(known.keys() - set(built)), "seconds": seconds}
+    job.step("BUILD", "SUCCESS", output=output)
+    job.audit("BUILT", **output)
     job.status("PLANNING")
     return True
 
@@ -169,7 +235,9 @@ def run_plan(job: Job) -> None:
     d = job.deployment
     creds = job.credentials()
     session = aws.session_for(creds, job.region)
-    if d.image_uri is None and not _build_image(job, session):
+    if not job.is_built and not _build(job, session):
+        return
+    if job.stopped():
         return
     job.step("PLAN", "RUNNING")
     secret = job.variables.get("app_secret")
@@ -199,6 +267,8 @@ def run_plan(job: Job) -> None:
     finally:
         ws.cleanup()
 
+    if job.stopped():
+        return
     summary = policy.summarize(plan_json)
     cost = policy.plan_cost(plan_json, load_prices(job.region))
     budget = min(float(job.config["monthly_budget_usd"]), settings.deploy_monthly_cost_cap_usd)
@@ -210,6 +280,8 @@ def run_plan(job: Job) -> None:
         cost=cost,
         monthly_budget=budget,
     )
+    if room := quotas.network_room(session, plan_json, job.region):
+        checks.append(room)
     d.plan_hash = plan_hash
     d.plan_summary = {
         "add": summary.add,
@@ -220,7 +292,6 @@ def run_plan(job: Job) -> None:
         "plan_key": ws.plan_key(plan_hash),
     }
     d.cost_estimate = cost
-    d.policy_results = policy.checks_json(checks)
     job.db.commit()
     job.step(
         "PLAN",
@@ -232,56 +303,13 @@ def run_plan(job: Job) -> None:
             "log_tail": result.tail[-25:] or init.tail[-10:],
         },
     )
-    failed = [c for c in checks if not c.passed]
-    job.step(
-        "POLICY_CHECK",
-        "FAILED" if failed else "SUCCESS",
-        output={"checks": policy.checks_json(checks)},
-        error=("POLICY_VIOLATION", "; ".join(c.message for c in failed)) if failed else None,
-    )
-    for old in job.db.scalars(
-        select(Approval).where(Approval.deployment_id == d.id, Approval.status == "APPROVED")
-    ):
-        old.status = "SUPERSEDED"  # a new plan voids approvals of older plans (ADR-029)
-    if failed:
-        job.finish(
-            "BLOCKED",
-            error=("POLICY_VIOLATION", "The plan breaks a rule; it cannot be approved."),
-        )
-        job.audit("PLAN_BLOCKED", failed=[c.id for c in failed], monthly_cost=cost["monthly_total"])
-    else:
-        job.finish("AWAITING_APPROVAL")
-        job.audit("PLAN_CREATED", add=summary.add, monthly_cost=cost["monthly_total"])
+    review.conclude(job, summary, checks)
 
 
 # ───────────────────────── apply ─────────────────────────
-def _valid_approval(job: Job) -> Approval | None:
-    approval = job.db.scalar(
-        select(Approval)
-        .where(Approval.deployment_id == job.deployment.id, Approval.status == "APPROVED")
-        .order_by(Approval.decided_at.desc())
-        .limit(1)
-    )
-    if (
-        approval is None
-        or approval.consumed_at is not None
-        or approval.plan_hash != job.deployment.plan_hash
-        or (approval.expires_at is not None and approval.expires_at < jobs.now())
-    ):
-        return None
-    return approval
-
-
 def run_apply(job: Job) -> None:
-    approval = _valid_approval(job)
-    if approval is None:  # fail closed (ADR-029)
-        job.fail(
-            "APPROVAL", "APPROVAL_INVALID", "No valid, unexpired approval for this exact plan."
-        )
+    if review.use_approval(job) is None:
         return
-    approval.status = "CONSUMED"
-    approval.consumed_at = jobs.now()
-    job.db.commit()
     job.step("APPLY", "RUNNING")
     job.audit("APPLY_STARTED")
     creds = job.credentials()
@@ -293,7 +321,7 @@ def run_apply(job: Job) -> None:
         job.hand_over("VERIFY_QUEUED")
 
 
-def _apply_infrastructure(job: Job, creds: aws.TempCredentials, session: Any) -> bool:
+def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
     d = job.deployment
     ws = job.workspace(creds)
     try:
@@ -336,33 +364,36 @@ def _run_release_command(job: Job, session: Any) -> bool:
     secret = job.variables.get("app_secret")
     if secret:
         secrets_store.keep_version(session, secret["arn"], secret["version_id"])
-    command = job.config.get("release_command")
-    if not command:
+    commands = job.config.get("release_commands") or []
+    if not commands:
         job.step("RELEASE", "SKIPPED")
         return True
-    job.step("RELEASE", "RUNNING", output={"command": command})
-    result = release.run_command(session, job.deployment.outputs or {}, command)
-    output = {"command": command, "exit_code": result.exit_code, "log_tail": result.log}
-    if not result.ok:
-        job.fail(
-            "RELEASE",
-            "RELEASE_COMMAND_FAILED",
-            f"'{command}' did not succeed. {result.reason} The previous release keeps running.",
-            output,
-        )
-        return False
-    job.step("RELEASE", "SUCCESS", output=output)
+    log: list[str] = []
+    for item in commands:
+        service, command = item["service"], item["command"]
+        job.step("RELEASE", "RUNNING", output={"command": command, "service": service})
+        result = release.run_command(session, job.deployment.outputs or {}, service, command)
+        log = [*log, *result.log][-60:]
+        if not result.ok:
+            job.fail(
+                "RELEASE",
+                "RELEASE_COMMAND_FAILED",
+                f"'{command}' did not succeed. {result.reason} The previous release keeps running.",
+                {"command": command, "exit_code": result.exit_code, "log_tail": result.log},
+            )
+            return False
+    done = "; ".join(item["command"] for item in commands)
+    job.step("RELEASE", "SUCCESS", output={"command": done, "exit_code": 0, "log_tail": log})
     return True
 
 
 def _roll_out(job: Job, session: Any) -> bool:
+    outputs = job.deployment.outputs or {}
+    if not outputs.get("services"):  # files only: the new address of the bucket is the release
+        job.step("ROLLOUT", "SKIPPED")
+        return True
     job.step("ROLLOUT", "RUNNING")
-    result = release.roll_out(
-        session,
-        job.deployment.outputs or {},
-        min_tasks=int(job.variables["min_tasks"]),
-        max_tasks=int(job.variables["max_tasks"]),
-    )
+    result = release.roll_out(session, outputs)
     output = {
         "running": result.running,
         "rolled_back": result.rolled_back,
@@ -413,14 +444,16 @@ def run_destroy(job: Job) -> None:
     finally:
         ws.cleanup()
     _forget_secrets(job, session)
+    _forget_site(job, session)
     job.step(
         "DESTROY",
         "SUCCESS",
         output={"log_tail": result.tail[-15:], "remaining_in_state": len(left)},
     )
     job.step("VERIFY_CLEAN", "RUNNING")
-    family = (d.outputs or {}).get("task_family") or f"{job.variables.get('name_prefix')}-app"
-    check = verify.verify_destroyed(session, str(job.environment.id), task_family=family)
+    check = verify.verify_destroyed(
+        session, str(job.environment.id), name_prefix=f"cp-{job.environment.id.hex[:8]}"
+    )
     d.destroy_check = {
         **check.json(),
         "remaining_in_state": len(left),
@@ -464,6 +497,20 @@ def _forget_secrets(job: Job, session: Any) -> None:
     job.db.commit()
 
 
+def _forget_site(job: Job, session: Any) -> None:
+    """The project's published files, unless another of its environments may still show them."""
+    elsewhere = job.db.scalar(
+        select(Environment.id).where(
+            Environment.project_id == job.project.id,
+            Environment.id != job.environment.id,
+            Environment.aws_account_id == job.account.id,
+            Environment.archived_at.is_(None),
+        )
+    )
+    if elsewhere is None and job.variables.get("site"):
+        build.delete_sites(session, job.sites_bucket, build.site_prefix(str(job.project.id)))
+
+
 ACTIONS: dict[str, Callable[[Job], None]] = {
     "plan": run_plan,
     "apply": run_apply,
@@ -475,6 +522,8 @@ ACTIONS: dict[str, Callable[[Job], None]] = {
 def execute(db: Session, deployment_id: uuid.UUID, action: str) -> str:
     deployment = db.get(Deployment, deployment_id)
     assert deployment is not None  # noqa: S101 - claimed just before
+    if deployment.server_id is not None:
+        return on_server.execute(db, deployment, action)
     account = db.get(AWSAccount, deployment.aws_account_id)
     project = db.get(Project, deployment.project_id)
     environment = db.get(Environment, deployment.environment_id)
@@ -534,13 +583,25 @@ def keep_alive(deployment_id: uuid.UUID, owner: str) -> Callable[[], None]:
     return finish
 
 
+def _start_delivery(db: Session) -> bool:
+    try:
+        return delivery.replan_next(db) or delivery.start_next(db)
+    except Exception:  # a mistake in one must not stop the others; it comes back later
+        logger.exception("a delivery could not be started")
+        return True
+
+
 def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None) -> int:
     runner_id = f"{socket.gethostname()}-{os.getpid()}"
     stop = stop or threading.Event()
     while not stop.is_set():
         with SessionLocal() as db:
             jobs.sweep(db)
+            on_server.sweep(db)
             claimed = jobs.claim(db, runner_id, jobs.RUNNER_JOBS)
+            # new code becomes a deployment; its build is the next job
+            if claimed is None and _start_delivery(db):
+                continue
         if claimed is None:
             stop.wait(poll_s)
             continue
@@ -549,11 +610,12 @@ def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None)
         logger.info("claimed deployment job", extra=context)
         finish = keep_alive(deployment_id, runner_id)
         try:
-            with SessionLocal() as db:
+            with protected(settings.deploy_job_timeout_s // 60), SessionLocal() as db:
                 status = execute(db, deployment_id, action)
         finally:
             finish()
         logger.info("deployment job finished", extra={**context, "status": status})
+        metrics.emit({"Jobs": (1, "Count")}, Action=action, Status=status)
         if once:
             return 0
     return 0
@@ -566,10 +628,16 @@ def main() -> int:
         "--once", action="store_true", help="exit after one job (a fresh container per job)"
     )
     args = parser.parse_args()
-    if not aws.deploy_enabled():
-        logger.warning("CLOUDPILOT_AWS_* not set: deployments are disabled; idling")
-        threading.Event().wait()
-    return run(once=args.once)
+    # asked to stop: finish the job, take no other
+    stop = threading.Event()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, lambda *_: stop.set())
+    metrics.say_alive("runner", stop)
+    if not (aws.deploy_enabled() or signing.can_sign()):
+        logger.warning("neither CLOUDPILOT_AWS_* nor AGENT_SIGNING_KEY is set; idling")
+        stop.wait()
+        return 0
+    return run(once=args.once, stop=stop)
 
 
 if __name__ == "__main__":

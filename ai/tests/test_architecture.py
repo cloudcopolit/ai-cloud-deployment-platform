@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 
 import pytest
 from cloudpilot_ai.architecture import design_architecture, propose_architecture
-from cloudpilot_ai.architecture.presets import FARGATE_SIZES, PRESETS, estimate, total
+from cloudpilot_ai.architecture.presets import FARGATE_SIZES, PRESETS, Shape, estimate, total
 from cloudpilot_ai.architecture.pricing import HOURS_PER_MONTH, load_prices
 from cloudpilot_ai.contracts import (
     AnalysisReport,
@@ -107,8 +108,9 @@ def test_every_preset_is_a_real_fargate_size_and_fits_its_budget() -> None:
             assert preset.memory in FARGATE_SIZES[preset.cpu]
             assert preset.min_tasks <= preset.max_tasks
             for engine in (None, "postgres", "mysql"):
-                assert total(estimate(preset, engine, prices)) < preset.monthly_budget_usd
-            costs.append(total(estimate(preset, "postgres", prices)))
+                shape = Shape(engine=engine)
+                assert total(estimate(preset, shape, prices)) < preset.monthly_budget_usd
+            costs.append(total(estimate(preset, Shape(engine="postgres"), prices)))
         assert costs == sorted(costs)
 
 
@@ -132,10 +134,8 @@ def test_the_same_report_always_gives_the_same_plan() -> None:
 @pytest.mark.parametrize(
     ("files", "reason"),
     [
-        (FASTAPI_REDIS, "other data stores are not automated yet: redis"),
         (repos.EXPRESS_MONGO, "other data stores are not automated yet: mongodb"),
-        (repos.STATIC_SITE, "not a container"),
-        (repos.MONOREPO_KAFKA, "exactly one HTTP service"),
+        (repos.MONOREPO_KAFKA, "other data stores are not automated yet: kafka"),
     ],
 )
 def test_reports_outside_the_archetype_fall_back_and_say_why(
@@ -147,6 +147,85 @@ def test_reports_outside_the_archetype_fall_back_and_say_why(
     note = plan.risks[0]
     assert note.code == "NOT_AUTOMATED"
     assert reason in note.message
+
+
+def test_redis_becomes_a_cache() -> None:
+    _, plan = plan_for(FASTAPI_REDIS)
+    assert plan.automated
+    cache = component(plan, ComponentType.ELASTICACHE)
+    assert cache.config == {"engine": "valkey", "node_type": "cache.t4g.micro", "standby": False}
+    line = next(x for x in plan.cost.lines if x.component_id == "cache")
+    price = load_prices("us-east-1")["elasticache_valkey_t4g_micro_hour"].usd
+    assert line.monthly_usd == pytest.approx(price * HOURS_PER_MONTH, abs=0.01)
+
+
+def test_a_static_site_needs_no_server() -> None:
+    _, plan = plan_for(repos.STATIC_SITE)
+    assert plan.automated
+    assert {c.type for c in plan.components} == {
+        ComponentType.CLOUDFRONT,
+        ComponentType.S3,
+    }
+    assert plan.cost.monthly_total < 1
+
+
+SPA_API_WORKER = {
+    "frontend/package.json": '{"name":"web","scripts":{"build":"vite build"},'
+    '"dependencies":{"react":"18.3.1"},"devDependencies":{"vite":"5.4.0"}}',
+    "frontend/package-lock.json": "{}",
+    "frontend/index.html": "<html></html>",
+    "backend/requirements.txt": "fastapi==0.115.0\nuvicorn==0.30.0\ncelery==5.4.0\nredis==5.0.8\n",
+    "backend/main.py": "from fastapi import FastAPI\napp = FastAPI()\n"
+    '@app.get("/api/items")\ndef items(): return []\n',
+    "backend/Procfile": "web: uvicorn main:app --port $PORT\nworker: celery -A tasks worker\n"
+    "release: python migrate.py\n",
+}
+
+
+def test_a_site_its_api_and_a_worker_share_one_address() -> None:
+    _, plan = plan_for(SPA_API_WORKER)
+    assert plan.automated
+    assert component(plan, ComponentType.S3).serves_service == "web"
+    services = {c.id: c.config for c in plan.components if c.type == ComponentType.ECS_SERVICE}
+    api, worker = services["backend"], services["worker"]
+    assert (api["path"], api["strip_path"]) == ("/api", False)  # its routes start with /api
+    assert (worker["path"], worker["container_port"]) == (None, None)
+    assert worker["command"] == "celery -A tasks worker"
+    assert worker["image_of"] == "backend"
+    assert worker["release_command"] is None  # the release command runs once
+    assert any("BACKEND_URL" in a.statement for a in plan.assumptions)
+
+
+TWO_SERVICES = {
+    f"{name}/{file}": text.replace("orders-api", name)
+    for name in ("shop", "stock")
+    for file, text in NODE_PG.items()
+}
+
+
+def test_a_service_that_does_not_know_its_path_never_sees_it() -> None:
+    _, plan = plan_for(TWO_SERVICES)
+    paths = {
+        c.id: (c.config["path"], c.config["strip_path"])
+        for c in plan.components
+        if c.type == ComponentType.ECS_SERVICE
+    }
+    assert paths == {"shop": ("/", False), "stock": ("/api", True)}
+
+
+def test_names_are_valid_in_aws_and_never_collide() -> None:
+    long = "the-name-of-this-service-is-very-long"
+    files = {
+        f"{name}/{file}": text
+        for name in (f"{long}-a", f"{long}-b", "db", "9lives")
+        for file, text in NODE_PG.items()
+        if file != "package.json"
+    }
+    _, plan = plan_for(files)
+    names = [c.id for c in plan.components if c.type == ComponentType.ECS_SERVICE]
+    assert len(set(names)) == 4
+    assert all(re.fullmatch(r"[a-z][a-z0-9-]{0,18}[a-z0-9]", name) for name in names)
+    assert "app-db" in names
 
 
 def test_a_region_without_a_price_table_is_not_automated() -> None:

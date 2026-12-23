@@ -74,13 +74,13 @@ def test_express_mongo_without_dockerfile() -> None:
     assert report.recommendation.automated_by_cloudpilot is False  # MongoDB
 
 
-def test_static_site_is_recommended_but_not_promised() -> None:
+def test_static_site_is_recommended_and_automated() -> None:
     report = analyze(repos.STATIC_SITE)
     svc = service(report)
     assert svc.metadata["static_site"] is True
     assert report.recommendation is not None
     assert report.recommendation.method == "static_site"
-    assert report.recommendation.automated_by_cloudpilot is False  # no static stack yet
+    assert report.recommendation.automated_by_cloudpilot
     assert "NO_HEALTH_ENDPOINT" not in codes(report.warnings)
     assert report.is_deployable
 

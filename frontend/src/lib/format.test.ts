@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commitTitle, formatDuration, formatRelative, formatUsd, shortSha } from './format'
+import { commitTitle, formatDuration, formatMemory, formatRelative, formatUsd, shortSha } from './format'
 
 describe('formatRelative', () => {
   const now = new Date('2026-10-25T12:00:00Z')
@@ -38,5 +38,13 @@ describe('formatUsd', () => {
     expect(formatUsd(18.5)).toBe('$18.50')
     expect(formatUsd(0.5)).toBe('$0.50')
     expect(formatUsd(1234)).toBe('$1,234.00')
+  })
+})
+
+describe('formatMemory', () => {
+  it('uses the unit people read', () => {
+    expect(formatMemory(768)).toBe('768 MB')
+    expect(formatMemory(1536)).toBe('1.5 GB')
+    expect(formatMemory(2048)).toBe('2 GB')
   })
 })

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from sqlalchemy.orm import Session
+
 from app.modules.architectures.router import router
 from app.modules.architectures.schemas import (
     ArchitectureClarifyRequest,
@@ -27,17 +29,18 @@ def test_architecture_router_exposes_phase2_4_endpoints() -> None:
     assert "/auth/email-login" in auth_paths
 
 
-def test_clarify_workload_service_roundtrip() -> None:
+def test_clarify_workload_service_roundtrip(db_session: Session) -> None:
     need = clarify_workload_requirements(
-        ArchitectureClarifyRequest(conversation_history=["Deploy my FastAPI API"])
+        db_session, ArchitectureClarifyRequest(conversation_history=["Deploy my FastAPI API"])
     )
     assert need.status == "clarification_needed"
     assert 2 <= len(need.questions) <= 3
 
     ready = clarify_workload_requirements(
+        db_session,
         ArchitectureClarifyRequest(
             conversation_history=["10K users, 3x peak, eu-west-1, 99.99% SLA"]
-        )
+        ),
     )
     assert ready.status == "ready"
     assert ready.workload_profile is not None

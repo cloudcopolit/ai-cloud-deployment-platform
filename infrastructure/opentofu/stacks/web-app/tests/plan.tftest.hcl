@@ -22,6 +22,9 @@ mock_provider "aws" {
   mock_resource "aws_cloudfront_function" {
     defaults = { arn = "arn:aws:cloudfront::111122223333:function/access" }
   }
+  mock_resource "aws_cloudfront_distribution" {
+    defaults = { domain_name = "d111111abcdef8.cloudfront.net" }
+  }
 }
 
 mock_provider "random" {}
@@ -31,24 +34,29 @@ variables {
   name_prefix              = "cp-0b8f7f0e"
   region                   = "eu-west-1"
   permissions_boundary_arn = "arn:aws:iam::111122223333:policy/cloudpilot/boundary"
-  image                    = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
-  container_port           = 3000
-  health_path              = "/healthz"
+  services = {
+    app = {
+      image       = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      port        = 3000
+      path        = "/"
+      health_path = "/healthz"
+    }
+  }
 }
 
 run "smallest_public_app_without_a_database" {
   command = plan
 
   assert {
-    condition     = length(module.database) == 0 && length(module.network.database_security_group_id[*]) == 0
+    condition     = length(module.database) == 0 && module.network[0].database_security_group_id == null
     error_message = "No database resources without a database."
   }
   assert {
-    condition     = length(module.edge.access_function_names) == 0
-    error_message = "A public application has no access list."
+    condition     = length(module.edge.function_names) == 0 && length(module.edge.paths) == 0
+    error_message = "A public application with one service needs no function and no path rules."
   }
   assert {
-    condition     = module.service.autoscaled == false
+    condition     = output.services["app"].autoscaled == false
     error_message = "One task is a fixed size."
   }
 }
@@ -57,8 +65,16 @@ run "postgres_with_every_production_choice" {
   command = plan
 
   variables {
-    min_tasks     = 2
-    max_tasks     = 6
+    services = {
+      app = {
+        image       = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        port        = 3000
+        path        = "/"
+        health_path = "/healthz"
+        min_tasks   = 2
+        max_tasks   = 6
+      }
+    }
     allowed_cidrs = ["203.0.113.7/32"]
     egress_ports  = [587, 443]
     environment   = { LOG_LEVEL = "info" }
@@ -89,15 +105,15 @@ run "postgres_with_every_production_choice" {
     error_message = "The customer's domain is the address."
   }
   assert {
-    condition     = length(module.edge.access_function_names) == 1
+    condition     = length(module.edge.function_names) == 1
     error_message = "A private environment has an access list."
   }
   assert {
-    condition     = module.service.autoscaled
+    condition     = output.services["app"].autoscaled
     error_message = "Different minimum and maximum mean autoscaling."
   }
   assert {
-    condition     = toset(module.network.outbound_ports) == toset(["443", "587"])
+    condition     = toset(module.network[0].outbound_ports) == toset(["443", "587"])
     error_message = "HTTPS plus the listed ports, without duplicates."
   }
 }
@@ -125,12 +141,91 @@ run "mysql" {
   }
 }
 
+run "a_site_on_its_own_needs_no_network" {
+  command = plan
+
+  variables {
+    services = {}
+    site     = { bucket = "cloudpilot-sites-111122223333-0b8f7f0e", release = "0123456789abcdef", spa = false }
+  }
+
+  assert {
+    condition     = length(module.network) + length(module.balancer) + length(module.services) == 0
+    error_message = "Files need neither a network nor a server."
+  }
+  assert {
+    condition     = length(module.edge.function_names) == 1
+    error_message = "A function turns addresses into files."
+  }
+}
+
+run "site_api_worker_and_cache" {
+  command = plan
+
+  variables {
+    services = {
+      api = {
+        image      = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        port       = 8000
+        path       = "/api"
+        strip_path = true
+      }
+      admin = {
+        image = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/admin@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        port  = 8000
+        path  = "/api/admin"
+      }
+      mailer = {
+        image = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/mailer@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        port  = 9000
+      }
+      worker = {
+        image   = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        command = ["celery", "-A", "app", "worker"]
+      }
+    }
+    site  = { bucket = "cloudpilot-sites-111122223333-0b8f7f0e", release = "0123456789abcdef", spa = true }
+    cache = { node_type = "cache.t4g.micro", standby = false }
+  }
+
+  assert {
+    condition     = join(" ", [for path in module.edge.paths : path.pattern]) == "/api/admin/* /api/admin /api/* /api"
+    error_message = "The most specific path comes first."
+  }
+  assert {
+    condition     = toset(keys(output.services)) == toset(["admin", "api", "mailer", "worker"])
+    error_message = "Every container is a service, workers included."
+  }
+  assert {
+    condition     = length(module.edge.function_names) == 2
+    error_message = "One function for the site and one that removes /api."
+  }
+  assert {
+    condition     = length(module.cache) == 1 && module.network[0].cache_security_group_id != null
+    error_message = "The cache has a security group of its own."
+  }
+}
+
 run "an_image_must_be_pinned" {
   command = plan
   variables {
-    image = "nginx:latest"
+    services = { app = { image = "nginx:latest", port = 80, path = "/" } }
   }
-  expect_failures = [var.image]
+  expect_failures = [var.services]
+}
+
+run "something_must_answer_the_home_page" {
+  command = plan
+  variables {
+    services = {
+      api = {
+        image = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        port  = 8000
+        path  = "/api"
+      }
+    }
+  }
+  expect_failures = [var.site]
 }
 
 run "open_to_everyone_is_an_empty_list_not_a_range" {

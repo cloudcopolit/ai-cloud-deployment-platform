@@ -4,7 +4,8 @@ import { Lock, Rocket, ShieldCheck } from 'lucide-react'
 
 import { AgentAvatar } from '@/components/agents/agent-avatar'
 import { ArchitectureStudio } from '@/components/architecture/studio'
-import { InteractiveArchitectureWorkspace } from '@/components/architecture/interactive-editor'
+import { DesignReasonsSection } from '@/components/architecture/reasons'
+import { InteractiveArchitectureWorkspace } from '@/components/architecture/lazy-editor'
 import { describe } from '@/components/architecture/catalog'
 import { PageHeader } from '@/components/app/page-header'
 import { CapabilityBadge, ErrorState, Notice } from '@/components/app/states'
@@ -16,6 +17,7 @@ import {
   AnalysisJobSchema,
   ArchitecturePlanSchema,
   ArchitectureVersionSchema,
+  DesignReasonsSchema,
   ProjectSchema,
   RepositorySchema,
   type ArchitecturePlan
@@ -123,10 +125,9 @@ async function VersionContent({ params, searchParams }: { params: Params; search
           quantities they assume are listed under Assumptions.
         </Notice>
       ) : (
-      <Notice tone="warning" title="Prototype architect: same template for every repository">
-        This version comes from the template-based prototype (container on ECS Fargate behind a load balancer, plus
-        PostgreSQL when one is detected). Its costs are fixed illustrative figures, not prices from the AWS Price
-        List. The real Architect agent is WORKLOG slice S4.
+      <Notice tone="warning" title="A sketch, not something CloudPilot can deploy">
+          This repository needs something our tested design does not have yet; the assumptions below say what. The
+          parts are a usual setup on AWS and the costs are rough figures, not list prices.
       </Notice>
       )}
 
@@ -136,6 +137,10 @@ async function VersionContent({ params, searchParams }: { params: Params; search
         </h2>
         <ArchitectureStudio plan={plan} context={context} autoplay={build === '1'} />
       </section>
+
+      <Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
+        <Reasons path={`/architectures/${architectureId}/versions/${v.data.version_number}/reasons`} />
+      </Suspense>
 
       <InteractiveArchitectureWorkspace
         projectId={projectId}
@@ -239,7 +244,8 @@ async function VersionContent({ params, searchParams }: { params: Params; search
             <div>
               <p className="font-medium">Not deployable yet</p>
               <p className="text-sm text-muted-foreground">
-                CloudPilot deploys automated archetypes only (today: one HTTP service with a Dockerfile plus PostgreSQL).
+                CloudPilot deploys services, workers and static sites with PostgreSQL or MySQL and Redis. This design
+                needs something else; the assumptions say what.
               </p>
             </div>
           </div>
@@ -248,6 +254,11 @@ async function VersionContent({ params, searchParams }: { params: Params; search
       )}
     </>
   )
+}
+
+async function Reasons({ path }: { path: string }) {
+  const reasons = await apiGet(path, DesignReasonsSchema)
+  return reasons.ok ? <DesignReasonsSection reasons={reasons.data} /> : <ErrorState failure={reasons} />
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -324,7 +335,7 @@ function CostCard({ plan }: { plan: ArchitecturePlan }) {
         <span className="text-sm font-normal text-muted-foreground"> /month</span>
       </p>
       <p className="text-xs text-muted-foreground">
-        {plan.automated ? 'AWS Price List, on-demand' : 'Illustrative prototype figures'} · pricing as of{' '}
+        {plan.automated ? 'AWS Price List, on-demand' : 'Rough figures'} · pricing as of{' '}
         {plan.cost.pricing_as_of} · confidence{' '}
         {Math.round(plan.cost.confidence * 100)}%
       </p>

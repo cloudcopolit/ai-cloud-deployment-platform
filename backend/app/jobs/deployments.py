@@ -13,14 +13,19 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.core.errors import CloudPilotError
 from app.deploy import source, verify
 from app.deploy.jobs import DeploymentJob
 from app.integrations.github_app import GitHubClient
+from app.jobs import archive
 from app.models import Deployment, DeploymentStep, Environment, Project, Repository
+from app.servers.names import PublicOnly
 
 logger = logging.getLogger("cloudpilot.worker")
+SERVER_HINT = (
+    " Open the port in the firewall of the server and of its provider, and check that the domain "
+    "leads to the server."
+)
 
 
 def _put(url: str, path: Path) -> None:
@@ -48,25 +53,21 @@ def _take_upload_url(job: DeploymentJob) -> str:
 
 
 def fetch_source(job: DeploymentJob, github: GitHubClient) -> None:
-    recipe = job.config["recipe"]
+    recipes = job.config["recipes"]
+    commit_sha = recipes[0]["commit_sha"]
     repository = job.db.get(Repository, job.deployment.repository_id)
     job.step("SOURCE", "RUNNING")
-    url = _take_upload_url(job)
-    if repository is None or not url:
+    # a server fetches the archive itself, after the approval; here only its fingerprint is made
+    for_server = job.deployment.server_id is not None
+    url = "" if for_server else _take_upload_url(job)
+    if repository is None or not (url or for_server):
         job.fail("SOURCE", "SOURCE_UNAVAILABLE", "The source can no longer be fetched; try again.")
         return
     with tempfile.TemporaryDirectory(prefix="source-") as folder:
-        archive, packed_path = Path(folder, "github.tar.gz"), Path(folder, "source.tar.gz")
         try:
-            github.download_archive(
-                repository.owner,
-                repository.name,
-                recipe["commit_sha"],
-                archive,
-                settings.source_archive_max_mb * 1_000_000,
-            )
-            packed = source.pack(archive, packed_path, recipe["files"])
-            _put(url, packed_path)
+            made = archive.build(github, repository, commit_sha, recipes, Path(folder))
+            if url:
+                _put(url, made.path)
         except CloudPilotError as exc:
             job.fail("SOURCE", "SOURCE_FETCH_FAILED", exc.message)
             return
@@ -77,16 +78,22 @@ def fetch_source(job: DeploymentJob, github: GitHubClient) -> None:
             # the message of an HTTP error holds the signed address: never keep it
             job.fail("SOURCE", "SOURCE_UPLOAD_FAILED", f"The upload failed ({type(exc).__name__}).")
             return
+    if job.stopped():
+        return
+    packed = made.packed
     details = {"sha256": packed.sha256, "size": packed.size, "files": packed.files}
     job.update_config(source=details)
-    job.step("SOURCE", "SUCCESS", output={**details, "commit_sha": recipe["commit_sha"]})
+    found = {"submodules": made.submodules, "missing_submodules": made.missing_submodules}
+    job.step("SOURCE", "SUCCESS", output={**details, "commit_sha": commit_sha, **found})
     job.hand_over("QUEUED")
 
 
 def check_health(job: DeploymentJob) -> None:
     job.step("HEALTH_CHECK", "RUNNING")
     outputs = job.deployment.outputs or {}
-    health = verify.http_health(str(outputs.get("health_url")), timeout_s=300)
+    # the address of a server is the customer's word: never follow it into our own network
+    transport = PublicOnly() if job.deployment.server_id is not None else None
+    health = verify.http_health(str(outputs.get("health_url")), timeout_s=300, transport=transport)
     job.deployment.health = health.json()
     job.db.commit()
     if health.passed:
@@ -98,7 +105,8 @@ def check_health(job: DeploymentJob) -> None:
     job.fail(
         "HEALTH_CHECK",
         "HEALTH_CHECK_FAILED",
-        f"The release runs, but {health.url} answered {answer} after {health.attempts} attempts.",
+        f"The release runs, but {health.url} answered {answer} after {health.attempts} attempts."
+        + (SERVER_HINT if transport else ""),
         health.json(),
     )
 

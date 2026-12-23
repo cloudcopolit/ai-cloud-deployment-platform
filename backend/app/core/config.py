@@ -1,6 +1,7 @@
+import re
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,9 +9,15 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
     database_url: str
     # requests of one process that use the database at the same time; the others wait their turn
+    # what the operations console connects with; the release step creates that role (app.db.release)
+    ops_database_url: str | None = None
     database_pool_size: int = Field(15, ge=1, le=100)
+    # for work outside a request's session, such as counting rate limits
+    database_pool_extra: int = Field(5, ge=1, le=20)
     database_wait_s: float = Field(10.0, gt=0)
     environment: Literal["development", "test", "staging", "production"] = "development"
+    # numbers for CloudWatch as log lines (app.core.metrics)
+    metrics_enabled: bool = False
 
     groq_api_key: str | None = None
     llm_model_groq: str | None = None
@@ -32,6 +39,8 @@ class Settings(BaseSettings):
     github_token: str | None = None
     github_app_id: str | None = None
     github_app_slug: str | None = None
+    # the key itself, or a file with it
+    github_app_private_key: str | None = None
     github_app_private_key_path: str | None = None
     github_webhook_secret: str | None = None  # webhook endpoint answers 404 while unset
     github_api_url: str = "https://api.github.com"
@@ -55,6 +64,9 @@ class Settings(BaseSettings):
     # CloudPilot's own AWS identity (ADR-028). Never the ambient AWS_* (LocalStack) values.
     cloudpilot_aws_access_key_id: str | None = None
     cloudpilot_aws_secret_access_key: str | None = None
+    # Or no keys at all: a process that runs in AWS takes this role with the identity it has
+    # there. Customers trust the role, so several processes can work in their name.
+    cloudpilot_aws_role_arn: str | None = None
     cloudpilot_aws_region: str = "us-east-1"
     cloudpilot_aws_endpoint_url: str | None = None  # LocalStack in tests; empty = real AWS
 
@@ -73,10 +85,26 @@ class Settings(BaseSettings):
     deploy_runner_stale_after_s: int = Field(300, ge=60)
     deploy_job_timeout_s: int = Field(5400, ge=600)  # apply + RDS + health check
 
+    # Customers' own servers (ADR-055). `python -m app.servers.signing` makes the pair. The private
+    # key belongs in the deploy runner only; every process may know the public one.
+    agent_signing_key: str | None = None
+    agent_signing_public_key: str | None = None
+    api_url: str = "http://localhost:8000"  # where agents and the command line reach this API
+    # folder with cloudpilot-agent_linux_<processor>.tar.gz, and "amd64:<sha256>,arm64:<sha256>"
+    agent_download_url: str | None = None
+    agent_checksums: str = ""
+
     # Rate limits (ADR-031)
     rate_limit_enabled: bool = True
     rate_limit_ip_per_minute: int = Field(120, ge=1)
-    trusted_proxies: str = ""  # comma-separated peer IPs whose X-Forwarded-For is trusted
+    # addresses or networks, comma-separated, whose X-Forwarded-For is trusted
+    trusted_proxies: str = ""
+
+    # Search by meaning in the knowledge (ADR-059). Any service that speaks OpenAI's embeddings
+    # format, for example one of our own; empty: search goes by words only.
+    embeddings_url: str | None = None  # up to and without /embeddings
+    embeddings_model: str | None = None
+    embeddings_api_key: str | None = None
 
     # Language models (ADR-022). A provider without a key is never called (MOCKED-ONLY).
     llm_provider_priority: str = "anthropic,groq,openai,gemini,xai"
@@ -99,6 +127,12 @@ class Settings(BaseSettings):
     # configured provider instead of failing the whole step (ADR-022).
     llm_fallback_on_invalid_output: bool = True
     llm_max_tokens_per_job: int = Field(60_000, ge=0)
+
+    @field_validator("database_url", "ops_database_url")
+    @classmethod
+    def _our_driver(cls, url: str | None) -> str | None:
+        """Hosted databases hand out plain addresses, which SQLAlchemy reads as psycopg2."""
+        return re.sub(r"^postgres(ql)?://", "postgresql+psycopg://", url) if url else None
 
 
 settings = Settings()

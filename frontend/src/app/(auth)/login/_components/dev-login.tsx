@@ -12,7 +12,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 const SEEDED = [
   { id: '1001', label: 'Alice — OWNER of Acme Startup' },
   { id: '1002', label: 'Bob — ADMIN of Acme Startup' },
-  { id: '1003', label: 'Carol — MEMBER of Acme Startup' }
+  { id: '1003', label: 'Carol — DEVELOPER of Acme Startup' }
 ]
 
 export function DevLogin() {

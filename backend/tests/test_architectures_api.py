@@ -1,13 +1,29 @@
 import json
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Branch, Commit, Project, Repository, Team, TeamMember, User
-from tests.factories import FASTAPI_FILES, run_queued_job_inline
+from app.models import (
+    Branch,
+    Commit,
+    Project,
+    Repository,
+    RepositoryAnalysis,
+    Team,
+    TeamMember,
+    User,
+)
+from tests.factories import (
+    FASTAPI_FILES,
+    connected_repository,
+    headers_for,
+    make_user,
+    run_queued_job_inline,
+)
 from tests.fakes import FakeGitHub
 
 
@@ -59,7 +75,6 @@ def _setup_analyzed_repo(
         ),
         message="feat: production api service",
         author_name="Arch Dev",
-        author_email="archdev@example.com",
         committed_at=datetime.now(UTC),
     )
     db_session.add(commit)
@@ -326,16 +341,27 @@ def test_a_plan_cloudpilot_deploys_is_exported_as_the_stack_it_runs(
     export = client.get(f"{versions}/1/template", headers=headers).json()
     assert export["format"] == "opentofu"
     values = json.loads(export["template_yaml"])
-    assert (values["container_port"], values["database"]["engine"]) == (8000, "postgres")
+    [service] = values["services"].values()
+    assert (service["port"], values["database"]["engine"]) == (8000, "postgres")
     assert any("infrastructure/opentofu/stacks/web-app" in c for c in export["deploy_commands"])
 
+    def edited(version: int, message: str) -> dict[str, Any]:
+        path = f"{versions}/{version}/edit"
+        body: dict[str, Any] = client.post(
+            path, json={"chat_message": message}, headers=headers
+        ).json()
+        return body
+
+    # a part the stack has: deployed as well
+    assert edited(1, "add redis cache")["version"]["architecture_data"]["automated"] is True
+    export = client.get(f"{versions}/2/template", headers=headers).json()
+    assert json.loads(export["template_yaml"])["cache"]["node_type"] == "cache.t4g.micro"
+
     # a part the stack does not have: drawn and priced, no longer deployed by CloudPilot
-    edit = client.post(
-        f"{versions}/1/edit", json={"chat_message": "add redis cache"}, headers=headers
-    ).json()
+    edit = edited(2, "add ec2")
     assert edit["version"]["architecture_data"]["automated"] is False
-    assert any("elasticache" in line for line in edit["diff_summary"])
-    assert client.get(f"{versions}/2/template", headers=headers).json()["format"] != "opentofu"
+    assert any("cannot deploy this by itself" in line for line in edit["diff_summary"])
+    assert client.get(f"{versions}/3/template", headers=headers).json()["format"] != "opentofu"
 
 
 def test_describing_the_load_keeps_the_design_deployable(
@@ -353,3 +379,27 @@ def test_describing_the_load_keeps_the_design_deployable(
     assert (created["archetype"], created["automated"]) == ("web-app", True)
     assert created["region"] == "eu-west-1"
     assert "10,000 users" in created["assumptions"][0]["statement"]
+
+
+def test_a_design_says_what_asked_for_each_part_and_how_the_ways_to_run_it_compare(
+    client: TestClient, db_session: Session, fake_github: FakeGitHub
+) -> None:
+    owner, stranger = make_user(db_session), make_user(db_session)
+    _, _, repository = connected_repository(db_session, fake_github, owner)
+    h = headers_for(owner)
+    analysis = client.post(f"/repositories/{repository.id}/analyses", json={}, headers=h).json()
+    run_queued_job_inline(db_session, fake_github, uuid.UUID(analysis["id"]))
+    made = client.post(f"/analyses/{analysis['id']}/architectures", json={}, headers=h).json()
+    path = f"/architectures/{made['architecture_id']}/versions/1/reasons"
+    reasons = client.get(path, headers=h).json()
+    assert reasons["unasked"] == []
+    by_id = {r["id"]: r for r in reasons["requirements"]}
+    assert by_id["data:postgresql"]["met_by"] == ["db"]
+    assert by_id["data:postgresql"]["where"][0].startswith("requirements.txt")
+    assert reasons["options"][0]["id"] == "aws_production"
+    assert client.get(path, headers=headers_for(stranger)).status_code == 404
+
+    job = db_session.get_one(RepositoryAnalysis, uuid.UUID(analysis["id"]))
+    job.analysis_data = None
+    db_session.commit()
+    assert client.get(path, headers=h).status_code == 404

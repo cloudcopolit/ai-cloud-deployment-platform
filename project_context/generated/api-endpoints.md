@@ -2,6 +2,17 @@
 
 # API endpoints
 
+## agent
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/agent/install.sh` |  | Installs the agent; the one-time key is its argument. |
+| POST | `/agent/v1/join` | JoinRequest | Join |
+| POST | `/agent/v1/work` | Greeting | Says that the server is there, and answers with an order or with when to ask again. |
+| POST | `/agent/v1/work/{work_id}/outcome` | Outcome | Finish Work |
+| POST | `/agent/v1/work/{work_id}/report` | Report | Also without steps, every few seconds: the agent is still at it. |
+| GET | `/agent/v1/work/{work_id}/source` |  | Get Source |
+
 ## analysis
 
 | Method | Path | Body | What it does |
@@ -23,8 +34,18 @@
 | POST | `/architectures/clarify` | ArchitectureClarifyRequest | Clarify Architecture Workload |
 | GET | `/architectures/{architecture_id}/versions/{version_number}` |  | Get Architecture Version Detail |
 | POST | `/architectures/{architecture_id}/versions/{version_number}/edit` | ArchitectureEditRequest | Edit Architecture Version Endpoint |
+| GET | `/architectures/{architecture_id}/versions/{version_number}/reasons` |  | Explain Architecture Version |
 | GET | `/architectures/{architecture_id}/versions/{version_number}/template` |  | Get Architecture Template Endpoint |
 | GET | `/projects/{project_id}/architectures` |  | Get Project Architectures |
+
+## audit
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/teams/{team_id}/audit` |  | Newest first. |
+| GET | `/teams/{team_id}/audit/actions` |  | Kinds of entries this team has, for a filter. |
+| GET | `/teams/{team_id}/audit/export` |  | Export Audit Log |
+| GET | `/teams/{team_id}/audit/verification` |  | Verify Audit Log |
 
 ## auth
 
@@ -38,6 +59,7 @@
 | GET | `/auth/google/login` |  | Google Login |
 | POST | `/auth/logout` |  | Logout |
 | GET | `/auth/me` |  | Read Me |
+| DELETE | `/auth/me` |  | Remove everything that says who this person is. Refused while a team depends on them. |
 
 ## aws accounts
 
@@ -48,6 +70,15 @@
 | GET | `/network/egress-ip` |  | Get Egress Ip |
 | POST | `/teams/{team_id}/aws-accounts` | AWSAccountConnectRequest | Connect Aws Account To Team |
 | GET | `/teams/{team_id}/aws-accounts` |  | Get Team Aws Accounts |
+
+## delivery
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/deliveries/{delivery_id}` |  | Get Delivery By Id |
+| POST | `/environments/{environment_id}/deliveries` |  | Deploy the newest commit of the branch the environment follows, or the one that is named. Poll GET /deliveries/{id}. |
+| GET | `/environments/{environment_id}/delivery` |  | The environment's rule for new code, and what the latest commits led to. |
+| PUT | `/environments/{environment_id}/delivery` | DeliveryRule | Set Delivery Rule |
 
 ## deployments
 
@@ -74,12 +105,21 @@
 | GET | `/environments/{environment_id}/domain` |  | Read Domain |
 | POST | `/environments/{environment_id}/domain` | DomainRequest | Set Domain |
 | DELETE | `/environments/{environment_id}/domain` |  | Remove Domain |
+| GET | `/environments/{environment_id}/estimate` |  | What this environment runs for the project's code, and what that costs. |
 | POST | `/environments/{environment_id}/estimate` | EstimateRequest | Price of a change of the settings; nothing is saved. |
 | GET | `/environments/{environment_id}/variables` |  | Read Variables |
 | PUT | `/environments/{environment_id}/variables` | VariablesUpdateRequest | Secret values go straight to the customer's AWS Secrets Manager; only names are stored. |
 | GET | `/projects/{project_id}/environment-sizes` |  | List Sizes |
 | GET | `/projects/{project_id}/environments` |  | List Environments |
 | POST | `/projects/{project_id}/environments` | EnvironmentCreateRequest | Create Environment |
+
+## guide
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/guide` |  | List Pages |
+| GET | `/guide/{slug}` |  | Read Page |
+| GET | `/knowledge/search` |  | Passages of the guide that answer a question. No model writes anything here. |
 
 ## llm
 
@@ -92,6 +132,7 @@
 | Method | Path | Body | What it does |
 |---|---|---|---|
 | GET | `/health/db` |  | Health Db |
+| GET | `/meta` |  | For programs without a browser: where people open the same things. |
 
 ## projects
 
@@ -117,15 +158,44 @@
 | PUT | `/repositories/{repo_id}/deployment-branch` | DeploymentBranchUpdate | Set Repo Deployment Branch |
 | POST | `/repositories/{repo_id}/sync` |  | Sync Repository |
 
+## servers
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/servers/{server_id}` |  | Get Server |
+| PATCH | `/servers/{server_id}` | ServerUpdate | Update Server |
+| DELETE | `/servers/{server_id}` |  | The server's access ends at once; what runs on it goes on running. |
+| POST | `/servers/{server_id}/install-command` |  | Renew Install Command |
+| GET | `/teams/{team_id}/servers` |  | List Servers |
+| POST | `/teams/{team_id}/servers` | ServerCreate | The answer holds the command to run on the server. It is shown once. |
+
 ## teams
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
+| POST | `/invitations/accept` | InvitationKey | Accept Invitation |
+| POST | `/invitations/preview` | InvitationKey | Preview Invitation |
 | GET | `/teams` |  | Get User Teams |
 | POST | `/teams` | TeamCreate | Create New Team |
 | GET | `/teams/{team_id}` |  | Get Team By Id |
 | PATCH | `/teams/{team_id}` | TeamUpdate | Update Team By Id |
+| GET | `/teams/{team_id}/exceptions` |  | Members with another role in one project or environment. |
+| POST | `/teams/{team_id}/exceptions` | ExceptionCreate | Add Role Exception |
+| DELETE | `/teams/{team_id}/exceptions/{exception_id}` |  | Remove Role Exception |
+| GET | `/teams/{team_id}/invitations` |  | Get Open Invitations |
+| POST | `/teams/{team_id}/invitations` | InvitationCreate | The answer holds the link for this one person. It is shown once. |
+| DELETE | `/teams/{team_id}/invitations/{invitation_id}` |  | Withdraw Invitation |
 | GET | `/teams/{team_id}/members` |  | Get Team Members |
+| PATCH | `/teams/{team_id}/members/{user_id}` | MemberUpdate | Change Member Role |
+| DELETE | `/teams/{team_id}/members/{user_id}` |  | Take somebody out of the team, or leave it. Their API tokens for this team stop working. |
+
+## tokens
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/teams/{team_id}/tokens` |  | List Api Tokens |
+| POST | `/teams/{team_id}/tokens` | TokenCreate | The answer holds the token. It is shown once and stored as a hash. |
+| DELETE | `/teams/{team_id}/tokens/{token_id}` |  | Revoke Api Token |
 
 ## webhooks
 

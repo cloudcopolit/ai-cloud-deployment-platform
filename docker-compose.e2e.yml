@@ -43,6 +43,7 @@ services:
       GITHUB_TOKEN: ""
       GITHUB_APP_ID: ""
       GITHUB_WEBHOOK_SECRET: e2e-webhook-secret
+      API_URL: http://localhost:8100
     depends_on:
       fake-github:
         condition: service_healthy
@@ -54,6 +55,22 @@ services:
       RUN_MIGRATIONS: "false"
       WORKER_POLL_INTERVAL_S: "0.5"
 
+  # Only deploys to servers here, so it needs neither OpenTofu nor the way out to AWS.
+  deploy-runner:
+    container_name: !reset null
+    build:
+      target: runtime
+    command: ["python", "-m", "app.deploy.runner"]
+    networks: !override [default]
+    environment:
+      <<: *e2e-backend
+      RUN_MIGRATIONS: "false"
+      HTTPS_PROXY: ""
+      HTTP_PROXY: ""
+    depends_on: !override
+      backend:
+        condition: service_healthy
+
   frontend:
     container_name: !reset null
     build:
@@ -64,6 +81,20 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8100
       DEV_LOGIN_ENABLED: "true"
+
+  # Staff sign in at the fake GitHub; the test plays its page.
+  ops-api:
+    environment:
+      OPS_URL: http://localhost:3210
+      GITHUB_API_URL: http://fake-github:8080
+      OPS_GITHUB_WEB_URL: http://fake-github:8080
+      OPS_GITHUB_ORG: cloudpilot-staff
+      OPS_GITHUB_CLIENT_ID: e2e
+      OPS_GITHUB_CLIENT_SECRET: e2e
+
+  ops:
+    ports: !override
+      - "3210:3000"
 
   migrate:
     container_name: !reset null

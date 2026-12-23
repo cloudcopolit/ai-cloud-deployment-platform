@@ -107,6 +107,38 @@
       "description": "$0.024 per T4G Micro Cache node-hour (or partial hour) running Redis",
       "published": "2026-12-10"
     },
+    "elasticache_valkey_m7g_large_hour": {
+      "usd": 0.1576,
+      "unit": "Hrs",
+      "sku": "XQ22D3JAG63K3WB3",
+      "offer": "AmazonElastiCache",
+      "description": "$0.1576 per Gen Purpose m7g.large node hour running Valkey",
+      "published": "2026-12-10"
+    },
+    "elasticache_valkey_t4g_medium_hour": {
+      "usd": 0.076,
+      "unit": "Hrs",
+      "sku": "VTJEJB7V4X2NRW68",
+      "offer": "AmazonElastiCache",
+      "description": "$0.076 per T4G Medium Cache node-hour (or partial hour) running Valkey",
+      "published": "2026-12-10"
+    },
+    "elasticache_valkey_t4g_micro_hour": {
+      "usd": 0.0192,
+      "unit": "Hrs",
+      "sku": "BVGCCR29DKNKBPZ8",
+      "offer": "AmazonElastiCache",
+      "description": "$0.0192 per T4G Micro Cache node-hour (or partial hour) running Valkey",
+      "published": "2026-12-10"
+    },
+    "elasticache_valkey_t4g_small_hour": {
+      "usd": 0.0384,
+      "unit": "Hrs",
+      "sku": "RB5G8C34SDZKRM3M",
+      "offer": "AmazonElastiCache",
+      "description": "$0.0384 per T4G Small Cache node-hour (or partial hour) running Valkey",
+      "published": "2026-12-10"
+    },
     "fargate_gb_hour": {
       "usd": 0.00553,
       "unit": "hours",

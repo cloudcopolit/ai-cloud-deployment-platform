@@ -17,6 +17,7 @@ import type { ApiFailure } from '@/lib/api/result'
 import { DeploymentSchema, type DeploymentSummary, type Environment } from '@/lib/api/schemas'
 import { rollbackCandidates, shortId } from '@/lib/deployments/helpers'
 import { formatRelative, shortSha } from '@/lib/format'
+import { may } from '@/lib/permissions'
 
 function Rollback({ environment, deployments }: { environment: Environment; deployments: DeploymentSummary[] }) {
   const router = useRouter()
@@ -104,7 +105,7 @@ function DangerZone({ environment: e }: { environment: Environment }) {
     return (
       <Panel
         title="Remove this environment"
-        description="Nothing of it runs in AWS. Its deployments stay in the history; its secrets are deleted from your account."
+        description="Nothing of it runs any more. Its deployments stay in the history; its secrets are deleted."
       >
         <Button type="button" variant="destructive" size="lg" disabled={busy} onClick={() => void remove()}>
           {busy ? 'Removing…' : 'Remove environment'}
@@ -114,13 +115,13 @@ function DangerZone({ environment: e }: { environment: Environment }) {
     )
   }
   const backup = e.settings.database.final_snapshot
-    ? 'A last snapshot of the database is kept in your account.'
-    : 'The database is deleted without a snapshot; turn on "final snapshot" in the settings to keep one.'
+    ? 'A last copy of the database is kept.'
+    : 'The database is deleted without a last copy; the settings can keep one.'
   return (
     <Panel
       title="Destroy"
       className="border-destructive/40"
-      description={`Deletes everything this environment has in AWS, including its database and secrets, and then proves that nothing is left. ${backup}`}
+      description={`Deletes everything this environment has, including its database and secrets, and then proves that nothing is left. ${backup}`}
     >
       {e.protected ? (
         <p className="text-sm">This environment is protected. An owner can lift the protection under “Size and access”.</p>
@@ -151,13 +152,11 @@ function DangerZone({ environment: e }: { environment: Environment }) {
 export function OverviewPanel({
   environment: e,
   pendingVariables,
-  deployments,
-  canAdmin
+  deployments
 }: {
   environment: Environment
   pendingVariables: boolean
   deployments: DeploymentSummary[]
-  canAdmin: boolean
 }) {
   const waiting = [
     pendingVariables ? 'variables' : null,
@@ -200,8 +199,8 @@ export function OverviewPanel({
           <EmptyState title="No deployments yet" />
         )}
       </section>
-      {canAdmin && e.has_infrastructure ? <Rollback environment={e} deployments={deployments} /> : null}
-      {canAdmin ? <DangerZone environment={e} /> : null}
+      {may(e, 'deploy') && e.has_infrastructure ? <Rollback environment={e} deployments={deployments} /> : null}
+      {may(e, 'environments') ? <DangerZone environment={e} /> : null}
     </div>
   )
 }

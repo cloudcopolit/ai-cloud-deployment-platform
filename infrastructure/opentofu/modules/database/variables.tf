@@ -66,3 +66,9 @@ variable "require_tls" {
   type        = bool
   description = "Refuse connections without TLS."
 }
+
+variable "deletion_protection" {
+  type        = bool
+  default     = false
+  description = "Refuse to delete the database. Off for customers: CloudPilot protects the environment itself."
+}

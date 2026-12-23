@@ -5,14 +5,15 @@ from __future__ import annotations
 
 import posixpath
 import re
+import shlex
 from typing import Any
 
 import yaml
 
-from cloudpilot_ai.analysis.facts import ConfigKind, Facts, directory_of, line_of
+from cloudpilot_ai.analysis.facts import ConfigKind, Facts, Process, directory_of, line_of
 from cloudpilot_ai.analysis.files import Kind, in_non_service_dir, is_tooling_dockerfile
 from cloudpilot_ai.analysis.secrets import redact
-from cloudpilot_ai.contracts import ServiceType, Severity
+from cloudpilot_ai.contracts import Evidence, ServiceType, Severity
 
 # image name fragment -> data store engine (compose "image:" services are infrastructure)
 IMAGE_STORES = {
@@ -163,6 +164,7 @@ def detect_dockerfiles(facts: Facts) -> None:
             if any(s in last for s in ("nginx", "httpd", "caddy")) and svc.service_type is None:
                 svc.service_type = ServiceType.WEB
                 svc.static_site = True
+                svc.set_port(8080 if "unprivileged" in last else 80, 0.6, f"{last[:60]} default")
         # Parse EXPOSE from the final stage in multi-stage Dockerfiles (fallback to all stages).
         stage_chunks = re.split(r"(?mi)^\s*FROM\s+", text)
         final_stage_text = stage_chunks[-1] if len(stage_chunks) > 1 else text
@@ -262,8 +264,52 @@ def _compose_root(facts: Facts, base: str, name: str, build: Any) -> str | None:
     return root
 
 
+# Commands for a developer's machine, not for a running environment.
+DEVELOPMENT_COMMAND = re.compile(
+    r"--reload|runserver|\b(npm|pnpm|yarn|bun)\s+(run\s+)?(dev|test|watch)\b|\bpytest\b|\btail -f\b"
+    r"|\bsleep\b"
+)
+
+
+def _process(facts: Facts, root: str, name: str, command: str, ev: Evidence) -> None:
+    known = any(p.name == name and p.root == root for p in facts.processes)
+    if command and not known and len(command) <= 255 and not DEVELOPMENT_COMMAND.search(command):
+        facts.processes.append(Process(name[:63], root, redact(command), ev))
+
+
+def _compose_processes(facts: Facts, builds: dict[str, list[tuple[str, Any, Evidence]]]) -> None:
+    """Compose often runs one image several times: the server, and workers with a command. A
+    service without ports beside others that have some works in the background."""
+    published = {
+        root
+        for root, entries in builds.items()
+        if any(spec.get("ports") or spec.get("expose") for _, spec, _ in entries)
+    }
+    for root in builds.keys() - published if published else ():
+        svc = facts.services.get(root)
+        if svc is not None and svc.service_type is None and svc.port is None:
+            svc.service_type = ServiceType.WORKER
+            svc.assumed_worker = builds[root][0][2].file_path
+    for root, entries in builds.items():
+        if len(entries) < 2 or root not in facts.services:
+            continue
+        server = next((e for e in entries if e[1].get("ports")), None) or next(
+            (e for e in entries if not e[1].get("command")), entries[0]
+        )
+        svc = facts.services[root]
+        if svc.name in {name for name, _, _ in entries}:
+            svc.name = server[0][:255]
+        svc.compose_name = server[0][:255]
+        for name, spec, ev in entries:
+            if name != server[0]:
+                command = spec.get("command") or ""
+                text = shlex.join(map(str, command)) if isinstance(command, list) else str(command)
+                _process(facts, root, name, " ".join(text.split()), ev)
+
+
 def detect_compose(facts: Facts) -> None:
     for path in facts.snapshot.of_kind(Kind.COMPOSE):
+        builds: dict[str, list[tuple[str, Any, Evidence]]] = {}
         text = facts.snapshot.files[path]
         facts.config(path, "compose", "compose")
         try:
@@ -315,6 +361,7 @@ def detect_compose(facts: Facts) -> None:
                     if context_dir == ".":  # one root Dockerfile built once per service
                         facts.shared_dockerfiles.add(dockerfile)
                 svc = facts.service(root or ".", default_name=str(name))
+                builds.setdefault(svc.root, []).append((str(name), spec, ev))
                 svc.compose_name = str(name)[:255]
                 if svc.name in {facts.repo_name, posixpath.basename(svc.root)}:
                     svc.name = str(name)[:255]
@@ -340,6 +387,7 @@ def detect_compose(facts: Facts) -> None:
             for fragment, engine in IMAGE_STORES.items():
                 if fragment in image:
                     facts.data_store(engine, f"image {image[:80]} in {path}", 0.95, ev)
+                    facts.compose_stores[str(name)] = engine
                     break
             else:
                 if image:
@@ -350,6 +398,7 @@ def detect_compose(facts: Facts) -> None:
                         "listed as a dependency, not a service CloudPilot builds.",
                         evidence=[ev],
                     )
+        _compose_processes(facts, builds)
 
 
 def detect_k8s_images(facts: Facts) -> None:
@@ -397,6 +446,48 @@ def detect_env(facts: Facts) -> None:
 
 
 # ───────────────────────── ports, health routes, app config ─────────────────────────
+READS_ENVIRONMENT = re.compile(r"env|\$\{", re.I)
+
+
+def detect_compose_hosts(facts: Facts) -> None:
+    """Code that connects to "db" or "redis" by the name it has in docker compose. That name exists
+    nowhere else, so the application would start and then fail to reach its data."""
+    names = [n for n, e in facts.compose_stores.items() if e in facts.data_stores]
+    if not names:
+        return
+    any_name = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
+    host = re.compile(
+        rf"""(?:\bhost["']?\s*[=:]\s*["']|(?:Server|Host|Data\ Source)=|://(?:[^/"'\s]*@)?|"""
+        rf"""\b(?:connect|Open\w*)\(["'])({any_name})(?=[:/"';,])""",
+        re.I,
+    )
+    for path in facts.snapshot.of_kind(Kind.SOURCE, Kind.ENTRY, Kind.APP_CONFIG):
+        if in_non_service_dir(path):
+            continue
+        for number, line in enumerate(facts.snapshot.files[path].splitlines(), start=1):
+            found = host.search(line) if len(line) < 1000 else None
+            if found and not READS_ENVIRONMENT.search(line):
+                variable = (
+                    "REDIS_URL"
+                    if facts.compose_stores[found.group(1)] == "redis"
+                    else ("DATABASE_URL")
+                )
+                facts.finding(
+                    "HARDCODED_HOST",
+                    Severity.WARNING,
+                    f"{path} connects to '{found.group(1)}', a name that exists only in docker "
+                    "compose. The application would not find its data on AWS.",
+                    evidence=[facts.evidence(path, "compose_host", number)],
+                    action=f"Read the address from {variable} and keep "
+                    f"'{found.group(1)}' as the default for development.",
+                )
+                break
+
+
+# '/api/orders', "/api", 'api/' (Django) in the code of a server.
+API_ROUTE = re.compile(r"""["'`]/?api(/[^"'`\n]*)?["'`]""")
+
+
 def detect_code_signals(facts: Facts) -> None:
     snap = facts.snapshot
     for path in snap.of_kind(Kind.SOURCE, Kind.ENTRY, Kind.PLATFORM, Kind.APP_CONFIG):
@@ -440,7 +531,13 @@ def detect_code_signals(facts: Facts) -> None:
                 web_cmd = redact(web.group(1).strip())
                 facts.entry(path, web_cmd, 0.9, "procfile")
                 svc.entry_command = svc.entry_command or web_cmd[:255]
+            for other in re.finditer(r"^([A-Za-z][\w-]*):[ \t]*(\S.*)$", text, re.M):
+                if other.group(1) not in {"web", "release"}:
+                    ev = facts.evidence(path, "procfile", line_of(text, other.start()))
+                    _process(facts, svc.root, other.group(1), other.group(2).strip(), ev)
             continue
+        if API_ROUTE.search(text):
+            svc.serves_api_path = True
         for pattern in PORT_IN_CODE:
             m = pattern.search(text)
             if m and 80 <= int(m.group(1)) < 65536:
@@ -490,12 +587,17 @@ def detect_static(facts: Facts) -> None:
 
 # ───────────────────────── files git keeps outside the commit ─────────────────────────
 SUBMODULE_PATH = re.compile(r"^[ \t]*path[ \t]*=[ \t]*(\S.*)$", re.MULTILINE)
+# on GitHub, or beside this repository (../name)
+PUBLIC_SUBMODULE = re.compile(
+    r"^[ \t]*url[ \t]*=[ \t]*(?:https://github\.com/|git@github\.com:|\.\./)", re.MULTILINE
+)
 LARGE_FILES = re.compile(r"^[ \t]*([^\s#]\S*)[ \t][^\n]*\bfilter=lfs\b", re.MULTILINE)
 
 
 def detect_files_outside_the_commit(facts: Facts) -> None:
     """A build starts from the commit's archive, which has no submodules and only pointers to
-    large files. The build can still work, so this warns before the first failed one."""
+    large files. CloudPilot adds the submodules it can read; for the rest the build may still
+    work, so this warns before the first failed one."""
     snap = facts.snapshot
     for path in snap.of_kind(Kind.GIT):
         submodules = path == ".gitmodules"
@@ -503,10 +605,18 @@ def detect_files_outside_the_commit(facts: Facts) -> None:
         if not found:
             continue
         names = ", ".join(name.strip()[:60] for name in found[:3])
+        if submodules and len(PUBLIC_SUBMODULE.findall(snap.files[path])) == len(found):
+            facts.finding(
+                "GIT_SUBMODULES",
+                Severity.INFO,
+                f"The build also gets the submodules, if they are public: {names}.",
+                evidence=[facts.evidence(path, "git")],
+            )
+            continue
         facts.finding(
             "GIT_SUBMODULES" if submodules else "GIT_LARGE_FILES",
             Severity.WARNING,
-            f"The build gets the commit without its submodules: {names}."
+            f"Some submodules are not on GitHub; the build gets the commit without them: {names}."
             if submodules
             else f"The build gets pointers in place of the files Git LFS stores: {names}.",
             evidence=[facts.evidence(path, "git")],

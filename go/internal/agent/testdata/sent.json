@@ -1,0 +1,47 @@
+{
+ "facts": {
+  "hostname": "vps-1",
+  "os": "ubuntu",
+  "os_version": "24.04",
+  "os_name": "Ubuntu 24.04 LTS",
+  "arch": "amd64",
+  "cpus": 2,
+  "memory_mb": 3900,
+  "disk_total_gb": 80.5,
+  "disk_free_gb": 61.5,
+  "docker": "29.1.0",
+  "compose": "5.1.0",
+  "listeners": [
+   {
+    "port": 22,
+    "process": "sshd"
+   },
+   {
+    "port": 5432,
+    "process": "postgres"
+   }
+  ]
+ },
+ "outcome": {
+  "ok": true,
+  "resources": [
+   {
+    "type": "container",
+    "name": "web",
+    "id": "c1"
+   }
+  ]
+ },
+ "report": {
+  "steps": [
+   {
+    "step": "BUILD",
+    "status": "SUCCESS",
+    "message": "Built 1 of 1 images",
+    "log": [
+     "#1 DONE"
+    ]
+   }
+  ]
+ }
+}

@@ -16,7 +16,7 @@ It is **AI-assisted but human-controlled**: LLMs analyze, propose and explain; *
 | **Small team lead** | Shared projects, roles, an audit trail of who deployed what. |
 | **Reviewer / senior dev** | Understand *why* the architecture was chosen, edit it, see the cost. |
 
-Teams are the tenant boundary (`teams` → `projects`, `aws_accounts`, `subscriptions`). Roles: `OWNER`, `ADMIN`, `MEMBER`.
+Teams are the tenant boundary (`teams` → `projects`, `aws_accounts`, `subscriptions`). Roles: owner, admin, developer, approver, billing, viewer, with exceptions per project and environment.
 
 ## 3. Core user journey
 

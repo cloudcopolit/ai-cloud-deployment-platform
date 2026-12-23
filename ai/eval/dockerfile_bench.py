@@ -164,7 +164,8 @@ def obstacles(report: AnalysisReport) -> list[str]:
     """What stops CloudPilot from deploying this repository by itself; empty when nothing does."""
     if any(m.required for m in report.missing_info):
         return ["a question is unanswered"]
-    return eligibility(report).reasons
+    hosts = {w.evidence[0].file_path for w in report.warnings if w.code == "HARDCODED_HOST"}
+    return [*eligibility(report).reasons, *(f"fixed address in {path}" for path in sorted(hosts))]
 
 
 def run(name: str, checkout: Path) -> dict[str, Any]:

@@ -173,9 +173,9 @@ def test_an_environment_is_removed_after_its_infrastructure(world: World) -> Non
     assert create(world, name="dev")["name"] == "dev"  # the name is free again
 
 
-def test_other_teams_see_nothing_and_members_change_nothing(world: World) -> None:
+def test_other_teams_see_nothing_and_viewers_change_nothing(world: World) -> None:
     member, stranger = make_user(world.db), make_user(world.db)
-    world.db.add(TeamMember(team_id=world.team.id, user_id=member.id, role="MEMBER"))
+    world.db.add(TeamMember(team_id=world.team.id, user_id=member.id, role="VIEWER"))
     world.db.commit()
     path = f"/environments/{world.environment.id}"
     for user, reads, writes in ((member, 200, 403), (stranger, 404, 404)):

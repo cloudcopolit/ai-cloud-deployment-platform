@@ -17,6 +17,7 @@ from cloudpilot_ai.analysis.assemble import assemble
 from cloudpilot_ai.analysis.detect_infra import (
     detect_code_signals,
     detect_compose,
+    detect_compose_hosts,
     detect_config_files,
     detect_dockerfiles,
     detect_env,
@@ -174,6 +175,7 @@ def analyze_repository_with_trace(
     with run.task("detect_env_ports_health") as task:
         detect_env(facts)
         detect_code_signals(facts)
+        detect_compose_hosts(facts)
 
         task.output = {
             "env_var_names": len(facts.env_vars),

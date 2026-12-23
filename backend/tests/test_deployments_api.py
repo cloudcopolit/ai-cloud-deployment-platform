@@ -25,10 +25,17 @@ from app.models import (
     DeploymentStep,
     EnvironmentVariable,
     InfrastructureResource,
+    Repository,
     TeamMember,
 )
 from tests.deploy_world import PLATFORM, FakeWorkspace, World, build_world
-from tests.factories import headers_for, make_account, make_environment, make_user
+from tests.factories import (
+    headers_for,
+    make_account,
+    make_environment,
+    make_user,
+    run_queued_job_inline,
+)
 from tests.fake_aws import ACCOUNT
 from tests.fakes import FakeGitHub
 
@@ -48,6 +55,18 @@ def world(
 
 def steps(deployment: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return {s["step_type"]: s for s in deployment["steps"]}
+
+
+def image(deployment: dict[str, Any]) -> str:
+    """Image of a release with one service."""
+    [service] = deployment["services"]
+    return str(service["image_uri"])
+
+
+def release_with(deployment: Deployment, command: str) -> None:
+    [name] = deployment.config["variables"]["services"]
+    commands = [{"service": name, "command": command}]
+    deployment.config = {**deployment.config, "release_commands": commands}
 
 
 def statuses(deployment: dict[str, Any]) -> dict[str, str]:
@@ -73,9 +92,9 @@ def test_a_release_from_the_repository_to_a_healthy_address(world: World) -> Non
     assert world.run("plan") == "AWAITING_APPROVAL"
     planned = world.get(f"/deployments/{created['id']}")
     assert planned["terminal"] is True
-    assert planned["image_uri"].startswith(f"{REGISTRY}/cloudpilot/")
-    assert "@sha256:" in planned["image_uri"]
-    assert steps(planned)["BUILD"]["output_data"]["reused"] is False
+    assert image(planned).startswith(f"{REGISTRY}/cloudpilot/")
+    assert "@sha256:" in image(planned)
+    assert steps(planned)["BUILD"]["output_data"]["reused"] == []
     assert all(c["passed"] for c in planned["policy_results"]), planned["policy_results"]
     assert planned["cost_estimate"]["monthly_total"] > 0
     assert planned["cost_estimate"]["monthly_change"] == planned["cost_estimate"]["monthly_total"]
@@ -113,7 +132,7 @@ def test_a_release_from_the_repository_to_a_healthy_address(world: World) -> Non
     log = [e["action"] for e in world.get(f"/deployments/{created['id']}/audit")]
     assert log == [
         "DEPLOYMENT_REQUESTED",
-        "IMAGE_BUILT",
+        "BUILT",
         "PLAN_CREATED",
         "DEPLOYMENT_APPROVED",
         "APPLY_REQUESTED",
@@ -144,7 +163,7 @@ def test_the_second_release_of_a_commit_reuses_its_image(world: World) -> None:
     first = world.release()
     second = world.deploy()
     assert second["status"] == "QUEUED"
-    assert second["image_uri"] == first["image_uri"]
+    assert image(second) == image(first)
     assert statuses(second)["SOURCE"] == statuses(second)["BUILD"] == "SKIPPED"
     assert len(world.aws.builds) == 1
 
@@ -153,7 +172,7 @@ def test_the_release_command_runs_before_the_rollout(world: World) -> None:
     created = world.deploy(source={"type": "image", "image_uri": IMAGE})
     deployment = world.db.get(Deployment, uuid.UUID(created["id"]))
     assert deployment is not None
-    deployment.config = {**deployment.config, "release_command": "alembic upgrade head"}
+    release_with(deployment, "alembic upgrade head")
     world.db.commit()
     world.run("plan")
     world.approve(created["id"])
@@ -190,7 +209,7 @@ def test_everything_missing_is_said_at_once(world: World) -> None:
     empty = make_environment(world.db, world.project, None, name="empty", settings={})
     response = world.deploy(400, environment_id=str(empty.id))
     codes = [d["code"] for d in response["error"]["details"]]
-    assert codes == ["NO_AWS_ACCOUNT", "NO_ALLOWED_ADDRESSES"]
+    assert codes == ["NO_PLACE", "NO_ALLOWED_ADDRESSES"]
 
 
 def test_missing_variables_stop_a_deployment_until_a_person_decides(
@@ -218,10 +237,10 @@ def test_a_plan_the_stack_cannot_hold_is_refused(world: World) -> None:
     row = world.db.get(ArchitectureVersion, uuid.UUID(world.version_id))
     assert row is not None
     plan = dict(row.architecture_data)
-    cache = {"id": "cache", "type": "elasticache", "config": {}, "rationale": "sessions"}
-    row.architecture_data = {**plan, "components": [*plan["components"], cache]}
+    queue = {"id": "queue", "type": "sqs", "config": {}, "rationale": "jobs"}
+    row.architecture_data = {**plan, "components": [*plan["components"], queue]}
     world.db.commit()
-    assert "elasticache" in world.deploy(400)["error"]["message"]
+    assert "sqs" in world.deploy(400)["error"]["message"]
     row.architecture_data = {**plan, "archetype": None, "automated": False}
     world.db.commit()
     assert world.deploy(400)["error"]["details"][0]["code"] == "NOT_AUTOMATED"
@@ -262,14 +281,14 @@ def test_aws_refusing_the_role_is_an_upstream_error(world: World) -> None:
     world.aws.fail["sts:AssumeRole"] = "AccessDenied"
     assert "verify the connection" in world.deploy(502)["error"]["message"]
     world.aws.fail = {"ecr:DescribeImages": "ServerException"}
-    assert "registry" in world.deploy(502)["error"]["message"]
+    assert "earlier builds" in world.deploy(502)["error"]["message"]
     assert world.db.scalar(select(Deployment)) is None
 
 
 # ───────────────────────── who may do what ─────────────────────────
-def test_members_look_and_admins_decide(world: World) -> None:
+def test_viewers_look_and_strangers_see_nothing(world: World) -> None:
     member, stranger = make_user(world.db), make_user(world.db)
-    world.db.add(TeamMember(team_id=world.team.id, user_id=member.id, role="MEMBER"))
+    world.db.add(TeamMember(team_id=world.team.id, user_id=member.id, role="VIEWER"))
     world.db.commit()
     created = world.deploy(source={"type": "image", "image_uri": IMAGE})
     path = f"/deployments/{created['id']}"
@@ -479,7 +498,7 @@ def test_a_release_command_that_fails_keeps_the_old_release(world: World) -> Non
     created = world.deploy(source={"type": "image", "image_uri": IMAGE})
     deployment = world.db.get(Deployment, uuid.UUID(created["id"]))
     assert deployment is not None
-    deployment.config = {**deployment.config, "release_command": "npm run migrate"}
+    release_with(deployment, "npm run migrate")
     world.db.commit()
     world.run("plan")
     world.approve(created["id"])
@@ -638,12 +657,13 @@ def test_promotion_brings_the_same_image_to_another_environment(world: World) ->
     )
     assert promoted["kind"] == "promotion"
     assert promoted["promoted_from_id"] == source["id"]
-    assert promoted["image_uri"] == source["image_uri"]
+    assert image(promoted) == image(source)
     assert promoted["environment"]["name"] == "prod"
     assert promoted["status"] == "QUEUED"  # with its own plan and its own approval
     world.run("plan")
     stack = FakeWorkspace.made[-1].variables
-    assert (stack["min_tasks"], stack["database"]["multi_az"]) == (2, True)
+    [service] = stack["services"].values()
+    assert (service["min_tasks"], stack["database"]["multi_az"]) == (2, True)
     assert stack["name_prefix"] != FakeWorkspace.made[0].variables["name_prefix"]
 
 
@@ -651,7 +671,7 @@ def test_an_image_of_the_customer_is_promoted_as_it_is(world: World) -> None:
     source = world.release(source={"type": "image", "image_uri": IMAGE})
     target = production(world)
     path = f"/deployments/{source['id']}/promote"
-    assert world.post(path, {"environment_id": target}, status=201)["image_uri"] == IMAGE
+    assert image(world.post(path, {"environment_id": target}, status=201)) == IMAGE
 
 
 def test_only_a_success_is_promoted_and_only_elsewhere(world: World) -> None:
@@ -688,12 +708,12 @@ def test_rollback_restores_image_and_variables_on_todays_size(world: World) -> N
     assert back["kind"] == "rollback"
     assert back["rollback_target_id"] == first["id"]
     assert back["rolled_back_from_id"] == second["id"]
-    assert back["image_uri"] == IMAGE
-    assert back["release_command"] is None  # migrations are not run backwards
+    assert image(back) == IMAGE
+    assert back["services"][0]["release_command"] is None  # migrations are not run backwards
     world.run("plan")
     stack = FakeWorkspace.made[-1].variables
     assert stack["environment"] == {"FLAG": "old"}
-    assert stack["memory"] == 1024
+    assert [s["memory"] for s in stack["services"].values()] == [1024]
     world.approve(back["id"])
     world.run("apply")
     world.run("verify")
@@ -853,3 +873,102 @@ def test_another_account_builds_the_same_recipe_again(world: World) -> None:
         f"/deployments/{source['id']}/promote", {"environment_id": str(environment.id)}, status=201
     )
     assert promoted["status"] == "SOURCE_QUEUED"
+
+
+# ───────────────────────── cancelling what runs ─────────────────────────
+def test_a_running_build_stops_when_somebody_cancels(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created = world.deploy()
+    world.run("source")
+    path = f"/deployments/{created['id']}"
+    from app.deploy import build
+
+    def cancel_meanwhile(_: float) -> None:
+        answer = world.post(f"{path}/cancel")
+        assert (answer["status"], answer["cancel_requested"]) == ("BUILDING", True)
+
+    world.aws.build_status = "IN_PROGRESS"
+    monkeypatch.setattr(build.time, "sleep", cancel_meanwhile)
+    assert world.run("plan") == "CANCELLED"
+    assert len(world.aws.called("codebuild:StopBuild")) == 1
+    assert world.get(path)["error_code"] == "CANCELLED"
+    assert FakeWorkspace.made == []
+
+
+def test_a_deployment_that_changes_aws_is_not_cancelled(world: World) -> None:
+    created = world.deploy()
+    world.run("source")
+    world.run("plan")
+    world.approve(created["id"])
+    deployment = world.db.get(Deployment, uuid.UUID(created["id"]))
+    assert deployment is not None
+    deployment.status = "APPLYING"
+    world.db.commit()
+    assert (
+        "Too late"
+        in world.post(f"/deployments/{created['id']}/cancel", status=409)["error"]["message"]
+    )
+
+
+# ───────────────────────── limits of the account ─────────────────────────
+def test_an_account_without_room_for_a_network_is_told_before_anything_starts(
+    world: World,
+) -> None:
+    world.aws.networks = 5
+    created = world.deploy()
+    world.run("source")
+    assert world.run("plan") == "BLOCKED"
+    results = world.get(f"/deployments/{created['id']}")["policy_results"]
+    [failed] = [r for r in results if not r["passed"]]
+    assert "already has 5 networks in eu-west-1" in failed["message"]
+    world.aws.fail["servicequotas:GetServiceQuota"] = "AccessDenied"
+    world.aws.networks = 4  # and AWS does not say how many are allowed
+    world.deploy()
+    assert world.run("plan") == "AWAITING_APPROVAL"
+
+
+# ───────────────────────── submodules ─────────────────────────
+def test_the_build_gets_public_submodules(world: World) -> None:
+    [repo] = world.github.repos.values()
+    theirs = world.github.add_repo("other", "ui")
+    commit = theirs.add_commit("main", "init", {"button.js": "ok"})
+    hidden = world.github.add_repo("other", "secret", private=True)
+    private = hidden.add_commit("main", "init", {"key.txt": "x"})
+    sha = repo.commits["main"][0]["sha"]
+    repo.files[sha][".gitmodules"] = (
+        '[submodule "ui"]\n\tpath = web/ui\n\turl = https://github.com/other/ui.git\n'
+        '[submodule "s"]\n\tpath = secret\n\turl = ../../other/secret\n'
+        '[submodule "x"]\n\tpath = x\n\turl = https://git.acme.dev/x.git\n'
+        '[submodule "gone"]\n\tpath = gone\n\turl = ../gone\n'
+    )
+    repo.submodules = {"web/ui": commit, "secret": private, "x": "0" * 40}
+    created = world.deploy()
+    assert world.run("source") == "QUEUED"
+    [archive] = world.uploads.values()
+    with tarfile.open(fileobj=io.BytesIO(archive)) as packed:
+        names = packed.getnames()
+    assert "web/ui/button.js" in names
+    assert not any("key.txt" in name for name in names)
+    output = steps(world.get(f"/deployments/{created['id']}"))["SOURCE"]["output_data"]
+    assert output["submodules"] == ["web/ui"]
+    assert set(output["missing_submodules"]) == {"secret", "x"}
+    assert "not a public repository" in output["missing_submodules"]["secret"]
+
+
+# ───────────────────────── a design with another commit ─────────────────────────
+def test_a_design_is_deployed_only_with_a_commit_that_fits(world: World) -> None:
+    [repo] = world.github.repos.values()
+    repo.files[repo.add_commit("main", "all new")] = {
+        "go.mod": "module shop\ngo 1.23\n",
+        "cmd/main.go": 'package main\nimport "net/http"\n'
+        'func main() { http.ListenAndServe(":8080", nil) }\n',
+        "docker-compose.yml": "services:\n  billing: {build: ., ports: ['8080:8080']}\n",
+        "Dockerfile": "FROM golang:1.23\nEXPOSE 8080\n",
+    }
+    found = world.db.scalar(select(Repository))
+    assert found is not None
+    started = world.post(f"/repositories/{found.id}/analyses", {"branch": "main"}, status=202)
+    run_queued_job_inline(world.db, world.github, uuid.UUID(started["id"]))
+    refused = world.deploy(400, analysis_id=started["id"])
+    assert "which the design runs" in refused["error"]["message"]

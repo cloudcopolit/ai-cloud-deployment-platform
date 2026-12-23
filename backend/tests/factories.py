@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from cloudpilot_ai.contracts import ArchitecturePlan
 from sqlalchemy.orm import Session
 
 from app.core.security import create_access_token
@@ -177,3 +178,42 @@ def run_queued_job_inline(db: Session, fake: FakeGitHub, analysis_id) -> str | N
         )
     finally:
         settings.worker_heartbeat_interval_s = old
+
+
+def plan_with(
+    *components: tuple[str, str, dict[str, Any]], serves: str | None = None
+) -> ArchitecturePlan:
+    """A deployable design made of (id, type, config). Each part serves the service of its name."""
+    return ArchitecturePlan.model_validate(
+        {
+            "source_analysis_id": uuid.UUID(int=1),
+            "archetype": "web-app",
+            "automated": True,
+            "region": "eu-west-1",
+            "components": [
+                {
+                    "id": id_,
+                    "type": type_,
+                    "serves_service": serves or id_,
+                    "config": config,
+                    "rationale": "A test needs it.",
+                }
+                for id_, type_, config in components
+            ],
+            "security": {
+                "network_isolation": "x",
+                "encryption_at_rest": True,
+                "encryption_in_transit": True,
+                "secrets_strategy": "x",
+                "least_privilege_notes": "x",
+                "public_endpoints": [],
+            },
+            "cost": {
+                "monthly_total": 0,
+                "lines": [],
+                "pricing_as_of": "2026-01-01",
+                "confidence": 1,
+            },
+        },
+        strict=False,
+    )

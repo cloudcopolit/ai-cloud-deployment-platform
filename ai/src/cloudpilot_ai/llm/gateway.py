@@ -22,6 +22,7 @@ from cloudpilot_ai.contracts import ErrorCode, Stage, Usage
 from cloudpilot_ai.errors import AgentError
 from cloudpilot_ai.llm.providers import (
     AnthropicProvider,
+    Completion,
     GeminiProvider,
     Provider,
     ProviderError,
@@ -69,6 +70,20 @@ class GatewayConfig:
         return ordered or list(DEFAULT_PROVIDER_PRIORITY)
 
 
+@dataclass(frozen=True)
+class CallRecord:
+    """One call to one provider, for accounting. No prompt and no answer."""
+
+    task: str
+    provider: str
+    model: str | None  # None: the provider did not even list its models
+    outcome: str  # ok, or the kind of error
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float | None = None  # None: no price is configured
+    latency_ms: int = 0
+
+
 @dataclass
 class ProviderStatus:
     """One row of the provider table. Safe to show: no keys, no prompts."""
@@ -90,8 +105,10 @@ class MultiProviderGateway:
         *,
         factories: Mapping[str, Callable[[str], Provider]] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        on_call: Callable[[CallRecord], None] | None = None,
     ) -> None:
         self._config = config
+        self._on_call = on_call
         self._factories = factories or FACTORIES
         self._clock = clock
         self._providers: dict[str, Provider] = {}
@@ -154,17 +171,34 @@ class MultiProviderGateway:
                     tokens=u.input_tokens + u.output_tokens,
                 )
 
+    def _cost(self, provider: str, input_tokens: int, output_tokens: int) -> float | None:
+        price = self._config.prices.get(provider)
+        if price is None:
+            return None
+        return input_tokens / 1e6 * price[0] + output_tokens / 1e6 * price[1]
+
+    def _tell(
+        self,
+        task: str,
+        provider: str,
+        model: str | None,
+        outcome: str,
+        completion: Completion | None = None,
+    ) -> None:
+        if self._on_call is None:
+            return
+        tokens = (completion.input_tokens, completion.output_tokens) if completion else (0, 0)
+        cost = self._cost(provider, *tokens) if completion else None
+        latency = completion.latency_ms if completion else 0
+        self._on_call(CallRecord(task, provider, model, outcome, *tokens, cost, latency))
+
     def _record(
         self, provider: str, model: str, input_tokens: int, output_tokens: int, latency_ms: int
     ) -> None:
+        added = self._cost(provider, input_tokens, output_tokens)
         with self._lock:
             u = self._usage
-            cost = u.cost_usd
-            price = self._config.prices.get(provider)
-            if price is not None:
-                cost = (
-                    (cost or 0.0) + input_tokens / 1e6 * price[0] + output_tokens / 1e6 * price[1]
-                )
+            cost = u.cost_usd if added is None else (u.cost_usd or 0.0) + added
             self._usage = Usage(
                 provider=provider,
                 model=model,
@@ -205,6 +239,7 @@ class MultiProviderGateway:
                 model = self._model(name)
             except ProviderError as exc:
                 record_failure(name, exc)
+                self._tell(task, name, None, exc.kind)
                 continue
 
             prompt = user_text
@@ -218,6 +253,7 @@ class MultiProviderGateway:
                     )
                 except ProviderError as exc:
                     record_failure(name, exc)
+                    self._tell(task, name, model, exc.kind)
 
                     if exc.kind == "invalid_output" and attempt == 1:
                         prompt = user_text + REPAIR_NOTE
@@ -247,6 +283,7 @@ class MultiProviderGateway:
 
                 except ProviderError as exc:
                     failures.append(f"{name}:invalid_output")
+                    self._tell(task, name, model, "invalid_output", completion)
 
                     if attempt == 1:
                         prompt = user_text + REPAIR_NOTE + f" Validation hint: {str(exc)[:180]}"
@@ -263,6 +300,7 @@ class MultiProviderGateway:
 
                 except ValidationError as exc:
                     failures.append(f"{name}:schema_validation")
+                    self._tell(task, name, model, "invalid_output", completion)
                     error_summary = "; ".join(
                         f"location={'.'.join(str(part) for part in error['loc'])}, "
                         f"type={error['type']}"
@@ -283,6 +321,7 @@ class MultiProviderGateway:
                         raise last_invalid_error from None
                     break
 
+                self._tell(task, name, model, "ok", completion)
                 with self._lock:
                     self.last_provider = name
                 return LLMResponse(data=data, usage=self.usage())

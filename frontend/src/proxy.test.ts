@@ -15,7 +15,7 @@ function redirectTarget(res: Response) {
 }
 
 describe('proxy route protection', () => {
-  it.each(['/dashboard', '/projects/42', '/settings', '/team'])(
+  it.each(['/dashboard', '/projects/42', '/servers', '/account', '/team'])(
     'redirects anonymous visitors from %s to /login with a callback',
     (path) => {
       const res = proxy(request(path))

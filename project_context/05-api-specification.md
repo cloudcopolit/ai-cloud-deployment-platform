@@ -46,13 +46,20 @@
 
 The complete list with bodies is generated from the code: [generated/api-endpoints.md](generated/api-endpoints.md). This section keeps only what a list cannot say.
 
-**Roles.** MEMBER reads, analyses and designs. ADMIN and OWNER connect repositories and AWS accounts, create environments, change variables and domains, and create, approve, apply, promote, roll back and destroy deployments. Another team's object is a 404; a missing role is a 403.
+**Access.** What each role may do is the table in [`03` §4](03-backend-architecture.md). Teams, projects, environments and deployments carry `permissions`: what the caller may do there. Another team's object is a 404; a missing permission is a 403.
 
 | Topic | Rule |
 |---|---|
 | Analyses | `POST` returns 202 and `Location`; the same `Idempotency-Key` returns the same job. A `BLOCKED` analysis takes answers, which start a new analysis of the same commit |
 | Environments | `PATCH` sends only what changes; the result is validated as a whole. `GET /projects/{id}/environment-sizes` and `POST /environments/{id}/estimate` give prices before anything is saved. An environment with infrastructure cannot be archived: destroy it first |
 | Variables | `PUT` sends changes; `null` removes one. A secret's value goes to the customer's Secrets Manager and is never returned. Saving changes nothing that runs until the next deployment |
+| Members | `POST /teams/{id}/invitations` answers with a link that is shown once and works for one person. `POST /teams/{id}/exceptions` gives one person another role in a project or an environment. A team keeps at least one owner |
+| API tokens | `Authorization: Bearer cpt_…`. Scopes: `read`, `deploy`, `variables`, `approve`. A token cannot manage members, tokens, connections or environments |
+| Guide and search | `GET /guide`, `GET /guide/{page}` for everybody; `GET /knowledge/search?q=` for people who are signed in |
+| Reasons of a design | `GET /architectures/{id}/versions/{n}/reasons`: requirements with their origin, options with scores, what was left out |
+| Servers | `POST /teams/{id}/servers` answers with the install command, shown once. `/agent/v1/*` is for the agent: signed requests, no user. An environment has `aws_account_id` or `server_id`, never both |
+| Operations console | `/ops/v1/*` of another process (`app.ops.main`), for staff only; not part of this API |
+| Audit log | `GET /teams/{id}/audit` is read in pages with `before`; `/export` answers with CSV or JSON lines; `/verification` recomputes the chain of hashes |
 | Domains | `POST` returns the DNS records to create; repeat `GET` until the certificate is issued; the next deployment starts using it |
 | Create a deployment | `{environment_id, architecture_version_id, source}` where `source` is `{kind: "repository", …}` or an image pinned by digest. Everything that would stop it is reported at once in `details.findings`. One deployment in progress per environment (409) |
 | Approve | The body repeats the `plan_hash` that was shown; another plan is a 409. An approval lasts 24 hours and is used once |

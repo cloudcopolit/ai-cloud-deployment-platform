@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.core import audit
 from app.core.config import settings
 from app.core.errors import NotFound
-from app.core.permissions import check_team_role
+from app.core.permissions import Permission, require
 from app.core.ratelimit import limit_team
 from app.deploy import aws, network
 from app.deploy.onboarding import (
@@ -46,7 +46,7 @@ def connect_aws_account(
     data: AWSAccountConnectRequest,
     request: Request | None = None,
 ) -> AWSAccountRead:
-    check_team_role(db, user, team_id, "ADMIN")
+    require(db, user, team_id, "connections")
     account = AWSAccount(
         id=uuid.uuid4(),
         team_id=team_id,
@@ -79,7 +79,7 @@ def connect_aws_account(
 
 
 def list_team_aws_accounts(db: Session, team_id: uuid.UUID, user: User) -> list[AWSAccountRead]:
-    check_team_role(db, user, team_id, "MEMBER")
+    require(db, user, team_id)
     rows = db.scalars(
         select(AWSAccount)
         .where(AWSAccount.team_id == team_id)
@@ -89,12 +89,12 @@ def list_team_aws_accounts(db: Session, team_id: uuid.UUID, user: User) -> list[
 
 
 def _account_for(
-    db: Session, account_id: uuid.UUID, user: User, role: str = "MEMBER"
+    db: Session, account_id: uuid.UUID, user: User, permission: Permission = "view"
 ) -> AWSAccount:
     account = db.get(AWSAccount, account_id)
     if account is None:
         raise NotFound("AWS account not found.")
-    check_team_role(db, user, account.team_id, role)  # type: ignore[arg-type]
+    require(db, user, account.team_id, permission)
     return account
 
 
@@ -113,7 +113,7 @@ def _platform_principal() -> str:
 
 
 def onboarding(db: Session, account_id: uuid.UUID, user: User) -> OnboardingRead:
-    account = _account_for(db, account_id, user, "ADMIN")
+    account = _account_for(db, account_id, user, "connections")
     require_deploy()
     names = _names(account)
     principal = _platform_principal()
@@ -147,7 +147,7 @@ def onboarding(db: Session, account_id: uuid.UUID, user: User) -> OnboardingRead
 def verify_aws_account(
     db: Session, account_id: uuid.UUID, user: User, request: Request | None = None
 ) -> AWSAccountRead:
-    account = _account_for(db, account_id, user, "ADMIN")
+    account = _account_for(db, account_id, user, "connections")
     require_deploy()
     limit_team(db, account.team_id, "aws_verify")
     session_name = f"cp-verify-{account.id.hex[:8]}-{int(time.time())}"

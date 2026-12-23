@@ -12,15 +12,18 @@ import threading
 import time
 import uuid
 
+from app.core import metrics
 from app.core.config import settings
+from app.core.errors import CloudPilotError
 from app.core.logging import configure_logging
 from app.db.session import SessionLocal
 from app.deploy import jobs as deploy_jobs
 from app.deploy.runner import keep_alive
 from app.integrations.github_app import GitHubClient, get_github_client
-from app.jobs import deployments
+from app.jobs import delivery, deployments, housekeeping, watch
 from app.jobs.queue import claim_next, sweep
 from app.jobs.runner import execute
+from app.knowledge.store import embed_missing
 
 logger = logging.getLogger("cloudpilot.worker")
 SWEEP_EVERY_S = 15
@@ -47,11 +50,31 @@ def _run_deployment_step(me: str, github: GitHubClient) -> bool:
     return True
 
 
+def _advance_deliveries(github: GitHubClient) -> bool:
+    """A short look at one delivery. A mistake in one must not stop the others."""
+    try:
+        with SessionLocal() as db:
+            return delivery.advance(db, github)
+    except Exception:
+        logger.exception("delivery_crashed")
+        return True  # it comes back when its lease ends
+
+
+def _embed_knowledge() -> None:
+    """Passages of a new version of the guide get their vectors, some at a time."""
+    try:
+        with SessionLocal() as db:
+            if done := embed_missing(db):
+                logger.info("knowledge_embedded", extra={"context": {"passages": done}})
+    except CloudPilotError as exc:  # the next look tries again; search by words goes on
+        logger.warning("knowledge_not_embedded", extra={"context": {"reason": exc.message}})
+
+
 def run(stop: threading.Event, *, once: bool = False) -> int:
     """Main loop. With once=True, processes at most one job (used by tests). Returns jobs run."""
     me = worker_id()
     github = get_github_client()
-    last_sweep = 0.0
+    last_sweep = last_tidied = float("-inf")
     processed = 0
     logger.info("worker_started", extra={"context": {"worker_id": me}})
     while not stop.is_set():
@@ -60,8 +83,22 @@ def run(stop: threading.Event, *, once: bool = False) -> int:
                 swept = sweep(db)
             if swept.requeued or swept.timed_out or swept.cancelled:
                 logger.info("sweep", extra={"context": swept.__dict__})
+            with SessionLocal() as db:
+                delivery.look_at_branches(db, github)
+            _embed_knowledge()
+            with SessionLocal() as db:
+                watch.tell(db)
             last_sweep = time.monotonic()
+        if time.monotonic() - last_tidied >= housekeeping.EVERY_S:
+            with SessionLocal() as db:
+                logger.info("tidied", extra={"context": housekeeping.tidy(db)})
+            last_tidied = time.monotonic()
         if _run_deployment_step(me, github):
+            processed += 1
+            if once:
+                break
+            continue
+        if _advance_deliveries(github):
             processed += 1
             if once:
                 break
@@ -91,6 +128,7 @@ def main() -> None:  # pragma: no cover - process entry point
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
+    metrics.say_alive("worker", stop)
     run(stop)
 
 

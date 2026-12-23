@@ -1,0 +1,205 @@
+name: Platform
+
+# CloudPilot itself on AWS (ADR-060): build the images, plan, wait for a person, apply that exact
+# plan, prepare the database, watch the services.
+#
+#   build ──► plan (environment platform-plan) ──► approval ──► apply (environment platform-production)
+#
+# Started by hand, and only while the repository variable PLATFORM_ENABLED is "true". The identities
+# in AWS come from infrastructure/platform/bootstrap; no key of AWS is stored in GitHub. This
+# repository is public, so the log shows only which resources change; the whole plan waits in the
+# private bucket of the state.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.PLATFORM_REGION }}
+  REGISTRY: ${{ vars.PLATFORM_REGISTRY }}
+  BUCKET: ${{ vars.PLATFORM_STATE_BUCKET }}
+  STACK: infrastructure/platform
+  TF_IN_AUTOMATION: "1"
+
+jobs:
+  build:
+    name: Build ${{ matrix.image }}
+    if: vars.PLATFORM_ENABLED == 'true' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: platform-plan
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        include:
+          - { image: api, context: ., file: backend/Dockerfile, target: runtime }
+          - { image: runner, context: ., file: backend/Dockerfile, target: deploy-runner }
+          - { image: frontend, context: frontend, file: frontend/Dockerfile, target: runtime }
+          - { image: ops, context: frontend, file: frontend/Dockerfile, target: ops }
+          - { image: proxy, context: docker/egress-proxy, file: docker/egress-proxy/Dockerfile, target: "" }
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.PLATFORM_PLAN_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # a tag never moves: a commit that was built before is not built again
+      - name: Look for the image of this commit
+        id: there
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          if aws ecr describe-images --repository-name "cloudpilot-platform/$IMAGE" --image-ids "imageTag=$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign in to the registry
+        if: steps.there.outputs.built != 'true'
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+      - name: Set up Docker Buildx
+        if: steps.there.outputs.built != 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build and push
+        if: steps.there.outputs.built != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          build-args: |
+            NEXT_PUBLIC_API_URL=/api
+            NEXT_PUBLIC_SITE_URL=${{ vars.PLATFORM_SITE_URL }}
+          tags: ${{ env.REGISTRY }}/cloudpilot-platform/${{ matrix.image }}:${{ github.sha }}
+
+  plan:
+    name: Plan
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: platform-plan
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      sha256: ${{ steps.plan.outputs.sha256 }}
+      changes: ${{ steps.plan.outputs.changes }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up OpenTofu
+        run: sh scripts/ci/install-tofu.sh
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.PLATFORM_PLAN_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Plan
+        id: plan
+        env:
+          # JSON with the variables of the stack that are not decided here: staff_addresses,
+          # staff_github_org, alarm_email, monthly_budget_usd, domain, settings, ...
+          CHOICES: ${{ secrets.PLATFORM_VARIABLES }}
+          BOUNDARY: ${{ vars.PLATFORM_BOUNDARY }}
+          APP_SECRET: ${{ vars.PLATFORM_APP_SECRET }}
+        run: |
+          umask 077
+          images='{}'
+          for image in api runner frontend ops proxy; do
+            digest=$(aws ecr describe-images --repository-name "cloudpilot-platform/$image" --image-ids "imageTag=$GITHUB_SHA" \
+              --query 'imageDetails[0].imageDigest' --output text)
+            images=$(jq -c --arg n "$image" --arg v "$REGISTRY/cloudpilot-platform/$image@$digest" '. + {($n): $v}' <<< "$images")
+          done
+          jq -n --argjson choices "$CHOICES" --argjson images "$images" --arg region "$AWS_REGION" --arg boundary "$BOUNDARY" \
+            --arg secret "$APP_SECRET" \
+            '$choices + {images: $images, region: $region, permissions_boundary_arn: $boundary, app_secret_arn: $secret}' > "$STACK/release.auto.tfvars.json"
+
+          sh "$STACK/init.sh"
+          tofu -chdir="$STACK" plan -input=false -lock-timeout=120s -out=release.tfplan -no-color > "$RUNNER_TEMP/plan.txt" \
+            || { echo "::error::The plan failed. Run it by hand to read why: the text may hold private values."; exit 1; }
+          tofu -chdir="$STACK" show -json release.tfplan > "$RUNNER_TEMP/plan.json"
+
+          {
+            echo "### What changes"
+            echo
+            jq -r '[.resource_changes[] | select(.change.actions != ["no-op"] and .change.actions != ["read"])
+                    | "- `\(.change.actions | join(" then "))` \(.address)"] | if length == 0 then "Nothing." else .[] end' "$RUNNER_TEMP/plan.json"
+            echo
+            echo "The whole plan: \`s3://$BUCKET/plans/$GITHUB_RUN_ID/plan.txt\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          sha256=$(sha256sum "$STACK/release.tfplan" | cut -d' ' -f1)
+          aws s3 cp --only-show-errors "$STACK/release.tfplan" "s3://$BUCKET/plans/$GITHUB_RUN_ID/release.tfplan"
+          aws s3 cp --only-show-errors "$RUNNER_TEMP/plan.txt" "s3://$BUCKET/plans/$GITHUB_RUN_ID/plan.txt"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+  apply:
+    name: Apply the approved plan
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # its reviewers are the approval
+    environment: platform-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up OpenTofu
+        run: sh scripts/ci/install-tofu.sh
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.PLATFORM_APPLY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-duration-seconds: 3600
+
+      - name: Apply exactly that plan
+        env:
+          SHA256: ${{ needs.plan.outputs.sha256 }}
+        run: |
+          umask 077
+          aws s3 cp --only-show-errors "s3://$BUCKET/plans/$GITHUB_RUN_ID/release.tfplan" "$STACK/release.tfplan"
+          echo "$SHA256  $STACK/release.tfplan" | sha256sum --check --quiet
+          sh "$STACK/init.sh"
+          tofu -chdir="$STACK" apply -input=false -lock-timeout=120s -no-color release.tfplan > "$RUNNER_TEMP/apply.txt" 2>&1 \
+            || { grep -E '^(Error|│ Error)' "$RUNNER_TEMP/apply.txt" || true; echo "::error::The apply failed; what was made stays in the state."; exit 1; }
+          tofu -chdir="$STACK" output -json release > "$RUNNER_TEMP/release.json"
+          tofu -chdir="$STACK" output -raw url > "$RUNNER_TEMP/url"
+
+      - name: Prepare the database and wait for the new version
+        run: sh "$STACK/release.sh" "$RUNNER_TEMP/release.json"
+
+      - name: Open it like a visitor
+        run: |
+          url=$(cat "$RUNNER_TEMP/url")
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors -o /dev/null "$url/"
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "$url/api/health/db"

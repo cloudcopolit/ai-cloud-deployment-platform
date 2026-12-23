@@ -5,16 +5,25 @@ Credentials are never logged, stored or returned by the API."""
 from __future__ import annotations
 
 import json
+import logging
+import threading
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import boto3
 from botocore.config import Config
+from botocore.credentials import RefreshableCredentials
 from botocore.exceptions import BotoCoreError, ClientError
+from botocore.session import get_session
 
 from app.core.config import settings
 from app.deploy import onboarding
+
+logger = logging.getLogger("cloudpilot.deploy")
 
 # ignore_configured_endpoint_urls: the containers' AWS_ENDPOINT_URL points at LocalStack and
 # boto3 would otherwise send CloudPilot's real identity there (ADR-028)
@@ -24,6 +33,9 @@ _BOTO = Config(
     read_timeout=60,
     ignore_configured_endpoint_urls=True,
 )
+
+
+RENEW_BEFORE = timedelta(minutes=15)  # what is left when new credentials are taken
 
 
 class DeployUnavailable(RuntimeError):
@@ -38,25 +50,53 @@ class TempCredentials:
     expiration: datetime
     session_name: str
 
-    def env(self) -> dict[str, str]:
-        """For the OpenTofu process only."""
-        return {
-            "AWS_ACCESS_KEY_ID": self.access_key_id,
-            "AWS_SECRET_ACCESS_KEY": self.secret_access_key,
-            "AWS_SESSION_TOKEN": self.session_token,
-        }
-
     def __repr__(self) -> str:  # never print the secret parts
         return f"TempCredentials(session_name={self.session_name!r}, expiration={self.expiration})"
 
 
-def deploy_enabled() -> bool:
+def _has_keys() -> bool:
     return bool(settings.cloudpilot_aws_access_key_id and settings.cloudpilot_aws_secret_access_key)
+
+
+def deploy_enabled() -> bool:
+    return _has_keys() or bool(settings.cloudpilot_aws_role_arn)
+
+
+def _credentials(answer: Mapping[str, Any], session_name: str) -> TempCredentials:
+    creds = answer["Credentials"]
+    return TempCredentials(
+        access_key_id=creds["AccessKeyId"],
+        secret_access_key=creds["SecretAccessKey"],
+        session_token=creds["SessionToken"],
+        expiration=creds["Expiration"],
+        session_name=session_name,
+    )
+
+
+_own_role: TempCredentials | None = None
+_own_role_lock = threading.Lock()
+
+
+def _role_session(role_arn: str) -> boto3.session.Session:
+    """The role customers trust, taken with the identity AWS gives this process. Kept until
+    shortly before it ends."""
+    global _own_role
+    with _own_role_lock:
+        if _own_role is None or _own_role.expiration - datetime.now(UTC) < RENEW_BEFORE:
+            mine = boto3.session.Session(region_name=settings.cloudpilot_aws_region)
+            answer = client(mine, "sts").assume_role(
+                RoleArn=role_arn, RoleSessionName="cloudpilot", DurationSeconds=3600
+            )
+            _own_role = _credentials(answer, "cloudpilot")
+        taken = _own_role
+    return session_for(taken, settings.cloudpilot_aws_region)
 
 
 def platform_session() -> boto3.session.Session:
     if not deploy_enabled():
         raise DeployUnavailable("CloudPilot's AWS identity (CLOUDPILOT_AWS_*) is not configured.")
+    if not _has_keys():
+        return _role_session(str(settings.cloudpilot_aws_role_arn))
     return boto3.session.Session(
         aws_access_key_id=settings.cloudpilot_aws_access_key_id,
         aws_secret_access_key=settings.cloudpilot_aws_secret_access_key,
@@ -90,6 +130,8 @@ def upload_url(session: boto3.session.Session, bucket: str, key: str, expires_s:
 
 def platform_principal_arn() -> str:
     """The ARN customers trust in the onboarding template."""
+    if not _has_keys() and settings.cloudpilot_aws_role_arn:
+        return settings.cloudpilot_aws_role_arn
     identity = client(platform_session(), "sts").get_caller_identity()
     return str(identity["Arn"])
 
@@ -112,23 +154,98 @@ def assume(
         kwargs["ExternalId"] = external_id
     if policy is not None:
         kwargs["Policy"] = json.dumps(policy, separators=(",", ":"))
-    creds = client(platform_session(), "sts").assume_role(**kwargs)["Credentials"]
-    return TempCredentials(
-        access_key_id=creds["AccessKeyId"],
-        secret_access_key=creds["SecretAccessKey"],
-        session_token=creds["SessionToken"],
-        expiration=creds["Expiration"],
-        session_name=session_name[:64],
-    )
+    answer = client(platform_session(), "sts").assume_role(**kwargs)
+    return _credentials(answer, session_name[:64])
 
 
-def session_for(creds: TempCredentials, region: str) -> boto3.session.Session:
+class JobAccess:
+    """The customer's role for one job, renewed for as long as the job takes. When CloudPilot
+    itself works with a role, AWS ends the next role's session after an hour, and a first apply
+    that creates a database and a distribution can take longer."""
+
+    def __init__(self, take: Callable[[], TempCredentials]) -> None:
+        self._take, self._lock = take, threading.Lock()
+        self._taken = take()
+
+    @property
+    def session_name(self) -> str:
+        return self._taken.session_name
+
+    def current(self) -> TempCredentials:
+        with self._lock:
+            if self._taken.expiration - datetime.now(UTC) < RENEW_BEFORE:
+                self._taken = self._take()
+            return self._taken
+
+    @contextmanager
+    def kept_in(self, path: Path, *, every_s: float = 60) -> Iterator[None]:
+        """A file that always holds valid credentials, for another program to read. That program
+        never learns how they are renewed."""
+        done = threading.Event()
+
+        def write() -> None:
+            creds = self.current()
+            fresh = path.with_suffix(".new")
+            fresh.touch(mode=0o600)
+            fresh.write_text(json.dumps(_for_another_program(creds)), encoding="utf-8")
+            fresh.replace(path)
+
+        def keep() -> None:
+            while not done.wait(every_s):
+                try:
+                    write()
+                except (BotoCoreError, ClientError) as exc:  # tried again long before they end
+                    logger.warning("the session of a job was not renewed: %s", type(exc).__name__)
+
+        write()
+        thread = threading.Thread(target=keep, daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            done.set()
+            thread.join(timeout=30)
+            path.unlink(missing_ok=True)
+
+
+def _for_another_program(creds: TempCredentials) -> dict[str, Any]:
+    """What AWS's libraries expect from a ``credential_process``. They ask again at the time
+    given here, which is well before the end."""
+    return {
+        "Version": 1,
+        "AccessKeyId": creds.access_key_id,
+        "SecretAccessKey": creds.secret_access_key,
+        "SessionToken": creds.session_token,
+        "Expiration": (creds.expiration - RENEW_BEFORE / 2).isoformat(),
+    }
+
+
+def session_for(creds: TempCredentials | JobAccess, region: str) -> boto3.session.Session:
+    if isinstance(creds, JobAccess):
+        return _renewed_session(creds, region)
     return boto3.session.Session(
         aws_access_key_id=creds.access_key_id,
         aws_secret_access_key=creds.secret_access_key,
         aws_session_token=creds.session_token,
         region_name=region,
     )
+
+
+def _renewed_session(access: JobAccess, region: str) -> boto3.session.Session:
+    def ask() -> dict[str, str]:
+        creds = access.current()
+        return {
+            "access_key": creds.access_key_id,
+            "secret_key": creds.secret_access_key,
+            "token": creds.session_token,
+            "expiry_time": creds.expiration.isoformat(),
+        }
+
+    core = get_session()
+    core._credentials = RefreshableCredentials.create_from_metadata(  # the only place to put them
+        metadata=ask(), refresh_using=ask, method="cloudpilot"
+    )
+    return boto3.session.Session(botocore_session=core, region_name=region)
 
 
 def narrow(actions: list[str], resources: list[str]) -> dict[str, Any]:

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PROTECTED = ['/dashboard', '/projects', '/agents', '/aws', '/settings', '/team']
+const PROTECTED = ['/dashboard', '/projects', '/agents', '/aws', '/servers', '/account', '/team']
 const AUTH_ROUTES = ['/login']
 
 export function proxy(req: NextRequest) {

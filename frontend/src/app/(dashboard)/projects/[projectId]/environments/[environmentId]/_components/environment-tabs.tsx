@@ -3,7 +3,17 @@
 import { ErrorState } from '@/components/app/states'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ApiResult } from '@/lib/api/result'
-import type { AwsAccount, DeploymentSummary, Domain, Environment, Variables } from '@/lib/api/schemas'
+import type {
+  DeliveryOverview,
+  DeploymentSummary,
+  Domain,
+  Environment,
+  Estimate,
+  Variables
+} from '@/lib/api/schemas'
+import { may } from '@/lib/permissions'
+import type { Places } from '@/lib/places'
+import { DeliveryPanel } from './delivery-panel'
 import { DomainPanel } from './domain-panel'
 import { OverviewPanel } from './overview-panel'
 import { SettingsForm } from './settings-form'
@@ -12,6 +22,7 @@ import { VariablesPanel } from './variables-panel'
 
 const LABEL: Record<TabName, string> = {
   overview: 'Overview',
+  delivery: 'New code',
   variables: 'Variables and secrets',
   settings: 'Size and access',
   domain: 'Domain'
@@ -19,23 +30,24 @@ const LABEL: Record<TabName, string> = {
 
 export function EnvironmentTabs({
   environment,
+  estimate,
+  delivery,
   variables,
   domain,
   deployments,
-  accounts,
-  canAdmin,
-  isOwner,
+  places,
   initialTab
 }: {
   environment: Environment
+  estimate: Estimate | null
+  delivery: ApiResult<DeliveryOverview>
   variables: ApiResult<Variables>
   domain: ApiResult<Domain | null>
   deployments: DeploymentSummary[]
-  accounts: AwsAccount[]
-  canAdmin: boolean
-  isOwner: boolean
+  places: Places
   initialTab: TabName
 }) {
+  const canAdmin = may(environment, 'environments')
   // the address keeps the tab, so a link or a reload opens the same one
   function remember(tab: string) {
     window.history.replaceState(null, '', tab === 'overview' ? window.location.pathname : `?tab=${tab}`)
@@ -55,12 +67,25 @@ export function EnvironmentTabs({
           environment={environment}
           pendingVariables={variables.ok && variables.data.pending}
           deployments={deployments}
-          canAdmin={canAdmin}
         />
+      </TabsContent>
+      <TabsContent value="delivery">
+        {delivery.ok ? (
+          <DeliveryPanel
+            projectId={environment.project_id}
+            environmentId={environment.id}
+            environmentName={environment.name}
+            initial={delivery.data}
+            canAdmin={canAdmin}
+            canDeploy={may(environment, 'deploy')}
+          />
+        ) : (
+          <ErrorState failure={delivery} />
+        )}
       </TabsContent>
       <TabsContent value="variables">
         {variables.ok ? (
-          <VariablesPanel environmentId={environment.id} initial={variables.data} canAdmin={canAdmin} />
+          <VariablesPanel environmentId={environment.id} initial={variables.data} canAdmin={may(environment, 'variables')} />
         ) : (
           <ErrorState failure={variables} />
         )}
@@ -69,14 +94,20 @@ export function EnvironmentTabs({
         <SettingsForm
           key={environment.updated_at}
           environment={environment}
-          accounts={accounts}
+          estimate={estimate}
+          places={places}
           canAdmin={canAdmin}
-          isOwner={isOwner}
+          isOwner={may(environment, 'own')}
         />
       </TabsContent>
       <TabsContent value="domain">
         {domain.ok ? (
-          <DomainPanel environmentId={environment.id} initial={domain.data} canAdmin={canAdmin} />
+          <DomainPanel
+            environmentId={environment.id}
+            initial={domain.data}
+            onServer={environment.server_id !== null}
+            canAdmin={canAdmin}
+          />
         ) : (
           <ErrorState failure={domain} />
         )}

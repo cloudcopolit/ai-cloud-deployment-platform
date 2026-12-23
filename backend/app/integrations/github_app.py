@@ -20,10 +20,11 @@ import re
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import quote
 
 import httpx
 import jwt
@@ -78,7 +79,6 @@ class CommitInfo:
     sha: str
     message: str
     author_name: str | None
-    author_email: str | None
     committed_at: datetime
 
 
@@ -93,6 +93,15 @@ class TreeEntry:
 class Tree:
     entries: list[TreeEntry]
     truncated: bool
+    submodules: dict[str, str] = field(default_factory=dict)  # path -> commit
+
+
+@dataclass(frozen=True)
+class CheckInfo:
+    """One of the repository's own checks of a commit: an action, or a status of another tool."""
+
+    name: str
+    state: Literal["pending", "passed", "failed"]
 
 
 @dataclass(frozen=True)
@@ -236,6 +245,7 @@ class GitHubClient:
         *,
         headers: dict[str, str] | None = None,
         params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
     ) -> httpx.Response:
         url = path_or_url if path_or_url.startswith("http") else f"{self._api_url}{path_or_url}"
         merged = {"Accept": "application/vnd.github+json", **(headers or {})}
@@ -244,7 +254,7 @@ class GitHubClient:
         attempt = 0
         while attempt < 3:
             try:
-                response = self._http.request(method, url, headers=merged, params=params)
+                response = self._http.request(method, url, headers=merged, params=params, json=json)
             except httpx.TransportError as exc:  # network trouble: retry with back-off
                 last_error = exc
             else:
@@ -351,6 +361,15 @@ class GitHubClient:
         data, _, _ = self._get_json(owner, name, f"/repos/{owner}/{name}/commits/{ref}")
         return self._commit_info(data)
 
+    def on_branch(self, owner: str, name: str, branch: str, sha: str) -> bool:
+        """Whether the branch holds this commit. GitHub answers for commits of every fork as if
+        they were the repository's own, so a commit somebody names has to be looked for here."""
+        if mirror := self._route(owner):
+            return mirror.on_branch(owner, name, branch, sha)
+        pair = f"{quote(branch, safe='/')}...{sha}"
+        data, _, _ = self._get_json(owner, name, f"/repos/{owner}/{name}/compare/{pair}")
+        return data["status"] in {"identical", "behind"}
+
     @staticmethod
     def _commit_info(c: dict[str, Any]) -> CommitInfo:
         commit = c["commit"]
@@ -361,7 +380,6 @@ class GitHubClient:
             sha=c["sha"],
             message=(commit.get("message") or "")[:4000],
             author_name=(author.get("name") or None),
-            author_email=(author.get("email") or None),
             committed_at=_parse_time(when) if when else datetime.now(UTC),
         )
 
@@ -380,7 +398,8 @@ class GitHubClient:
             # 100644/100755 are regular files; 120000 = symlink, 160000 = submodule
             if e.get("type") == "blob" and e.get("mode") in {"100644", "100755"}
         ]
-        return Tree(entries=entries, truncated=bool(data.get("truncated")))
+        submodules = {e["path"]: e["sha"] for e in data.get("tree", []) if e["type"] == "commit"}
+        return Tree(entries, bool(data.get("truncated")), submodules)
 
     def read_file(self, owner: str, name: str, sha: str, path: str, max_bytes: int) -> bytes:
         if mirror := self._route(owner):
@@ -410,14 +429,23 @@ class GitHubClient:
         return b"".join(chunks)
 
     def download_archive(
-        self, owner: str, name: str, sha: str, destination: Path, max_bytes: int
+        self,
+        owner: str,
+        name: str,
+        sha: str,
+        destination: Path,
+        max_bytes: int,
+        *,
+        public_only: bool = False,
     ) -> int:
-        """Save the repository at one commit as a .tar.gz. Returns its size."""
+        """Save the repository at one commit as a .tar.gz. Returns its size. ``public_only`` asks
+        without any credential: for a repository that another repository names, because the App
+        may be installed on it by somebody else."""
         if mirror := self._route(owner):
             return mirror.download_archive(owner, name, sha, destination, max_bytes)
         if not _SHA.match(sha):
             raise BadRequest("A full 40-character commit SHA is required.")
-        _, auth = self._auth(owner, name)
+        auth = {} if public_only else self._auth(owner, name)[1]
         url = f"{self._api_url}/repos/{owner}/{name}/tarball/{sha}"
         # GitHub answers with a redirect to a short-lived address on codeload.github.com, which
         # must not receive our token: httpx drops it when the host changes
@@ -437,6 +465,98 @@ class GitHubClient:
                     )
                 out.write(chunk)
         return total
+
+    # ───────────────────────── checks and deployments ─────────────────────────
+    def checks(self, owner: str, name: str, sha: str) -> list[CheckInfo]:
+        """What the repository's own tools say about a commit: check runs (GitHub Actions and
+        apps) and commit statuses (older tools). One name, one answer."""
+        if mirror := self._route(owner):
+            return mirror.checks(owner, name, sha)
+        base = f"/repos/{owner}/{name}/commits/{sha}"
+        runs, _, _ = self._get_json(
+            owner, name, f"{base}/check-runs", {"per_page": 100, "filter": "latest"}
+        )
+        statuses, _, _ = self._get_json(owner, name, f"{base}/status", {"per_page": 100})
+        found = {
+            str(run["name"]): (
+                "pending"
+                if run.get("status") != "completed"
+                else "passed"
+                if run.get("conclusion") in {"success", "neutral", "skipped"}
+                else "failed"
+            )
+            for run in runs.get("check_runs", [])
+        } | {
+            str(status["context"]): {"pending": "pending", "success": "passed"}.get(
+                status.get("state"), "failed"
+            )
+            for status in statuses.get("statuses", [])
+        }
+        return [CheckInfo(name, found[name]) for name in sorted(found)]  # type: ignore[arg-type]
+
+    def _write(self, owner: str, name: str, path: str, body: dict[str, Any]) -> Any:
+        """Answer of a write to the repository, or None when CloudPilot may not do it. Only the
+        App writes: its owner gave it that right, a token for reading did not."""
+        installation = self._installation_token(owner, name)
+        if installation is None:
+            return None
+        response = self._send(
+            "POST",
+            f"/repos/{owner}/{name}{path}",
+            headers={"Authorization": f"Bearer {installation}"},
+            json=body,
+        )
+        return response.json() if response.status_code < 300 else None
+
+    def open_deployment(
+        self, owner: str, name: str, sha: str, *, environment: str, production: bool
+    ) -> str | None:
+        """Show a deployment on GitHub's page of the repository. Returns its id there."""
+        if mirror := self._route(owner):
+            return mirror.open_deployment(
+                owner, name, sha, environment=environment, production=production
+            )
+        made = self._write(
+            owner,
+            name,
+            "/deployments",
+            {
+                "ref": sha,
+                "environment": environment,
+                "description": "CloudPilot",
+                "auto_merge": False,
+                "required_contexts": [],  # CloudPilot looked at the checks itself
+                "production_environment": production,
+            },
+        )
+        return str(made["id"]) if made and "id" in made else None
+
+    def set_deployment_state(
+        self,
+        owner: str,
+        name: str,
+        deployment_id: str,
+        *,
+        state: str,
+        description: str,
+        log_url: str,
+        url: str | None,
+    ) -> bool:
+        if mirror := self._route(owner):
+            return mirror.set_deployment_state(
+                owner,
+                name,
+                deployment_id,
+                state=state,
+                description=description,
+                log_url=log_url,
+                url=url,
+            )
+        body = {"state": state, "description": description[:140], "log_url": log_url}
+        if url:
+            body["environment_url"] = url
+        made = self._write(owner, name, f"/deployments/{deployment_id}/statuses", body)
+        return made is not None
 
     # ───────────────────────── status ─────────────────────────
     def access_status(self) -> AccessStatus:
@@ -490,7 +610,8 @@ def get_github_client() -> GitHubClient:
                 raw_url=settings.github_raw_url,
                 token=settings.github_token,
                 app_id=settings.github_app_id,
-                app_private_key=_read_private_key(settings.github_app_private_key_path),
+                app_private_key=settings.github_app_private_key
+                or _read_private_key(settings.github_app_private_key_path),
                 mirror=mirror,
                 mirror_owner=settings.github_dev_mirror_owner if mirror else None,
             )

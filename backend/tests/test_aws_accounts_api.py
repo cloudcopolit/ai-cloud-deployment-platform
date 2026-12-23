@@ -131,7 +131,7 @@ def test_only_admins_connect_and_others_see_nothing(
 ) -> None:
     owner, member, stranger = (make_user(db_session) for _ in range(3))
     team = make_team(db_session, {owner: "OWNER"})
-    db_session.add(TeamMember(team_id=team.id, user_id=member.id, role="MEMBER"))
+    db_session.add(TeamMember(team_id=team.id, user_id=member.id, role="DEVELOPER"))
     account = make_account(db_session, team)
     base, one = f"/teams/{team.id}/aws-accounts", f"/aws-accounts/{account.id}"
     for user, expected in ((member, 403), (stranger, 404)):

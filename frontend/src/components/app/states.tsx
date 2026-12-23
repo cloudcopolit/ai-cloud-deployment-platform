@@ -13,7 +13,8 @@ const FAILURE_COPY: Record<ApiFailure['kind'], { title: string; Icon: typeof Inf
 
 /** Renders an API failure honestly: what happened and the safe message from the server. */
 export function ErrorState({ failure, action }: { failure: ApiFailure; action?: React.ReactNode }) {
-  const { title, Icon } = FAILURE_COPY[failure.kind]
+  const { title, Icon } =
+    failure.code === 'PLAN_LIMIT_REACHED' ? { title: 'Your plan is full', Icon: Info } : FAILURE_COPY[failure.kind]
   return (
     <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-5">
       <div className="flex items-start gap-3">

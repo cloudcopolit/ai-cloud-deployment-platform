@@ -77,8 +77,8 @@ export function ChangesPanel({ deployment }: { deployment: Deployment }) {
   if (!plan) return null
   return (
     <Panel
-      title="What changes in AWS"
-      description={`${plan.add} new, ${plan.change} changed, ${plan.destroy} removed. Planned by OpenTofu${plan.tofu_version ? ` ${plan.tofu_version}` : ''}.`}
+      title={deployment.server_name ? `What changes on ${deployment.server_name}` : 'What changes in AWS'}
+      description={`${plan.add} new, ${plan.change} changed, ${plan.destroy} removed.${plan.tofu_version ? ` Planned by OpenTofu ${plan.tofu_version}.` : ''}`}
     >
       {plan.resources.length ? (
         <div tabIndex={0} role="group" aria-label="Changed resources" className="max-h-96 overflow-auto rounded-xl border">

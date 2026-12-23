@@ -113,13 +113,12 @@ export function InteractiveArchitectureWorkspace({
 
   return (
     <div className="space-y-6">
-      <section className="grid gap-6 lg:grid-cols-2">
-        {/* Phase 3: Chat + Drag-and-Drop Canvas Palette */}
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
         <div className="space-y-4 rounded-2xl border p-4 sm:p-5">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-2 font-semibold">
               <MessageSquare className="size-4" aria-hidden />
-              Chat &amp; Drag-and-Drop Editor (Phase 3)
+              Change this design
             </h3>
             <Badge variant="outline">v{versionNumber}</Badge>
           </div>
@@ -241,7 +240,6 @@ export function InteractiveArchitectureWorkspace({
           ) : null}
         </div>
 
-        {/* Phase 4: CloudFormation / SAM YAML & Deploy Commands */}
         <div className="space-y-4 rounded-2xl border p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 font-semibold">

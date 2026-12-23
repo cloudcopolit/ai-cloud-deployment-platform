@@ -19,8 +19,7 @@ const SIZE: Record<EnvironmentSize, string> = {
 }
 
 /** The words carry the status; the color only repeats it (WCAG 1.4.1). */
-export function DeploymentBadge({ status, moving = false }: { status: string; moving?: boolean }) {
-  const { label, tone } = deploymentStatus(status)
+export function StatusBadge({ label, tone, moving = false }: { label: string; tone: Tone; moving?: boolean }) {
   return (
     <span
       className={cn(
@@ -32,6 +31,11 @@ export function DeploymentBadge({ status, moving = false }: { status: string; mo
       {label}
     </span>
   )
+}
+
+export function DeploymentBadge({ status, moving = false }: { status: string; moving?: boolean }) {
+  const { label, tone } = deploymentStatus(status)
+  return <StatusBadge label={label} tone={tone} moving={moving} />
 }
 
 export function EnvironmentBadge({ name, size }: { name: string; size: EnvironmentSize }) {

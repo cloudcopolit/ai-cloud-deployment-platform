@@ -52,6 +52,11 @@ os.environ.update(
         "GITHUB_REDIRECT_URI": "http://localhost:8000/auth/github/callback",
         # per-IP limits would throttle this fast suite; tests/test_rate_limits.py turns them on
         "RATE_LIMIT_ENABLED": "false",
+        # the operations console, a process of its own (app.ops)
+        "OPS_URL": "http://localhost:3200",
+        "OPS_GITHUB_ORG": "cloudpilot-staff",
+        "OPS_GITHUB_CLIENT_ID": "ops-client-id",
+        "OPS_GITHUB_CLIENT_SECRET": "ops-client-secret",
     }
 )
 

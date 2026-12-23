@@ -106,8 +106,8 @@ function VariableForm({
         <span>
           Secret
           <span className="block text-xs text-muted-foreground">
-            Goes straight to AWS Secrets Manager in your account. CloudPilot keeps only its name and can never show it
-            again.
+            Goes straight to AWS Secrets Manager in your account, or is sealed so that only your server can read it.
+            CloudPilot can never show it again.
           </span>
         </span>
       </label>
@@ -225,7 +225,7 @@ function VariableRow({
       <td className="px-3 py-2 font-mono text-xs break-all">
         {v.kind === 'secret' ? (
           <span className="inline-flex items-center gap-1.5 font-sans text-muted-foreground">
-            <KeyRound className="size-3.5" aria-hidden /> secret, in your AWS account
+            <KeyRound className="size-3.5" aria-hidden /> secret, only you have it
           </span>
         ) : (
           v.plain_value

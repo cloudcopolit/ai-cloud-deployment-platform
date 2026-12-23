@@ -1,5 +1,7 @@
 # Scaling design: knowledge/RAG, IaC generator and service coverage, agent tool protocol (Dec 22, 2026)
 
+> Section 1 is built in a first form (batch 2, 2026-12-23): [ADR-059](12-decisions-adr.md) says what, and counts where it differs. Knowledge per team and outside sources are not built.
+
 ## 0. What the code has today (read on `feat/fix-gaps`)
 
 | Area | Today | Limit at scale |

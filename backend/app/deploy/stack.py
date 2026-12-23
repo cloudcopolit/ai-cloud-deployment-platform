@@ -1,31 +1,30 @@
-"""What one environment gets: the variables of the web-app stack, from the analyzed service, the
+"""What one environment gets: the variables of the web-app stack, from the design, the
 environment's settings and its variables. Pure functions; nothing here calls AWS."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS
+from cloudpilot_ai.contracts import ArchitecturePlan, ComponentType
+from cloudpilot_ai.deployment.stack_inputs import containers, image_owner, part, parts
 
 from app.models import AWSAccount, Environment, EnvironmentDomain, EnvironmentVariable, Project
 from app.modules.environments.settings import EnvironmentSettings
 
-# Values that belong to a release; a rollback brings them back together with its image.
-RELEASE_VARIABLES = ("image", "container_port", "health_path", "environment", "app_secret")
+# Values that belong to a release; a rollback brings them back together with its images. Sizes,
+# access, the domain and the data stores are the environment's own and stay as they are today.
+RELEASE_VARIABLES = ("environment", "app_secret", "site")
+RELEASE_FIELDS = ("image", "port", "path", "strip_path", "health_path", "command")
 
 
-def component(plan: dict[str, Any], kind: str) -> dict[str, Any] | None:
-    found: list[dict[str, Any]] = [c for c in plan.get("components", []) if c.get("type") == kind]
-    return found[0] if len(found) == 1 else None
-
-
-def _database(plan: dict[str, Any], settings: EnvironmentSettings) -> dict[str, Any] | None:
-    planned = component(plan, "rds")
+def _database(plan: ArchitecturePlan, settings: EnvironmentSettings) -> dict[str, Any] | None:
+    planned = part(plan, ComponentType.RDS)
     if planned is None:
         return None
-    engine = str(planned["config"]["engine"])
-    version = str(planned["config"].get("engine_version") or ENGINE_VERSIONS[engine])
+    engine = str(planned.config["engine"])
+    version = str(planned.config.get("engine_version") or ENGINE_VERSIONS[engine])
     return {"engine": engine, "engine_version": version, **settings.database.model_dump()}
 
 
@@ -33,9 +32,23 @@ def plain_values(variables: Sequence[EnvironmentVariable]) -> dict[str, str]:
     return {v.name: v.plain_value or "" for v in variables if v.kind == "plain"}
 
 
+def _services(
+    plan: ArchitecturePlan, settings: EnvironmentSettings, images: Mapping[str, str]
+) -> dict[str, dict[str, Any]]:
+    owners = {c.id: image_owner(c) for c in parts(plan, ComponentType.ECS_SERVICE)}
+    return {
+        name: {
+            **inputs,
+            "image": images.get(owners[name]),
+            **settings.size_of(name, worker=inputs["path"] is None).model_dump(),
+        }
+        for name, inputs in containers(plan).items()
+    }
+
+
 def stack_variables(
     *,
-    plan: dict[str, Any],
+    plan: ArchitecturePlan,
     settings: EnvironmentSettings,
     environment: Environment,
     project: Project,
@@ -43,13 +56,14 @@ def stack_variables(
     variables: Sequence[EnvironmentVariable],
     domain: EnvironmentDomain | None,
     platform_cidrs: Sequence[str],
-    image: str | None,
+    images: Mapping[str, str],
+    site: Mapping[str, Any] | None,
 ) -> dict[str, Any]:
-    """Input of the stack. ``image`` is filled in after the build when it is not known yet."""
-    service = component(plan, "ecs_service")
-    assert service is not None  # noqa: S101 - the preflight checked it
+    """Input of the stack. ``images`` and ``site`` are filled in after the build when they are not
+    known yet."""
     secrets = [v.name for v in variables if v.kind == "secret"]
     private = settings.access == "private"
+    services = _services(plan, settings, images)
     return {
         "environment_id": str(environment.id),
         "name_prefix": f"cp-{environment.id.hex[:8]}",
@@ -60,21 +74,16 @@ def stack_variables(
             "cloudpilot:project-id": str(project.id),
             "cloudpilot:environment": environment.name,
         },
-        "image": image,
-        "container_port": int(service["config"]["container_port"]),
-        "health_path": str(service["config"]["health_path"]),
-        "environment": plain_values(variables),
+        "services": services,
+        "site": dict(site) if site else None,
+        "environment": plain_values(variables) if services else {},
         "app_secret": {
             "arn": environment.secret_arn,
             "version_id": environment.secret_version_id,
             "names": secrets,
         }
-        if secrets
+        if secrets and services
         else None,
-        "cpu": settings.cpu,
-        "memory": settings.memory,
-        "min_tasks": settings.min_tasks,
-        "max_tasks": settings.max_tasks,
         # CloudPilot's own address is on the list so it can check the health of a private one
         "allowed_cidrs": sorted({*settings.allowed_cidrs, *platform_cidrs}) if private else [],
         "egress_ports": settings.egress_ports,
@@ -82,5 +91,25 @@ def stack_variables(
         if domain is not None and domain.status == "ISSUED"
         else None,
         "database": _database(plan, settings),
+        "cache": settings.cache.model_dump() if part(plan, ComponentType.ELASTICACHE) else None,
         "log_retention_days": settings.log_days,
+    }
+
+
+def restored(
+    today: dict[str, Any],
+    earlier: Mapping[str, Any],
+    names: Sequence[str] = RELEASE_VARIABLES,
+) -> dict[str, Any]:
+    """Today's input with what belongs to an earlier release put back."""
+    services = {
+        name: {**service, **{f: earlier["services"][name][f] for f in RELEASE_FIELDS}}
+        if name in earlier["services"]
+        else service
+        for name, service in today["services"].items()
+    }
+    return {
+        **today,
+        "services": services,
+        **{name: earlier[name] for name in names},
     }

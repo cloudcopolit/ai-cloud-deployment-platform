@@ -30,6 +30,8 @@ class DeploymentCreateRequest(BaseModel):
 
     environment_id: UUID
     architecture_version_id: UUID
+    # a newer commit in the same design; without it, the commit the design was made from
+    analysis_id: UUID | None = None
     source: Annotated[RepositorySource | ImageSource, Field(discriminator="type")] = Field(
         default_factory=RepositorySource
     )
@@ -146,19 +148,42 @@ class DeploymentSummary(BaseModel):
     error_message: str | None = None
 
 
+class DeployedService(BaseModel):
+    """A container of this release. Without a path it is a worker, or only for other services."""
+
+    name: str
+    image_uri: str | None = None  # None until it is built
+    path: str | None = None
+    command: str | None = None
+    release_command: str | None = None
+    cpu: int
+    memory: int
+    min_tasks: int
+    max_tasks: int
+
+
 class DeploymentRead(DeploymentSummary):
     repository_id: UUID
     commit_id: UUID
     architecture_version_id: UUID
-    aws_account_id: UUID
+    # the analysis of the deployed commit; its design may come from an older one
+    analysis_id: UUID
+    # one of the two
+    aws_account_id: UUID | None = None
+    server_id: UUID | None = None
+    server_name: str | None = None
     promoted_from_id: UUID | None = None
     rolled_back_from_id: UUID | None = None
     rollback_target_id: UUID | None = None
     trigger_type: str
+    # somebody cancelled; what runs stops within seconds
+    cancel_requested: bool = False
     started_at: datetime | None = None
-    service: str | None = None
-    image_uri: str | None = None
-    release_command: str | None = None
+    # built by CloudPilot; otherwise the customer named an image of their own
+    from_repository: bool
+    services: list[DeployedService] = []
+    # folder of the static files this release shows
+    site: str | None = None
     region: str | None = None
     access: Literal["private", "public"]
     allowed_cidrs: list[str] = []
@@ -177,3 +202,6 @@ class DeploymentRead(DeploymentSummary):
     steps: list[DeploymentStepRead] = []
     approval: ApprovalRead | None = None
     resources: list[InfrastructureResourceRead] = []
+    # what the reader may do here, and whether something is left out for them
+    permissions: list[str] = []
+    details_hidden: bool = False

@@ -64,9 +64,22 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await expect(diagram.locator('img[src="/aws-icons/ecs_service.svg"]')).toBeVisible()
   // the accessible alternative lists every component
   await expect(page.getByRole('table', { name: /Every component/ })).toContainText('Amazon Elastic Container Service')
+  // why: every requirement with its origin, and the ways to run it, weighed by the reader
+  const requirements = page.getByRole('region', { name: 'Requirements' })
+  await expect(requirements.getByText('The code keeps data in PostgreSQL.')).toBeVisible()
+  await expect(requirements.getByText(/^requirements\.txt/).first()).toBeVisible()
+  const ways = page.getByRole('region', { name: 'Ways to run it' }).getByRole('listitem')
+  await expect(ways.first()).toContainText('AWS, production')
+  await page.getByLabel('Price', { exact: true }).selectOption({ label: 'Matters most' })
+  for (const other of ['Stays up', 'Keeps data safe', 'Little work for you', 'Room to grow'])
+    await page.getByLabel(other, { exact: true }).selectOption({ label: 'Does not matter' })
+  await expect(ways.first()).toContainText('Your own server')
+  await page.getByRole('button', { name: 'Back to our suggestion' }).click()
+  await expect(ways.first()).toContainText('AWS, production')
+
   // honest labelling of the architecture plan mode
   await expect(
-    page.getByText(/Deterministic plan for the .* archetype|Prototype architect: same template for every repository/)
+    page.getByText(/Deterministic plan for the .* archetype|A sketch, not something CloudPilot can deploy/)
   ).toBeVisible()
   await diagram.getByRole('button', { name: /Internal load balancer/ }).click()
   await expect(page.getByText('Why the Architect chose it')).toBeVisible()
@@ -78,6 +91,10 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   // wait for the exit animation: axe measures contrast through a fading backdrop otherwise
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expectAccessible(page, 'architecture')
+  const desktop = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  if (desktop) await page.setViewportSize(desktop)
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectAccessible(page, 'architecture-black')
 })
@@ -145,12 +162,48 @@ test('prepare an environment: size, variables, access and price before anything 
   await expectAccessible(page, 'domain')
 })
 
-test('a MEMBER can analyze but cannot connect repositories', async ({ page }) => {
+test('a site, an API and a worker in one repository become one environment', async ({ page }) => {
+  await signIn(page, 'owner')
+  await openDemoProject(page)
+  await openRepository(page, 'e2e/shop-monorepo')
+  await page.getByRole('button', { name: 'Analyze this commit' }).click()
+  await expect(page.getByText('CloudPilot can deploy this automatically.')).toBeVisible({ timeout: 60_000 })
+  await page.getByRole('button', { name: /Propose (an )?architecture/ }).click()
+  const diagram = page.getByRole('figure', { name: 'Architecture diagram' })
+  for (const part of ['Static site', 'Background worker', 'ElastiCache'])
+    await expect(diagram.getByRole('button', { name: new RegExp(part) })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/Reasoning · \d+ steps/)).toBeVisible({ timeout: 30_000 })
+  await expectAccessible(page, 'several services')
+
+  // each part can have its own size, and the price follows
+  await page.goto('/dashboard')
+  await openDemoProject(page)
+  await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Environments' }).click()
+  await page.getByRole('main').getByRole('link', { name: /dev/ }).first().click()
+  // new code has nothing to follow before a person approved a first design here
+  await page.getByRole('tab', { name: 'New code' }).click()
+  await expect(page.getByText('Deploy this environment once first')).toBeVisible()
+  await page.getByRole('tab', { name: 'Size and access' }).click()
+  await page.getByRole('button', { name: 'Own size for worker' }).click()
+  const size = page.getByRole('group', { name: 'Size of worker' })
+  await size.getByLabel('Processor of one copy').selectOption({ label: '1 vCPU' })
+  await expect(page.getByRole('heading', { name: 'Cache' })).toBeVisible()
+  await expectAccessible(page, 'services')
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await page.reload()
+  await expect(size.getByLabel('Processor of one copy')).toHaveValue('1024')
+  await page.getByRole('button', { name: 'Use the shared size for worker' }).click()
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Own size for worker' })).toBeVisible()
+})
+
+test('a developer can analyze but cannot connect repositories', async ({ page }) => {
   await signIn(page, 'member')
   await openDemoProject(page)
   await page.getByLabel('GitHub repository URL').fill('https://github.com/e2e/static-site')
   await page.getByRole('button', { name: 'Connect' }).click()
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('requires ADMIN role')
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('may not connect accounts or repositories')
 })
 
 test('another tenant’s project is not found, not forbidden', async ({ page }) => {

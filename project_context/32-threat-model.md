@@ -1,0 +1,159 @@
+# 32 · Threat model
+
+> Who could want to hurt CloudPilot or its customers, how, what stops them, and what is left. Reviewed on 2026-12-23 against the code of batch 2. The rules that follow from it are in [08](08-security.md).
+
+## 1. What is worth protecting, most valuable first
+
+| | What | Why |
+|---|---|---|
+| A1 | The way into customers' AWS accounts: the platform role together with the external ids | Opens every connected account, within the limits of its boundary |
+| A2 | The key customers' servers obey (`AGENT_SIGNING_KEY`) | Starts containers on every connected server |
+| A3 | Approvals, and the log that proves them | Without them nobody can say who changed what |
+| A4 | Customers' secrets on their way to their store | Open their databases and other services |
+| A5 | Source code while it passes through | Business secrets, and sometimes secrets by mistake |
+| A6 | Our database: teams, reports, resource lists | A map of every customer |
+| A7 | Our own pipeline and images | Whoever changes them gets A1 to A6 |
+
+## 2. Who might attack
+
+A stranger on the internet · a customer who wants to see another customer · a member with few rights · the author of a repository that somebody else connects · whoever took over a customer's server · somebody who stole a session, a token or a GitHub account · one of our own staff, or whoever has their account · a dependency we use · a language model that was talked into something by a file it read.
+
+## 3. Where trust changes
+
+```mermaid
+flowchart LR
+    subgraph Outside
+        u([Browser, command line])
+        gh[GitHub]
+        repo[/A repository: hostile until parsed/]
+        llm[Language model]
+        srv[Customer's server]
+    end
+    subgraph Platform[Our network]
+        web[Site and API]
+        ops[Console]
+        db[(Database)]
+        wk[Worker: internet, no AWS]
+        rn[Runner: AWS, no internet, signing key]
+    end
+    subgraph Customer[Customer's AWS account]
+        role[Role with a boundary]
+        cb[CodeBuild: runs their code]
+        app[Their application]
+    end
+    u -- B1 --> web
+    st([Staff]) -- B2 --> ops
+    gh -- B3 --> web
+    repo -- B3 --> wk
+    wk -- B4 --> llm
+    web & wk & rn & ops -- B5 --> db
+    rn -- B6 --> role --> cb --> app
+    srv -- B7 --> web
+    dev([Developers, dependencies]) -- B8 --> Platform
+```
+
+## 4. What could happen, and what stops it
+
+### B1 · People, browsers and tokens
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| Reading another team's data by guessing ids | Every query goes through the caller's membership; other teams' objects answer 404. A test calls every route with a read-only token | One database user for all teams: a query that forgets the team would leak. No row-level security (R3) |
+| A page of another site acts in the name of a visitor | `SameSite` cookie, and the origin is checked on every change | — |
+| A stolen session | `HttpOnly` cookie for 30 minutes; a closed account ends it at once | It cannot be ended earlier in any other way (R6) |
+| A stolen token of the command line | One team, chosen rights, an end, only a hash is stored; it cannot invite, create tokens or close the account | Whoever has it can use it until it is revoked; no alert for a new address |
+| A member approves what they asked for | Two people as an option of the environment, checked in the service | It is an option, off by default |
+| Script in a page | React escapes everything, the guide's Markdown knows no HTML, no framing by others. The console allows only scripts with a nonce | The site itself has no policy for scripts (R4) |
+| Floods, huge requests | Firewall per address, limits per address and team, 2 MB for a request, no more requests than database connections | A distributed flood costs money: budget alarm |
+| Somebody else signs in as a person | GitHub or Google decide who it is; the development sign-ins do not exist in production (tests) | We depend on the customer's GitHub account; its second factor is not demanded (R7) |
+
+### B2 · Staff
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| A staff account is taken over | Member of our GitHub organization with a second factor *and* on our own list, listed networks only, 60 minutes without use, refunds and rights need a second person | Pausing teams and turning parts off is possible for one person |
+| Staff look at what is not their business | The database role of the console cannot read secrets, reports, plans or build output, and cannot write an approval; every look is in the customer's own log | The administrator of the AWS account can read the database (R5) |
+
+### B3 · Repositories and GitHub
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| Code of a repository runs on our machines | It is only read as text. Builds happen in the customer's account or on their server | — |
+| Files that exhaust or escape: huge archives, links, `..` | Limits on count, size and time; paths are checked; no `git` on our side | — |
+| A file tells the model what to answer | Facts come from rules first; the model has no tools, answers in a fixed form, and what it says is checked against the files | A wrong recommendation that a person approves |
+| A forged push | Signature of GitHub over the body, constant-time comparison, only registered branches | — |
+| Our GitHub App's key leaks | Only the API and the worker receive it; it opens contents to read, nothing to write | It would open the source of every connected repository until rotated |
+
+### B4 · Language models
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| Secrets or code leave with a prompt | Short excerpts, anything that looks like a secret is removed, nothing of the prompt is stored | Redaction works by patterns: an unusual secret may pass |
+| The model causes a change | It cannot call anything. Plans are made by code, checked by code, approved by a person | — |
+| Its cost runs away | Limits per job and team, a switch for the whole platform, an alarm | — |
+
+### B5 · The database
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| Somebody reads it | Private network, encrypted; tokens and invitations are hashes; secrets of AWS environments are not in it, those of servers are encrypted for the server | Reports, resource lists and external ids are readable |
+| Somebody changes the log | Append-only by trigger, and each entry holds the hash of the one before | A database administrator can remove the trigger; a broken chain shows it, but the end can be cut off unnoticed (R5) |
+| It is lost | Standby in a second zone, 14 days of every second, deletion protection | A restore has never been practised (R1) |
+
+### B6 · Customers' AWS accounts
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| Somebody makes us work in a foreign account | External id of 256 bits made by us, and we test that the role refuses without it | — |
+| A plan does more than was approved | The hash of the plan file is approved and compared before it is applied; code refuses forbidden resources before a person sees the plan | — |
+| Our role is used for something else | A boundary that the role cannot change, only tagged resources, one session for each job with its name in the customer's CloudTrail | Inside the boundary it can delete what we created |
+| **The runner is taken over** | See section 5 | |
+| A build breaks out | CodeBuild runs in the customer's account with a role that reads one folder and writes one image | It is their code and their account |
+
+### B7 · Customers' servers
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| Orders from somebody else | Every order is signed by a key only the runner has, names one server, ends after an hour, and is carried out once | The key cannot be changed without joining every server again (R2) |
+| Our API is taken over and sends orders | It has no key: it can withhold orders, not write them | — |
+| A server lies | It can only lie about itself; its reports are data, limited in size | — |
+| A name of a customer leads our health check into our network | Resolved once, public addresses only, connected to that address | — |
+| The agent's program is exchanged | The install command compares the checksum we publish; releases come from a protected workflow | Checksums and program come from two places we both control (R8) |
+
+### B8 · Our own pipeline
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| A dependency turns hostile | Versions and images are pinned, actions by commit; audits on every change and each week | We do not read new versions; `orjson` has an open advisory (R9) |
+| Somebody releases without us | GitHub's identity instead of keys, one repository, one environment with reviewers, the approved plan is the applied one; the pipeline can make no role outside a boundary | Whoever can approve in GitHub can release |
+| A secret in the repository | Scans of every commit | Keys that were pasted elsewhere before must be rotated (R10) |
+
+## 5. Three bad days
+
+**Somebody controls the runner.** They have one job's session in one customer's account, and with the database and the platform role they can open the others; with the signing key they can order servers. This is the worst case, and the reason the runner is alone: no internet but AWS, no code of customers, a fresh container for every job, no login. What would help next: an alarm when accounts are opened that have no job, and a key in AWS KMS that signs but cannot be copied (R2).
+*What to do:* turn off deployments and servers in the console, delete the platform role's policy (every account is closed at once), then rotate.
+
+**Somebody reads the database.** They know every customer's resources and external ids, but the ids open nothing without the platform role, and there are no secrets to use. *What to do:* tell the customers and the authority within the time the law sets, make new external ids.
+
+**Somebody has a customer's GitHub account.** They can sign in and approve, within that person's rights. A second person for production stops them there. *What to do:* an owner removes the member, which ends their tokens at once.
+
+## 6. What is left to do
+
+| # | Risk | What to do | When |
+|---|---|---|---|
+| R1 | A restore was never practised | The steps are in the RUNBOOK; do it on the first real platform | Before the first paying customer |
+| R2 | The servers' key cannot be rotated and exists as text | A second key the agent accepts, then a key in KMS that never leaves it | Batch 4 |
+| R3 | One forgotten filter shows another team's data | Row-level security in PostgreSQL for the tables of a team, as a second lock | Batch 4 |
+| R4 | No policy for scripts on the site | A nonce for each request on signed-in pages, as the console has | Batch 3 |
+| R5 | The end of the log can be cut off by an administrator | Write the last hash of every team to a bucket with object lock once a day | Batch 3 |
+| R6 | A session cannot be ended from outside | "Sign out everywhere": a counter in the user's row and in the token | Batch 3 |
+| R7 | We do not know whether a person uses a second factor | Show it where GitHub tells us; let an owner demand it for production | Batch 4 |
+| R8 | Program and checksum share an origin | Sign releases of the agent and check the signature in the installer | Batch 4 |
+| R9 | `orjson` 3.13.0 has an advisory | Decision of the owner: accept until fixed, or do without LangGraph | Now |
+| R10 | Keys were pasted into a chat | Rotate them | Now |
+| R11 | Nobody outside the team has looked | A penetration test and a review of the onboarding role | Before general availability |
+| R12 | The proxy lets the runner reach all of AWS, also buckets of others | A list of services instead of `*.amazonaws.com`; buckets only of connected accounts | Batch 4 |
+
+## 7. When this changes
+
+A new process, a new way in, a new kind of credential, or a new place where customers' data goes: change the picture and the table in the same pull request. Otherwise read it again at the end of every batch.

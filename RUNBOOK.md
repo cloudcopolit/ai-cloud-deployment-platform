@@ -95,6 +95,13 @@ docker push $REPO:v1
 
 | Symptom | What to do |
 |---|---|
+| Somebody of the staff cannot sign in to the console | The page says why. "Not on the list": a superadmin adds them, or on the server `python -m app.ops.staff add <login> <role>`. "Has not allowed this application": an owner of the GitHub organization approves the OAuth app. |
+| The console answers "permission denied for table" | A migration ran and the console's role did not get its rights: see section 8. |
+| Something is broken for everybody | Console, Switches: turn the part off, with a sentence for customers. Then look for the cause. |
+| Servers page says servers are disabled | Make a key pair (`python -m app.servers.signing`), set `AGENT_SIGNING_PUBLIC_KEY` for every process and `AGENT_SIGNING_KEY` for the deploy runner only. |
+| A server is "Not heard of" | On the server: `systemctl status cloudpilot-agent`, `journalctl -u cloudpilot-agent`. Applications go on running without it. |
+| `FAILED` · `SERVER_DID_NOT_ANSWER` | The server did not fetch its order within an hour. Start the agent and deploy again. |
+| A database on a server has to go back | On the server: `cloudpilot-agent status` for the name, then `cloudpilot-agent restore <name> /var/backups/cloudpilot/<name>/<file>`. What is there now is saved first. |
 | Deployment stuck in PLANNING/APPLYING | `docker compose logs deploy-runner`. A runner silent for `DEPLOY_RUNNER_STALE_AFTER_S` (300 s) is swept to `TIMED_OUT`; destroy is then offered. |
 | `FAILED` · `APPLY_FAILED` | The page lists resources that exist; fix the cause, then **Destroy** (never re-apply blindly). |
 | `FAILED` · `HEALTH_CHECK_FAILED` | Infrastructure is still running. Check the log group `/cloudpilot/<deployment-id>`; destroy or fix the image. |
@@ -107,9 +114,76 @@ docker push $REPO:v1
 | "… is already connected to this project" for `cloudpilot-examples/*` | The dev mirror is serving old code; `docker compose restart github-dev-mirror` (`real-flow.sh` does this). |
 | Destroy shows "Destroying" for minutes after OpenTofu finished | The tagging index lags behind deletions. The check confirms each listed resource with its own service and reports it as "indexed but gone"; wait for "Destroyed". |
 
-## 8. Cleanup of everything a sandbox test created
+## 7b. Cleanup of everything a sandbox test created
 
 - Deployments: destroy from the UI (tag `cloudpilot:deployment-id`).
 - Onboarding: `scripts/aws.sh cloudformation delete-stack --stack-name <stack>`; the state bucket is
   retained by design (delete its objects and the bucket manually if wanted).
 - Test image: `scripts/aws.sh ecr delete-repository --repository-name cloudpilot-examples/reference-app --force`.
+
+## 8. The operations console
+
+For staff; design and reasons in [ADR-057](project_context/12-decisions-adr.md).
+
+1. Create an OAuth app for the GitHub organization with `<console>/api/auth/callback` as its callback address. Require two-factor authentication in the organization.
+2. Set `OPS_URL`, `OPS_GITHUB_ORG`, `OPS_GITHUB_CLIENT_ID` and `OPS_GITHUB_CLIENT_SECRET` for `ops-api`, and `OPS_API_INTERNAL_URL` for `ops`.
+3. In production give it a database role of its own. Create the role once, then run this after every migration, as the owner of the tables:
+
+   ```sh
+   python -m app.ops.grants cloudpilot_ops | psql "$DATABASE_URL"
+   ```
+
+   and set `OPS_DATABASE_URL` (Compose) or `DATABASE_URL` of `ops-api` to that role.
+4. Add the first two superadmins: `python -m app.ops.staff add <github login> SUPERADMIN`. Two, because the console asks for a second person when somebody becomes one.
+5. Locally: `docker compose --profile ops up`, then http://localhost:3200.
+
+Do not publish `ops-api`. Put the console behind the VPN or an identity-aware proxy as well.
+
+## 9. The platform on AWS
+
+CloudPilot itself, design and prices in [ADR-060](project_context/12-decisions-adr.md) and [25](project_context/25-scaling-platform-and-apps.md). Use an AWS account that holds nothing else.
+
+**Once**
+
+1. As an administrator of the account:
+
+   ```sh
+   cd infrastructure/platform/bootstrap
+   tofu init -backend=false && tofu apply -var region=eu-central-1
+   tofu init -migrate-state -backend-config=bucket=<PLATFORM_STATE_BUCKET> \
+     -backend-config=region=eu-central-1 -backend-config=key=platform/bootstrap.tfstate
+   ```
+
+2. In GitHub: make the environments `platform-plan` (branch `dev` only) and `platform-production` (required reviewers). Copy the output `github_variables` into repository variables, and add `PLATFORM_ENABLED=true` and `PLATFORM_SITE_URL=https://<domain>`.
+3. Request certificates for both domains in `us-east-1`, then put the choices as JSON into the secret `PLATFORM_VARIABLES` of the environment `platform-plan`:
+
+   ```json
+   {
+     "domain": {"name": "app.example.com", "certificate_arn": "arn:aws:acm:us-east-1:…"},
+     "ops_domain": {"name": "ops.example.com", "certificate_arn": "arn:aws:acm:us-east-1:…"},
+     "staff_addresses": ["203.0.113.7/32"],
+     "staff_github_org": "cloudpilot-staff",
+     "alarm_email": "alarms@example.com",
+     "monthly_budget_usd": 450,
+     "settings": {"GITHUB_APP_SLUG": "…", "AGENT_SIGNING_PUBLIC_KEY": "…", "AGENT_DOWNLOAD_URL": "…", "AGENT_CHECKSUMS": "…", "ONBOARDING_TEMPLATE_URL": "…"}
+   }
+   ```
+
+4. Fill the secret `cloudpilot/platform-production/app` in Secrets Manager with one JSON object. A task that misses a name does not start: `JWT_SECRET_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `ANTHROPIC_API_KEY`, `AGENT_SIGNING_KEY`, `OPS_GITHUB_CLIENT_ID`, `OPS_GITHUB_CLIENT_SECRET`. `python -m app.servers.signing` makes the pair of signing keys.
+5. The GitHub OAuth app's callback is `https://<domain>/api/auth/github/callback`, the GitHub App's webhook `https://<domain>/api/webhooks/github`.
+6. Run the workflow **Platform**, read `plan.txt` in the bucket, approve. Point the DNS records to the output `dns`. Confirm the subscription that AWS sends to the alarm address.
+7. Add the first two superadmins: run the task `cloudpilot-production-release` once with the command `python -m app.ops.staff add <github login> SUPERADMIN`.
+
+**Each release**: run the workflow **Platform** on `dev` and approve. To go back, run it on the older commit; a migration works with the version before it.
+
+**When an alarm comes**
+
+| Alarm | Look at |
+|---|---|
+| `…-silent`, `…-unhealthy` | The service's events and its log group `/cloudpilot/production/<service>`. A task that cannot start usually misses a name in the secret |
+| `…-wait`, `…-stuck` | The console's page *Work*; whether workers and runners are at their maximum |
+| `our-fault` | The console's page *Work*, filter *Failed*: the code and the step |
+| `api-errors`, `api-slow` | The log group of the API: `{ $.context.status_code >= 500 }`; the database's processor and connections |
+| `ai-fails` | The console's page *AI*; switch AI off there when the provider is down: analysis goes on by rules |
+
+**Restore the database.** RDS keeps every second of the last 14 days. Restore to a new instance at a time before the damage (`aws rds restore-db-instance-to-point-in-time`), look at it, then rename: the old one away, the new one to `cloudpilot-production-db`. Its password is the old one, so no task changes. Practise this once before the first customer pays.

@@ -1,14 +1,16 @@
 import Link from 'next/link'
-import { Suspense } from 'react'
+import { cache, Suspense } from 'react'
 import { redirect } from 'next/navigation'
 
 import { ThemeToggle } from '@/components/app/theme'
 import { Logo } from '@/components/brand/logo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiGet } from '@/lib/api/server'
-import { GitHubAccessSchema, ProjectSchema, TeamSchema } from '@/lib/api/schemas'
-import { getCurrentUser } from '@/lib/session'
-import { DashboardSidebar } from './_components/dashboard-sidebar'
+import { Notice } from '@/components/app/states'
+import { GitHubAccessSchema, ProjectSchema } from '@/lib/api/schemas'
+import { getCurrentUser, getTeams } from '@/lib/session'
+import { PendingInvitation } from './_components/pending-invitation'
+import { MobileMenu, Sidebar, type NavigationData } from './_components/navigation'
 
 // a customer's pages are never for search engines
 export const metadata = { robots: { index: false, follow: false } }
@@ -17,11 +19,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <div className="flex min-h-svh bg-background text-foreground">
       <Suspense fallback={<SidebarSkeleton />}>
-        <Sidebar />
+        <SideNavigation />
       </Suspense>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-3 border-b bg-background/90 px-4 backdrop-blur sm:px-6">
-          {/* the sidebar is hidden below md; the overview page lists every project */}
+          <Suspense fallback={null}>
+            <PhoneNavigation />
+          </Suspense>
           <Link href="/dashboard" className="mr-auto md:hidden" aria-label="CloudPilot overview">
             <Logo className="h-6" />
           </Link>
@@ -31,6 +35,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <ThemeToggle />
         </header>
         <main id="main" className="mx-auto w-full max-w-7xl flex-1 space-y-6 p-4 sm:p-6 lg:p-8">
+          <PendingInvitation />
+          <Suspense fallback={null}>
+            <PausedTeams />
+          </Suspense>
           {children}
         </main>
       </div>
@@ -38,21 +46,36 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   )
 }
 
-async function Sidebar() {
+/** CloudPilot's staff stopped new work of a team: its members learn that, and why, on every page. */
+async function PausedTeams() {
+  const teams = await getTeams()
+  if (!teams.ok) return null
+  return teams.data
+    .filter((team) => team.paused_reason)
+    .map((team) => (
+      <Notice key={team.id} tone="warning" title={`CloudPilot paused new work of ${team.name}`}>
+        {team.paused_reason} What runs keeps running, and you can still remove it.
+      </Notice>
+    ))
+}
+
+const navigation = cache(async (): Promise<NavigationData> => {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
   // Both requests start together (no waterfall).
   const [teams, projects] = await Promise.all([
-    apiGet('/teams', TeamSchema.array()),
+    getTeams(),
     apiGet('/projects', ProjectSchema.array())
   ])
-  return (
-    <DashboardSidebar
-      user={user}
-      teams={teams.ok ? teams.data : []}
-      projects={projects.ok ? projects.data : []}
-    />
-  )
+  return { user, teams: teams.ok ? teams.data : [], projects: projects.ok ? projects.data : [] }
+})
+
+async function SideNavigation() {
+  return <Sidebar {...(await navigation())} />
+}
+
+async function PhoneNavigation() {
+  return <MobileMenu {...(await navigation())} />
 }
 
 /** Real GitHub reachability for this deployment; never a decorative "connected" light. */

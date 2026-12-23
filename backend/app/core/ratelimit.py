@@ -30,25 +30,34 @@ TEAM_LIMITS: dict[str, tuple[int, int]] = {
     "architecture": (30, 3600),
     "aws_verify": (10, 600),
     "deploy_plan": (10, 3600),
+    "deploy_auto": (60, 3600),  # deployments that follow a push
     "deploy_approve": (20, 3600),
     "deploy_apply": (10, 3600),
     "deploy_destroy": (10, 3600),
     "variables": (60, 3600),
     "domain": (10, 3600),
+    "invitations": (30, 3600),
 }
 
 
+def _is_trusted(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    listed = [part.strip() for part in settings.trusted_proxies.split(",") if part.strip()]
+    return any(address in ipaddress.ip_network(part, strict=False) for part in listed)
+
+
 def client_ip(request: Request) -> str:
+    """The visitor's address. Every proxy adds what it saw at the end of X-Forwarded-For, so it is
+    the last address there that is not one of our own; whatever stands before it was sent by the
+    visitor and proves nothing."""
     peer = request.client.host if request.client else "unknown"
-    trusted = {p.strip() for p in settings.trusted_proxies.split(",") if p.strip()}
-    if peer in trusted:
-        forwarded = request.headers.get("x-forwarded-for", "")
-        first = forwarded.split(",")[0].strip()
+    seen = [part.strip() for part in request.headers.get("x-forwarded-for", "").split(",")]
+    for hop in (peer, *reversed(seen)):
         try:
-            ipaddress.ip_address(first)
-            return first
+            address = ipaddress.ip_address(hop)
         except ValueError:
-            pass
+            break
+        if not _is_trusted(address):
+            return str(address)
     return peer
 
 

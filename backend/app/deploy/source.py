@@ -31,8 +31,11 @@ def _inside(path: str) -> bool:
     return bool(parts) and not path.startswith("/") and ".." not in parts
 
 
-def _entries(source: IO[bytes]) -> Iterator[tuple[tarfile.TarInfo, IO[bytes] | None]]:
-    """Members below the archive's single top folder, with harmless metadata."""
+def _entries(
+    source: IO[bytes], folder: str = ""
+) -> Iterator[tuple[tarfile.TarInfo, IO[bytes] | None]]:
+    """Members below the archive's single top folder, with harmless metadata, moved to
+    ``folder``."""
     with tarfile.open(fileobj=source, mode="r|gz") as archive:
         for member in archive:
             _, _, path = member.name.partition("/")
@@ -44,7 +47,7 @@ def _entries(source: IO[bytes]) -> Iterator[tuple[tarfile.TarInfo, IO[bytes] | N
                 target = PurePosixPath(path).parent / member.linkname
                 if member.linkname.startswith("/") or not _stays_inside(target):
                     continue  # points outside the repository: useless in a build
-            clean = tarfile.TarInfo(path)
+            clean = tarfile.TarInfo(f"{folder}/{path}" if folder else path)
             clean.type, clean.size, clean.linkname = member.type, member.size, member.linkname
             clean.mode = 0o755 if member.mode & 0o100 or member.isdir() else 0o644
             yield clean, archive.extractfile(member) if member.isfile() else None
@@ -59,23 +62,34 @@ def _stays_inside(path: PurePosixPath) -> bool:
     return True
 
 
-def pack(source: Path, destination: Path, files: Mapping[str, str]) -> Packed:
-    """Repack ``source`` (a .tar.gz from GitHub) with ``files`` added or replaced. Timestamps are
-    dropped, so the same commit and files always give the same bytes."""
+def pack(
+    source: Path,
+    destination: Path,
+    files: Mapping[str, str],
+    submodules: Mapping[str, Path] | None = None,
+) -> Packed:
+    """Repack ``source`` (a .tar.gz from GitHub) with ``files`` added or replaced and the archives
+    of ``submodules`` at their paths. Timestamps are dropped, so the same commit and files always
+    give the same bytes."""
     count = 0
+    parts = [("", source), *sorted((submodules or {}).items())]
+    for folder, _ in parts[1:]:
+        if not _inside(folder):
+            raise UnsafeArchive(f"unsafe path of a submodule: {folder[:200]}")
     with (
-        source.open("rb") as raw,
         destination.open("wb") as out,
         gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as compressed,
         tarfile.open(fileobj=compressed, mode="w|", format=tarfile.PAX_FORMAT) as archive,
     ):
-        for member, content in _entries(raw):
-            if member.name in files:
-                continue
-            count += 1
-            if count > MAX_FILES:
-                raise UnsafeArchive(f"the repository has more than {MAX_FILES} files")
-            archive.addfile(member, content)
+        for folder, path_of_part in parts:
+            with path_of_part.open("rb") as raw:
+                for member, content in _entries(raw, folder):
+                    if member.name in files:
+                        continue
+                    count += 1
+                    if count > MAX_FILES:
+                        raise UnsafeArchive(f"the repository has more than {MAX_FILES} files")
+                    archive.addfile(member, content)
         for path, text in sorted(files.items()):
             if not _inside(path):
                 raise UnsafeArchive(f"unsafe path for a generated file: {path[:200]}")

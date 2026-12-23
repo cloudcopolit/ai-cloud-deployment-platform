@@ -4,10 +4,10 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
-from app.core.errors import NotFound, QuotaExceeded
-from app.core.permissions import check_team_role
-from app.models import Deployment, Plan, Project, Repository, Subscription, Team, TeamMember, User
+from app.core.permissions import access_to, get_project_for_user, require
+from app.models import Deployment, Project, Repository, Team, TeamMember, User
 from app.modules.projects.schemas import ProjectCreate, ProjectRead, ProjectUpdate
+from app.modules.teams.limits import check_limit
 
 
 def _rows_per_project(
@@ -48,14 +48,16 @@ def _to_project_reads(db: Session, projects: Sequence[Project]) -> list[ProjectR
     ]
 
 
-def _to_project_read(db: Session, project: Project) -> ProjectRead:
-    return _to_project_reads(db, [project])[0]
+def _to_project_read(db: Session, project: Project, user: User) -> ProjectRead:
+    access = access_to(db, user, project.team_id, project_id=project.id)
+    read = _to_project_reads(db, [project])[0]
+    return read.model_copy(update={"permissions": sorted(access.permissions)})
 
 
 def list_team_projects(
     db: Session, team_id: UUID, user: User, status_filter: str | None = "ACTIVE"
 ) -> list[ProjectRead]:
-    check_team_role(db, user, team_id, "MEMBER")
+    require(db, user, team_id)
 
     query = select(Project).where(Project.team_id == team_id)
     if status_filter:
@@ -72,6 +74,8 @@ def list_user_projects(
     user_team_ids = select(TeamMember.team_id).where(TeamMember.user_id == user.id)
 
     query = select(Project).where(Project.team_id.in_(user_team_ids))
+    if user.token is not None:
+        query = query.where(Project.team_id == user.token.team_id)
     if status_filter:
         query = query.where(Project.status == status_filter)
     query = query.order_by(Project.created_at.desc())
@@ -81,42 +85,19 @@ def list_user_projects(
 
 
 def get_project_details(db: Session, project_id: UUID, user: User) -> ProjectRead:
-    project = db.get(Project, project_id)
-    if not project:
-        raise NotFound("Project not found.")
-
-    check_team_role(db, user, project.team_id, "MEMBER")
-    return _to_project_read(db, project)
+    project = get_project_for_user(db, user, project_id)
+    return _to_project_read(db, project, user)
 
 
 def create_project(db: Session, team_id: UUID, user: User, data: ProjectCreate) -> ProjectRead:
-    check_team_role(db, user, team_id, "ADMIN")
+    require(db, user, team_id, "environments")
 
-    # Check subscription plan limits for max_projects
-    sub = db.scalar(
-        select(Subscription).where(
-            Subscription.team_id == team_id,
-            Subscription.status.in_(["ACTIVE", "TRIALING"]),
-        )
+    active = db.scalar(
+        select(func.count())
+        .select_from(Project)
+        .where(Project.team_id == team_id, Project.status == "ACTIVE")
     )
-    if sub:
-        plan = db.get(Plan, sub.plan_id)
-        if plan and plan.limits and "max_projects" in plan.limits:
-            max_projects = plan.limits["max_projects"]
-            current_active = (
-                db.scalar(
-                    select(func.count())
-                    .select_from(Project)
-                    .where(Project.team_id == team_id, Project.status == "ACTIVE")
-                )
-                or 0
-            )
-            if current_active >= max_projects:
-                plan_name = plan.name if plan else "current"
-                raise QuotaExceeded(
-                    f"Plan limit: max {max_projects} active project(s) on {plan_name} plan.",
-                    details={"limit": max_projects, "current": current_active},
-                )
+    check_limit(db, team_id, "max_projects", active or 0, "active project(s)")
 
     project = Project(
         team_id=team_id,
@@ -128,15 +109,11 @@ def create_project(db: Session, team_id: UUID, user: User, data: ProjectCreate) 
     db.commit()
     db.refresh(project)
 
-    return _to_project_read(db, project)
+    return _to_project_read(db, project, user)
 
 
 def update_project(db: Session, project_id: UUID, user: User, data: ProjectUpdate) -> ProjectRead:
-    project = db.get(Project, project_id)
-    if not project:
-        raise NotFound("Project not found.")
-
-    check_team_role(db, user, project.team_id, "ADMIN")
+    project = get_project_for_user(db, user, project_id, "environments")
 
     if data.name is not None:
         project.name = data.name
@@ -145,17 +122,13 @@ def update_project(db: Session, project_id: UUID, user: User, data: ProjectUpdat
 
     db.commit()
     db.refresh(project)
-    return _to_project_read(db, project)
+    return _to_project_read(db, project, user)
 
 
 def archive_project(db: Session, project_id: UUID, user: User) -> ProjectRead:
-    project = db.get(Project, project_id)
-    if not project:
-        raise NotFound("Project not found.")
-
-    check_team_role(db, user, project.team_id, "ADMIN")
+    project = get_project_for_user(db, user, project_id, "environments")
 
     project.status = "ARCHIVED"
     db.commit()
     db.refresh(project)
-    return _to_project_read(db, project)
+    return _to_project_read(db, project, user)

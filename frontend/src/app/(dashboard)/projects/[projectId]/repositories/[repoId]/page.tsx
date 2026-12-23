@@ -6,6 +6,7 @@ import { CapabilityBadge, ErrorState } from '@/components/app/states'
 import { Stepper } from '@/components/app/stepper'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiGet } from '@/lib/api/server'
+import { may } from '@/lib/permissions'
 import Link from 'next/link'
 
 import { StatusBadge } from '@/components/app/status-badge'
@@ -14,7 +15,6 @@ import {
   BranchSchema,
   ProjectSchema,
   RepositorySchema,
-  TeamSchema
 } from '@/lib/api/schemas'
 import { formatRelative, shortSha } from '@/lib/format'
 import { SourcePicker } from './_components/source-picker'
@@ -39,18 +39,16 @@ const ACCESS_LABEL = {
 
 async function RepositoryContent({ params }: { params: Params }) {
   const { projectId, repoId } = await params
-  const [repo, branches, project, teams, analyses] = await Promise.all([
+  const [repo, branches, project, analyses] = await Promise.all([
     apiGet(`/repositories/${repoId}`, RepositorySchema),
     apiGet(`/repositories/${repoId}/branches`, BranchSchema.array()),
     apiGet(`/projects/${projectId}`, ProjectSchema),
-    apiGet('/teams', TeamSchema.array()),
     apiGet(`/repositories/${repoId}/analyses?limit=10`, AnalysisJobSchema.array())
   ])
   if (!repo.ok) return <ErrorState failure={repo} />
   if (!project.ok) return <ErrorState failure={project} />
   const r = repo.data
-  const role = teams.ok ? teams.data.find((t) => t.id === project.data.team_id)?.role : undefined
-  const canAdmin = role === 'OWNER' || role === 'ADMIN'
+  const canAdmin = may(project.data, 'environments')
 
   return (
     <>

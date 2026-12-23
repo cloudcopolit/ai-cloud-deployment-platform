@@ -1,0 +1,28 @@
+---
+title: The command line and pipelines
+summary: Deploy from a terminal or from your pipeline.
+---
+
+## Install and sign in
+
+Download `cloudpilot` for your system from the releases page and compare it with `checksums.txt`. Make an API token under **Members and access**, then run `cloudpilot login`.
+
+## Everyday commands
+
+```
+cloudpilot environments
+cloudpilot deploy shop/staging
+cloudpilot promote shop/staging shop/production
+cloudpilot rollback shop/production
+cloudpilot variables shop/staging
+```
+
+`cloudpilot help` lists all of them.
+
+## In a pipeline
+
+Add one step after your tests: `cloudpilot deploy shop/production --commit "$GITHUB_SHA"`, with the token in `CLOUDPILOT_TOKEN`. The step waits until the release is live. The exit code is 0 when it is, 1 when it was refused or failed, and 3 when it still runs after the time you allowed.
+
+## A pipeline cannot approve by itself
+
+Unless its token has the right to and you pass `--approve`. An environment that needs two people never accepts an approval by a token of the person who asked.

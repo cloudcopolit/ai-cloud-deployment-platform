@@ -1,5 +1,5 @@
-# One web application in one environment: CloudFront, load balancer, Fargate service and an
-# optional PostgreSQL or MySQL database. Values come from the approved deployment
+# One environment of one application: CloudFront, static files, services and workers on Fargate, and
+# an optional database and cache. Values come from the approved deployment
 # (cloudpilot.auto.tfvars.json); nothing here is written by a language model.
 
 terraform {

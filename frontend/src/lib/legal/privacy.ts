@@ -1,0 +1,118 @@
+import { COMPANY, CONTACT, type LegalText } from './draft'
+
+/**
+ * Every statement describes what the software does. The times are the ones in
+ * backend/app/jobs/housekeeping.py; change both together.
+ */
+export const PRIVACY: LegalText = {
+  title: 'Privacy policy',
+  summary: 'What CloudPilot knows about you, why, who else sees it, and how it goes away.',
+  sections: [
+    {
+      anchor: 'who',
+      heading: 'Who is responsible',
+      text: `${COMPANY} runs CloudPilot and decides how the data of its users is handled. Write to ${CONTACT} with any question or request.
+
+What your applications do with the data of your own customers is your responsibility. They run in your AWS account or on your server, and CloudPilot does not read their data.`
+    },
+    {
+      anchor: 'account',
+      heading: 'Your account',
+      text: `When you sign in with GitHub or Google we receive your identifier there, your name, e-mail address, picture, and GitHub login. We ask for nothing else, and the key we receive for that moment is not stored.
+
+If somebody invites you by e-mail address, we keep that address until 30 days after the invitation was used, was withdrawn or ended.`
+    },
+    {
+      anchor: 'code',
+      heading: 'Your code',
+      text: `CloudPilot reads files of the repositories you connect, and never runs them on its own machines. The source is not stored. What stays is the report: technologies, names of files, names of settings without their values, and for each version the commit's id, message and author's name.
+
+To build your application, the source passes through CloudPilot on its way from GitHub to your own AWS account or your own server. We keep no copy.`
+    },
+    {
+      anchor: 'secrets',
+      heading: 'Your secrets',
+      text: `Values you mark as secret go to the secret store of your AWS account. For your own server they are encrypted for that server, so we hold only text that nobody but the server can read. We keep their names, not their values. Values you do not mark as secret are kept with the settings of the environment.
+
+We never ask for passwords or access keys of AWS. You create a role that only CloudPilot can use, and you can delete it at any time.`
+    },
+    {
+      anchor: 'infrastructure',
+      heading: 'Your infrastructure',
+      text: `We keep the number of your AWS account, the list of what CloudPilot created there, its settings and estimated price. For a server of yours: its name, address, operating system, size, and when it was last heard of.`
+    },
+    {
+      anchor: 'use',
+      heading: 'What you do in CloudPilot',
+      text: `The activity log of a team says who did what and when, with the internet address and browser it came from. It proves who approved a change, so its entries are never removed, and one that was altered would show.
+
+Our servers also write a technical log of requests: address, page, time and result. It never contains cookies, keys or what you typed.
+
+Staff of CloudPilot can see your team, its deployments and their errors when they help you or repair something. They cannot see your source, your secrets or your reports, and every look at your team is recorded.`
+    },
+    {
+      anchor: 'ai',
+      heading: 'Language models',
+      text: `To understand an unusual project and to explain a design, CloudPilot sends short excerpts of configuration files and the facts it found to a language model. Anything that looks like a secret is removed first. We count how many words were sent, and do not keep them.
+
+The model is Claude, by Anthropic. Under its business terms Anthropic does not train models with this data and deletes it within 30 days, unless its rules were broken or a law demands otherwise. CloudPilot does not train models with your data either.
+
+A model never decides anything: it cannot change your infrastructure, and a person of your team approves every plan.`
+    },
+    {
+      anchor: 'cookies',
+      heading: 'Cookies',
+      text: `One cookie keeps you signed in for 30 minutes, another one protects signing in and lives for ten minutes. Your browser also remembers whether you prefer the light or the dark theme. There is no advertising, no tracking, and no analytics by others.`
+    },
+    {
+      anchor: 'others',
+      heading: 'Who else receives data',
+      text: `- **Amazon Web Services** hosts CloudPilot, in Frankfurt, Germany.
+- **GitHub** tells us who you are and gives us your repositories, within the limits you set there.
+- **Google** tells us who you are, if you sign in with it.
+- **Anthropic** receives the excerpts described above, in the United States.
+- **[payment provider]** receives what is needed for a payment. We never see the number of your card.
+
+We sell nothing to anybody. We hand data to authorities only when a law obliges us, and tell you unless it forbids that.`
+    },
+    {
+      anchor: 'where',
+      heading: 'Where the data is',
+      text: `CloudPilot's database is in the European Union. The companies above work in the European Union and the United States, so data of users in Egypt leaves the country. [To be completed with the licence and permits of the Egyptian Personal Data Protection Center, and with the contracts that cover transfers from the European Union.]`
+    },
+    {
+      anchor: 'how-long',
+      heading: 'How long we keep it',
+      text: `- Name, e-mail address, picture and login: until you close your account.
+- Invitations: 30 days after they were used, withdrawn or ended.
+- Tokens of the command line, of which we only have a fingerprint: 90 days after they ended.
+- Counters that protect against floods of requests, by address: one day.
+- Technical log of requests: 30 days.
+- How much a language model was used: 400 days.
+- Projects, designs, deployments and the activity log: as long as the team exists.
+- Copies for emergencies: 14 days longer than the original.`
+    },
+    {
+      anchor: 'close',
+      heading: 'Closing your account',
+      text: `You can close your account yourself on the page [Your account](/account). Your name, e-mail address, picture and login are deleted at once and your sessions and tokens stop working. What you did stays in the log of your teams, as the act of a closed account.
+
+If you were the only member of a team, it is closed too: CloudPilot loses its access to your AWS account and servers. Applications must be destroyed first, because nobody could do it for you afterwards.`
+    },
+    {
+      anchor: 'rights',
+      heading: 'Your rights',
+      text: `You can ask what we know about you, have it corrected, moved or deleted, object to its use, and take back a consent. Write to ${CONTACT}; we answer within the time the law sets. You can also complain to the authority of your country: in Egypt the Personal Data Protection Center, in the European Union the authority where you live.`
+    },
+    {
+      anchor: 'safety',
+      heading: 'How it is protected',
+      text: `Connections are encrypted, and so are the database and its copies. Every process of CloudPilot has only the keys it needs. If data is exposed in spite of that, we tell the authority and the people concerned within the time the law sets, and say what happened.`
+    },
+    {
+      anchor: 'changes',
+      heading: 'Changes',
+      text: `We announce changes to this policy in CloudPilot before they apply, and keep the versions before.`
+    }
+  ]
+}

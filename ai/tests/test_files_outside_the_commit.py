@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cloudpilot_ai.contracts import Finding
+from cloudpilot_ai.contracts import Finding, Severity
 
 from tests.test_selective_policy import PolicyParams, run_policy
 
@@ -18,6 +18,12 @@ def test_submodules_are_named() -> None:
     found = warnings({".gitmodules": text})["GIT_SUBMODULES"]
     assert "vendor/ui" in found.message
     assert found.evidence[0].file_path == ".gitmodules"
+    assert found.severity is Severity.INFO  # CloudPilot adds it to the build
+
+
+def test_a_submodule_from_another_host_is_a_warning() -> None:
+    text = '[submodule "ui"]\n\tpath = ui\n\turl = https://git.acme.dev/ui.git\n'
+    assert warnings({".gitmodules": text})["GIT_SUBMODULES"].severity is Severity.WARNING
 
 
 def test_large_files_are_named_and_other_attributes_are_not() -> None:

@@ -5,7 +5,7 @@ finished application, no AWS credentials)."""
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -13,9 +13,9 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.core import audit
+from app.core import audit, metrics
 from app.core.config import settings
-from app.models import Deployment, DeploymentStep, Environment, Project
+from app.models import Approval, Deployment, DeploymentStep, Environment, Project
 
 # status that waits -> (action, status while it runs)
 RUNNER_JOBS = {
@@ -27,9 +27,29 @@ WORKER_JOBS = {
     "SOURCE_QUEUED": ("source", "FETCHING_SOURCE"),
     "VERIFY_QUEUED": ("verify", "VERIFYING"),
 }
+# On a customer's server the image is built there, after the approval
+SERVER_STEPS = (
+    "SOURCE",
+    "PLAN",
+    "POLICY_CHECK",
+    "APPROVAL",
+    "APPLY",
+    "BUILD",
+    "RELEASE",
+    "ROLLOUT",
+    "HEALTH_CHECK",
+    "DESTROY",
+    "VERIFY_CLEAN",
+)
 RUNNING = ("FETCHING_SOURCE", "BUILDING", "PLANNING", "APPLYING", "VERIFYING", "DESTROYING")
 # nothing in AWS changed yet when these stop
 BEFORE_APPLY = frozenset({"FETCHING_SOURCE", "BUILDING", "PLANNING"})
+# nobody could have avoided these but us; an alarm tells us about each
+OUR_FAULT = frozenset({"RUNNER_ERROR", "WORKER_ERROR", "RESULT_MISSING", "PLAN_HASH_MISMATCH"})
+# nobody works on these yet
+CANCELLABLE = frozenset(
+    {"SOURCE_QUEUED", "QUEUED", "AWAITING_APPROVAL", "APPLY_QUEUED", "SERVER_QUEUED"}
+)
 STEPS = (
     "SOURCE",
     "BUILD",
@@ -103,11 +123,58 @@ def sweep(db: Session) -> int:
         was = d.status
         d.status = "FAILED" if was in BEFORE_APPLY else "TIMED_OUT"
         d.error_code = "RUNNER_LOST"
+        metrics.emit({"OurFault": (1, "Count")}, Service="deployments")
         d.error_message = f"The process stopped responding while {was.lower().replace('_', ' ')}."
         d.completed_at = now()
         d.locked_by = None
+    unwanted = _unwanted(db)
+    for d in unwanted:
+        close(db, d, code="CANCELLED", message="Cancelled before anything changed.")
     db.commit()
-    return len(rows)
+    return len(rows) + len(unwanted)
+
+
+def _unwanted(db: Session) -> Sequence[Deployment]:
+    """Somebody asked to stop these while nobody worked on them: staff, or a customer in the moment
+    a job changed hands."""
+    changed = (
+        select(DeploymentStep.id)
+        .where(
+            DeploymentStep.deployment_id == Deployment.id,
+            DeploymentStep.step_type.in_(["APPLY", "DESTROY"]),
+            DeploymentStep.started_at.is_not(None),
+        )
+        .exists()
+    )
+    return db.scalars(
+        select(Deployment)
+        .where(Deployment.cancel_requested, Deployment.status.in_(CANCELLABLE), ~changed)
+        .with_for_update(skip_locked=True)
+    ).all()
+
+
+# ───────────────────────── before AWS changes ─────────────────────────
+def revoke_approvals(db: Session, deployment_id: uuid.UUID) -> None:
+    db.execute(
+        update(Approval)
+        .where(Approval.deployment_id == deployment_id, Approval.status == "APPROVED")
+        .values(status="SUPERSEDED")
+    )
+
+
+def close(db: Session, deployment: Deployment, *, code: str, message: str) -> None:
+    """End a deployment that did not reach AWS. The caller commits."""
+    revoke_approvals(db, deployment.id)
+    deployment.status = "CANCELLED"
+    deployment.error_code, deployment.error_message = code, message
+    deployment.completed_at = now()
+    deployment.locked_by = None
+    for step in db.scalars(
+        select(DeploymentStep).where(DeploymentStep.deployment_id == deployment.id)
+    ):
+        if step.status in {"QUEUED", "RUNNING"}:
+            step.status = "SKIPPED"
+        step.input_data = None  # may hold an upload address
 
 
 # ───────────────────────── record ─────────────────────────
@@ -181,6 +248,24 @@ class DeploymentJob:
         self.deployment.status = value
         self.db.commit()
 
+    def is_unwanted(self) -> bool:
+        """Somebody cancelled while this was running."""
+        self.db.refresh(self.deployment, ["cancel_requested"])
+        return self.deployment.cancel_requested
+
+    def stopped(self) -> bool:
+        """End here if somebody cancelled. Only for the time before AWS changes."""
+        if not self.is_unwanted():
+            return False
+        close(
+            self.db,
+            self.deployment,
+            code="CANCELLED",
+            message="Cancelled before anything changed.",
+        )
+        self.db.commit()
+        return True
+
     def hand_over(self, status: str) -> None:
         """Release the job to the other process."""
         self.deployment.status = status
@@ -189,6 +274,8 @@ class DeploymentJob:
 
     def finish(self, status: str, *, error: tuple[str, str] | None = None) -> None:
         d = self.deployment
+        if error and error[0] in OUR_FAULT:
+            metrics.emit({"OurFault": (1, "Count")}, Service="deployments")
         d.status = status
         d.locked_by = None
         d.completed_at = now()

@@ -13,15 +13,12 @@ output "distribution_id" {
   value       = aws_cloudfront_distribution.this.id
 }
 
-output "target_group_arn" {
-  description = "Target group the tasks register in."
-  value       = aws_lb_target_group.app.arn
-
-  # a service can only use a target group that a listener already forwards to
-  depends_on = [aws_lb_listener.app]
+output "function_names" {
+  description = "Functions that check addresses or rewrite paths."
+  value       = [for function in aws_cloudfront_function.this : function.name]
 }
 
-output "access_function_names" {
-  description = "Access list functions; none for a public application."
-  value       = aws_cloudfront_function.access[*].name
+output "paths" {
+  description = "Patterns in the order CloudFront tries them, with the service that answers."
+  value       = [for pattern in local.patterns : { pattern = pattern, service = local.owners[pattern] }]
 }

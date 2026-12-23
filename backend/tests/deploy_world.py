@@ -61,6 +61,10 @@ class FakeWorkspace:
     fail: ClassVar[str | None] = None  # create | plan | apply | destroy
     plan_name: ClassVar[str] = "private_postgres"
     break_rule: ClassVar[bool] = False
+    # after the first apply a plan shows only what is new, like the real one
+    remembers: ClassVar[bool] = False
+    also_changes: ClassVar[dict[str, list[str]]] = {}  # address part -> actions
+    applied: ClassVar[dict[str, Any] | None] = None
     made: ClassVar[list[FakeWorkspace]] = []
 
     def __init__(self, **values: Any) -> None:
@@ -75,7 +79,7 @@ class FakeWorkspace:
     @classmethod
     def reset(cls) -> None:
         cls.fail, cls.plan_name, cls.break_rule = None, "private_postgres", False
-        cls.made = []
+        cls.remembers, cls.also_changes, cls.applied, cls.made = False, {}, None, []
 
     def plan_key(self, plan_hash: str) -> str:
         return f"environments/{self.values['environment_id']}/plans/{plan_hash}.tfplan"
@@ -93,23 +97,41 @@ class FakeWorkspace:
     def show_json(self, plan: Path | None = None) -> dict[str, Any]:
         document = plan_for(self.values["environment_id"], self.plan_name)
         document["variables"]["region"]["value"] = self.values["region"]
-        document["variables"]["min_tasks"]["value"] = self.variables["min_tasks"]
-        change(document, "aws_ecs_task_definition.app")["after"].update(
-            cpu=str(self.variables["cpu"]), memory=str(self.variables["memory"])
-        )
-        database = self.variables["database"]
-        change(document, "aws_db_instance.this")["after"].update(
-            instance_class=database["instance_class"],
-            allocated_storage=database["storage_gb"],
-            multi_az=database["multi_az"],
-        )
+        if self.plan_name == "private_postgres":
+            [(_, app)] = self.variables["services"].items()
+            document["variables"]["services"]["value"] = {"app": app}
+            change(document, 'aws_ecs_task_definition.this["app"]')["after"].update(
+                cpu=str(app["cpu"]), memory=str(app["memory"])
+            )
+            database = self.variables["database"]
+            change(document, "aws_db_instance.this")["after"].update(
+                instance_class=database["instance_class"],
+                allocated_storage=database["storage_gb"],
+                multi_az=database["multi_az"],
+            )
         if self.break_rule:
             change(document, "aws_lb.this")["after"]["internal"] = False
+        if self.remembers and self.applied is not None:
+            self._only_news(document, self.applied)
         return document
+
+    def _only_news(self, document: dict[str, Any], applied: dict[str, Any]) -> None:
+        for item in document["resource_changes"]:
+            news = item["type"] == "aws_ecs_task_definition" and (
+                applied["services"] != self.variables["services"]
+            )
+            item["change"]["actions"] = ["delete", "create"] if news else ["no-op"]
+            if item["type"] == "aws_cloudfront_distribution" and (
+                applied["site"] != self.variables["site"]
+            ):
+                item["change"]["actions"] = ["update"]
+        for part, actions in self.also_changes.items():
+            change(document, part)["actions"] = actions
 
     def apply(self, plan: Path) -> RunResult:
         if self.fail == "apply":
             raise TofuError("apply", 1, ["Error: creating RDS DB Instance: quota exceeded"])
+        type(self).applied = self.variables
         return RunResult(0, ["Apply complete! Resources: 44 added, 0 changed, 0 destroyed."])
 
     def destroy(self) -> RunResult:
@@ -124,9 +146,17 @@ class FakeWorkspace:
             "health_url": "https://d111.cloudfront.net/health",
             "cloudfront_domain": "d111.cloudfront.net",
             "cluster_name": "cp-x",
-            "service_name": "app",
-            "task_definition_arn": "arn:aws:ecs:eu-west-1:1:task-definition/cp-x-app:1",
-            "task_family": "cp-x-app",
+            "services": {
+                name: {
+                    "service_name": f"cp-x-{name}",
+                    "task_definition_arn": f"arn:aws:ecs:eu-west-1:1:task-definition/cp-x-{name}:"
+                    f"{len(self.made)}",
+                    "task_family": f"cp-x-{name}",
+                    "min_tasks": service["min_tasks"],
+                    "max_tasks": service["max_tasks"],
+                }
+                for name, service in self.variables["services"].items()
+            },
             "log_group": "/cloudpilot/x",
             "subnet_ids": ["subnet-1"],
             "task_security_group_id": "sg-1",

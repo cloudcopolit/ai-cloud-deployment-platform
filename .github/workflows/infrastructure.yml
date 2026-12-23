@@ -57,15 +57,9 @@ jobs:
         if: steps.detect.outputs.terraform-dirs == '0'
         run: echo "::notice::No OpenTofu (*.tf) files exist yet; OpenTofu checks were skipped."
 
-      # The same OpenTofu release the deploy runner uses (ADR-026), checked against its SHA-256.
-      - name: Set up OpenTofu 1.10.9
+      - name: Set up OpenTofu
         if: steps.detect.outputs.terraform-dirs != '0'
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/tofu.tgz"             https://github.com/opentofu/opentofu/releases/download/v1.10.9/tofu_1.10.9_linux_amd64.tar.gz
-          echo "40c9743977873a6d0ca4f273914588a20fb923c015deb6c4fe36f65575ee2b1c  $RUNNER_TEMP/tofu.tgz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/bin"
-          tar -xzf "$RUNNER_TEMP/tofu.tgz" -C "$RUNNER_TEMP/bin" tofu
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        run: sh scripts/ci/install-tofu.sh
 
       - name: Check OpenTofu formatting
         if: steps.detect.outputs.terraform-dirs != '0'
@@ -81,13 +75,19 @@ jobs:
             echo "::endgroup::"
           done < "$RUNNER_TEMP/terraform-dirs"
 
-      # Offline, with mocked providers: what each choice of the customer creates.
+      # Offline, with mocked providers: what each choice of the customer creates, and CloudPilot's
+      # own platform.
       - name: Test the stacks
         if: steps.detect.outputs.terraform-dirs != '0'
         run: |
-          for tests in infrastructure/opentofu/stacks/*/tests; do
+          for tests in infrastructure/opentofu/stacks/*/tests infrastructure/platform/tests infrastructure/platform/bootstrap/tests; do
             tofu -chdir="$(dirname "$tests")" test -no-color
           done
+          sh infrastructure/platform/tests/release_test.sh
+
+      # The function every request passes: who may enter, which file or service answers.
+      - name: Test the CloudFront function
+        run: node --test infrastructure/opentofu/modules/edge/request.test.mjs
 
       - name: Set up TFLint
         if: steps.detect.outputs.terraform-dirs != '0'

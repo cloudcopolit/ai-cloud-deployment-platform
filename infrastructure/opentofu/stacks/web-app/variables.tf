@@ -30,33 +30,70 @@ variable "permissions_boundary_arn" {
 }
 
 # ───────────── application
-variable "image" {
-  type        = string
-  description = "Container image pinned by digest (ADR-025)."
+variable "services" {
+  type = map(object({
+    image       = string
+    port        = optional(number)      # none: a background worker
+    path        = optional(string)      # "/", "/api" …; none: only the other services reach it
+    strip_path  = optional(bool, false) # the service does not know the path it is published under
+    health_path = optional(string, "/")
+    command     = optional(list(string))
+    cpu         = optional(number, 256)
+    memory      = optional(number, 512)
+    min_tasks   = optional(number, 1)
+    max_tasks   = optional(number, 1)
+    environment = optional(map(string), {})
+  }))
+  default     = {}
+  description = "Containers of the environment, by name."
+
   validation {
-    condition     = can(regex("@sha256:[0-9a-f]{64}$", var.image))
-    error_message = "The image must be pinned by digest (ending in @sha256: and 64 hex)."
+    condition     = alltrue([for name in keys(var.services) : can(regex("^[a-z][a-z0-9-]{0,18}[a-z0-9]$", name)) && name != "site"])
+    error_message = "Service names are 2 to 20 lower-case letters, digits and dashes, and never \"site\"."
+  }
+  validation {
+    condition     = alltrue([for service in values(var.services) : can(regex("@sha256:[0-9a-f]{64}$", service.image))])
+    error_message = "Every image must be pinned by digest (ending in @sha256: and 64 hex)."
+  }
+  validation {
+    condition = alltrue([for service in values(var.services) :
+      startswith(service.health_path, "/") && can(regex("^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$", coalesce(service.path, "/")))
+    ])
+    error_message = "Paths start with a slash and have no slash at the end."
+  }
+  validation {
+    condition     = length(distinct([for service in values(var.services) : service.path if service.path != null])) == length([for service in values(var.services) : service if service.path != null])
+    error_message = "Two services have the same path."
+  }
+  validation {
+    condition     = alltrue([for service in values(var.services) : service.port != null || service.path == null])
+    error_message = "A service without a port cannot have a path."
+  }
+  validation {
+    condition     = alltrue([for service in values(var.services) : service.min_tasks >= 1 && service.max_tasks >= service.min_tasks])
+    error_message = "At least one task must run, and max_tasks must not be smaller than min_tasks."
   }
 }
 
-variable "container_port" {
-  type        = number
-  description = "Port the application listens on."
-}
+variable "site" {
+  type = object({
+    bucket  = string # shared by the static sites of the account; every release has its own folder
+    release = string
+    spa     = bool # one page whose own code decides what each address shows
+  })
+  default     = null
+  description = "Static files that answer every path no service claims."
 
-variable "health_path" {
-  type        = string
-  description = "Path that answers 2xx or 3xx when the application is healthy."
   validation {
-    condition     = startswith(var.health_path, "/")
-    error_message = "The health_path must start with a slash."
+    condition     = length([for service in values(var.services) : service if service.path == "/"]) + (var.site == null ? 0 : 1) == 1
+    error_message = "Exactly one service, or the site, must answer \"/\"."
   }
 }
 
 variable "environment" {
   type        = map(string)
   default     = {}
-  description = "Plain environment variables (never secrets)."
+  description = "Plain variables every service gets (never secrets)."
 }
 
 variable "app_secret" {
@@ -67,39 +104,6 @@ variable "app_secret" {
   })
   default     = null
   description = "The environment's secret variables, pinned to one version."
-}
-
-# ───────────── size
-variable "cpu" {
-  type        = number
-  default     = 256
-  description = "Fargate CPU units per task."
-}
-
-variable "memory" {
-  type        = number
-  default     = 512
-  description = "Memory per task in MiB."
-}
-
-variable "min_tasks" {
-  type        = number
-  default     = 1
-  description = "Tasks that always run."
-  validation {
-    condition     = var.min_tasks >= 1
-    error_message = "At least one task must run."
-  }
-}
-
-variable "max_tasks" {
-  type        = number
-  default     = 1
-  description = "Most tasks under load; the same as min_tasks for a fixed size."
-  validation {
-    condition     = var.max_tasks >= var.min_tasks
-    error_message = "The max_tasks must not be smaller than min_tasks."
-  }
 }
 
 # ───────────── access
@@ -146,6 +150,21 @@ variable "database" {
   validation {
     condition     = var.database == null || contains(["postgres", "mysql"], try(var.database.engine, ""))
     error_message = "The database engine must be postgres or mysql."
+  }
+  validation {
+    condition     = var.database == null || length(var.services) > 0
+    error_message = "A database needs a service that uses it."
+  }
+}
+
+variable "cache" {
+  type        = object({ node_type = string, standby = bool })
+  default     = null
+  description = "Managed cache that speaks the Redis protocol, or null."
+
+  validation {
+    condition     = var.cache == null || length(var.services) > 0
+    error_message = "A cache needs a service that uses it."
   }
 }
 

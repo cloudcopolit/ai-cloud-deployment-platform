@@ -4,9 +4,10 @@ import { Monitor, Moon, Sun } from 'lucide-react'
 import { ThemeProvider as NextThemes, useTheme } from 'next-themes'
 import { useSyncExternalStore } from 'react'
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
+/** `nonce` is for pages whose policy allows no other inline script. */
+export function ThemeProvider({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
   return (
-    <NextThemes attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+    <NextThemes attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange nonce={nonce}>
       {children}
     </NextThemes>
   )

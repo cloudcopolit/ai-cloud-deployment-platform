@@ -4,14 +4,15 @@ queue the same work and end at the same approval; nothing here changes AWS (ADR-
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, replace
+from collections.abc import Collection
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
-from cloudpilot_ai.architecture.web_app import eligibility
 from cloudpilot_ai.automation import WEB_APP
-from cloudpilot_ai.contracts import AnalysisReport
+from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, ComponentType
+from cloudpilot_ai.deployment.stack_inputs import image_owner, part, parts
 from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -21,11 +22,13 @@ from app.core import audit
 from app.core.errors import BadRequest, Conflict, NotFound, UpstreamError
 from app.core.permissions import get_project_for_user
 from app.core.ratelimit import limit_team
+from app.core.switches import require_on
 from app.deploy import aws, build, preflight
-from app.deploy.jobs import STEPS
+from app.deploy.jobs import SERVER_STEPS, STEPS, close
 from app.deploy.network import platform_cidrs
-from app.deploy.recipe import recipe_for, release_command
-from app.deploy.stack import RELEASE_VARIABLES, plain_values, stack_variables
+from app.deploy.onboarding import OnboardingNames
+from app.deploy.recipe import recipes_for, release_commands
+from app.deploy.stack import plain_values, restored, stack_variables
 from app.models import (
     ArchitectureVersion,
     AWSAccount,
@@ -37,10 +40,10 @@ from app.models import (
     Project,
     Repository,
     RepositoryAnalysis,
+    Server,
     User,
 )
-from app.modules.aws_accounts.access import customer_session, require_deploy
-from app.modules.deployments.decisions import close
+from app.modules.aws_accounts.access import customer_session, require_place
 from app.modules.deployments.queries import deployment_for, read
 from app.modules.deployments.schemas import (
     DeploymentCreateRequest,
@@ -50,29 +53,43 @@ from app.modules.deployments.schemas import (
     RepositorySource,
     RollbackDeploymentRequest,
 )
-from app.modules.environments.service import (
+from app.modules.environments.lookup import (
     account_of,
     applied_deployment,
-    config_fingerprint,
     domain_of,
     environment_for,
     in_progress,
-    needed_variables,
+    server_of,
     variables_of,
 )
 from app.modules.environments.settings import EnvironmentSettings, merged
+from app.modules.environments.variables import config_fingerprint, needed_variables
+from app.servers.plan import RELEASE_VARIABLES as SERVER_RELEASE_VARIABLES
+from app.servers.plan import image_names, server_variables
 
 UPLOAD_SECONDS = 3600
 
 
 @dataclass(frozen=True)
+class Origin:
+    """Who started a deployment. An automatic one has no user: a rule of the environment did."""
+
+    user_id: uuid.UUID | None = None
+    request: Request | None = None
+    automatic: bool = False
+    # why the environment's standing approval must not cover this one
+    needs_person: str | None = None
+
+
+@dataclass(frozen=True)
 class Version:
-    """An architecture version and the analysis and commit it was designed from."""
+    """A design, and the analyzed commit that is deployed with it."""
 
     id: uuid.UUID
+    analysis_id: uuid.UUID
     repository_id: uuid.UUID
     commit: Commit
-    plan: dict[str, Any]
+    plan: ArchitecturePlan
     report: AnalysisReport
 
 
@@ -82,22 +99,27 @@ class Target:
 
     environment: Environment
     project: Project
-    account: AWSAccount
     settings: EnvironmentSettings
     variables: list[EnvironmentVariable]
+    # one of the two
+    account: AWSAccount | None
+    server: Server | None
 
 
 @dataclass(frozen=True)
 class Release:
-    """What is deployed. ``image`` is None until the build made it."""
+    """What is deployed. ``images`` and ``site`` hold what exists already; the build makes the
+    rest from ``recipes``."""
 
     version: Version
-    image: str | None
-    recipe: dict[str, Any] | None = None
-    upload_url: str | None = None
-    release_command: str | None = None
-    # stack values taken over from an earlier release instead of today's
-    restored: dict[str, Any] | None = None
+    images: dict[str, str] = field(default_factory=dict)  # service of the repository -> image
+    site: dict[str, Any] | None = None
+    recipes: list[dict[str, Any]] = field(default_factory=list)
+    upload_url: str | None = None  # set when something has to be built in AWS
+    needs_source: bool = False
+    # input of an earlier release to go back to, and the fingerprint of its source
+    earlier: dict[str, Any] | None = None
+    source: dict[str, Any] | None = None
     fingerprint: str | None = None
     promoted_from: uuid.UUID | None = None
     rolled_back_from: uuid.UUID | None = None
@@ -105,9 +127,15 @@ class Release:
 
 
 # ───────────────────────── input ─────────────────────────
-def _version(db: Session, version_id: uuid.UUID, project: Project) -> Version:
+def version_of(
+    db: Session,
+    version_id: uuid.UUID,
+    project: Project,
+    analysis_id: uuid.UUID | None = None,
+) -> Version:
+    """The design with the commit it was made from, or with a newer one that fits it."""
     row = db.get(ArchitectureVersion, version_id)
-    analysis = db.get(RepositoryAnalysis, row.source_analysis_id) if row else None
+    analysis = db.get(RepositoryAnalysis, analysis_id or row.source_analysis_id) if row else None
     repository = db.get(Repository, analysis.repository_id) if analysis else None
     commit = db.get(Commit, analysis.commit_id) if analysis else None
     if (
@@ -120,9 +148,10 @@ def _version(db: Session, version_id: uuid.UUID, project: Project) -> Version:
         raise NotFound("Architecture version not found.")
     return Version(
         id=row.id,
+        analysis_id=analysis.id,
         repository_id=repository.id,
         commit=commit,
-        plan=row.architecture_data or {},
+        plan=ArchitecturePlan.model_validate(row.architecture_data or {}, strict=False),
         report=AnalysisReport.model_validate(analysis.analysis_data or {}, strict=False),
     )
 
@@ -134,84 +163,89 @@ def _checked_target(
     version: Version,
     *,
     allow_missing: bool,
+    known_missing: Collection[str] = (),
 ) -> Target:
     """The environment with everything it needs, or one answer listing all that is missing."""
-    account = account_of(db, environment)
+    account, server = account_of(db, environment), server_of(db, environment)
     settings = merged(environment.size, environment.settings, {})  # type: ignore[arg-type]
     variables = variables_of(db, environment.id)
     needed = needed_variables(version.report.model_dump(mode="json"))
-    missing = sorted(needed - {v.name for v in variables})
+    has_servers = part(version.plan, ComponentType.ECS_SERVICE) is not None
+    present = {v.name for v in variables} | set(known_missing)
+    missing = sorted(needed - present) if has_servers else []
     findings = [
         *preflight.check_architecture(version.plan),
-        *preflight.check_account(account),
+        *preflight.check_fit(version.plan, version.report),
+        *(preflight.check_server(server) if server else preflight.check_account(account)),
         *preflight.check_environment(settings, [] if allow_missing else missing),
     ]
-    if findings or account is None:
+    if findings:
         raise BadRequest(
             " ".join(f.message for f in findings),
             details=[{"code": f.code, "message": f.message} for f in findings],
         )
-    return Target(environment, project, account, settings, variables)
+    return Target(environment, project, settings, variables, account, server)
 
 
-def _service_name(version: Version) -> str:
-    service = eligibility(version.report).service
-    if service is None:  # the plan was made from an older analysis
-        raise BadRequest("Analyze the repository and design the architecture again first.")
-    return service.name
-
-
-# ───────────────────────── image ─────────────────────────
+# ───────────────────────── images and files ─────────────────────────
 def _from_repository(target: Target, version: Version, deployment_id: uuid.UUID) -> Release:
-    """Reuse the image of the same recipe when the registry has it, or prepare the build."""
-    name = _service_name(version)
-    recipe = recipe_for(
+    """Reuse what the same recipes made before, or prepare the build of the rest."""
+    project_id = str(target.project.id)
+    recipes = recipes_for(
         version.report,
-        name,
+        version.plan,
         commit_sha=version.commit.sha,
         variables=plain_values(target.variables),
     )
+    if target.server is not None:  # built there; what the server has already it uses again
+        images = image_names(target.environment, recipes)
+        return Release(version=version, images=images, recipes=recipes, needs_source=True)
     account = target.account
-    repository = build.repository_name(str(target.project.id))
+    assert account is not None  # noqa: S101 - checked with the target
+    repository, prefix = build.repository_name(project_id), build.site_prefix(project_id)
+    sites = OnboardingNames(account.aws_account_id, account.id.hex[:8]).sites_bucket
     session = customer_session(
         account,
         purpose="source",
-        actions=["ecr:DescribeImages", "s3:PutObject"],
+        actions=["ecr:DescribeImages", "s3:GetObject", "s3:PutObject"],
         resources=[
             f"arn:aws:ecr:{account.default_region}:{account.aws_account_id}:repository/{repository}",
+            f"arn:aws:s3:::{sites}/manifests/{prefix}/*",
             f"arn:aws:s3:::{account.state_bucket}/{build.source_key(str(deployment_id))}",
         ],
         duration_s=UPLOAD_SECONDS,
     )
+    registry = f"{account.aws_account_id}.dkr.ecr.{account.default_region}.amazonaws.com"
+    images, site = {}, None
     try:
-        digest = build.image_digest(session, repository, recipe["tag"])
+        for recipe in recipes:
+            if recipe["output"] == "site":
+                site = build.site_release(session, sites, prefix, recipe["tag"])
+            elif digest := build.image_digest(session, repository, recipe["tag"]):
+                images[recipe["service"]] = f"{registry}/{repository}@{digest}"
     except (ClientError, BotoCoreError) as exc:
-        raise UpstreamError("AWS did not answer about the image registry.") from exc
-    release = Release(
-        version=version,
-        image=None,
-        recipe=recipe,
-        release_command=release_command(version.report, name),
-    )
-    if digest is not None:
-        registry = f"{account.aws_account_id}.dkr.ecr.{account.default_region}.amazonaws.com"
-        return replace(release, image=f"{registry}/{repository}@{digest}")
-    url = aws.upload_url(
-        session, account.state_bucket or "", build.source_key(str(deployment_id)), UPLOAD_SECONDS
-    )
-    return replace(release, upload_url=url)
+        raise UpstreamError("AWS did not answer about earlier builds.") from exc
+    release = Release(version=version, images=images, site=site, recipes=recipes)
+    if len(images) + (site is not None) == len(recipes):
+        return release
+    key = build.source_key(str(deployment_id))
+    url = aws.upload_url(session, account.state_bucket or "", key, UPLOAD_SECONDS)
+    return replace(release, upload_url=url, needs_source=True)
 
 
 def _from_image(target: Target, version: Version, image: str) -> Release:
     account = target.account
+    if account is None:
+        raise BadRequest("On a server, CloudPilot builds the repository; it takes no image yet.")
     registry = f"{account.aws_account_id}.dkr.ecr.{account.default_region}.amazonaws.com/"
     if not image.startswith(registry):
         raise BadRequest(f"The image must be in this environment's own registry ({registry}…).")
-    return Release(
-        version=version,
-        image=image,
-        release_command=release_command(version.report, _service_name(version)),
-    )
+    owners = {image_owner(c) for c in parts(version.plan, ComponentType.ECS_SERVICE)}
+    if len(owners) != 1 or part(version.plan, ComponentType.S3):
+        raise BadRequest(
+            "One image cannot replace everything this design runs. Deploy the repository instead."
+        )
+    return Release(version=version, images={owners.pop(): image})
 
 
 # ───────────────────────── queue ─────────────────────────
@@ -229,71 +263,120 @@ def _make_room(db: Session, environment: Environment) -> None:
     db.flush()
 
 
-def _queue(
-    db: Session,
-    deployment_id: uuid.UUID,
-    target: Target,
-    release: Release,
-    user: User,
-    request: Request | None,
-) -> DeploymentRead:
-    environment, version = target.environment, release.version
-    variables = stack_variables(
-        plan=version.plan,
+def _variables(
+    db: Session, target: Target, release: Release, newest: Deployment | None
+) -> dict[str, Any]:
+    """Input of the stack, or of the plan for a server."""
+    environment, plan = target.environment, release.version.plan
+    cidrs = platform_cidrs() if target.settings.access == "private" else []
+    domain = domain_of(db, environment.id)
+    if target.server is not None:
+        today = server_variables(
+            plan=plan,
+            settings=target.settings,
+            environment=environment,
+            server=target.server,
+            variables=target.variables,
+            domain=domain,
+            platform_cidrs=cidrs,
+            images=release.images,
+        )
+        if release.earlier is None:
+            return today
+        return restored(today, release.earlier, SERVER_RELEASE_VARIABLES)
+    assert target.account is not None  # noqa: S101 - checked with the target
+    today = stack_variables(
+        plan=plan,
         settings=target.settings,
         environment=environment,
         project=target.project,
         account=target.account,
         variables=target.variables,
-        domain=domain_of(db, environment.id),
-        platform_cidrs=platform_cidrs() if target.settings.access == "private" else [],
-        image=release.image,
+        domain=domain,
+        platform_cidrs=cidrs,
+        images=release.images,
+        site=release.site,
     )
-    variables.update(release.restored or {})
+    if release.earlier is None:
+        return today
+    variables = restored(today, release.earlier)
+    live = newest.config["variables"].get("database") if newest else None
+    if live is not None:  # a database never goes back to an older engine version
+        engine = {name: live[name] for name in ("engine", "engine_version")}
+        variables["database"] = {**target.settings.database.model_dump(), **engine}
+    return variables
+
+
+def _queue(
+    db: Session,
+    deployment_id: uuid.UUID,
+    target: Target,
+    release: Release,
+    origin: Origin,
+    *,
+    newest: Deployment | None = None,
+) -> Deployment:
+    environment, version = target.environment, release.version
+    variables = _variables(db, target, release, newest)
+    steps = SERVER_STEPS if target.server else STEPS
     deployment = Deployment(
         id=deployment_id,
         project_id=target.project.id,
         repository_id=version.repository_id,
         commit_id=version.commit.id,
         architecture_version_id=version.id,
-        aws_account_id=target.account.id,
+        analysis_id=version.analysis_id,
+        aws_account_id=target.account.id if target.account else None,
+        server_id=target.server.id if target.server else None,
         environment_id=environment.id,
-        status="QUEUED" if release.image else "SOURCE_QUEUED",
-        trigger_type="MANUAL",
+        status="SOURCE_QUEUED" if release.needs_source else "QUEUED",
+        trigger_type="AUTO" if origin.automatic else "MANUAL",
         promoted_from_id=release.promoted_from,
         rolled_back_from_id=release.rolled_back_from,
         rollback_target_id=release.rollback_target,
-        created_by=user.id,
+        created_by=origin.user_id,
         # wall clock: what is live and what comes before it follows from this order
         created_at=datetime.now(UTC),
-        image_uri=release.image,
+        image_uri=next((s["image"] for s in variables["services"].values()), None),
         config={
             "stack": WEB_APP,
+            "commit_sha": version.commit.sha,
             "variables": variables,
-            "recipe": release.recipe,
-            "release_command": release.release_command,
+            "recipes": release.recipes,
+            "image_owners": {
+                c.id: image_owner(c) for c in parts(version.plan, ComponentType.ECS_SERVICE)
+            },
+            "has_site": part(version.plan, ComponentType.S3) is not None,
+            # an earlier release already changed the database; going back never changes it again
+            "release_commands": []
+            if release.earlier is not None
+            else release_commands(version.plan),
             "monthly_budget_usd": target.settings.monthly_budget_usd,
             "settings": target.settings.model_dump(),
+            "needs_person": origin.needs_person,
             "variables_fingerprint": release.fingerprint
             or config_fingerprint(target.variables, environment.secret_version_id),
         },
     )
+    if release.source is not None:
+        deployment.config = {**deployment.config, "source": release.source}
     db.add(deployment)
     try:
         db.flush()
     except IntegrityError:  # two requests at the same moment
         db.rollback()
         raise Conflict("Another deployment of this environment has just started.") from None
-    built = release.image is not None
-    for order, step in enumerate(STEPS, start=1):
-        skipped = built and step in {"SOURCE", "BUILD"}
+    # a server decides itself what it has to build
+    before_plan = {"SOURCE"} if target.server else {"SOURCE", "BUILD"}
+    for order, step in enumerate(steps, start=1):
+        skipped = not release.needs_source and step in before_plan
         db.add(
             DeploymentStep(
                 deployment_id=deployment.id,
                 step_type=step,
                 step_order=order,
                 status="SKIPPED" if skipped else "QUEUED",
-                output_data={"image": release.image, "reused": True}
+                output_data={"built": [], "reused": sorted(r["service"] for r in release.recipes)}
                 if skipped and step == "BUILD"
                 else None,
                 input_data={"upload_url": release.upload_url}
@@ -315,19 +398,95 @@ def _queue(
         action=f"{kind}_REQUESTED",
         target_type="deployment",
         target_id=deployment.id,
-        actor_user_id=user.id,
-        request=audit.request_info(request),
+        actor_user_id=origin.user_id,
+        request=audit.request_info(origin.request),
         details={
             "environment": environment.name,
+            "automatic": origin.automatic,
             "commit": version.commit.sha,
-            "image": release.image,
+            "images": sorted({s["image"] for s in variables["services"].values() if s["image"]}),
             "access": target.settings.access,
-            "aws_account": target.account.aws_account_id,
+            "aws_account": target.account.aws_account_id if target.account else None,
+            "server": target.server.name if target.server else None,
             "source_deployment_id": str(source_id) if source_id else None,
         },
     )
     db.commit()
-    return read(db, deployment)
+    return deployment
+
+
+def _limit(db: Session, project: Project, origin: Origin) -> None:
+    require_on(db, "deployments", project.team_id)
+    limit_team(db, project.team_id, "deploy_auto" if origin.automatic else "deploy_plan")
+
+
+def release_version(
+    db: Session,
+    environment: Environment,
+    project: Project,
+    version: Version,
+    origin: Origin,
+    *,
+    allow_missing: bool = False,
+    known_missing: Collection[str] = (),
+    image: str | None = None,
+    promoted_from: uuid.UUID | None = None,
+) -> Deployment:
+    """Queue the plan of a release. ``known_missing`` are variables a person already went on
+    without. The caller checked the right to do this."""
+    require_place(environment)
+    target = _checked_target(
+        db,
+        environment,
+        project,
+        version,
+        allow_missing=allow_missing,
+        known_missing=known_missing,
+    )
+    _limit(db, project, origin)
+    _make_room(db, environment)
+    deployment_id = uuid.uuid4()
+    release = (
+        _from_image(target, version, image)
+        if image
+        else _from_repository(target, version, deployment_id)
+    )
+    return _queue(db, deployment_id, target, replace(release, promoted_from=promoted_from), origin)
+
+
+def go_back(
+    db: Session,
+    environment: Environment,
+    project: Project,
+    origin: Origin,
+    wanted: uuid.UUID | None = None,
+) -> Deployment:
+    """Queue an earlier release: its image, variables and secret version, on the size the
+    environment has today. The caller checked the right to do this."""
+    require_place(environment)
+    newest = applied_deployment(db, environment.id)
+    if newest is None:
+        raise Conflict("Nothing is deployed in this environment.")
+    earlier = _rollback_target(db, environment, newest, wanted)
+    version = version_of(db, earlier.architecture_version_id, project, earlier.analysis_id)
+    target = _checked_target(db, environment, project, version, allow_missing=True)
+    _limit(db, project, origin)
+    _make_room(db, environment)
+    before = dict(earlier.config["variables"])
+    if "services" not in before:
+        raise Conflict("That release was made by an older version of CloudPilot; deploy it again.")
+    if earlier.server_id != environment.server_id:
+        raise Conflict("That release ran in another place; deploy its commit here instead.")
+    release = Release(
+        version=version,
+        recipes=earlier.config.get("recipes") or [],
+        earlier=before,
+        source=earlier.config.get("source") if target.server else None,
+        fingerprint=earlier.config.get("variables_fingerprint"),
+        rolled_back_from=newest.id,
+        rollback_target=earlier.id,
+    )
+    return _queue(db, uuid.uuid4(), target, release, origin, newest=newest)
 
 
 # ───────────────────────── actions ─────────────────────────
@@ -341,24 +500,21 @@ def create_deployment(
     promoted_from: uuid.UUID | None = None,
 ) -> DeploymentRead:
     """Queue the plan of a release. A person approves it before anything changes."""
-    project = get_project_for_user(db, user, project_id, "ADMIN")
-    environment, owner = environment_for(db, data.environment_id, user, "ADMIN")
+    project = get_project_for_user(db, user, project_id)
+    environment, owner = environment_for(db, data.environment_id, user, "deploy")
     if owner.id != project.id:
         raise NotFound("Environment not found.")
-    require_deploy()
-    version = _version(db, data.architecture_version_id, project)
-    target = _checked_target(
-        db, environment, project, version, allow_missing=data.allow_missing_variables
+    deployment = release_version(
+        db,
+        environment,
+        project,
+        version_of(db, data.architecture_version_id, project, data.analysis_id),
+        Origin(user.id, request),
+        allow_missing=data.allow_missing_variables,
+        image=data.source.image_uri if isinstance(data.source, ImageSource) else None,
+        promoted_from=promoted_from,
     )
-    limit_team(db, project.team_id, "deploy_plan")
-    _make_room(db, environment)
-    deployment_id = uuid.uuid4()
-    if isinstance(data.source, ImageSource):
-        release = _from_image(target, version, data.source.image_uri)
-    else:
-        release = _from_repository(target, version, deployment_id)
-    release = replace(release, promoted_from=promoted_from)
-    return _queue(db, deployment_id, target, release, user, request)
+    return read(db, deployment, user)
 
 
 def promote_deployment(
@@ -371,12 +527,13 @@ def promote_deployment(
     """The same commit and design in another environment, with that environment's own settings.
     The same image is used; only a value that is compiled into it, such as a public API address,
     or another AWS account makes a new build necessary."""
-    source, project = deployment_for(db, deployment_id, user, "ADMIN")
+    source, project = deployment_for(db, deployment_id, user)
+    environment_for(db, data.environment_id, user, "deploy")
     if source.status != "SUCCESS":
         raise Conflict("Only a successful deployment can be promoted.")
     if source.environment_id == data.environment_id:
         raise BadRequest("Choose another environment to promote to.")
-    built_here = (source.config or {}).get("recipe") is not None
+    built_here = bool((source.config or {}).get("recipes"))
     return create_deployment(
         db,
         project.id,
@@ -384,6 +541,7 @@ def promote_deployment(
         DeploymentCreateRequest(
             environment_id=data.environment_id,
             architecture_version_id=source.architecture_version_id,
+            analysis_id=source.analysis_id,
             source=RepositorySource()
             if built_here
             else ImageSource(type="image", image_uri=source.image_uri or ""),
@@ -426,34 +584,7 @@ def rollback_environment(
     data: RollbackDeploymentRequest,
     request: Request | None = None,
 ) -> DeploymentRead:
-    """Bring back an earlier release: its image, variables and secret version, on the size the
-    environment has today. The database keeps its data and its schema."""
-    environment, project = environment_for(db, environment_id, user, "ADMIN")
-    require_deploy()
-    newest = applied_deployment(db, environment.id)
-    if newest is None:
-        raise Conflict("Nothing is deployed in this environment.")
-    earlier = _rollback_target(db, environment, newest, data.target_deployment_id)
-    version = _version(db, earlier.architecture_version_id, project)
-    target = _checked_target(db, environment, project, version, allow_missing=True)
-    limit_team(db, project.team_id, "deploy_plan")
-    _make_room(db, environment)
-    before = earlier.config["variables"]
-    restored = {name: before[name] for name in RELEASE_VARIABLES}
-    current = newest.config["variables"].get("database")
-    if current is not None:  # a database never goes back to an older engine version
-        restored["database"] = {
-            "engine": current["engine"],
-            "engine_version": current["engine_version"],
-            **target.settings.database.model_dump(),
-        }
-    release = Release(
-        version=version,
-        image=earlier.image_uri,
-        recipe=earlier.config.get("recipe"),
-        restored=restored,
-        fingerprint=earlier.config.get("variables_fingerprint"),
-        rolled_back_from=newest.id,
-        rollback_target=earlier.id,
-    )
-    return _queue(db, uuid.uuid4(), target, release, user, request)
+    """Bring back an earlier release. The database keeps its data and its schema."""
+    environment, project = environment_for(db, environment_id, user, "deploy")
+    origin = Origin(user.id, request)
+    return read(db, go_back(db, environment, project, origin, data.target_deployment_id), user)

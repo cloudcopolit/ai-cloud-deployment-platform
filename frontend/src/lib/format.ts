@@ -47,3 +47,8 @@ const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD',
 export function formatUsd(amount: number): string {
   return USD.format(amount)
 }
+
+/** 768 -> "768 MB", 1536 -> "1.5 GB" */
+export function formatMemory(mb: number): string {
+  return mb < 1024 ? `${mb} MB` : `${Number((mb / 1024).toFixed(1))} GB`
+}

@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
@@ -7,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -54,6 +56,28 @@ class AgentRun(UUIDPrimaryKeyMixin, Base):
     usage: Mapped[dict | None] = mapped_column(JSONB)  # provider, model, tokens, cost, latency
     error_code: Mapped[str | None] = mapped_column(String(64))
     error_message: Mapped[str | None] = mapped_column(Text)
+
+
+class AiCall(UUIDPrimaryKeyMixin, Base):
+    """One call to a language model, for costs, limits and the health of providers. No prompt, no
+    answer."""
+
+    __tablename__ = "ai_calls"
+    __table_args__ = (
+        Index("ix_ai_calls_created_at", "created_at"),
+        Index("ix_ai_calls_team_id_created_at", "team_id", "created_at"),
+    )
+
+    team_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("teams.id", ondelete="RESTRICT"))
+    task: Mapped[str] = mapped_column(String(48))
+    provider: Mapped[str] = mapped_column(String(24))
+    model: Mapped[str | None] = mapped_column(String(128))
+    outcome: Mapped[str] = mapped_column(String(24))  # ok, or the kind of error
+    input_tokens: Mapped[int] = mapped_column(Integer)
+    output_tokens: Mapped[int] = mapped_column(Integer)
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 6))  # None: no price is known
+    latency_ms: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class AgentTask(UUIDPrimaryKeyMixin, Base):

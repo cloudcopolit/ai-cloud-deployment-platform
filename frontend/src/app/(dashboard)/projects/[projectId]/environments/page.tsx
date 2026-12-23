@@ -3,9 +3,10 @@ import { Suspense } from 'react'
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
 import { Skeleton } from '@/components/ui/skeleton'
-import { AwsAccountSchema, EnvironmentSchema } from '@/lib/api/schemas'
+import { EnvironmentSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { projectContext } from '@/lib/project-context'
+import { teamPlaces } from '@/lib/team-places'
 import { ProjectTabs } from '../_components/project-tabs'
 import { EnvironmentsView } from './_components/environments-view'
 
@@ -24,9 +25,9 @@ async function EnvironmentsContent({ params }: { params: Promise<{ projectId: st
   const context = await projectContext(projectId)
   if (!context.ok) return <ErrorState failure={context} />
   const { project, canAdmin } = context.data
-  const [environments, accounts] = await Promise.all([
+  const [environments, places] = await Promise.all([
     apiGet(`/projects/${projectId}/environments`, EnvironmentSchema.array()),
-    apiGet(`/teams/${project.team_id}/aws-accounts`, AwsAccountSchema.array())
+    teamPlaces(project.team_id)
   ])
   return (
     <>
@@ -37,14 +38,14 @@ async function EnvironmentsContent({ params }: { params: Promise<{ projectId: st
           { label: project.name, href: `/projects/${projectId}` },
           { label: 'Environments' }
         ]}
-        description="Development, staging, production, or any copy you need. Each runs in your AWS account."
+        description="Development, staging, production, or any copy you need. Each runs in your AWS account or on your own server."
       />
       <ProjectTabs projectId={projectId} />
       {environments.ok ? (
         <EnvironmentsView
           projectId={projectId}
           environments={environments.data}
-          accounts={accounts.ok ? accounts.data.filter((a) => a.status === 'ACTIVE') : []}
+          places={places}
           canAdmin={canAdmin}
         />
       ) : (

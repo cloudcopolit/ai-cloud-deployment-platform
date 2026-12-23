@@ -1,0 +1,38 @@
+// Runs in CloudFront before every request: who may enter, and which file or path is meant.
+var allowed = ${jsonencode(allowed_cidrs)};
+var rewrite = ${jsonencode(rewrite)};
+
+function toNumber(address) {
+  return address.split('.').reduce(function (sum, part) { return sum * 256 + Number(part); }, 0);
+}
+
+function contains(cidr, address) {
+  var parts = cidr.split('/');
+  var size = Math.pow(2, 32 - Number(parts[1]));
+  return Math.floor(toNumber(parts[0]) / size) === Math.floor(address / size);
+}
+
+function mayEnter(address) {
+  return allowed.length === 0 || allowed.some(function (cidr) { return contains(cidr, toNumber(address)); });
+}
+
+function target(uri) {
+  if (rewrite.kind === 'strip') return uri.slice(rewrite.prefix.length) || '/';
+  var name = uri.slice(uri.lastIndexOf('/') + 1);
+  if (rewrite.kind === 'none' || name.indexOf('.') !== -1) return uri;
+  if (rewrite.kind === 'app') return '/index.html'; // the code in the browser reads the address
+  return uri.replace(/\/?$/, '/index.html');
+}
+
+function handler(event) {
+  if (!mayEnter(event.viewer.ip)) {
+    return {
+      statusCode: 403,
+      statusDescription: 'Forbidden',
+      headers: { 'content-type': { value: 'text/plain' }, 'cache-control': { value: 'no-store' } },
+      body: { encoding: 'text', data: 'This environment is private.' }
+    };
+  }
+  event.request.uri = target(event.request.uri);
+  return event.request;
+}

@@ -1,0 +1,79 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { Suspense } from 'react'
+
+import { PageHeader } from '@/components/app/page-header'
+import { Panel } from '@/components/deployments/panel'
+import { Skeleton } from '@/components/ui/skeleton'
+import { getCurrentUser, getTeams } from '@/lib/session'
+import { ROLE_TEXT } from '@/lib/permissions'
+import { CloseAccount } from './_components/close-account'
+
+export const metadata: Metadata = { title: 'Your account' }
+
+export default function AccountPage() {
+  return (
+    <>
+      <PageHeader title="Your account" description="What CloudPilot knows about you, and how to leave." />
+      <Suspense fallback={<Skeleton className="h-64 w-full rounded-2xl" />}>
+        <Account />
+      </Suspense>
+    </>
+  )
+}
+
+async function Account() {
+  const user = await getCurrentUser()
+  if (!user) redirect('/login')
+  const teams = await getTeams()
+  const known = [
+    ['Name', user.name],
+    ['E-mail address', user.email],
+    ['Identifier of your sign-in', user.github_user_id]
+  ]
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Panel
+        title="About you"
+        description={
+          <>
+            From GitHub or Google, read again each time you sign in. Everything else we keep, and for how long, is in the{' '}
+            <Link href="/privacy" className="text-primary underline underline-offset-4">
+              privacy policy
+            </Link>
+            .
+          </>
+        }
+      >
+        <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[12rem_1fr]">
+          {known.map(([name, value]) => (
+            <div key={name} className="contents">
+              <dt className="text-muted-foreground">{name}</dt>
+              <dd className="mb-2 min-w-0 break-words sm:mb-0">{value ?? 'not known'}</dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
+      <Panel title="Your teams" description="Leaving one team is on the team's own page.">
+        <ul className="divide-y text-sm">
+          {(teams.ok ? teams.data : []).map((team) => (
+            <li key={team.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+              <Link href={`/team/${team.id}`} className="truncate font-medium hover:underline">
+                {team.name}
+              </Link>
+              <span className="text-muted-foreground">{ROLE_TEXT[team.role].label}</span>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      <Panel
+        title="Close your account"
+        className="lg:col-span-2"
+        description="Your name, e-mail address, picture and login are deleted at once, and your sessions and tokens stop working. The log of your teams keeps what was done, without your name. A team in which you are the only member is closed too, and CloudPilot loses its access to your AWS account and servers."
+      >
+        <CloseAccount />
+      </Panel>
+    </div>
+  )
+}

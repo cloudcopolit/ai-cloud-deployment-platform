@@ -1,6 +1,21 @@
 # 14 · On-prem / VPS target: CloudPilot Host Agent (design v0.1, Dec 22, 2026)
 
-Status: **designed, not built.** Decisions from the owner: installed agent that connects out · approved-plan-then-run · Docker + Compose + reverse proxy with automatic HTTPS · Ubuntu 22.04/24.04, Debian 12, RHEL/Rocky/Alma 8/9. Same product promise as AWS: analyze → plan with cost/risks → approve exact plan → execute → verify → audit.
+Status: **H0 to H2 are built** (batch 2, 2026-12-23), and H3's workers, cache and several services came with them. What the code does is in [ADR-055 and ADR-056](12-decisions-adr.md), the agent in [`go/`](../go/README.md), CloudPilot's side in `backend/app/servers`. This page keeps the original design; where they differ, the ADRs count:
+
+| Design | Built |
+|---|---|
+| long poll, WebSocket later | the agent asks again when CloudPilot says so (3 or 20 seconds) |
+| client certificate, mTLS | Ed25519 signature on every request |
+| typed steps with commands | a description of the environment; the agent knows the steps |
+| secrets sealed in the browser | sealed by the API on arrival, in the same format |
+| `hosts`, `targets`, `agent_commands` | `servers`, `server_work`; an environment has an AWS account or a server |
+| compose up over the running version | the new release next to the old one, the proxy moves visitors when it is healthy |
+| Ubuntu 22.04/24.04, Debian 12, RHEL family | also Ubuntu 26.04 LTS, Debian 13 and version 10 of the RHEL family: Docker publishes packages for them. CI runs the whole journey on Ubuntu 26.04 |
+| `backup-local` with a timer | the agent saves databases itself; `cloudpilot-agent restore` brings one back |
+
+Not built: H3 replicas across servers, H4 logs, metrics and alerts, H5 offline installation, L1 to L3 autonomy.
+
+Decisions from the owner: installed agent that connects out · approved-plan-then-run · Docker + Compose + reverse proxy with automatic HTTPS · Ubuntu 22.04/24.04, Debian 12, RHEL/Rocky/Alma 8/9. Same product promise as AWS: analyze → plan with cost/risks → approve exact plan → execute → verify → audit.
 
 ## Why it matters
 

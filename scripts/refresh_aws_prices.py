@@ -129,6 +129,14 @@ for _engine, _name in (("postgres", "PostgreSQL"), ("mysql", "MySQL")):
                     "deploymentOption": _option,
                 },
             )
+# Caches speak the Redis protocol; Valkey is the engine AWS charges least for.
+CACHE_NODES = ("cache.t4g.micro", "cache.t4g.small", "cache.t4g.medium", "cache.m7g.large")
+for _node in CACHE_NODES:
+    SELECTORS[f"elasticache_valkey_{_node.removeprefix('cache.').replace('.', '_')}_hour"] = (
+        "AmazonElastiCache",
+        True,
+        {"usagetype": f"{{P}}NodeUsage:{_node}", "cacheEngine": "Valkey"},
+    )
 # Regional usage-type prefixes across AWS Price List offers.
 REGION_PREFIX = {
     "us-east-1": ["", "USE1-"],

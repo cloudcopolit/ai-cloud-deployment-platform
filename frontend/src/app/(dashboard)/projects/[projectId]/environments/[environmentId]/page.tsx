@@ -5,14 +5,16 @@ import { ErrorState } from '@/components/app/states'
 import { EnvironmentBadge } from '@/components/deployments/badges'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
-  AwsAccountSchema,
+  DeliveryOverviewSchema,
   DeploymentSummarySchema,
   DomainSchema,
   EnvironmentSchema,
+  EstimateSchema,
   VariablesSchema
 } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { projectContext } from '@/lib/project-context'
+import { teamPlaces } from '@/lib/team-places'
 import { EnvironmentTabs } from './_components/environment-tabs'
 import { tabFrom } from './_components/tabs'
 
@@ -32,9 +34,11 @@ export default function EnvironmentPage({ params, searchParams }: { params: Para
 async function EnvironmentContent({ params, searchParams }: { params: Params; searchParams: Search }) {
   const [{ projectId, environmentId }, { tab }] = await Promise.all([params, searchParams])
   const path = `/environments/${environmentId}`
-  const [context, environment, variables, domain, deployments] = await Promise.all([
+  const [context, environment, estimate, delivery, variables, domain, deployments] = await Promise.all([
     projectContext(projectId),
     apiGet(path, EnvironmentSchema),
+    apiGet(`${path}/estimate`, EstimateSchema),
+    apiGet(`${path}/delivery`, DeliveryOverviewSchema),
     apiGet(`${path}/variables`, VariablesSchema),
     apiGet(`${path}/domain`, DomainSchema.nullable()),
     apiGet(`/projects/${projectId}/deployments?environment_id=${environmentId}`, DeploymentSummarySchema.array())
@@ -42,7 +46,7 @@ async function EnvironmentContent({ params, searchParams }: { params: Params; se
   if (!context.ok) return <ErrorState failure={context} />
   if (!environment.ok) return <ErrorState failure={environment} />
   const e = environment.data
-  const accounts = await apiGet(`/teams/${context.data.project.team_id}/aws-accounts`, AwsAccountSchema.array())
+  const places = await teamPlaces(context.data.project.team_id)
 
   return (
     <>
@@ -63,12 +67,12 @@ async function EnvironmentContent({ params, searchParams }: { params: Params; se
       />
       <EnvironmentTabs
         environment={e}
+        estimate={estimate.ok ? estimate.data : null}
+        delivery={delivery}
         variables={variables}
         domain={domain}
         deployments={deployments.ok ? deployments.data : []}
-        accounts={accounts.ok ? accounts.data.filter((a) => a.status === 'ACTIVE') : []}
-        canAdmin={context.data.canAdmin}
-        isOwner={context.data.isOwner}
+        places={places}
         initialTab={tabFrom(tab)}
       />
     </>

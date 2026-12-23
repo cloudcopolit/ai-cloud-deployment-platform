@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -58,6 +59,7 @@ IN_PROGRESS = (
     "VERIFYING",
     "DESTROY_QUEUED",
     "DESTROYING",
+    "SERVER_QUEUED",
 )
 DEPLOYMENT_STATUSES_SQL = ",".join(f"'{s}'" for s in DEPLOYMENT_STATUSES)
 
@@ -69,6 +71,9 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
         CheckConstraint(
             "trigger_type IN ('MANUAL','AUTO','RETRY','HEALING')",
             name="ck_deployments_trigger_type",
+        ),
+        CheckConstraint(
+            "(aws_account_id IS NULL) <> (server_id IS NULL)", name="ck_deployments_one_place"
         ),
         Index(
             "uq_deployments_in_progress",
@@ -90,8 +95,16 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     architecture_version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("architecture_versions.id", ondelete="RESTRICT"), index=True
     )
-    aws_account_id: Mapped[uuid.UUID] = mapped_column(
+    # the code this deployment was built from; its design may come from an older commit
+    analysis_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("repository_analyses.id", ondelete="RESTRICT"), index=True
+    )
+    # one of the two: the AWS account or the customer's server it goes to
+    aws_account_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("aws_accounts.id", ondelete="RESTRICT"), index=True
+    )
+    server_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("servers.id", ondelete="RESTRICT"), index=True
     )
     status: Mapped[str] = mapped_column(String(24), default="QUEUED", index=True)
     trigger_type: Mapped[str] = mapped_column(String(16), default="MANUAL")
@@ -127,6 +140,10 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     locked_by: Mapped[str | None] = mapped_column(String(64))
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # the process that works on it stops as soon as it can, before anything changes in AWS
+    cancel_requested: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -135,6 +152,9 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
+    # staff asked for the plan once more after it failed (ADR-057); the deploy runner makes it, and
+    # the customer still has to approve it
+    replan_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class DeploymentStep(UUIDPrimaryKeyMixin, Base):

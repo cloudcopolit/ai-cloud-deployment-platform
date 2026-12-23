@@ -2,7 +2,7 @@
 
 # Database schema
 
-25 tables.
+39 tables.
 
 ## agent_runs
 
@@ -51,6 +51,42 @@ An ordered step inside an agent run (fetch tree, detect, validate, …).
 
 - `ck_agent_tasks_status_valid`: status IN ('QUEUED','RUNNING','SUCCESS','FAILED','SKIPPED')
 - `ck_agent_tasks_step_order_positive`: step_order > 0
+
+## ai_calls
+
+One call to a language model, for costs, limits and the health of providers. No prompt, no answer.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | yes | teams.id |
+| task | VARCHAR(48) | no |  |
+| provider | VARCHAR(24) | no |  |
+| model | VARCHAR(128) | yes |  |
+| outcome | VARCHAR(24) | no |  |
+| input_tokens | INTEGER | no |  |
+| output_tokens | INTEGER | no |  |
+| cost_usd | NUMERIC(12, 6) | yes |  |
+| latency_ms | INTEGER | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+## api_tokens
+
+A key for the command line or a pipeline: one person, one team, fewer rights than the person has. Only its hash is stored.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| user_id | UUID | no | users.id |
+| name | VARCHAR(60) | no |  |
+| prefix | VARCHAR(12) | no |  |
+| token_hash | VARCHAR(64) | no |  |
+| scopes | JSONB | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| last_used_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
 
 ## approvals
 
@@ -169,10 +205,34 @@ A commit CloudPilot has seen: listed for a branch picker, pushed to the deployme
 | sha | VARCHAR(40) | no |  |
 | message | TEXT | no |  |
 | author_name | VARCHAR(255) | yes |  |
-| author_email | VARCHAR(320) | yes |  |
 | committed_at | TIMESTAMP WITH TIME ZONE | no |  |
 | detected_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
+
+## deliveries
+
+The way of one commit into one environment: the repository's own checks, the analysis of the new code, and the deployment it became.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| environment_id | UUID | no | environments.id |
+| repository_id | UUID | no | repositories.id |
+| commit_id | UUID | no | commits.id |
+| branch_name | VARCHAR(255) | no |  |
+| requested_by | UUID | yes | users.id |
+| status | VARCHAR(16) | no |  |
+| reason | TEXT | yes |  |
+| checks | JSONB | no |  |
+| analysis_id | UUID | yes | repository_analyses.id |
+| deployment_id | UUID | yes | deployments.id |
+| github_deployment_id | VARCHAR(32) | yes |  |
+| github_state | VARCHAR(16) | yes |  |
+| next_at | TIMESTAMP WITH TIME ZONE | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| completed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_deliveries_ck_deliveries_status`: status IN ('CHECKING','ANALYZING','READY','DEPLOYING','UNDOING','SUCCESS','FAILED','BLOCKED','SUPERSEDED')
 
 ## deployment_steps
 
@@ -202,7 +262,9 @@ A commit CloudPilot has seen: listed for a branch picker, pushed to the deployme
 | repository_id | UUID | no | repositories.id |
 | commit_id | UUID | no | commits.id |
 | architecture_version_id | UUID | no | architecture_versions.id |
-| aws_account_id | UUID | no | aws_accounts.id |
+| analysis_id | UUID | no | repository_analyses.id |
+| aws_account_id | UUID | yes | aws_accounts.id |
+| server_id | UUID | yes | servers.id |
 | status | VARCHAR(24) | no |  |
 | trigger_type | VARCHAR(16) | no |  |
 | environment_id | UUID | no | environments.id |
@@ -223,14 +285,17 @@ A commit CloudPilot has seen: listed for a branch picker, pushed to the deployme
 | locked_by | VARCHAR(64) | yes |  |
 | heartbeat_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | deadline_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| cancel_requested | BOOLEAN | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | started_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | completed_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | error_code | VARCHAR(64) | yes |  |
 | error_message | TEXT | yes |  |
 | created_by | UUID | yes | users.id |
+| replan_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 
+- `ck_deployments_ck_deployments_one_place`: (aws_account_id IS NULL) <> (server_id IS NULL)
 - `ck_deployments_ck_deployments_status`: status IN ('SOURCE_QUEUED','FETCHING_SOURCE','QUEUED','BUILDING','PLANNING','AWAITING_APPROVAL','BLOCKED','APPLY_QUEUED','APPLYING','VERIFY_QUEUED','VERIFYING','SUCCESS','FAILED','TIMED_OUT','CANCELLED','DESTROY_QUEUED','DESTROYING','DESTROYED','DESTROY_FAILED')
 - `ck_deployments_ck_deployments_trigger_type`: trigger_type IN ('MANUAL','AUTO','RETRY','HEALING')
 - `uq_deployments_in_progress`: unique on environment_id
@@ -243,7 +308,7 @@ The customer's own address for an environment and its certificate.
 |---|---|:-:|---|
 | environment_id | UUID | no | environments.id |
 | name | VARCHAR(253) | no |  |
-| certificate_arn | TEXT | no |  |
+| certificate_arn | TEXT | yes |  |
 | status | VARCHAR(24) | no |  |
 | validation_records | JSONB | no |  |
 | **id** | UUID | no |  |
@@ -254,7 +319,7 @@ The customer's own address for an environment and its certificate.
 
 ## environment_variables
 
-Name and kind of one variable. A secret's value is written to the customer's account and never stored: the constraint makes that impossible, not just unintended.
+Name and kind of one variable. A secret's value is written to the customer's AWS account and never stored: the constraint makes that impossible, not just unintended. For a server it is kept sealed, and only that server has the key (ADR-056).
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
@@ -262,6 +327,7 @@ Name and kind of one variable. A secret's value is written to the customer's acc
 | name | VARCHAR(128) | no |  |
 | kind | VARCHAR(8) | no |  |
 | plain_value | TEXT | yes |  |
+| sealed_value | TEXT | yes |  |
 | updated_by | UUID | yes | users.id |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
@@ -269,18 +335,25 @@ Name and kind of one variable. A secret's value is written to the customer's acc
 
 - `ck_environment_variables_ck_environment_variables_kind`: kind IN ('plain','secret')
 - `ck_environment_variables_ck_environment_variables_no_secret`: kind = 'plain' OR plain_value IS NULL
+- `ck_environment_variables_ck_environment_variables_only_secrets_sealed`: kind = 'secret' OR sealed_value IS NULL
 
 ## environments
 
-One running copy of a project: its AWS account, size, access, variables and domain. Every deployment of the environment updates the same infrastructure (ADR-036).
+One running copy of a project: where it runs, size, access, variables and domain. Every deployment of the environment updates the same infrastructure (ADR-036).
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | project_id | UUID | no | projects.id |
 | aws_account_id | UUID | yes | aws_accounts.id |
+| server_id | UUID | yes | servers.id |
+| server_port | INTEGER | yes |  |
 | name | VARCHAR(20) | no |  |
 | size | VARCHAR(16) | no |  |
 | settings | JSONB | no |  |
+| restricted | BOOLEAN | no |  |
+| four_eyes | BOOLEAN | no |  |
+| delivery | JSONB | no |  |
+| branch_checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | protected | BOOLEAN | no |  |
 | secret_arn | TEXT | yes |  |
 | secret_version_id | VARCHAR(64) | yes |  |
@@ -290,6 +363,7 @@ One running copy of a project: its AWS account, size, access, variables and doma
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
 
+- `ck_environments_ck_environments_one_place`: aws_account_id IS NULL OR server_id IS NULL
 - `ck_environments_ck_environments_size`: size IN ('development','staging','production')
 
 ## infrastructure_resources
@@ -309,6 +383,45 @@ One running copy of a project: its AWS account, size, access, variables and doma
 | **id** | UUID | no |  |
 
 - `ck_infrastructure_resources_ck_infrastructure_resources_status`: status IN ('CREATING','ACTIVE','FAILED','DESTROYED')
+
+## knowledge_passages
+
+A section of a page that can be found by its words and, when an embedding model is configured, by its meaning.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| source | VARCHAR(100) | no |  |
+| anchor | VARCHAR(200) | no |  |
+| position | INTEGER | no |  |
+| title | VARCHAR(200) | no |  |
+| heading | VARCHAR(200) | no |  |
+| text | TEXT | no |  |
+| codes | VARCHAR(64)[] | no |  |
+| content_hash | VARCHAR(64) | no |  |
+| words | TSVECTOR | no |  |
+| embedding | vector | yes |  |
+| embedding_model | VARCHAR(128) | yes |  |
+| updated_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+## limit_overrides
+
+Another limit than the plan's, for one team and until a day.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| limit_key | VARCHAR(48) | no |  |
+| value | INTEGER | no |  |
+| until | TIMESTAMP WITH TIME ZONE | no |  |
+| reason | TEXT | no |  |
+| made_by | UUID | no | staff_users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_limit_overrides_ck_limit_overrides_value`: value >= 0
+- `uq_limit_overrides_team_id_limit_key`: unique on team_id, limit_key
 
 ## plans
 
@@ -403,6 +516,72 @@ GitHub repository metadata only. Source code is never stored.
 - `ck_repository_analyses_ck_repository_analyses_status`: status IN ('QUEUED','RUNNING','SUCCESS','BLOCKED','FAILED','TIMED_OUT','CANCELLED')
 - `uq_repository_analyses_requested_by_idempotency_key`: unique on requested_by, idempotency_key
 
+## role_overrides
+
+Another role for one member in one project, or in one of its environments.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| user_id | UUID | no | users.id |
+| project_id | UUID | no | projects.id |
+| environment_id | UUID | yes | environments.id |
+| role | VARCHAR(20) | no |  |
+| created_by | UUID | no | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ck_role_overrides_ck_role_overrides_role`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER') AND role <> 'OWNER'
+- `uq_role_overrides_place`: unique on user_id, project_id, environment_id
+
+## server_work
+
+One signed order for one server. The deploy runner writes it after it has checked the approval; the API only passes it on and cannot make one.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| server_id | UUID | no | servers.id |
+| deployment_id | UUID | no | deployments.id |
+| kind | VARCHAR(16) | no |  |
+| status | VARCHAR(16) | no |  |
+| body | TEXT | no |  |
+| signature | VARCHAR(128) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| taken_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| finished_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_server_work_ck_server_work_kind`: kind IN ('DEPLOY','DESTROY')
+- `ck_server_work_ck_server_work_status`: status IN ('QUEUED','RUNNING','DONE','FAILED','WITHDRAWN')
+
+## servers
+
+A machine of the customer with CloudPilot's agent on it. It proves who it is with a key it made itself; CloudPilot holds the public halves only.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| name | VARCHAR(60) | no |  |
+| status | VARCHAR(16) | no |  |
+| join_token_hash | VARCHAR(64) | yes |  |
+| join_expires_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| public_key | VARCHAR(64) | yes |  |
+| sealing_key | VARCHAR(64) | yes |  |
+| agent_version | VARCHAR(32) | yes |  |
+| facts | JSONB | yes |  |
+| seen_address | VARCHAR(45) | yes |  |
+| address | VARCHAR(45) | yes |  |
+| last_seen_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| created_by | UUID | yes | users.id |
+| revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| updated_at | TIMESTAMP WITH TIME ZONE | no |  |
+
+- `ck_servers_ck_servers_active_has_keys`: status <> 'ACTIVE' OR (public_key IS NOT NULL AND sealing_key IS NOT NULL)
+- `ck_servers_ck_servers_status`: status IN ('PENDING','ACTIVE','REVOKED')
+
 ## services
 
 | Column | Type | Null | References |
@@ -419,6 +598,78 @@ GitHub repository metadata only. Source code is never stored.
 | **id** | UUID | no |  |
 
 - `ck_services_ck_services_port`: port IS NULL OR (port >= 1 AND port <= 65535)
+
+## staff_audit_logs
+
+Everything staff did and every customer they looked at. Append-only (a trigger rejects UPDATE and DELETE) and one hash chain.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| staff_id | UUID | yes | staff_users.id |
+| action | VARCHAR(48) | no |  |
+| target_type | VARCHAR(32) | no |  |
+| target_id | VARCHAR(64) | yes |  |
+| team_id | UUID | yes | teams.id |
+| reason | TEXT | yes |  |
+| details | JSONB | no |  |
+| ip | VARCHAR(64) | yes |  |
+| prev_hash | VARCHAR(64) | yes |  |
+| entry_hash | VARCHAR(64) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+## staff_changes
+
+Something one person of the staff asked for and a second one has to agree to.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| kind | VARCHAR(32) | no |  |
+| payload | JSONB | no |  |
+| reason | TEXT | no |  |
+| status | VARCHAR(16) | no |  |
+| asked_by | UUID | no | staff_users.id |
+| decided_by | UUID | yes | staff_users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| decided_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_staff_changes_ck_staff_changes_kind`: kind IN ('MAKE_SUPERADMIN','PAUSE_PAYING_TEAM')
+- `ck_staff_changes_ck_staff_changes_status`: status IN ('WAITING','DONE','REFUSED','EXPIRED')
+- `ck_staff_changes_ck_staff_changes_two_people`: status <> 'DONE' OR (decided_by IS NOT NULL AND decided_by <> asked_by)
+
+## staff_sessions
+
+Kept here rather than in the cookie, so that removing somebody ends it at once.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| staff_id | UUID | no | staff_users.id |
+| key_hash | VARCHAR(64) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| used_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| ip | VARCHAR(64) | yes |  |
+| **id** | UUID | no |  |
+
+## staff_users
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| github_login | VARCHAR(39) | no |  |
+| github_user_id | VARCHAR(50) | yes |  |
+| name | VARCHAR(255) | yes |  |
+| role | VARCHAR(16) | no |  |
+| added_by | UUID | yes | staff_users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| signed_in_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| removed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_staff_users_ck_staff_users_login`: github_login = lower(github_login)
+- `ck_staff_users_ck_staff_users_role`: role IN ('SUPPORT','BILLING','ENGINEER','SUPERADMIN')
 
 ## subscriptions
 
@@ -441,6 +692,41 @@ A team's plan history. One row per plan period.
 - `ck_subscriptions_status_valid`: status IN ('ACTIVE','TRIALING','PAST_DUE','CANCELLED','EXPIRED')
 - `uq_subscriptions_one_active_per_team`: unique on team_id
 
+## switches
+
+A part of CloudPilot that staff turned off, or off for some teams. ``app.core.switches`` says which parts there are; one without a row here is on.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| **key** | VARCHAR(32) | no |  |
+| on | BOOLEAN | no |  |
+| except_teams | JSONB | no |  |
+| note | VARCHAR(300) | yes |  |
+| changed_by | UUID | no | staff_users.id |
+| changed_at | TIMESTAMP WITH TIME ZONE | no |  |
+
+## team_invitations
+
+A link that lets one named person join a team. The link itself is never stored.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| email | VARCHAR(320) | yes |  |
+| github_login | VARCHAR(39) | yes |  |
+| role | VARCHAR(20) | no |  |
+| token_hash | VARCHAR(64) | no |  |
+| invited_by | UUID | no | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| accepted_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| accepted_by | UUID | yes | users.id |
+| revoked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_team_invitations_ck_team_invitations_one_person`: (email IS NULL) <> (github_login IS NULL)
+- `ck_team_invitations_ck_team_invitations_role`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER')
+
 ## team_members
 
 Junction table between users and teams (N:M).
@@ -452,13 +738,15 @@ Junction table between users and teams (N:M).
 | role | VARCHAR(20) | no |  |
 | joined_at | TIMESTAMP WITH TIME ZONE | no |  |
 
-- `ck_team_members_role_valid`: role IN ('OWNER','ADMIN','MEMBER')
+- `ck_team_members_role_valid`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER')
 
 ## teams
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | name | VARCHAR(255) | no |  |
+| paused_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| paused_reason | VARCHAR(300) | yes |  |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
@@ -471,6 +759,8 @@ Junction table between users and teams (N:M).
 | name | VARCHAR(255) | yes |  |
 | email | VARCHAR(320) | yes |  |
 | avatar_url | VARCHAR(500) | yes |  |
+| github_login | VARCHAR(39) | yes |  |
+| closed_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |

@@ -34,7 +34,7 @@ async function DeploymentContent({ params }: { params: Params }) {
   ])
   if (!deployment.ok) return <ErrorState failure={deployment} />
   if (!context.ok) return <ErrorState failure={context} />
-  const { project, canAdmin } = context.data
+  const { project } = context.data
   const name = `${TITLE[deployment.data.kind]} ${shortId(deployment.data.id)}`
 
   return (
@@ -53,7 +53,6 @@ async function DeploymentContent({ params }: { params: Params }) {
         initial={deployment.data}
         initialAudit={audit.ok ? audit.data : []}
         environments={environments.ok ? environments.data : []}
-        canAdmin={canAdmin}
       />
     </>
   )

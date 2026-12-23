@@ -1,4 +1,8 @@
-# Who may talk to whom, in one file: CloudFront -> load balancer -> task -> database.
+# Who may talk to whom, in one file: CloudFront -> load balancer -> tasks -> database and cache.
+
+locals {
+  service_ports = toset([for port in var.service_ports : tostring(port)])
+}
 
 data "aws_ec2_managed_prefix_list" "cloudfront" {
   name = "com.amazonaws.global.cloudfront.origin-facing"
@@ -10,22 +14,34 @@ resource "aws_security_group" "edge" {
   vpc_id      = aws_vpc.this.id
 }
 
+# One range for every service: the prefix list alone fills most of the 60 rules a group may have.
 resource "aws_vpc_security_group_ingress_rule" "edge_from_cloudfront" {
   security_group_id = aws_security_group.edge.id
   prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront.id
   ip_protocol       = "tcp"
-  from_port         = 80
-  to_port           = 80
+  from_port         = var.listener_ports.from
+  to_port           = var.listener_ports.to
   description       = "From CloudFront"
 }
 
-resource "aws_vpc_security_group_egress_rule" "edge_to_task" {
+# Services call each other through the load balancer, so they always reach a healthy task.
+resource "aws_vpc_security_group_ingress_rule" "edge_from_task" {
   security_group_id            = aws_security_group.edge.id
   referenced_security_group_id = aws_security_group.task.id
   ip_protocol                  = "tcp"
-  from_port                    = var.container_port
-  to_port                      = var.container_port
-  description                  = "To the task only"
+  from_port                    = var.listener_ports.from
+  to_port                      = var.listener_ports.to
+  description                  = "From the environment's own services"
+}
+
+resource "aws_vpc_security_group_egress_rule" "edge_to_task" {
+  for_each                     = local.service_ports
+  security_group_id            = aws_security_group.edge.id
+  referenced_security_group_id = aws_security_group.task.id
+  ip_protocol                  = "tcp"
+  from_port                    = tonumber(each.value)
+  to_port                      = tonumber(each.value)
+  description                  = "To the tasks only"
 }
 
 resource "aws_security_group" "task" {
@@ -35,12 +51,22 @@ resource "aws_security_group" "task" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "task_from_edge" {
+  for_each                     = local.service_ports
   security_group_id            = aws_security_group.task.id
   referenced_security_group_id = aws_security_group.edge.id
   ip_protocol                  = "tcp"
-  from_port                    = var.container_port
-  to_port                      = var.container_port
+  from_port                    = tonumber(each.value)
+  to_port                      = tonumber(each.value)
   description                  = "From the load balancer"
+}
+
+resource "aws_vpc_security_group_egress_rule" "task_to_edge" {
+  security_group_id            = aws_security_group.task.id
+  referenced_security_group_id = aws_security_group.edge.id
+  ip_protocol                  = "tcp"
+  from_port                    = var.listener_ports.from
+  to_port                      = var.listener_ports.to
+  description                  = "To the environment's other services"
 }
 
 # HTTPS is always open: image pulls, Secrets Manager and logs use public endpoints because there
@@ -81,4 +107,31 @@ resource "aws_vpc_security_group_ingress_rule" "database_from_task" {
   from_port                    = var.database_port
   to_port                      = var.database_port
   description                  = "From the task"
+}
+
+resource "aws_security_group" "cache" {
+  count       = var.cache_port == null ? 0 : 1
+  name        = "${var.name_prefix}-cache"
+  description = "Cache: traffic from the tasks only"
+  vpc_id      = aws_vpc.this.id
+}
+
+resource "aws_vpc_security_group_egress_rule" "task_to_cache" {
+  count                        = var.cache_port == null ? 0 : 1
+  security_group_id            = aws_security_group.task.id
+  referenced_security_group_id = aws_security_group.cache[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = var.cache_port
+  to_port                      = var.cache_port
+  description                  = "To the cache only"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "cache_from_task" {
+  count                        = var.cache_port == null ? 0 : 1
+  security_group_id            = aws_security_group.cache[0].id
+  referenced_security_group_id = aws_security_group.task.id
+  ip_protocol                  = "tcp"
+  from_port                    = var.cache_port
+  to_port                      = var.cache_port
+  description                  = "From the tasks"
 }

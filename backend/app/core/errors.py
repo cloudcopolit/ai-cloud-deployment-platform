@@ -141,6 +141,8 @@ def _http_error_code(status_code: int) -> str:
         return "METHOD_NOT_ALLOWED"
     if status_code == 409:
         return "CONFLICT"
+    if status_code == 413:
+        return "TOO_LARGE"
     if status_code == 422:
         return "VALIDATION_ERROR"
     if status_code == 429:

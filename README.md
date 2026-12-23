@@ -36,14 +36,17 @@
 |---|---|
 | Connect | GitHub sign-in, teams with roles, a repository by URL (public, or private through the GitHub App), an AWS account through a CloudFormation stack the customer reviews. No access keys. |
 | Understand | Reads files as text and never runs them. Rules find services, ports, health paths, databases and variables, each with the file that proves it. A model is asked only about what the rules cannot decide. What is missing becomes a question. |
-| Design | One web service with an optional PostgreSQL or MySQL database, drawn, priced from a dated AWS price table, and editable. |
+| Design | A static site, one or several services, background workers, PostgreSQL or MySQL, and a cache: drawn, priced from a dated AWS price table, and editable. Every part names what in the code asked for it, and the ways to run it are compared with scores. |
 | Build | Generates a Dockerfile when there is none (Python, Node, Java, Go, Ruby, static sites) and builds the image with CodeBuild inside the customer's account. An image built elsewhere works too. |
 | Environments | `development`, `staging` and `production` sizes, every value adjustable. Variables and secrets per environment; secret values live only in the customer's Secrets Manager. |
 | Deploy | An OpenTofu plan, policy checks and its monthly cost, bound by hash to one person's approval. HTTPS on a `cloudfront.net` address from the first deployment, custom domains by one DNS record, private environments by address list. |
 | Release | Migrations run first, then a rolling update that undoes itself when the new version is not healthy. Promote the same image to the next environment, or roll back to an earlier release. |
+| On push | A rule per environment, off by default: which branch, which checks of your CI have to pass, and what may be deployed without asking. Going back by itself after a failed health check is an option. |
+| Your own server | A VPS or a machine in your building instead of AWS: a small agent calls CloudPilot, no port is opened, every order is signed and names only what was approved. HTTPS, database, daily backups. |
+| Team | Six roles, other roles for single projects or environments, invitations, two-person approval, tokens, the `cloudpilot` command, and a log that shows who approved what. |
 | Leave | Download the OpenTofu that runs the application, or destroy the environment; destroying ends with a check that nothing tagged is left. |
 
-Not built yet: more than one service per project, workers and schedules, monitoring and chat after deployment, automatic deployment on push, billing, and deployment to your own server. The order of work is in [the roadmap](project_context/27-implementation-roadmap-2027.md); a feature is listed above only when it runs.
+Not built yet: logs, metrics, alerts and chat after deployment, preview environments, schedules, billing, and GitLab. The order of work is in [the roadmap](project_context/27-implementation-roadmap-2027.md); a feature is listed above only when it runs.
 
 **Safety principle:** a model may propose; code validates, a person approves the exact plan, and AWS permissions limit what can run.
 
@@ -80,8 +83,10 @@ flowchart LR
 ├── ai/                      # cloudpilot_ai: analysis, architecture, Dockerfiles, pricing, LLM gateway, tools
 ├── backend/                 # FastAPI API, worker, deploy runner, Alembic migrations
 ├── frontend/                # Next.js application, unit and end-to-end tests
+├── go/                      # The cloudpilot command and the agent for customers' servers
 ├── infrastructure/opentofu/ # The stack CloudPilot deploys and the modules it is made of
-├── deploy/, docker/         # How CloudPilot itself runs
+├── infrastructure/platform/ # CloudPilot itself on AWS
+├── deploy/, docker/         # CloudPilot on one host, and its helper images
 ├── e2e/, examples/          # End-to-end helpers and a reference application
 ├── project_context/         # Design documents, decisions, roadmap, batch reports
 ├── scripts/                 # Development, prices, checks
@@ -94,7 +99,7 @@ flowchart LR
 |---|---|---|
 | Python | 3.12 ([`backend/.python-version`](backend/.python-version)) | Backend, AI projects |
 | Node.js | 24 LTS in CI ([`frontend/.nvmrc`](frontend/.nvmrc)); Next.js 16 needs ≥ 20.9 | Frontend |
-| pnpm | 12.4.1 (pinned by `packageManager` in `frontend/package.json`) | Frontend |
+| pnpm | 12.29.0 (pinned by `packageManager` in `frontend/package.json`) | Frontend |
 | Docker with Compose | Compose v2.24+ | Compose environments; local PostgreSQL (`backend/db.yml`) |
 | A GitHub OAuth App | — | Sign-in (see the backend README) |
 
@@ -154,6 +159,7 @@ Workflows run on pull requests to `dev`, `testing` and `main`, with read-only pe
 | [AI](.github/workflows/ai.yml) | Ruff, mypy, offline tests |
 | [Frontend](.github/workflows/frontend.yml) | ESLint, TypeScript, unit tests, build, API types up to date |
 | [E2E](.github/workflows/e2e.yml) | The whole application in a browser, with accessibility checks |
+| [Go](.github/workflows/go.yml) | Format, vet, tests with race detection and real Docker, known vulnerabilities, reproducible builds |
 | [Infrastructure](.github/workflows/infrastructure.yml) | OpenTofu validation and tests, TFLint, Hadolint, Trivy |
 | [Dockerfile bench](.github/workflows/dockerfile-bench.yml) | Builds and starts the generated image for a fixed set of public repositories |
 | [Security](.github/workflows/security.yml) | Secret scan, dependency audit |
@@ -171,8 +177,9 @@ Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), nev
 
 ## Limits
 
-- One HTTP service and at most one database can be deployed. Other designs are drawn and priced, and say what is not automated.
-- Files that git keeps outside the commit (submodules, Git LFS) are not part of a build.
+- At most one database and one cache for each environment. Other parts of a design are drawn and priced, and say that they are not automated.
+- Git LFS files and private submodules are not part of a build.
+- An environment on your own server runs on one server.
 - AWS allows five VPCs per region by default and each environment uses one.
 - Prices are list prices of a dated table for the supported regions, without taxes, discounts or traffic.
 

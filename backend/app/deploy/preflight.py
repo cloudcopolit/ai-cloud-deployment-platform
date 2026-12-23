@@ -5,14 +5,16 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from datetime import UTC, datetime, timedelta
 
 from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
 from cloudpilot_ai.automation import WEB_APP, unsupported_parts
-from cloudpilot_ai.contracts import ArchitecturePlan
+from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan
 
-from app.models import AWSAccount
+from app.models import AWSAccount, Server
 from app.modules.environments.settings import EnvironmentSettings
+
+SILENT_AFTER = timedelta(minutes=5)
 
 
 @dataclass(frozen=True)
@@ -23,7 +25,7 @@ class Finding:
 
 def check_account(account: AWSAccount | None) -> list[Finding]:
     if account is None:
-        return [Finding("NO_AWS_ACCOUNT", "Choose an AWS account for this environment.")]
+        return [Finding("NO_PLACE", "Choose an AWS account or a server for this environment.")]
     if account.status != "ACTIVE":
         return [
             Finding("AWS_ACCOUNT_NOT_ACTIVE", "Verify the connection to the AWS account first.")
@@ -41,10 +43,24 @@ def check_account(account: AWSAccount | None) -> list[Finding]:
     return []
 
 
-def check_architecture(plan: dict[str, Any]) -> list[Finding]:
-    """The stack deploys one HTTP service and at most one database. A plan with more parts is
-    priced and drawn, but deploying it would silently leave something out."""
-    if plan.get("archetype") != WEB_APP:
+def check_server(server: Server) -> list[Finding]:
+    if server.status != "ACTIVE" or server.facts is None:
+        return [Finding("SERVER_NOT_CONNECTED", "Install the agent on the server first.")]
+    if server.last_seen_at is None or datetime.now(UTC) - server.last_seen_at > SILENT_AFTER:
+        return [
+            Finding(
+                "SERVER_SILENT",
+                f"{server.name} has not been heard of for a while. Check that it runs and that "
+                "the service cloudpilot-agent is started.",
+            )
+        ]
+    return []
+
+
+def check_architecture(plan: ArchitecturePlan) -> list[Finding]:
+    """The stack deploys files, services, workers, one database and one cache. A plan with other
+    parts is priced and drawn, but deploying it would silently leave something out."""
+    if plan.archetype != WEB_APP:
         return [
             Finding(
                 "NOT_AUTOMATED",
@@ -52,8 +68,8 @@ def check_architecture(plan: dict[str, Any]) -> list[Finding]:
                 "a question, answer it and design the architecture again.",
             )
         ]
-    parts = unsupported_parts(ArchitecturePlan.model_validate(plan, strict=False))
-    if parts or not plan.get("automated"):
+    parts = unsupported_parts(plan)
+    if parts or not plan.automated:
         return [
             Finding(
                 "UNSUPPORTED_PARTS",
@@ -62,6 +78,21 @@ def check_architecture(plan: dict[str, Any]) -> list[Finding]:
             )
         ]
     return []
+
+
+def check_fit(plan: ArchitecturePlan, report: AnalysisReport) -> list[Finding]:
+    """The commit has every part of the repository the design runs."""
+    known = {service.name for service in report.services}
+    lost = sorted({c.serves_service for c in plan.components if c.serves_service} - known)
+    if not lost:
+        return []
+    return [
+        Finding(
+            "DESIGN_DOES_NOT_FIT",
+            f"This commit has no {', '.join(lost)}, which the design runs. Design the "
+            "architecture again from this commit.",
+        )
+    ]
 
 
 def check_environment(settings: EnvironmentSettings, missing: Sequence[str]) -> list[Finding]:

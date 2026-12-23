@@ -10,7 +10,9 @@ import { PageHeader } from '@/components/app/page-header'
 import { EmptyState, ErrorState, Notice } from '@/components/app/states'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiGet } from '@/lib/api/server'
-import { GitHubAccessSchema, ProjectSchema, TeamSchema } from '@/lib/api/schemas'
+import { getTeams } from '@/lib/session'
+import { ROLE_TEXT } from '@/lib/permissions'
+import { GitHubAccessSchema, ProjectSchema } from '@/lib/api/schemas'
 import { CreateProjectForm } from './_components/create-project-form'
 
 export const metadata = { title: 'Overview' }
@@ -59,7 +61,7 @@ async function AccessNotice() {
 
 async function Projects() {
   const [teams, projects] = await Promise.all([
-    apiGet('/teams', TeamSchema.array()),
+    getTeams(),
     apiGet('/projects', ProjectSchema.array())
   ])
   if (!teams.ok) return <ErrorState failure={teams} />
@@ -117,9 +119,12 @@ async function Projects() {
             <h2 id={`team-${team.id}`} className="flex items-baseline gap-2 text-lg font-semibold">
               {team.name}
               <span className="font-mono text-xs font-normal text-muted-foreground">
-                {team.role} · {team.plan_code} plan · {team.member_count} member
+                {ROLE_TEXT[team.role].label} · {team.plan_code} plan · {team.member_count} member
                 {team.member_count === 1 ? '' : 's'}
               </span>
+              <Link href={`/team/${team.id}`} className="ml-auto text-sm font-normal text-primary hover:underline">
+                Members and access
+              </Link>
             </h2>
             {list.length === 0 ? (
               <EmptyState title="No projects in this team yet">

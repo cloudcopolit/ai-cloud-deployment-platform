@@ -15,7 +15,7 @@ from tests.fakes import FakeGitHub
 def _world(db: Session, fake: FakeGitHub):
     owner = make_user(db, "Owner")
     member = make_user(db, "Member")
-    team = make_team(db, {owner: "OWNER", member: "MEMBER"})
+    team = make_team(db, {owner: "OWNER", member: "DEVELOPER"})
     project = make_project(db, team)
     repo = fake.add_repo("Delivery-Plus0", "delivery-plus", default_branch="main")
     repo.add_commit("main", "init", {"README.md": "hello"})

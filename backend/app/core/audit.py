@@ -34,7 +34,7 @@ def request_info(request: Request | None) -> RequestInfo:
     )
 
 
-def _entry_hash(prev_hash: str | None, payload: dict[str, Any]) -> str:
+def entry_hash_of(prev_hash: str | None, payload: dict[str, Any]) -> str:
     body = json.dumps({"prev": prev_hash, **payload}, sort_keys=True, default=str)
     return hashlib.sha256(body.encode()).hexdigest()
 
@@ -82,7 +82,7 @@ def record(
         correlation_id=info.correlation_id,
         details=details or {},
         prev_hash=prev,
-        entry_hash=_entry_hash(prev, payload),
+        entry_hash=entry_hash_of(prev, payload),
         # wall-clock, not now(): entries written in one transaction must stay ordered
         created_at=datetime.now(UTC),
     )
@@ -91,25 +91,36 @@ def record(
     return entry
 
 
-def verify_chain(db: Session, team_id: uuid.UUID) -> bool:
-    """Recompute every hash for a team; False if any row was altered or removed."""
+def check_chain(db: Session, team_id: uuid.UUID) -> tuple[int, uuid.UUID | None]:
+    """Recompute every hash of a team. Returns how many entries hold and the first that does
+    not: it was altered, or one before it was removed."""
     rows = db.scalars(
         select(AuditLog)
         .where(AuditLog.team_id == team_id)
         .order_by(AuditLog.created_at, AuditLog.id)
-    ).all()
+        .execution_options(yield_per=1000)
+    )
     prev: str | None = None
-    for row in rows:
-        payload = {
-            "team_id": str(row.team_id),
-            "actor_user_id": str(row.actor_user_id) if row.actor_user_id else None,
-            "action": row.action,
-            "target_type": row.target_type,
-            "target_id": row.target_id,
-            "plan_hash": row.plan_hash,
-            "details": row.details or {},
-        }
-        if row.prev_hash != prev or row.entry_hash != _entry_hash(prev, payload):
-            return False
-        prev = row.entry_hash
-    return True
+    count = 0
+    try:
+        for row in rows:
+            payload = {
+                "team_id": str(row.team_id),
+                "actor_user_id": str(row.actor_user_id) if row.actor_user_id else None,
+                "action": row.action,
+                "target_type": row.target_type,
+                "target_id": row.target_id,
+                "plan_hash": row.plan_hash,
+                "details": row.details or {},
+            }
+            if row.prev_hash != prev or row.entry_hash != entry_hash_of(prev, payload):
+                return count, row.id
+            prev = row.entry_hash
+            count += 1
+    finally:
+        rows.close()
+    return count, None
+
+
+def verify_chain(db: Session, team_id: uuid.UUID) -> bool:
+    return check_chain(db, team_id)[1] is None

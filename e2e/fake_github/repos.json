@@ -67,5 +67,43 @@
         }
       ]
     }
+  },
+  "e2e/shop-monorepo": {
+    "id": 910004,
+    "default_branch": "main",
+    "branches": {
+      "main": [
+        {
+          "message": "Site, API and worker in one repository",
+          "date": "2026-10-05T10:00:00Z",
+          "files": {
+            "frontend/package.json": "{\"name\": \"web\", \"scripts\": {\"build\": \"vite build\"}, \"dependencies\": {\"react\": \"18.3.1\"}, \"devDependencies\": {\"vite\": \"5.4.0\"}}",
+            "frontend/package-lock.json": "{}",
+            "frontend/index.html": "<html lang=\"en\"><title>Shop</title></html>",
+            "backend/requirements.txt": "fastapi==0.115.0\nuvicorn==0.32.0\ncelery==5.4.0\nredis==5.0.8\n",
+            "backend/main.py": "from fastapi import FastAPI\napp = FastAPI()\n\n@app.get(\"/api/items\")\ndef items():\n    return []\n",
+            "backend/tasks.py": "import os\nfrom celery import Celery\ncelery = Celery(broker=os.environ[\"REDIS_URL\"])\n",
+            "backend/Procfile": "web: uvicorn main:app --port $PORT\nworker: celery -A tasks worker\nrelease: python migrate.py\n"
+          }
+        }
+      ]
+    }
+  },
+  "e2e/hello-server": {
+    "id": 910005,
+    "default_branch": "main",
+    "branches": {
+      "main": [
+        {
+          "message": "A small service for one server",
+          "date": "2026-01-10T10:00:00Z",
+          "files": {
+            "requirements.txt": "fastapi==0.141.1\nuvicorn==0.44.0\n",
+            "app/main.py": "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get(\"/health\")\ndef health():\n    return {\"status\": \"ok\"}\n",
+            "Dockerfile": "FROM public.ecr.aws/docker/library/caddy:2-alpine\nEXPOSE 8000\nCMD [\"caddy\", \"respond\", \"--listen\", \":8000\", \"--body\", \"hello from release one\"]\n"
+          }
+        }
+      ]
+    }
   }
 }

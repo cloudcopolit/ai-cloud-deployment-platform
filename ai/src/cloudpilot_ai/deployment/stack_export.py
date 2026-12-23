@@ -11,35 +11,43 @@ from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS, PRESETS
 from cloudpilot_ai.automation import WEB_APP
 from cloudpilot_ai.contracts import ArchitecturePlan, ComponentType
 from cloudpilot_ai.deployment.cfn_generator import DeploymentArtifact, TemplateValidationResult
+from cloudpilot_ai.deployment.stack_inputs import containers, part
 
 REPOSITORY = "https://github.com/cloudcopolit/ai-cloud-deployment-platform.git"
 STACK_PATH = "infrastructure/opentofu/stacks/web-app"
 VARIABLES_FILE = "app.auto.tfvars.json"
 IMAGE_TO_FILL_IN = "<registry>/<image>@sha256:<digest>"
+SITE_TO_FILL_IN = {"bucket": "<bucket with the files>", "release": "<folder>", "spa": True}
 
 
 def stack_variables(plan: ArchitecturePlan) -> dict[str, Any]:
     """Values for the smallest size; the environment's settings page shows what each one does."""
     size = PRESETS["development"]
-    service = next(c for c in plan.components if c.type is ComponentType.ECS_SERVICE)
-    database = next((c for c in plan.components if c.type is ComponentType.RDS), None)
     values: dict[str, Any] = {
         "environment_id": str(plan.source_analysis_id),
         "name_prefix": f"cp-{plan.source_analysis_id.hex[:8]}",
         "region": plan.region,
-        "image": IMAGE_TO_FILL_IN,
-        "container_port": service.config["container_port"],
-        "health_path": service.config["health_path"],
+        "services": {
+            name: {
+                "image": IMAGE_TO_FILL_IN,
+                **settings,
+                "cpu": size.cpu,
+                "memory": size.memory,
+                "min_tasks": size.min_tasks,
+                "max_tasks": size.max_tasks,
+            }
+            for name, settings in containers(plan).items()
+        },
+        "site": SITE_TO_FILL_IN if part(plan, ComponentType.S3) else None,
         "environment": {},
-        "cpu": size.cpu,
-        "memory": size.memory,
-        "min_tasks": size.min_tasks,
-        "max_tasks": size.max_tasks,
         "allowed_cidrs": [],
         "log_retention_days": size.log_days,
         "database": None,
+        "cache": {"node_type": size.cache_node, "standby": size.cache_standby}
+        if part(plan, ComponentType.ELASTICACHE)
+        else None,
     }
-    if database is not None:
+    if database := part(plan, ComponentType.RDS):
         engine = str(database.config["engine"])
         values["database"] = {
             "engine": engine,
@@ -74,8 +82,11 @@ def build_stack_artifact(
             f".tfstate -backend-config=region={plan.region}",
             "tofu plan -out=plan.tfplan",
             "tofu apply plan.tfplan",
-            f"aws ecs update-service --region {plan.region} --cluster $(tofu output -raw "
-            "cluster_name) --service $(tofu output -raw service_name) --task-definition "
-            "$(tofu output -raw task_definition_arn) --desired-count 1",
+            *(
+                f"aws ecs update-service --region {plan.region} --cluster $(tofu output -raw "
+                f"cluster_name) --service cp-{plan.source_analysis_id.hex[:8]}-{name} "
+                f"--task-definition cp-{plan.source_analysis_id.hex[:8]}-{name} --desired-count 1"
+                for name in containers(plan)
+            ),
         ],
     )

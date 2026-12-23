@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
-from app.modules.environments.settings import EnvironmentSettings, Size
+from app.modules.environments.settings import EnvironmentSettings, ServiceSize, Size
 
 ENVIRONMENT_NAME = r"^[a-z][a-z0-9-]{0,18}[a-z0-9]$"
 VARIABLE_NAME = r"^[A-Za-z_][A-Za-z0-9_]{0,127}$"
@@ -16,14 +16,21 @@ RESERVED_VARIABLES = frozenset({"PORT"})
 class EnvironmentCreateRequest(BaseModel):
     name: str = Field(..., pattern=ENVIRONMENT_NAME)
     size: Size = "development"
+    # where it runs: an AWS account or a server of the team, now or later
     aws_account_id: UUID | None = None
+    server_id: UUID | None = None
     settings: dict[str, Any] = Field(default_factory=dict)
 
 
 class EnvironmentUpdateRequest(BaseModel):
     aws_account_id: UUID | None = None
+    server_id: UUID | None = None
     settings: dict[str, Any] | None = None
     protected: bool | None = None
+    # only admins and people named for it see variables and logs
+    restricted: bool | None = None
+    # whoever asks for a deployment may not approve it
+    four_eyes: bool | None = None
 
 
 class EstimateRequest(BaseModel):
@@ -36,14 +43,27 @@ class EstimateLine(BaseModel):
     basis: str
 
 
-class EstimateRead(BaseModel):
-    """Before any plan: the plan of a deployment prices what OpenTofu will really create."""
+class ServiceEstimate(BaseModel):
+    """A service of the project and the size it gets in this environment."""
 
-    region: str
+    name: str
+    worker: bool
+    size: ServiceSize
+
+
+class EstimateRead(BaseModel):
+    """Before any plan: the plan of a deployment prices what OpenTofu will really create. On a
+    server nothing is paid to AWS; there the memory is what runs out."""
+
+    region: str | None
+    memory_mb: int | None = None
     database: str | None
+    cache: bool
+    site: bool
+    services: list[ServiceEstimate]
     monthly_usd: float
     lines: list[EstimateLine]
-    pricing_as_of: str
+    pricing_as_of: str | None
 
 
 class SizeRead(BaseModel):
@@ -58,10 +78,17 @@ class EnvironmentRead(BaseModel):
     id: UUID
     project_id: UUID
     aws_account_id: UUID | None = None
+    server_id: UUID | None = None
+    # where it answers on the server while it has no domain
+    server_port: int | None = None
     name: str
     size: Size
     settings: EnvironmentSettings
     protected: bool
+    restricted: bool
+    four_eyes: bool
+    # what the reader may do here
+    permissions: list[str]
     created_at: datetime
     updated_at: datetime
     # settings that reach AWS with the next deployment
@@ -134,7 +161,7 @@ class DomainRequest(BaseModel):
 class DnsRecord(BaseModel):
     purpose: Literal["certificate", "traffic"]
     name: str
-    type: Literal["CNAME"] = "CNAME"
+    type: Literal["CNAME", "A", "AAAA"] = "CNAME"
     value: str
 
 

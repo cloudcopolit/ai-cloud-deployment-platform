@@ -12,8 +12,8 @@ import {
   shortDigest,
   shortId
 } from './helpers'
-import { memoryFor } from './sizes'
-import { DEPLOYMENT_STATUS, deploymentStatus, visibleSteps } from './status'
+import { memoryFor, serviceChanges, sizeText } from './sizes'
+import { DEPLOYMENT_STATUS, deploymentStatus, stepSummary, visibleSteps } from './status'
 
 function deployment(overrides: Partial<DeploymentSummary> = {}): DeploymentSummary {
   return DeploymentSummarySchema.parse({
@@ -145,5 +145,39 @@ describe('status copy', () => {
     ]
     expect(visibleSteps(steps)).toHaveLength(1)
     expect(visibleSteps(steps.map((s) => (s.step_type === 'DESTROY' ? { ...s, status: 'RUNNING' } : s)))).toHaveLength(3)
+  })
+})
+
+describe('services of one environment', () => {
+  const small = { cpu: 256, memory: 512, min_tasks: 1, max_tasks: 1 }
+
+  it('says a size in words', () => {
+    expect(sizeText(small)).toBe('0.25 vCPU, 0.5 GB, 1 copy')
+    expect(sizeText({ ...small, cpu: 1024, memory: 2048, min_tasks: 2, max_tasks: 6 })).toBe('1 vCPU, 2 GB, 2 to 6 copies')
+  })
+
+  it('names an own size that was given up, so the API forgets it', () => {
+    expect(serviceChanges({ api: small, worker: small }, { api: small })).toEqual({ api: small, worker: null })
+    expect(serviceChanges({}, { api: small })).toEqual({ api: small })
+  })
+})
+
+describe('what a step produced', () => {
+  const build = (status: string, output_data: Record<string, unknown>) =>
+    stepSummary({ step_type: 'BUILD', status, output_data })
+
+  it('follows every build of a release', () => {
+    expect(build('RUNNING', { phase: 'PRE_BUILD', services: { api: 'PRE_BUILD' } })).toBe('pre build')
+    expect(build('RUNNING', { phase: 'BUILD', services: { api: 'BUILD', web: 'COMPLETED' } })).toBe(
+      'api: build, web: completed'
+    )
+    expect(build('SUCCESS', { built: ['web'], reused: ['api'] })).toBe('web, api (built before)')
+    expect(build('SUCCESS', { built: [], reused: ['api'] })).toBe('this version was built before')
+    expect(build('SUCCESS', { built: ['api'], reused: [] })).toBeNull()
+  })
+
+  it('says why a step has nothing to show', () => {
+    expect(stepSummary({ step_type: 'ROLLOUT', status: 'SKIPPED', output_data: null })).toBe('not needed')
+    expect(stepSummary({ step_type: 'ROLLOUT', status: 'SUCCESS', output_data: { running: 3 } })).toBe('3 running')
   })
 })

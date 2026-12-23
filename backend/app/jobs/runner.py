@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.integrations.github_app import GitHubClient
-from app.integrations.llm import build_gateway
+from app.integrations.llm import gateway_for
 from app.jobs.gateway import GitHubRepositoryGateway
 from app.jobs.queue import Finish, finish, heartbeat
 from app.jobs.sink import DbEventSink
@@ -73,6 +73,7 @@ def execute(
             return None
         try:
             request, repo, project = _build_request(db, job)
+            llm = gateway_for(db, project.team_id, sessions=session_factory)
         except (LookupError, ValueError) as exc:
             finish(
                 db,
@@ -112,7 +113,7 @@ def execute(
             ),
             sink=DbEventSink(session_factory, analysis_id=job_id, project_id=project.id),
             analysis_agent=analyze_repository,
-            llm=build_gateway(),  # per job: its own budget and usage
+            llm=llm,
             cancel=_Flag(cancel),
             timeout_s=settings.job_timeout_s,
             policies=policies,

@@ -33,7 +33,7 @@ def test_seed_creates_reference_and_development_data(db_session: Session) -> Non
     # Nothing else, in particular no invented repositories, branches or commit SHAs.
     assert {name: n for name, n in counts.items() if name not in seeded and n} == {}
     roles = db_session.scalars(select(TeamMember.role).order_by(TeamMember.role)).all()
-    assert roles == ["ADMIN", "MEMBER", "OWNER"]
+    assert roles == ["ADMIN", "DEVELOPER", "OWNER"]
     assert db_session.scalar(select(Subscription.status)) == "ACTIVE"
 
 
