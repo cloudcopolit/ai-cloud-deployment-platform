@@ -24,10 +24,24 @@ Two different questions: (A) how many users/jobs **CloudPilot** can serve and ho
 
 | Tier | Scale (target) | Architecture |
 |---|---|---|
-| T0 (now) | pilot, tens of teams | one host: API + worker + Postgres |
-| T1 (first paying customers) | ~1k teams, tens of concurrent deploys | API on ECS Fargate ≥2 tasks with target-tracking autoscaling; worker pools per queue (`analysis`, `deploy`, `build-orchestration`, `ops`) each autoscaled on **queue backlog per worker**; OpenTofu runs as **ephemeral Fargate tasks per job** (isolation + elastic); RDS Postgres Multi-AZ + RDS Proxy; SSE fan-out from API |
+| T0 (built) | pilot, tens of teams | one host: API + worker + Postgres |
+| T1 (first paying customers; written as code, [ADR-060](12-decisions-adr.md), not applied yet) | ~1k teams, tens of concurrent deploys | API on ECS Fargate ≥2 tasks with target-tracking autoscaling; worker pools per queue (`analysis`, `deploy`, `build-orchestration`, `ops`) each autoscaled on **queue backlog per worker**; OpenTofu runs as **ephemeral Fargate tasks per job** (isolation + elastic); RDS Postgres Multi-AZ + RDS Proxy; SSE fan-out from API |
 | T2 | ~10k teams | per-team fairness and quotas in the queue (plan limits: concurrent jobs, deploys/day, AI calls); priorities (prod deploy > preview); read replica for dashboards; partition `events/logs` by month, old logs to S3; agent gateway service; LLM gateway with per-tenant budgets, prompt caching, response cache for identical analyses |
 | T3 | enterprise / regions | cell-based architecture (each cell = API + workers + DB for a set of tenants), regional cells (data residency, e.g. Gulf/Egypt), dedicated cell or self-hosted control plane for banks/government (H5) |
+
+What T1 became as code, and where it differs from this table: one worker service instead of a pool for each queue (one kind of work waits rarely behind another at this size, and the numbers per queue will say when that changes); runners that wait and work once instead of a task started for each job; no RDS Proxy while the services fit into the database's connections, which the plan checks.
+
+**What T1 costs**, Frankfurt, on-demand prices of 2026-12-18, 730 hours, before traffic and language models:
+
+| Part | Smallest production size | One task each, database in one zone |
+|---|---|---|
+| Fargate: 3.75 vCPU and 9.5 GB, or 2.5 vCPU and 6 GB | $163 | $107 |
+| PostgreSQL `db.t4g.small`, 20 GB | $60 | $30 |
+| NAT gateway and its address | $42 | $42 |
+| Four endpoints inside the VPC | $35 | $35 |
+| Load balancer | $20 | $20 |
+| Firewall, metrics, alarms, logs, secrets, images | $26 | $26 |
+| **Together** | **about $345** | **about $260** |
 
 Rules: no new infrastructure without an ADR (Redis, Kafka, etc. only when a measured bottleneck needs it); the Postgres queue stays until measured throughput says otherwise.
 

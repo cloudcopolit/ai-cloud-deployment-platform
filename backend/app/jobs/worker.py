@@ -12,6 +12,7 @@ import threading
 import time
 import uuid
 
+from app.core import metrics
 from app.core.config import settings
 from app.core.errors import CloudPilotError
 from app.core.logging import configure_logging
@@ -123,6 +124,7 @@ def main() -> None:  # pragma: no cover - process entry point
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
+    metrics.say_alive("worker", stop)
     run(stop)
 
 

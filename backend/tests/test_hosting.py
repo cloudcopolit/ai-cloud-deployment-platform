@@ -9,6 +9,7 @@ import signal
 import threading
 import time
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -16,7 +17,6 @@ from typing import Any, ClassVar
 
 import httpx
 import pytest
-from alembic.config import Config
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import URL, Engine, NullPool, create_engine, make_url, text
@@ -169,28 +169,40 @@ def test_an_older_process_starts_on_a_newer_database(
     assert wait.is_current(migrated_engine)
 
 
-def test_the_release_step_prepares_everything(
-    alembic_config: Config,
-    migrated_engine: Engine,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+@pytest.fixture
+def new_database(migrated_engine: Engine, monkeypatch: pytest.MonkeyPatch) -> Iterator[URL]:
+    """A database as a hosting service hands it out: empty."""
+    here = make_url(settings.database_url)
+    url = here.set(database=f"release_{uuid.uuid4().hex[:8]}_test")
+    with migrated_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as admin:
+        admin.exec_driver_sql(f"CREATE DATABASE {url.database}")
+        monkeypatch.setattr(settings, "database_url", url.render_as_string(hide_password=False))
+        monkeypatch.setattr(release, "engine", connect_to(url))
+        yield url
+        admin.exec_driver_sql(f"DROP DATABASE {url.database}")
+
+
+def test_the_release_step_prepares_an_empty_database(
+    new_database: URL, migrated_engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     role = f"ops_{uuid.uuid4().hex[:8]}"
-    url = make_url(settings.database_url).set(username=role, password="it's 'quoted'")
+    url = new_database.set(username=role, password="it's 'quoted'")
     monkeypatch.setattr(settings, "ops_database_url", url.render_as_string(hide_password=False))
+    release.prepare()
+    release.prepare()  # again changes nothing
     try:
-        release.prepare()
-        release.prepare()  # again changes nothing
-        assert "the console's role has the rights" in capsys.readouterr().out
+        assert wait.is_current(connect_to(new_database))
         with connect_to(url).connect() as connection:
-            assert connection.scalar(text("SELECT count(*) FROM teams")) is not None
+            plans = connection.scalars(text("SELECT code FROM plans ORDER BY code")).all()
+            assert plans == ["FREE", "STANDARD"]
         with connect_to(url).connect() as connection, pytest.raises(ProgrammingError):
             connection.execute(text("SELECT * FROM environment_variables"))
         with pytest.raises(OperationalError):
             connect_to(url.set(password="wrong")).connect()
     finally:
-        with migrated_engine.begin() as connection:
+        with connect_to(new_database).begin() as connection:
             connection.exec_driver_sql(f"DROP OWNED BY {role}")
+        with migrated_engine.begin() as connection:
             connection.exec_driver_sql(f"DROP ROLE {role}")
 
 
@@ -258,6 +270,19 @@ def test_a_runner_that_is_asked_to_stop_takes_no_job(monkeypatch: pytest.MonkeyP
 def test_no_numbers_unless_asked_for(capsys: pytest.CaptureFixture[str]) -> None:
     metrics.emit({"Requests": (1, "Count")}, Service="api")
     assert capsys.readouterr().out == ""
+
+
+def test_a_process_says_that_it_is_there(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(settings, "metrics_enabled", True)
+    stop = threading.Event()
+    metrics.say_alive("worker", stop, every_s=0.01)
+    time.sleep(0.05)
+    stop.set()
+    lines = told(capsys)
+    assert len(lines) > 1
+    assert {(line["Service"], line["Alive"]) for line in lines} == {("worker", 1)}
 
 
 def test_requests_are_counted_and_health_checks_apart(

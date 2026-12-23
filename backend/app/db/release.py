@@ -1,6 +1,6 @@
 """`python -m app.db.release`: what the database needs before the processes of a new version start:
-its tables, the guide's passages, and the console's own role. One process runs it for each release;
-the others wait (app.db.wait). Safe to run again."""
+its tables, the plans, the guide's passages, and the console's own role. One process runs it for
+each release; the others wait (app.db.wait). Safe to run again."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from sqlalchemy import Engine, make_url, text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.db.seed import seed_reference_data
 from app.db.session import engine
 from app.db.wait import ALEMBIC_INI
 from app.knowledge.store import sync
@@ -45,6 +46,7 @@ def console_role(database: Engine, url: str) -> None:
 def prepare() -> None:
     command.upgrade(Config(str(ALEMBIC_INI)), "head")
     with Session(engine) as db:
+        seed_reference_data(db)  # without plans a team would have no limits at all
         written, gone = sync(db)
     print(f"knowledge: {written} passage(s) written, {gone} removed")
     if settings.ops_database_url:

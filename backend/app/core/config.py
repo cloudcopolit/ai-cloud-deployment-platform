@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     # what the operations console connects with; the release step creates that role (app.db.release)
     ops_database_url: str | None = None
     database_pool_size: int = Field(15, ge=1, le=100)
+    # for work outside a request's session, such as counting rate limits
+    database_pool_extra: int = Field(5, ge=1, le=20)
     database_wait_s: float = Field(10.0, gt=0)
     environment: Literal["development", "test", "staging", "production"] = "development"
     # numbers for CloudWatch as log lines (app.core.metrics)

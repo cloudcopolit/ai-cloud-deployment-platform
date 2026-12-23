@@ -22,7 +22,7 @@ variable "services" {
   type = map(object({
     port          = number
     listener_port = number
-    health_path   = string
+    health_path   = optional(string)
   }))
-  description = "Services that listen on a port, by name."
+  description = "Services that listen on a port, by name. Without a health path an open port is enough."
 }

@@ -38,3 +38,9 @@ variable "domain" {
   default     = null
   description = "Customer domain with an issued ACM certificate in us-east-1."
 }
+
+variable "web_acl_arn" {
+  type        = string
+  default     = null
+  description = "Web application firewall in us-east-1."
+}

@@ -58,7 +58,7 @@ resource "aws_db_instance" "this" { # nosemgrep: terraform.aws.security.aws-rds-
   copy_tags_to_snapshot      = true
   skip_final_snapshot        = !var.final_snapshot
   final_snapshot_identifier  = var.final_snapshot ? "${var.name_prefix}-final-${random_id.final_snapshot.hex}" : null
-  deletion_protection        = false # CloudPilot protects the environment itself
+  deletion_protection        = var.deletion_protection
   delete_automated_backups   = true
   apply_immediately          = true
   auto_minor_version_upgrade = true

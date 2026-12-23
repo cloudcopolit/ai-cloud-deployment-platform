@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import time
 from typing import Literal
 
 from app.core.config import settings
 
 NAMESPACE = "CloudPilot"
+ALIVE_EVERY_S = 20.0  # infrastructure/platform divides by three a minute
 Unit = Literal["Count", "Milliseconds", "Seconds"]
 
 
@@ -35,4 +37,18 @@ def emit(values: dict[str, tuple[float, Unit]], **dimensions: str) -> None:
         **dimensions,
         **{name: value for name, (value, _) in values.items()},
     }
-    print(json.dumps(line, separators=(",", ":")), file=sys.stdout, flush=True)
+    sys.stdout.write(json.dumps(line, separators=(",", ":")) + "\n")  # at once: threads share it
+    sys.stdout.flush()
+
+
+def say_alive(service: str, stop: threading.Event, *, every_s: float = ALIVE_EVERY_S) -> None:
+    """Start telling that this process is there, also while it works. The sum over a minute is
+    how many there are; silence raises an alarm."""
+
+    def tell() -> None:
+        while True:
+            emit({"Alive": (1, "Count")}, Service=service)
+            if stop.wait(every_s):
+                return
+
+    threading.Thread(target=tell, daemon=True).start()

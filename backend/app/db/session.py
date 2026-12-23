@@ -8,12 +8,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import settings
 from app.core.errors import ServiceUnavailable
 
-# the extra connections are for work outside a request's session, such as counting rate limits
 engine = create_engine(
     settings.database_url,
     pool_pre_ping=True,
     pool_size=settings.database_pool_size,
-    max_overflow=5,
+    max_overflow=settings.database_pool_extra,
     pool_timeout=settings.database_wait_s,
 )
 

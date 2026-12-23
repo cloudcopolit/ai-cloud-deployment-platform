@@ -70,6 +70,7 @@ resource "aws_cloudfront_distribution" "this" { # nosemgrep: terraform.aws.secur
   is_ipv6_enabled = !local.private   # the access list holds IPv4 addresses
   price_class     = "PriceClass_200" # every region but South America and Oceania
   aliases         = var.domain == null ? [] : [var.domain.name]
+  web_acl_id      = var.web_acl_arn
 
   dynamic "origin" {
     for_each = var.site == null ? [] : [var.site]

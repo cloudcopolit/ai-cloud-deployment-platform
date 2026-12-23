@@ -632,6 +632,7 @@ def main() -> int:
     stop = threading.Event()
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: stop.set())
+    metrics.say_alive("runner", stop)
     if not (aws.deploy_enabled() or signing.can_sign()):
         logger.warning("neither CLOUDPILOT_AWS_* nor AGENT_SIGNING_KEY is set; idling")
         stop.wait()

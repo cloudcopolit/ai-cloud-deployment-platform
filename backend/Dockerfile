@@ -85,15 +85,20 @@ ENV TF_CLI_CONFIG_FILE=/opt/tofu/tofurc \
     TF_IN_AUTOMATION=1 \
     CHECKPOINT_DISABLE=1 \
     HOME=/tmp \
-    TMPDIR=/tmp
+    TMPDIR=/tmp \
+    RUN_MIGRATIONS=false
 
 USER 10001
-# One job per container lifetime; compose restarts it fresh for the next job.
+# the only place it writes to; a task in AWS copies the rights of this folder to its volume
+VOLUME ["/tmp"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+# One job per container lifetime; whoever runs it starts a fresh one for the next job.
 CMD ["python", "-m", "app.deploy.runner", "--once"]
 
 
 FROM base AS runtime
 
 USER 10001
+VOLUME ["/tmp"]
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
