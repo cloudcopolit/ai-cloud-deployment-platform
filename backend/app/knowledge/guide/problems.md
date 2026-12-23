@@ -61,7 +61,7 @@ It is larger than the limit, or holds links that lead out of the repository. The
 
 ## BUILD_FAILED: the image was not built
 
-The end of the build's output is in the step. Usual reasons: a dependency that needs a system package, a lock file that does not fit the manifest, or a file that is not in the repository. Build the same commit on your own machine with `docker build .` to compare. **Too many requests** means the limit of Docker Hub: see [base images](aws#base-images-from-docker-hub).
+The end of the build's output is in the step. Usual reasons: a dependency that needs a system package, a lock file that does not fit the manifest, or a file that is not in the repository. Build the same commit on your own machine with `docker build .` to compare. **Too many requests** means the limit of Docker Hub: see [base images](aws.md#base-images-from-docker-hub).
 
 ## RESULT_MISSING: the build left nothing behind
 
@@ -109,7 +109,7 @@ The page says whether something had been changed already. If not, deploy again. 
 
 ## ACCOUNT_NOT_ACTIVE: the AWS account is not connected
 
-The stack was deleted or the role changed. Open **AWS accounts** and [connect it again](aws#how-to-connect).
+The stack was deleted or the role changed. Open **AWS accounts** and [connect it again](aws.md#how-to-connect).
 
 ## DESTROY_FAILED, RESOURCES_REMAIN: something is still there
 

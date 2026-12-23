@@ -11,17 +11,17 @@ export type Block =
   | { kind: 'list'; ordered: boolean; items: Inline[][] }
   | { kind: 'code'; text: string }
 
-const INLINE = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([a-z0-9#-]+)\)/g
+const INLINE = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([a-z0-9-]+)\.md(#[a-z0-9-]+)?\)/g
 
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = []
   let at = 0
   for (const match of text.matchAll(INLINE)) {
     if (match.index > at) out.push({ kind: 'text', text: text.slice(at, match.index) })
-    const [whole, strong, code, label, target] = match
+    const [whole, strong, code, label, page, anchor = ''] = match
     if (strong) out.push({ kind: 'strong', text: strong })
     else if (code) out.push({ kind: 'code', text: code })
-    else out.push({ kind: 'link', text: label, href: `/guide/${target}` })
+    else out.push({ kind: 'link', text: label, href: `/guide/${page}${anchor}` })
     at = match.index + whole.length
   }
   if (at < text.length) out.push({ kind: 'text', text: text.slice(at) })

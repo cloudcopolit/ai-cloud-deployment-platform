@@ -9,7 +9,7 @@ const FOLDER = join(__dirname, '../../../../backend/app/knowledge/guide')
 
 describe('the Markdown of the guide', () => {
   it('reads bold words, code and links, and leaves the rest as text', () => {
-    expect(parseInline('Open **Servers**, run `status` and [read](aws#disconnect) <b>on</b>.')).toEqual([
+    expect(parseInline('Open **Servers**, run `status` and [read](aws.md#disconnect) <b>on</b>.')).toEqual([
       { kind: 'text', text: 'Open ' },
       { kind: 'strong', text: 'Servers' },
       { kind: 'text', text: ', run ' },

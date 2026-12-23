@@ -12,7 +12,7 @@ CloudPilot reads a repository on GitHub, works out what it needs to run, shows a
 1. Create a project and connect a repository. Public repositories work at once; private ones need the CloudPilot GitHub App on that repository.
 2. Choose a commit and press **Analyze this commit**. If something cannot be known from the code, the analysis asks.
 3. Press **Propose architecture**. The page shows every part, why it is there and what it costs.
-4. Connect a place to run it: [an AWS account](aws) or [a server of your own](servers).
+4. Connect a place to run it: [an AWS account](aws.md) or [a server of your own](servers.md).
 5. Press **Deploy this architecture** and create an environment, for example `staging`.
 6. Read the plan and approve it. Nothing changes before that.
 

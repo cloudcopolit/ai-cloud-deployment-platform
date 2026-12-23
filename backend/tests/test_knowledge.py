@@ -58,7 +58,8 @@ def test_the_guide_is_whole_and_its_links_lead_somewhere() -> None:
     for slug, section in everything:
         assert section.text, f"{slug}#{section.anchor} is empty"
         for target in re.findall(r"\]\(([^)]+)\)", section.text):
-            assert target in anchors, f"{slug}#{section.anchor} links to {target}"
+            to = target.replace(".md", "")
+            assert to in anchors, f"{slug}#{section.anchor} links to {target}"
 
 
 def test_codes_in_a_heading_are_taken_out_of_it() -> None:
