@@ -45,3 +45,4 @@ One row per decision across all batches (see README.md in this folder).
 | D3.6 | 3 | IBM Plex in the interface, Rajdhani for the brand; light by default, dark grey | Geist; Rajdhani everywhere; the theme of the device | Neutral | [34](../34-frontend-design.md) | Accepted by the owner |
 | D3.7 | 3 | Stay on Radix, own tables, differences and charts | Base UI; React Aria; a template; TanStack Table; Recharts | Neutral | [34](../34-frontend-design.md) | Accepted |
 | D3.8 | 3 | After an analysis the next step and the result come before the work of the agents | The agents' log first | Neutral | – | Accepted |
+| D3.9 | 3 | The model asks to look, the person's own page looks, a suggestion becomes a plan | An agent with tools in the worker; the model's calls inside one request; a chat that acts | Differentiator | ADR-067 | Accepted |

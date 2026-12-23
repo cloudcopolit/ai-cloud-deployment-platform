@@ -254,7 +254,7 @@ export function DeliveryPanel({
     )
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_28rem]">
+    <div className="grid gap-6 wide:grid-cols-[minmax(0,1fr)_28rem]">
       <Panel
         title="Latest commits"
         description={`From ${overview.repository}`}

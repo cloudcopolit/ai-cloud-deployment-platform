@@ -43,7 +43,7 @@ async function Servers() {
           {!servers.ok ? (
             <ErrorState failure={servers} />
           ) : servers.data.length ? (
-            <ul className="grid gap-4 xl:grid-cols-2">
+            <ul className="grid gap-4 wide:grid-cols-2">
               {servers.data.map((server) => (
                 <ServerCard key={server.id} initial={server} canAdmin={may(team, 'connections')} />
               ))}

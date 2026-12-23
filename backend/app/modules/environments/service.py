@@ -90,6 +90,7 @@ def _read(db: Session, environment: Environment, project: Project, user: User) -
         protected=environment.protected,
         restricted=environment.restricted,
         four_eyes=environment.four_eyes,
+        assistant_logs=environment.assistant_logs,
         permissions=sorted(
             access_to(
                 db, user, project.team_id, project_id=project.id, environment=environment
@@ -286,7 +287,7 @@ def update_environment(
         changes += changed_keys(before, after)
         environment.settings = after
         _watch(db, environment)
-    for switch in ("protected", "restricted", "four_eyes"):
+    for switch in ("protected", "restricted", "four_eyes", "assistant_logs"):
         wanted = getattr(data, switch)
         if wanted is not None and wanted != getattr(environment, switch):
             setattr(environment, switch, wanted)

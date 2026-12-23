@@ -326,6 +326,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assistant/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask */
+        post: operations["ask_assistant_questions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/questions/{question_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read
+         * @description Ask every second or two until the status is DONE or FAILED. When it is LOOKING, call
+         *     ``go-on``.
+         */
+        get: operations["read_assistant_questions__question_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/questions/{question_id}/go-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Go On
+         * @description Look at what the assistant asks for, with the rights of the person who asked. Only their
+         *     page calls this, so nothing is looked at when nobody waits.
+         */
+        post: operations["go_on_assistant_questions__question_id__go_on_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/questions/{question_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use Suggestion
+         * @description Make a plan from what the assistant suggests. It waits for approval like every other.
+         */
+        post: operations["use_suggestion_assistant_questions__question_id__plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assistant/questions/{question_id}/thread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Thread
+         * @description This question and the ones it belongs to, oldest first.
+         */
+        get: operations["read_thread_assistant_questions__question_id__thread_get"];
+        put?: never;
+        post?: never;
+        /** Forget Thread */
+        delete: operations["forget_thread_assistant_questions__question_id__thread_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/dev-login": {
         parameters: {
             query?: never;
@@ -2152,6 +2252,32 @@ export interface components {
             logs?: components["schemas"]["Logs"] | null;
             metrics?: components["schemas"]["Metrics"] | null;
         };
+        /** AnswerPage */
+        AnswerPage: {
+            /** Anchor */
+            anchor: string;
+            /** Page */
+            page: string;
+            /** Title */
+            title: string;
+        };
+        /** AnswerRead */
+        AnswerRead: {
+            /** Because */
+            because: number[];
+            /** By Rules */
+            by_rules: boolean;
+            /**
+             * Certainty
+             * @enum {string}
+             */
+            certainty: "shown" | "likely" | "unknown";
+            /** Pages */
+            pages: components["schemas"]["AnswerPage"][];
+            suggestion?: components["schemas"]["SuggestionRead"] | null;
+            /** Text */
+            text: string;
+        };
         /**
          * AnswersCreate
          * @description Answers to a BLOCKED analysis's missing_info questions; starts a new analysis.
@@ -2394,6 +2520,22 @@ export interface components {
             status: string;
             /** Version Number */
             version_number: number;
+        };
+        /**
+         * AskRequest
+         * @description About an environment, about one deployment of it, or about the team as a whole.
+         */
+        AskRequest: {
+            /** After */
+            after?: string | null;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /** Environment Id */
+            environment_id?: string | null;
+            /** Question */
+            question: string;
+            /** Team Id */
+            team_id?: string | null;
         };
         /** Asked */
         Asked: {
@@ -3240,6 +3382,8 @@ export interface components {
         };
         /** EnvironmentRead */
         EnvironmentRead: {
+            /** Assistant Logs */
+            assistant_logs: boolean;
             /** Aws Account Id */
             aws_account_id?: string | null;
             /**
@@ -3343,6 +3487,8 @@ export interface components {
         };
         /** EnvironmentUpdateRequest */
         EnvironmentUpdateRequest: {
+            /** Assistant Logs */
+            assistant_logs?: boolean | null;
             /** Aws Account Id */
             aws_account_id?: string | null;
             /** Four Eyes */
@@ -4037,6 +4183,42 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** QuestionRead */
+        QuestionRead: {
+            /** About */
+            about: string;
+            answer?: components["schemas"]["AnswerRead"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deployment Id */
+            deployment_id: string | null;
+            /** Environment Id */
+            environment_id: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Question */
+            question: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "QUEUED" | "THINKING" | "LOOKING" | "DONE" | "FAILED";
+            /** Steps */
+            steps: components["schemas"]["StepRead"][];
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+        };
         /**
          * Reading
          * @description AWS answers at once. A server is asked the next time it calls, so the answer comes later:
@@ -4402,6 +4584,26 @@ export interface components {
             };
             server: components["schemas"]["Doing"];
         };
+        /**
+         * StepRead
+         * @description What the assistant looked at, in words. What was found is not kept.
+         */
+        StepRead: {
+            /**
+             * Failed
+             * @default false
+             */
+            failed: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "environment" | "application" | "alerts" | "deployments" | "deployment" | "logs" | "metrics" | "overview" | "guide";
+            /** Number */
+            number: number;
+            /** Text */
+            text: string;
+        };
         /** StepReport */
         StepReport: {
             /** Log */
@@ -4418,6 +4620,61 @@ export interface components {
              * @enum {string}
              */
             step: "APPLY" | "BUILD" | "RELEASE" | "ROLLOUT" | "HEALTH_CHECK" | "DESTROY" | "VERIFY_CLEAN";
+        };
+        /** SuggestedChange */
+        SuggestedChange: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string;
+            /** Service */
+            service?: string | null;
+            /** Setting */
+            setting: string;
+        };
+        /**
+         * SuggestionRead
+         * @description Becomes a plan when somebody asks for it. The plan is approved like every other one.
+         */
+        SuggestionRead: {
+            /**
+             * Changes
+             * @default []
+             */
+            changes: components["schemas"]["SuggestedChange"][];
+            /** Commit Sha */
+            commit_sha?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "settings" | "go_back" | "deploy_again";
+            /** Monthly After */
+            monthly_after?: number | null;
+            /** Monthly Before */
+            monthly_before?: number | null;
+            /** Not Possible */
+            not_possible?: string | null;
+            /** Used Deployment Id */
+            used_deployment_id?: string | null;
+            /** Why */
+            why: string;
+        };
+        /**
+         * SuggestionUsed
+         * @description The deployment whose plan was asked for.
+         */
+        SuggestionUsed: {
+            /**
+             * Deployment Id
+             * Format: uuid
+             */
+            deployment_id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
         };
         /** TeamAuditEntry */
         TeamAuditEntry: {
@@ -4488,6 +4745,11 @@ export interface components {
         /** TeamRead */
         TeamRead: {
             /**
+             * Assistant
+             * @default false
+             */
+            assistant: boolean;
+            /**
              * Created At
              * Format: date-time
              */
@@ -4526,8 +4788,10 @@ export interface components {
         };
         /** TeamUpdate */
         TeamUpdate: {
+            /** Assistant */
+            assistant?: boolean | null;
             /** Name */
-            name: string;
+            name?: string | null;
         };
         /** Thing */
         Thing: {
@@ -5403,6 +5667,192 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ArchitectureTemplateResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_assistant_questions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_assistant_questions__question_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    go_on_assistant_questions__question_id__go_on_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    use_suggestion_assistant_questions__question_id__plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionUsed"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_thread_assistant_questions__question_id__thread_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forget_thread_assistant_questions__question_id__thread_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

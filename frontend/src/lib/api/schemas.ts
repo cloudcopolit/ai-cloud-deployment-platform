@@ -19,6 +19,8 @@ export const TeamSchema = z.object({
   member_count: z.number(),
   project_count: z.number(),
   plan_code: z.string(),
+  // its members may ask the assistant
+  assistant: z.boolean(),
   paused_reason: z.string().nullable().optional()
 })
 export type Team = z.infer<typeof TeamSchema>
@@ -637,6 +639,7 @@ export const EnvironmentSchema = z.object({
   protected: z.boolean(),
   restricted: z.boolean(),
   four_eyes: z.boolean(),
+  assistant_logs: z.boolean(),
   permissions: PermissionsSchema,
   created_at: z.string(),
   updated_at: z.string(),
@@ -1109,3 +1112,44 @@ export const ReadingSchema = z.object({
   message: z.string().nullable()
 })
 export type Reading = z.infer<typeof ReadingSchema>
+
+// ───────────────────────── the assistant ─────────────────────────
+export const LookedAtSchema = z.object({ number: z.number(), kind: z.string(), text: z.string(), failed: z.boolean() })
+export const AnswerPageSchema = z.object({ page: z.string(), anchor: z.string(), title: z.string() })
+export const SuggestedChangeSchema = z.object({
+  setting: z.string(),
+  service: z.string().nullable().optional(),
+  before: z.string(),
+  after: z.string()
+})
+export const SuggestionSchema = z.object({
+  kind: z.enum(['settings', 'go_back', 'deploy_again']),
+  why: z.string(),
+  changes: z.array(SuggestedChangeSchema),
+  commit_sha: z.string().nullable().optional(),
+  monthly_before: z.number().nullable().optional(),
+  monthly_after: z.number().nullable().optional(),
+  not_possible: z.string().nullable().optional(),
+  used_deployment_id: z.string().nullable().optional()
+})
+export type Suggestion = z.infer<typeof SuggestionSchema>
+export const AnswerSchema = z.object({
+  text: z.string(),
+  certainty: z.enum(['shown', 'likely', 'unknown']),
+  because: z.array(z.number()),
+  pages: z.array(AnswerPageSchema),
+  by_rules: z.boolean(),
+  suggestion: SuggestionSchema.nullable().optional()
+})
+export type Answer = z.infer<typeof AnswerSchema>
+export const AskedQuestionSchema = z.object({
+  id: z.string(),
+  question: z.string(),
+  about: z.string(),
+  status: z.enum(['QUEUED', 'THINKING', 'LOOKING', 'DONE', 'FAILED']),
+  steps: z.array(LookedAtSchema),
+  answer: AnswerSchema.nullable().optional(),
+  error_message: z.string().nullable().optional()
+})
+export type AskedQuestion = z.infer<typeof AskedQuestionSchema>
+export const SuggestionUsedSchema = z.object({ project_id: z.string(), deployment_id: z.string() })

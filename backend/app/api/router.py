@@ -4,6 +4,7 @@ from app.modules.agent.router import router as agent_router
 from app.modules.alerts.router import router as alerts_router
 from app.modules.analysis.router import router as analysis_router
 from app.modules.architectures.router import router as architectures_router
+from app.modules.assistant.router import router as assistant_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.aws_accounts.router import router as aws_accounts_router
@@ -37,6 +38,7 @@ api_router.include_router(environments_router)
 api_router.include_router(deployments_router)
 api_router.include_router(observe_router)
 api_router.include_router(alerts_router)
+api_router.include_router(assistant_router)
 api_router.include_router(delivery_router)
 api_router.include_router(webhooks_router)
 api_router.include_router(guide_router)

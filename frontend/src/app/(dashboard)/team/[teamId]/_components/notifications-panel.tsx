@@ -170,7 +170,7 @@ export function NotificationsPanel({
   const connects = may(team, 'connections')
   const mine = (channel: Channel) => connects || channel.user_id === myId
   return (
-    <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className="grid gap-x-10 gap-y-8 wide:grid-cols-[minmax(0,1fr)_24rem]">
       <Section id="channels" title="Who is told">
         {failure ? <ErrorState failure={failure} /> : null}
         <DataTable

@@ -33,6 +33,8 @@ class TeamRead(BaseModel):
     member_count: int = 1
     project_count: int = 0
     plan_code: str = "FREE"
+    # members may ask the assistant
+    assistant: bool = False
     # why CloudPilot stopped new work of this team; None: it did not
     paused_reason: str | None = None
 
@@ -42,7 +44,11 @@ class TeamCreate(BaseModel):
 
 
 class TeamUpdate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(None, min_length=1, max_length=255)
+    # whether members may ask the assistant
+    assistant: bool | None = None
 
 
 class MemberUpdate(BaseModel):

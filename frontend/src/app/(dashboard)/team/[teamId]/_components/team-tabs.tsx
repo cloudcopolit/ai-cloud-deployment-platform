@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/app/states'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ApiToken, AuditPage, Channels, Invitation, Project, RoleException, Team, TeamMember } from '@/lib/api/schemas'
 import { may } from '@/lib/permissions'
+import { AssistantPanel } from './assistant-panel'
 import { AuditPanel } from './audit-panel'
 import { ExceptionsPanel } from './exceptions-panel'
 import { InvitationsPanel } from './invitations-panel'
@@ -47,6 +48,7 @@ export function TeamTabs({
         <TabsTrigger value="members">Members</TabsTrigger>
         <TabsTrigger value="notifications">Notifications</TabsTrigger>
         <TabsTrigger value="tokens">API tokens</TabsTrigger>
+        <TabsTrigger value="assistant">Assistant</TabsTrigger>
         {audit ? <TabsTrigger value="audit">Audit log</TabsTrigger> : null}
       </TabsList>
       <TabsContent value="members" className="space-y-8">
@@ -63,6 +65,9 @@ export function TeamTabs({
       </TabsContent>
       <TabsContent value="tokens">
         <TokensPanel teamId={team.id} myId={myId} tokens={tokens} />
+      </TabsContent>
+      <TabsContent value="assistant">
+        <AssistantPanel team={team} />
       </TabsContent>
       {audit ? (
         <TabsContent value="audit">

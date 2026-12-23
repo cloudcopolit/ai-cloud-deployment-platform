@@ -64,6 +64,8 @@ Staff of CloudPilot can see your team, its deployments and their errors when the
       heading: 'Language models',
       text: `To understand an unusual project and to explain a design, CloudPilot sends short excerpts of configuration files and the facts it found to a language model. Anything that looks like a secret is removed first. We count how many words were sent, and do not keep them.
 
+If an admin of your team turned the assistant on and you ask it something, your question goes to the model too, with what the assistant looked at to answer it: settings, deployments, alerts, metrics and passages of the guide. Lines of your application's log, which can hold data of your visitors, go there only from environments where an admin allowed that. What was looked at is deleted with the answer, after half an hour at the latest. The question and the answer stay for you alone.
+
 The model is Claude, by Anthropic. Under its business terms Anthropic does not train models with this data and deletes it within 30 days, unless its rules were broken or a law demands otherwise. CloudPilot does not train models with your data either.
 
 A model never decides anything: it cannot change your infrastructure, and a person of your team approves every plan.`
@@ -79,7 +81,7 @@ A model never decides anything: it cannot change your infrastructure, and a pers
       text: `- **Amazon Web Services** hosts CloudPilot, in Frankfurt, Germany.
 - **GitHub** tells us who you are and gives us your repositories, within the limits you set there.
 - **Google** tells us who you are, if you sign in with it.
-- **Anthropic** receives the excerpts described above, in the United States.
+- **Anthropic** receives the excerpts and questions described above, in the United States.
 - **[e-mail provider]** delivers our messages and sees your e-mail address and their text.
 - **Slack**, or the service behind a webhook, receives the messages your team wants to have there.
 - **[payment provider]** receives what is needed for a payment. We never see the number of your card.
@@ -103,6 +105,7 @@ We sell nothing to anybody. We hand data to authorities only when a law obliges 
 - Technical log of requests: 30 days.
 - Lines of an application's log on its way from your server to the page you opened: five minutes at most. Logs and metrics otherwise stay where the application runs.
 - How much a language model was used: 400 days.
+- Questions to the assistant and its answers: 30 days, or until you delete them or close your account.
 - Projects, designs, deployments and the activity log: as long as the team exists.
 - Copies for emergencies: 14 days longer than the original.`
     },

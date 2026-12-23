@@ -49,7 +49,7 @@ export function TokensPanel({ teamId, myId, tokens }: { teamId: string; myId: st
   }
 
   return (
-    <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className="grid gap-x-10 gap-y-8 wide:grid-cols-[minmax(0,1fr)_24rem]">
       <Section id="tokens" title="Tokens">
         <p className="max-w-prose text-sm text-muted-foreground">
           For the cloudpilot command and for pipelines. A token acts in your name, in this team only.

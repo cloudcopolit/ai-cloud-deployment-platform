@@ -59,6 +59,10 @@ class Environment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # whoever asks for a deployment may not approve it
     four_eyes: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # the assistant may read log lines of this environment, which may hold data of visitors
+    assistant_logs: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # DeliveryRule (deploy on push, checks, standing approval): validated on every write
     delivery: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")

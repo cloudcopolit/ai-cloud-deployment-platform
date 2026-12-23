@@ -2,7 +2,7 @@
 
 # Database schema
 
-45 tables.
+47 tables.
 
 ## agent_runs
 
@@ -156,6 +156,55 @@ A key for the command line or a pipeline: one person, one team, fewer rights tha
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
 
 - `ck_architectures_ck_architectures_status`: status IN ('ACTIVE','ARCHIVED')
+
+## assistant_notes
+
+What a look found, for as long as the answer takes. Unlogged like a server's answers: log lines of a customer belong in no backup of ours.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| question_id | UUID | no | assistant_questions.id |
+| number | INTEGER | no |  |
+| look | JSONB | no |  |
+| found | TEXT | yes |  |
+| failed | BOOLEAN | no |  |
+| deployments | JSONB | no |  |
+| pages | JSONB | no |  |
+| reading_id | UUID | yes |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ix_assistant_notes_question_id_number`: unique on question_id, number
+
+## assistant_questions
+
+A question to the assistant and its answer. Only the person who asked sees it; it is deleted after 30 days, or when they say so (ADR-067).
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| user_id | UUID | no | users.id |
+| thread_id | UUID | no |  |
+| environment_id | UUID | yes | environments.id |
+| deployment_id | UUID | yes | deployments.id |
+| question | VARCHAR(2000) | no |  |
+| about | VARCHAR(200) | no |  |
+| may_look_at | JSONB | no |  |
+| may_propose | BOOLEAN | no |  |
+| status | VARCHAR(10) | no |  |
+| round | INTEGER | no |  |
+| wanted | JSONB | no |  |
+| steps | JSONB | no |  |
+| answer | JSONB | yes |  |
+| error_message | VARCHAR(300) | yes |  |
+| held_until | TIMESTAMP WITH TIME ZONE | yes |  |
+| attempts | INTEGER | no |  |
+| used_deployment_id | UUID | yes | deployments.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| completed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_assistant_questions_ck_assistant_questions_status`: status IN ('QUEUED','THINKING','LOOKING','DONE','FAILED')
 
 ## audit_logs
 
@@ -376,6 +425,7 @@ One running copy of a project: where it runs, size, access, variables and domain
 | settings | JSONB | no |  |
 | restricted | BOOLEAN | no |  |
 | four_eyes | BOOLEAN | no |  |
+| assistant_logs | BOOLEAN | no |  |
 | delivery | JSONB | no |  |
 | branch_checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | protected | BOOLEAN | no |  |
@@ -843,6 +893,7 @@ Junction table between users and teams (N:M).
 | Column | Type | Null | References |
 |---|---|:-:|---|
 | name | VARCHAR(255) | no |  |
+| assistant | BOOLEAN | no |  |
 | paused_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | paused_reason | VARCHAR(300) | yes |  |
 | **id** | UUID | no |  |

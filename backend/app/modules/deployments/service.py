@@ -554,6 +554,42 @@ def promote_deployment(
     )
 
 
+def last_attempt(db: Session, environment_id: uuid.UUID) -> Deployment | None:
+    """The newest release that ran its course, well or not."""
+    last = db.scalar(
+        select(Deployment)
+        .where(
+            Deployment.environment_id == environment_id,
+            Deployment.status.in_(["SUCCESS", "FAILED", "TIMED_OUT", "BLOCKED", "DESTROYED"]),
+        )
+        .order_by(Deployment.created_at.desc(), Deployment.id.desc())
+        .limit(1)
+    )
+    return last if last is not None and last.status != "DESTROYED" else None
+
+
+def deploy_again(
+    db: Session, environment_id: uuid.UUID, user: User, request: Request | None = None
+) -> DeploymentRead:
+    """The same commit and design as the last time, with the settings and variables of now."""
+    environment, project = environment_for(db, environment_id, user, "deploy")
+    last = last_attempt(db, environment.id)
+    if last is None:
+        raise Conflict("Nothing was deployed in this environment yet.")
+    version = version_of(db, last.architecture_version_id, project, last.analysis_id)
+    deployment = release_version(
+        db,
+        environment,
+        project,
+        version,
+        Origin(user.id, request),
+        # what the last one did without, this one may as well
+        known_missing=needed_variables(version.report.model_dump(mode="json")),
+        image=None if (last.config or {}).get("recipes") else last.image_uri,
+    )
+    return read(db, deployment, user)
+
+
 def _rollback_target(
     db: Session, environment: Environment, newest: Deployment, wanted: uuid.UUID | None
 ) -> Deployment:

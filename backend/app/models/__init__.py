@@ -9,6 +9,7 @@ from app.models.alert import (  # noqa: F401
 from app.models.analysis import RepositoryAnalysis, Service  # noqa: F401
 from app.models.approval import Approval  # noqa: F401
 from app.models.architecture import Architecture, ArchitectureVersion  # noqa: F401
+from app.models.assistant import AssistantNote, AssistantQuestion  # noqa: F401
 from app.models.audit import AuditLog, RateLimitBucket  # noqa: F401
 from app.models.aws_account import AWSAccount  # noqa: F401
 from app.models.branch import Branch  # noqa: F401

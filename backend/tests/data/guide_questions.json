@@ -39,6 +39,8 @@
   {"ask": "run the terraform myself", "answer": ["design#taking-it-with-you"]},
   {"ask": "plan is over budget", "answer": ["problems#the-plan-breaks-a-rule", "deploying#rules-a-plan-has-to-pass", "start#what-it-costs"]},
   {"ask": "exit code 3 in my pipeline", "answer": ["cli#in-a-pipeline"]},
+  {"ask": "can the assistant read my logs", "answer": ["assistant#let-the-assistant-read-log-lines"]},
+  {"ask": "delete a conversation with the assistant", "answer": ["assistant#limits-and-how-long-a-conversation-stays"]},
   {"ask": "كيف أسترجع نسخة احتياطية من قاعدة البيانات", "answer": ["servers#restore-a-backup"], "by_meaning_only": true},
   {"ask": "إزاي أربط حساب AWS بتاعي", "answer": ["aws#how-to-connect"], "by_meaning_only": true},
   {"ask": "عايز أرجع للنسخة القديمة", "answer": ["deploying#go-back"], "by_meaning_only": true},

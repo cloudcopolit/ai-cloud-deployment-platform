@@ -41,9 +41,9 @@ def get_team_by_id(team_id: UUID, db: DbSession, user: CurrentUser) -> TeamRead:
 
 @router.patch("/teams/{team_id}", response_model=TeamRead)
 def update_team_by_id(
-    team_id: UUID, data: TeamUpdate, db: DbSession, user: CurrentUser
+    team_id: UUID, data: TeamUpdate, db: DbSession, user: CurrentUser, request: Request
 ) -> TeamRead:
-    return service.update_team(db, team_id, user, data)
+    return service.update_team(db, team_id, user, data, request)
 
 
 # ───────────────────────── members ─────────────────────────

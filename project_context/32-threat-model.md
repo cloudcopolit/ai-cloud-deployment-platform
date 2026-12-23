@@ -139,6 +139,16 @@ flowchart LR
 | The database leaks the addresses of channels, which are keys | They are sealed with a key that is not in the database, and bound to their channel | Whoever has that key and the database can post into customers' Slack channels |
 | A message reaches somebody who left | The right to see the environment is checked again when a message is sent | A Slack channel has its own members |
 
+### B10 · The assistant
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| A stranger writes orders for the model into a log or an address | The model can only fill in a form: a look stays in the environment that was asked about, a suggestion becomes a plan that a person approves. Data stands between marks that change with every request | An answer that is wrong. It names what it rests on |
+| An answer leads somebody to a harmful page | Addresses, links and tags are taken out; the only links go to our own guide | An address that is spelled in words |
+| Somebody learns through it what they may not see | Each look runs in a request of that person, with the rights of that moment; a question belongs to the person who asked | — |
+| Log lines with data of visitors reach a language model | Off for every environment until an admin allows it; what looks like a secret is removed first | Names and addresses in lines an admin allowed |
+| Questions cost more than they bring | So many a day for a team, one at a time for a person, five rounds, and a switch for staff | — |
+
 ## 5. Three bad days
 
 **Somebody controls the runner.** They have one job's session in one customer's account, and with the database and the platform role they can open the others; with the signing key they can order servers. This is the worst case, and the reason the runner is alone: no internet but AWS, no code of customers, a fresh container for every job, no login. What would help next: an alarm when accounts are opened that have no job, and a key in AWS KMS that signs but cannot be copied (R2).

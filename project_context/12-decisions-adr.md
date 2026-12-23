@@ -471,6 +471,21 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 
 ---
 
+## ADR-067 · The assistant asks to look; the person's own page looks for it — Accepted (2026-12-23)
+**Context.** People want to ask "why is it down?" and get an answer from logs, metrics, deployments and the guide. The process that may call a language model has no way into customers' AWS accounts, and the one that has must not hold keys of a model or trust what a model says. Log lines are written by strangers and can hold orders for a model, and data of a customer's visitors.
+**Decision.**
+- *The model fills in a form.* Each round it names up to three things to look at, or answers. It has no tools that run by themselves, at most five rounds, and it never names an environment: that is the one the person asked about.
+- *The API looks, in a request of the person who asked, through the services their own pages use.* Their browser drives it (`POST /assistant/questions/{id}/go-on`), so the rights are the ones of that moment, a customer's account is opened for one log or one set of numbers, and nothing is looked at when nobody waits. The worker only thinks.
+- *A suggestion becomes a plan, never a change.* Other settings, an earlier release, or the same one again: the values are checked by the same code as the form, the plan by the same rules, and somebody approves it as always. What does not pass the checks is left out of the answer.
+- *Off by default, twice.* An admin turns it on for the team; reading log lines is a switch of each environment. Both are in the audit log.
+- *Kept as little as possible.* What a look found stands in an unlogged table until the answer is there (half an hour at most). Question, steps in words and answer: 30 days, for the person who asked alone.
+- *The answer is text.* Addresses, links and tags are taken out, because a stranger could have written them into a log. It says how sure it is and which looks it rests on; "shown" without such a look becomes "likely".
+- *Without a model it still answers*, from rules: open alerts, the reason of a failed deployment, pages of the guide.
+**Alternatives.** An agent with tools in the worker (needs customers' accounts there, and rights would be a copy); the model's tool calls answered in one long request in the API (needs the model's key there, holds a connection for a minute); a chat that acts by itself (against the rule that a model never authorizes anything).
+**Consequences.** A closed page pauses the answer. Each round costs a second or two of going back and forth. The quality of answers was tested with scripted models only: no key was available, so real questions have to be tried before it is offered to customers. A customer who changes the text of their logs can still make an answer wrong, not dangerous.
+
+---
+
 ## Template
 
 ```

@@ -139,6 +139,8 @@ class Settings(BaseSettings):
     # configured provider instead of failing the whole step (ADR-022).
     llm_fallback_on_invalid_output: bool = True
     llm_max_tokens_per_job: int = Field(60_000, ge=0)
+    # questions to the assistant that one team may ask in 24 hours (ADR-067)
+    assistant_questions_per_day: int = Field(50, ge=0)
 
     @field_validator("database_url", "ops_database_url")
     @classmethod

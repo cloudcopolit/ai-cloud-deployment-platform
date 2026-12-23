@@ -1,5 +1,6 @@
 {
  "routes": [
+  "DELETE /assistant/questions/{question_id}/thread",
   "DELETE /auth/me",
   "DELETE /channels/{channel_id}",
   "DELETE /environments/{environment_id}",
@@ -17,6 +18,8 @@
   "GET /architectures/{architecture_id}/versions/{version_number}",
   "GET /architectures/{architecture_id}/versions/{version_number}/reasons",
   "GET /architectures/{architecture_id}/versions/{version_number}/template",
+  "GET /assistant/questions/{question_id}",
+  "GET /assistant/questions/{question_id}/thread",
   "GET /auth/github/callback",
   "GET /auth/github/login",
   "GET /auth/google/callback",
@@ -84,6 +87,9 @@
   "POST /analyses/{analysis_id}/cancel",
   "POST /architectures/clarify",
   "POST /architectures/{architecture_id}/versions/{version_number}/edit",
+  "POST /assistant/questions",
+  "POST /assistant/questions/{question_id}/go-on",
+  "POST /assistant/questions/{question_id}/plan",
   "POST /auth/dev-login",
   "POST /auth/email-login",
   "POST /auth/logout",
@@ -244,6 +250,19 @@
    "logs": true,
    "metrics": true
   },
+  "AnswerPage": {
+   "anchor": false,
+   "page": false,
+   "title": false
+  },
+  "AnswerRead": {
+   "because": false,
+   "by_rules": false,
+   "certainty": false,
+   "pages": false,
+   "suggestion": true,
+   "text": false
+  },
   "AnswersCreate": {
    "answers": false
   },
@@ -331,6 +350,13 @@
    "source_analysis_id": true,
    "status": false,
    "version_number": false
+  },
+  "AskRequest": {
+   "after": true,
+   "deployment_id": true,
+   "environment_id": true,
+   "question": false,
+   "team_id": true
   },
   "Asked": {
    "questions": false
@@ -654,6 +680,7 @@
    "url": true
   },
   "EnvironmentRead": {
+   "assistant_logs": false,
    "aws_account_id": true,
    "created_at": false,
    "four_eyes": false,
@@ -692,6 +719,7 @@
    "services": false
   },
   "EnvironmentUpdateRequest": {
+   "assistant_logs": true,
    "aws_account_id": true,
    "four_eyes": true,
    "protected": true,
@@ -975,6 +1003,19 @@
    "kind": false,
    "question": false
   },
+  "QuestionRead": {
+   "about": false,
+   "answer": true,
+   "created_at": false,
+   "deployment_id": true,
+   "environment_id": true,
+   "error_message": true,
+   "id": false,
+   "question": false,
+   "status": false,
+   "steps": false,
+   "thread_id": false
+  },
   "Reading": {
    "id": true,
    "logs": true,
@@ -1117,11 +1158,37 @@
    "apps": false,
    "server": false
   },
+  "StepRead": {
+   "failed": false,
+   "kind": false,
+   "number": false,
+   "text": false
+  },
   "StepReport": {
    "log": false,
    "message": true,
    "status": false,
    "step": false
+  },
+  "SuggestedChange": {
+   "after": false,
+   "before": false,
+   "service": true,
+   "setting": false
+  },
+  "SuggestionRead": {
+   "changes": false,
+   "commit_sha": true,
+   "kind": false,
+   "monthly_after": true,
+   "monthly_before": true,
+   "not_possible": true,
+   "used_deployment_id": true,
+   "why": false
+  },
+  "SuggestionUsed": {
+   "deployment_id": false,
+   "project_id": false
   },
   "TeamAuditEntry": {
    "action": false,
@@ -1150,6 +1217,7 @@
    "user_id": false
   },
   "TeamRead": {
+   "assistant": false,
    "created_at": false,
    "id": false,
    "member_count": false,
@@ -1161,7 +1229,8 @@
    "role": false
   },
   "TeamUpdate": {
-   "name": false
+   "assistant": true,
+   "name": true
   },
   "Thing": {
    "id": true,

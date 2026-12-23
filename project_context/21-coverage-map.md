@@ -1,6 +1,6 @@
 # Coverage map: what exists, from the first page to the last
 
-> Batch 3, in work. **Built** = code with tests on `feat/frontend-redesign`. **Partial** = works with a stated limit. **Designed** = a document, no code. **Missing** = no design.
+> Batch 3, in work. **Built** = code with tests on `feat/batch-3-part-2`. **Partial** = works with a stated limit. **Designed** = a document, no code. **Missing** = no design.
 
 ## User journey
 
@@ -14,7 +14,7 @@
 | 5 | Approve | Plan hash, policy checks, monthly cost, resource list, export, approval in advance within limits, two people | | Envelopes for agents ([14](14-onprem-host-agent.md)) | |
 | 6a | Deploy to AWS | Environments, variables and secrets, HTTPS, domains, private access, migrations, releases that undo themselves, promote, rollback, on push after CI, destroy with proof | Not yet run on a real account since the rewrite | Pipelines, previews, OIDC from CI ([22](22-environments-and-cd-pipelines.md)) | |
 | 6b | Deploy to own server | Agent, signed orders, releases next to each other, HTTPS, database, cache, backups and restore ([14](14-onprem-host-agent.md)) | Not yet installed on a real VPS | Several servers ([26](26-host-scaling-and-ha.md)) | Windows Server |
-| 7 | Operate | Overview of what waits and what is wrong, logs and metrics from where the application runs, alerts, a check from outside, messages by e-mail, Slack and webhook | Alarms of AWS not yet seen from a real account | Scaling advice ([25](25-scaling-platform-and-apps.md)) | Chat, incidents |
+| 7 | Operate | Overview of what waits and what is wrong, logs and metrics from where the application runs, alerts, a check from outside, messages by e-mail, Slack and webhook, an assistant that answers from all of it and suggests plans | Alarms of AWS not yet seen from a real account; the assistant not yet tried with a real model | Scaling advice ([25](25-scaling-platform-and-apps.md)) | Incidents |
 | 8 | Billing | Counting the use of models | Plans and subscriptions tables, limits | Price model ([30](30-pricing-model.md)) | Paymob, invoices |
 | 9 | Administration | Roles, exceptions, invitations, tokens, audit view, command line; operations console for staff ([31](31-admin-consoles.md)) | | Support view, budgets | |
 

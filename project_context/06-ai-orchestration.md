@@ -265,7 +265,19 @@ The AI layer is **stateless** and returns results; the backend persists. The Orc
 5. Bound every input (size, count) and every call (timeout, retries).
 6. Treat model output as untrusted too: validate against Pydantic before use.
 
-## 9. Mapping the brief's six phases to deliverables
+## 9. The assistant
+
+`cloudpilot_ai.assistant` has no graph and no tools of its own. `next_step(question, notes, round_, llm)` gives either looks or an answer; `without_a_model` answers by rules. The caller does the looking ([ADR-067](12-decisions-adr.md)).
+
+| Part | Where | May |
+|---|---|---|
+| Thinks | `app/jobs/assistant.py`, a thread of the worker | call a model; read the question and its notes |
+| Looks | `app/modules/assistant/looks.py`, in a request of the person | what that person may see |
+| Turns a suggestion into a plan | `app/modules/assistant/suggestion.py` | what that person may do; the plan waits for approval |
+
+States of a question: `QUEUED` → `THINKING` → `LOOKING` → `QUEUED` … → `DONE` or `FAILED`, five rounds at most. Data stands between lines with a mark that changes with every request.
+
+## 10. Mapping the brief's six phases to deliverables
 
 | Brief phase | Deliverables | Definition of done |
 |---|---|---|

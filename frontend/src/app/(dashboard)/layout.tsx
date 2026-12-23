@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ProjectSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { getTeams, signedIn } from '@/lib/session'
+import { Ask } from './_components/ask'
 import { Breadcrumb } from './_components/breadcrumb'
 import { GoTo } from './_components/go-to'
 import { MobileMenu, Sidebar, type NavigationData } from './_components/navigation'
@@ -25,7 +26,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         Skip to the content
       </a>
-      <div className="flex min-h-svh bg-background text-foreground">
+      <div className="flex min-h-svh bg-background text-foreground xl:in-[[data-ask]]:pe-[26rem]">
         <Suspense fallback={<SidebarSkeleton />}>
           <SideNavigation />
         </Suspense>
@@ -34,12 +35,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Suspense fallback={<div className="flex-1" />}>
               <TopNavigation />
             </Suspense>
-            <ThemeToggle />
+            <div className="max-sm:hidden">
+              <ThemeToggle />
+            </div>
           </header>
           <main
             id="main"
             tabIndex={-1}
-            className="mx-auto w-full max-w-[84rem] flex-1 space-y-8 px-4 py-6 outline-none sm:px-6 lg:px-8"
+            className="@container/page mx-auto w-full max-w-[84rem] flex-1 space-y-8 px-4 py-6 outline-none sm:px-6 lg:px-8"
           >
             <PendingInvitation />
             <Suspense fallback={null}>
@@ -96,6 +99,7 @@ async function TopNavigation() {
       <MobileMenu {...data} />
       <Breadcrumb projects={data.projects} />
       <GoTo teams={data.teams} projects={data.projects} />
+      <Ask teams={data.teams} projects={data.projects} />
     </>
   )
 }

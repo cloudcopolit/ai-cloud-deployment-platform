@@ -52,6 +52,17 @@
 | GET | `/architectures/{architecture_id}/versions/{version_number}/template` |  | Get Architecture Template Endpoint |
 | GET | `/projects/{project_id}/architectures` |  | Get Project Architectures |
 
+## assistant
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/assistant/questions` | AskRequest | Ask |
+| GET | `/assistant/questions/{question_id}` |  | Ask every second or two until the status is DONE or FAILED. When it is LOOKING, call ``go-on``. |
+| POST | `/assistant/questions/{question_id}/go-on` |  | Look at what the assistant asks for, with the rights of the person who asked. Only their page calls this, so nothing is looked at when nobody waits. |
+| POST | `/assistant/questions/{question_id}/plan` |  | Make a plan from what the assistant suggests. It waits for approval like every other. |
+| GET | `/assistant/questions/{question_id}/thread` |  | This question and the ones it belongs to, oldest first. |
+| DELETE | `/assistant/questions/{question_id}/thread` |  | Forget Thread |
+
 ## audit
 
 | Method | Path | Body | What it does |

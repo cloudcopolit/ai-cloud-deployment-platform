@@ -31,6 +31,8 @@ class EnvironmentUpdateRequest(BaseModel):
     restricted: bool | None = None
     # whoever asks for a deployment may not approve it
     four_eyes: bool | None = None
+    # the assistant may read the log lines of this environment
+    assistant_logs: bool | None = None
 
 
 class EstimateRequest(BaseModel):
@@ -87,6 +89,7 @@ class EnvironmentRead(BaseModel):
     protected: bool
     restricted: bool
     four_eyes: bool
+    assistant_logs: bool
     # what the reader may do here
     permissions: list[str]
     created_at: datetime
