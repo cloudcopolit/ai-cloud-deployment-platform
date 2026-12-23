@@ -1,14 +1,14 @@
-import uuid
-
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.middleware import OriginSecurityMiddleware
-from app.core.security import ACCESS_COOKIE, create_access_token
+from app.core.security import ACCESS_COOKIE
 from app.db.session import get_db
 from app.models import User
 from app.modules.auth.dependencies import get_current_user
+from tests.factories import make_user, session_key
 
 
 class FakeDB:
@@ -102,7 +102,7 @@ def test_invalid_bearer_token_does_not_bypass_origin_checks() -> None:
         response = client.post(
             "/unsafe",
             headers={
-                "Authorization": "Bearer not-a-valid-jwt",
+                "Authorization": "Bearer not-a-key-of-ours",
                 "Referer": f"{settings.frontend_url}/dashboard",
             },
         )
@@ -112,7 +112,7 @@ def test_invalid_bearer_token_does_not_bypass_origin_checks() -> None:
 
 def test_cookie_authenticated_state_change_uses_valid_referer() -> None:
     with TestClient(_base_app()) as client:
-        client.cookies.set(ACCESS_COOKIE, create_access_token(uuid.uuid4()))
+        client.cookies.set(ACCESS_COOKIE, "cpu_whatever")
         response = client.post(
             "/unsafe",
             headers={"Referer": f"{settings.frontend_url}/dashboard"},
@@ -147,7 +147,7 @@ def test_invalid_bearer_token_is_rejected_by_protected_route() -> None:
         response = client.post(
             "/protected",
             headers={
-                "Authorization": "Bearer not-a-valid-jwt",
+                "Authorization": "Bearer not-a-key-of-ours",
                 "Referer": f"{settings.frontend_url}/dashboard",
             },
         )
@@ -155,33 +155,15 @@ def test_invalid_bearer_token_is_rejected_by_protected_route() -> None:
     assert response.status_code == 401
 
 
-def test_valid_bearer_token_is_accepted_for_protected_route() -> None:
-    user = User(github_user_id="101", name="Alice", email="alice@example.com")
-    user.id = uuid.uuid4()
+def test_a_session_is_accepted_as_bearer_and_as_cookie(
+    client: TestClient, db_session: Session
+) -> None:
+    user = make_user(db_session)
+    bearer = client.post(
+        "/auth/logout-everywhere", headers={"Authorization": f"Bearer {session_key(user)}"}
+    )
+    assert bearer.status_code == 204
 
-    with TestClient(_protected_app(FakeDB(user))) as client:
-        response = client.post(
-            "/protected",
-            headers={
-                "Authorization": f"Bearer {create_access_token(user.id)}",
-                "Referer": f"{settings.frontend_url}/dashboard",
-            },
-        )
-
-    assert response.status_code == 200
-    assert response.json()["user_id"] == str(user.id)
-
-
-def test_cookie_authenticated_protected_route_accepts_valid_referer() -> None:
-    user = User(github_user_id="101", name="Alice", email="alice@example.com")
-    user.id = uuid.uuid4()
-
-    with TestClient(_protected_app(FakeDB(user))) as client:
-        client.cookies.set(ACCESS_COOKIE, create_access_token(user.id))
-        response = client.post(
-            "/protected",
-            headers={"Referer": f"{settings.frontend_url}/dashboard"},
-        )
-
-    assert response.status_code == 200
-    assert response.json()["user_id"] == str(user.id)
+    client.cookies.set(ACCESS_COOKIE, session_key(user))
+    referer = {"Referer": f"{settings.frontend_url}/dashboard"}
+    assert client.post("/auth/logout-everywhere", headers=referer).status_code == 204

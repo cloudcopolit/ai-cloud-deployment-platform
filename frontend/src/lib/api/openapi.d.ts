@@ -337,7 +337,7 @@ export interface paths {
         put?: never;
         /**
          * Dev Login
-         * @description Development only: sign in as a seeded user without GitHub. Returns the token (for
+         * @description Development only: sign in as a seeded user without GitHub. Returns the key (for
          *     Swagger/tools) and sets the same HttpOnly cookie as the GitHub callback (for browsers).
          */
         post: operations["dev_login_auth_dev_login_post"];
@@ -446,6 +446,26 @@ export interface paths {
         put?: never;
         /** Logout */
         post: operations["logout_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/logout-everywhere": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logout Everywhere
+         * @description End every session of this person, on every device, this one too. API tokens go on.
+         */
+        post: operations["logout_everywhere_auth_logout_everywhere_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1775,6 +1795,27 @@ export interface components {
             /** Terminal */
             terminal: boolean;
         };
+        /**
+         * Actor
+         * @description ``person``: somebody did it. ``token``: a key of theirs did. ``rule``: CloudPilot did, as
+         *     that person had allowed in advance. ``cloudpilot``: its own part of the work.
+         */
+        Actor: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "person" | "token" | "rule" | "cloudpilot";
+            /** Name */
+            name?: string | null;
+            /** Token */
+            token?: string | null;
+            /**
+             * You
+             * @default false
+             */
+            you: boolean;
+        };
         /** AgentRunRead */
         AgentRunRead: {
             /** Agent Type */
@@ -1942,7 +1983,10 @@ export interface components {
                 [key: string]: string;
             };
         };
-        /** ApprovalDecisionRequest */
+        /**
+         * ApprovalDecisionRequest
+         * @description A rejection needs a reason in the person's own words: it is read later, and by others.
+         */
         ApprovalDecisionRequest: {
             /**
              * Decision
@@ -1958,6 +2002,7 @@ export interface components {
         ApprovalRead: {
             /** Approved By */
             approved_by?: string | null;
+            by?: components["schemas"]["Actor"] | null;
             /** Consumed At */
             consumed_at?: string | null;
             /** Decided At */
@@ -2174,6 +2219,7 @@ export interface components {
         AuditEntryRead: {
             /** Action */
             action: string;
+            actor?: components["schemas"]["Actor"] | null;
             /** Actor User Id */
             actor_user_id?: string | null;
             /**
@@ -2621,6 +2667,7 @@ export interface components {
              * Format: uuid
              */
             repository_id: string;
+            requested_by: components["schemas"]["Actor"];
             /**
              * Resources
              * @default []
@@ -2726,6 +2773,7 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+            requested_by: components["schemas"]["Actor"];
             /** Status */
             status: string;
             /** Terminal */
@@ -3859,6 +3907,8 @@ export interface components {
             action: string;
             /** Actor Name */
             actor_name?: string | null;
+            /** Actor Token */
+            actor_token?: string | null;
             /** Actor User Id */
             actor_user_id?: string | null;
             /**
@@ -4889,7 +4939,9 @@ export interface operations {
     };
     github_login_auth_github_login_get: {
         parameters: {
-            query?: never;
+            query?: {
+                next?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4903,6 +4955,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4942,7 +5003,9 @@ export interface operations {
     };
     google_login_auth_google_login_get: {
         parameters: {
-            query?: never;
+            query?: {
+                next?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4958,9 +5021,36 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     logout_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logout_everywhere_auth_logout_everywhere_post: {
         parameters: {
             query?: never;
             header?: never;

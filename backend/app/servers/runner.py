@@ -14,7 +14,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.deploy import jobs, policy, review
+from app.deploy import jobs, review
 from app.models import Deployment, Environment, Project, Server, ServerWork
 from app.modules.environments.lookup import live_deployment
 from app.servers import checks, plan, signing
@@ -77,10 +77,10 @@ def run_plan(job: ServerJob) -> None:
         has_proxy=bool(before or others),
     )
     d.plan_hash = plan.fingerprint(plan.canonical(wanted))
-    d.plan_summary = plan.summary(changes)
+    summary = plan.summary(changes, open_to_all=not variables.get("allowed_cidrs"))
+    d.plan_summary = {**summary.counts(), "resources": summary.resources}
     job.update_config(server_plan=wanted)
-    counts = {name: d.plan_summary[name] for name in ("add", "change", "destroy")}
-    job.step("PLAN", "SUCCESS", output=counts)
+    job.step("PLAN", "SUCCESS", output=summary.counts())
     found = checks.check(
         wanted,
         facts,
@@ -88,8 +88,7 @@ def run_plan(job: ServerJob) -> None:
         others=others,
         unsealed=[name for name, value in variables["sealed"].items() if not value],
     )
-    rows = [{"address": c.address, "type": c.type, "action": c.action} for c in changes]
-    review.conclude(job, policy.PlanSummary(**counts, resources=rows), found)
+    review.conclude(job, summary, found)
 
 
 def _order(job: ServerJob, kind: str, **content: Any) -> None:

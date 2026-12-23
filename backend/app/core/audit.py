@@ -22,6 +22,8 @@ class RequestInfo:
     ip: str | None = None
     user_agent: str | None = None
     correlation_id: str | None = None
+    # name of the API token that signed this request in
+    token: str | None = None
 
 
 def request_info(request: Request | None) -> RequestInfo:
@@ -31,12 +33,30 @@ def request_info(request: Request | None) -> RequestInfo:
         ip=client_ip(request),
         user_agent=request.headers.get("user-agent"),
         correlation_id=getattr(request.state, "correlation_id", None),
+        token=getattr(request.state, "api_token", None),
     )
 
 
 def entry_hash_of(prev_hash: str | None, payload: dict[str, Any]) -> str:
     body = json.dumps({"prev": prev_hash, **payload}, sort_keys=True, default=str)
     return hashlib.sha256(body.encode()).hexdigest()
+
+
+def _payload(entry: AuditLog) -> dict[str, Any]:
+    """What the hash of an entry covers."""
+    payload = {
+        "team_id": str(entry.team_id),
+        "actor_user_id": str(entry.actor_user_id) if entry.actor_user_id else None,
+        "action": entry.action,
+        "target_type": entry.target_type,
+        "target_id": entry.target_id,
+        "plan_hash": entry.plan_hash,
+        "details": entry.details or {},
+    }
+    # only where there is one: entries from before tokens were noted keep their hash
+    if entry.actor_token:
+        payload["actor_token"] = entry.actor_token
+    return payload
 
 
 def record(
@@ -61,31 +81,23 @@ def record(
         .limit(1)
     )
     info = request or RequestInfo()
-    payload = {
-        "team_id": str(team_id),
-        "actor_user_id": str(actor_user_id) if actor_user_id else None,
-        "action": action,
-        "target_type": target_type,
-        "target_id": str(target_id) if target_id is not None else None,
-        "plan_hash": plan_hash,
-        "details": details or {},
-    }
     entry = AuditLog(
         team_id=team_id,
         actor_user_id=actor_user_id,
+        actor_token=info.token if actor_user_id else None,
         action=action,
         target_type=target_type,
-        target_id=payload["target_id"],
+        target_id=str(target_id) if target_id is not None else None,
         plan_hash=plan_hash,
         ip=info.ip,
         user_agent=(info.user_agent or "")[:255] or None,
         correlation_id=info.correlation_id,
         details=details or {},
         prev_hash=prev,
-        entry_hash=entry_hash_of(prev, payload),
         # wall-clock, not now(): entries written in one transaction must stay ordered
         created_at=datetime.now(UTC),
     )
+    entry.entry_hash = entry_hash_of(prev, _payload(entry))
     db.add(entry)
     db.flush()
     return entry
@@ -104,16 +116,7 @@ def check_chain(db: Session, team_id: uuid.UUID) -> tuple[int, uuid.UUID | None]
     count = 0
     try:
         for row in rows:
-            payload = {
-                "team_id": str(row.team_id),
-                "actor_user_id": str(row.actor_user_id) if row.actor_user_id else None,
-                "action": row.action,
-                "target_type": row.target_type,
-                "target_id": row.target_id,
-                "plan_hash": row.plan_hash,
-                "details": row.details or {},
-            }
-            if row.prev_hash != prev or row.entry_hash != entry_hash_of(prev, payload):
+            if row.prev_hash != prev or row.entry_hash != entry_hash_of(prev, _payload(row)):
                 return count, row.id
             prev = row.entry_hash
             count += 1

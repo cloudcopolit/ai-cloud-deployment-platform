@@ -192,9 +192,27 @@ def test_an_update_shows_what_it_changes() -> None:
     assert cost["monthly_change"] == pytest.approx(extra, abs=0.02)
 
 
-def test_a_replacement_counts_as_both() -> None:
+def test_a_replacement_is_counted_as_what_it_is() -> None:
     plan = plan_for(ENVIRONMENT)
     _actions("aws_ecs_task_definition", "delete", "create")(plan)
+    change(plan, "aws_ecs_task_definition")["replace_paths"] = [["container_definitions"], ["cpu"]]
     summary = policy.summarize(plan)
-    assert (summary.change, summary.destroy) == (1, 0)
-    assert summary.add == len(plan["resource_changes"])
+    assert (summary.change, summary.replace, summary.destroy) == (0, 1, 0)
+    assert summary.add == len(plan["resource_changes"]) - 1
+    [row] = [r for r in summary.resources if r["action"] == "replace"]
+    assert row["because"] == ["container_definitions", "cpu"]  # names, never values
+
+
+def test_a_plan_says_what_the_internet_reaches() -> None:
+    def exposed(plan: Plan) -> list[str]:
+        return [r["type"] for r in policy.summarize(plan).resources if r["exposed"]]
+
+    plan = plan_for(ENVIRONMENT)
+    listed = plan["variables"]["allowed_cidrs"]
+    listed["value"] = []
+    assert exposed(plan) == ["aws_cloudfront_distribution"]
+    listed["value"] = ["203.0.113.7/32"]
+    assert exposed(plan) == []
+    listed["value"] = []
+    _actions("aws_cloudfront_distribution", "delete")(plan)
+    assert exposed(plan) == []

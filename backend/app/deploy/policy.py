@@ -92,10 +92,23 @@ class Check:
 
 @dataclass(frozen=True)
 class PlanSummary:
+    """``replace`` is counted on its own: the old one is deleted, whatever comes after it."""
+
     add: int
     change: int
+    replace: int
     destroy: int
-    resources: list[dict[str, str]]  # address, type, action
+    # address, type, action; exposed: people on the internet reach it; because: the settings that
+    # force a replacement, by name and never by value
+    resources: list[dict[str, Any]]
+
+    def counts(self) -> dict[str, int]:
+        return {
+            "add": self.add,
+            "change": self.change,
+            "replace": self.replace,
+            "destroy": self.destroy,
+        }
 
 
 def _changes(plan: dict[str, Any]) -> list[dict[str, Any]]:
@@ -110,7 +123,13 @@ def _of(changes: list[dict[str, Any]], type_: str) -> Iterator[tuple[str, dict[s
     return ((rc["address"], _after(rc)) for rc in changes if rc["type"] == type_)
 
 
+def _because(rc: dict[str, Any]) -> list[str]:
+    paths = rc["change"].get("replace_paths") or []
+    return sorted({str(path[0]) for path in paths if path})
+
+
 def summarize(plan: dict[str, Any]) -> PlanSummary:
+    listed = ((plan.get("variables") or {}).get("allowed_cidrs") or {}).get("value")
     counts: Counter[str] = Counter()
     rows = []
     for rc in _changes(plan):
@@ -118,11 +137,20 @@ def summarize(plan: dict[str, Any]) -> PlanSummary:
         action = "replace" if set(actions) == {"delete", "create"} else actions[0]
         if action in {"no-op", "read"}:
             continue
-        counts["add" if action == "create" else "destroy" if action == "delete" else "change"] += 1
-        if action == "replace":
-            counts["add"] += 1
-        rows.append({"address": rc["address"], "type": rc["type"], "action": action})
-    return PlanSummary(counts["add"], counts["change"], counts["destroy"], rows)
+        counts[action] += 1
+        open_to_all = rc["type"] == "aws_cloudfront_distribution" and not listed
+        rows.append(
+            {
+                "address": rc["address"],
+                "type": rc["type"],
+                "action": action,
+                "exposed": open_to_all and action != "delete",
+                "because": _because(rc) if action == "replace" else [],
+            }
+        )
+    return PlanSummary(
+        counts["create"], counts["update"], counts["replace"], counts["delete"], rows
+    )
 
 
 def _listed(found: list[str]) -> str:

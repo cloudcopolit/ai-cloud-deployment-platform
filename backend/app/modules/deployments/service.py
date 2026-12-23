@@ -335,6 +335,7 @@ def _queue(
         rolled_back_from_id=release.rolled_back_from,
         rollback_target_id=release.rollback_target,
         created_by=origin.user_id,
+        created_with=audit.request_info(origin.request).token,
         # wall clock: what is live and what comes before it follows from this order
         created_at=datetime.now(UTC),
         image_uri=next((s["image"] for s in variables["services"].values()), None),

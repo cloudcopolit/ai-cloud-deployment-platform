@@ -2,7 +2,7 @@
 
 # Database schema
 
-40 tables.
+41 tables.
 
 ## agent_runs
 
@@ -95,6 +95,8 @@ A key for the command line or a pipeline: one person, one team, fewer rights tha
 | deployment_id | UUID | yes | deployments.id |
 | requested_by | UUID | no | users.id |
 | approved_by | UUID | yes | users.id |
+| approved_with | VARCHAR(60) | yes |  |
+| in_advance | BOOLEAN | no |  |
 | status | VARCHAR(16) | no |  |
 | reason | TEXT | yes |  |
 | requested_at | TIMESTAMP WITH TIME ZONE | no |  |
@@ -143,6 +145,7 @@ Append-only (a trigger rejects UPDATE/DELETE) and hash-chained per team (ADR-030
 |---|---|:-:|---|
 | team_id | UUID | no | teams.id |
 | actor_user_id | UUID | yes | users.id |
+| actor_token | VARCHAR(60) | yes |  |
 | action | VARCHAR(48) | no |  |
 | target_type | VARCHAR(32) | no |  |
 | target_id | VARCHAR(64) | yes |  |
@@ -265,6 +268,7 @@ The way of one commit into one environment: the repository's own checks, the ana
 | analysis_id | UUID | no | repository_analyses.id |
 | aws_account_id | UUID | yes | aws_accounts.id |
 | server_id | UUID | yes | servers.id |
+| created_with | VARCHAR(60) | yes |  |
 | status | VARCHAR(24) | no |  |
 | trigger_type | VARCHAR(16) | no |  |
 | environment_id | UUID | no | environments.id |
@@ -770,6 +774,20 @@ Junction table between users and teams (N:M).
 | **id** | UUID | no |  |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
+
+## user_sessions
+
+Somebody who is signed in. Kept here rather than in the cookie, so that a session can be ended at once, wherever it is used (ADR-065).
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| user_id | UUID | no | users.id |
+| key_hash | VARCHAR(64) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| used_at | TIMESTAMP WITH TIME ZONE | no |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | no |  |
+| ended_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
 
 ## users
 

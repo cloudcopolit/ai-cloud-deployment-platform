@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import audit
+from app.core.actors import Actors
 from app.core.config import settings
 from app.core.errors import BadRequest, Conflict, Forbidden
 from app.core.permissions import access_to
@@ -27,7 +28,12 @@ from app.models import (
     User,
 )
 from app.modules.aws_accounts.access import require_place
-from app.modules.deployments.queries import deployment_for, latest_approval, read
+from app.modules.deployments.queries import (
+    approval_read,
+    deployment_for,
+    latest_approval,
+    read,
+)
 from app.modules.deployments.schemas import (
     ApprovalDecisionRequest,
     ApprovalRead,
@@ -84,6 +90,7 @@ def decide_approval(
             "The plan changed since you reviewed it; review the current plan and approve that one."
         )
     now, approved = _now(), data.decision == "APPROVED"
+    info = audit.request_info(request)
     if approved:
         require_on(db, "deployments", project.team_id)
     environment = db.get_one(Environment, deployment.environment_id)
@@ -96,6 +103,7 @@ def decide_approval(
         deployment_id=deployment.id,
         requested_by=deployment.created_by or user.id,
         approved_by=user.id,
+        approved_with=info.token,
         status=data.decision,
         reason=data.reason,
         decided_at=now,
@@ -116,7 +124,7 @@ def decide_approval(
         target_id=deployment.id,
         actor_user_id=user.id,
         plan_hash=deployment.plan_hash,
-        request=audit.request_info(request),
+        request=info,
         details={
             "reason": data.reason,
             "self_approval": deployment.created_by == user.id,
@@ -125,7 +133,7 @@ def decide_approval(
     )
     db.commit()
     db.refresh(approval)
-    return ApprovalRead.model_validate(approval)
+    return approval_read(approval, Actors(db, [user.id], user))
 
 
 def apply_deployment(

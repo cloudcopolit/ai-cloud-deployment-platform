@@ -43,9 +43,6 @@ os.environ.update(
     {
         "DATABASE_URL": TEST_DATABASE_URL,
         "ENVIRONMENT": "development",
-        "JWT_SECRET_KEY": "test-only-jwt-secret-0123456789abcdefghijklmnopqrstuvwxyz",
-        "JWT_ALGORITHM": "HS256",
-        "ACCESS_TOKEN_EXPIRE_MINUTES": "30",
         "FRONTEND_URL": "http://localhost:3000",
         "GITHUB_CLIENT_ID": "test-client-id",
         "GITHUB_CLIENT_SECRET": "test-client-secret",

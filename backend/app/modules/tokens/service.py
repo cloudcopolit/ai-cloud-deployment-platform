@@ -39,7 +39,7 @@ def sign_in(db: Session, key: str) -> User | None:
     if row is None or user is None:
         return None
     permissions = frozenset[str]().union(*(SCOPES.get(scope, frozenset()) for scope in row.scopes))
-    user.token = TokenAccess(row.id, row.team_id, permissions)
+    user.token = TokenAccess(row.id, row.team_id, permissions, row.name)
     now = datetime.now(UTC)
     if row.last_used_at is None or now - row.last_used_at > NOTE_USE_EVERY:
         row.last_used_at = now

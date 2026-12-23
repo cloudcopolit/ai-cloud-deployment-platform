@@ -52,13 +52,14 @@
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
-| POST | `/auth/dev-login` | DevLoginRequest | Development only: sign in as a seeded user without GitHub. Returns the token (for Swagger/tools) and sets the same HttpOnly cookie as the GitHub callback (for browsers). |
+| POST | `/auth/dev-login` | DevLoginRequest | Development only: sign in as a seeded user without GitHub. Returns the key (for Swagger/tools) and sets the same HttpOnly cookie as the GitHub callback (for browsers). |
 | POST | `/auth/email-login` | EmailLoginRequest | Sign in or create an account with any email/Gmail address (development/test). |
 | GET | `/auth/github/callback` |  | Github Callback |
 | GET | `/auth/github/login` |  | Github Login |
 | GET | `/auth/google/callback` |  | Google Callback |
 | GET | `/auth/google/login` |  | Google Login |
 | POST | `/auth/logout` |  | Logout |
+| POST | `/auth/logout-everywhere` |  | End every session of this person, on every device, this one too. API tokens go on. |
 | GET | `/auth/me` |  | Read Me |
 | DELETE | `/auth/me` |  | Remove everything that says who this person is. Refused while a team depends on them. |
 

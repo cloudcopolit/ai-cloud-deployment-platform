@@ -31,3 +31,4 @@ from app.models.subscription import Subscription  # noqa: F401
 from app.models.team import Team  # noqa: F401
 from app.models.team_member import TeamMember  # noqa: F401
 from app.models.user import User  # noqa: F401
+from app.models.user_session import UserSession  # noqa: F401

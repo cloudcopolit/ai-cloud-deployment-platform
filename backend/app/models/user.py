@@ -16,6 +16,7 @@ class TokenAccess:
     id: uuid.UUID
     team_id: uuid.UUID
     permissions: frozenset[str]
+    name: str
 
 
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):

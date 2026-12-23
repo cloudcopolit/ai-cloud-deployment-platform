@@ -1,6 +1,5 @@
 """Authentication endpoints, CORS, and the database health check."""
 
-import uuid
 from urllib.parse import parse_qs, urlsplit
 
 import httpx2
@@ -10,10 +9,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import ACCESS_COOKIE, create_access_token, decode_access_token
+from app.core.security import ACCESS_COOKIE
 from app.integrations import github
 from app.models import User
+from app.modules.auth import sessions
 from app.modules.auth.router import STATE_COOKIE
+from tests.factories import session_key
 
 FRONTEND = "http://localhost:3000"
 
@@ -61,9 +62,7 @@ class TestCurrentUser:
         assert response.headers["WWW-Authenticate"] == "Bearer"
 
     def test_accepts_bearer_token(self, client: TestClient, user: User) -> None:
-        response = client.get(
-            "/auth/me", headers={"Authorization": f"Bearer {create_access_token(user.id)}"}
-        )
+        response = client.get("/auth/me", headers={"Authorization": f"Bearer {session_key(user)}"})
 
         assert response.status_code == 200
         assert response.json() == {
@@ -75,7 +74,7 @@ class TestCurrentUser:
         }
 
     def test_accepts_cookie(self, client: TestClient, user: User) -> None:
-        client.cookies.set(ACCESS_COOKIE, create_access_token(user.id))
+        client.cookies.set(ACCESS_COOKIE, session_key(user))
 
         assert client.get("/auth/me").json()["id"] == str(user.id)
 
@@ -84,16 +83,11 @@ class TestCurrentUser:
 
         assert response.status_code == 401
 
-    def test_rejects_token_for_unknown_user(self, client: TestClient) -> None:
-        token = create_access_token(uuid.uuid4())
-
-        response = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
-
-        assert response.status_code == 401
-
 
 class TestDevLogin:
-    def test_issues_token_for_seeded_user(self, client: TestClient, user: User) -> None:
+    def test_issues_a_key_for_a_seeded_user(
+        self, client: TestClient, db_session: Session, user: User
+    ) -> None:
         response = client.post(
             "/auth/dev-login", json={"github_user_id": "1001"}, headers={"Origin": FRONTEND}
         )
@@ -101,10 +95,10 @@ class TestDevLogin:
         assert response.status_code == 200
         body = response.json()
         assert body["token_type"] == "bearer"
-        assert decode_access_token(body["access_token"]) == user.id
+        assert sessions.find(db_session, body["access_token"]) == user
 
     def test_sets_the_same_httponly_cookie_as_github_sign_in(
-        self, client: TestClient, user: User
+        self, client: TestClient, db_session: Session, user: User
     ) -> None:
         response = client.post(
             "/auth/dev-login", json={"github_user_id": "1001"}, headers={"Origin": FRONTEND}
@@ -114,7 +108,7 @@ class TestDevLogin:
         assert cookie.startswith(f"{ACCESS_COOKIE}=")
         assert "HttpOnly" in cookie
         assert "samesite=lax" in cookie.lower()
-        assert decode_access_token(response.cookies[ACCESS_COOKIE]) == user.id
+        assert sessions.find(db_session, response.cookies[ACCESS_COOKIE]) == user
 
     def test_unknown_user_is_not_found(self, client: TestClient) -> None:
         response = client.post(
@@ -152,7 +146,7 @@ class TestGitHubLogin:
         location = urlsplit(response.headers["location"])
         assert f"{location.scheme}://{location.netloc}{location.path}" == github.AUTHORIZE_URL
         state = parse_qs(location.query)["state"][0]
-        assert response.cookies[STATE_COOKIE] == state
+        assert response.cookies[STATE_COOKIE].strip('"') == f"{state}|/dashboard"
         assert "HttpOnly" in response.headers["set-cookie"]
 
     def test_state_cookie_is_secure_outside_development(
@@ -183,7 +177,7 @@ class TestGitHubCallback:
         user = db_session.scalar(select(User).where(User.github_user_id == "5005"))
         assert user is not None
         assert user.email == "new@example.com"
-        assert decode_access_token(response.cookies[ACCESS_COOKIE]) == user.id
+        assert sessions.find(db_session, response.cookies[ACCESS_COOKIE]) == user
 
     @pytest.mark.parametrize(
         ("cookie_state", "params"),

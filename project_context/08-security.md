@@ -19,9 +19,9 @@
 | Identity | GitHub OAuth, scope `read:user user:email` **only** |
 | CSRF on OAuth | random `state` → HttpOnly cookie `oauth_state` (10 min) → `compare_digest` |
 | OAuth token | used once to fetch the profile, **not stored** |
-| Session | JWT in HttpOnly cookie `access_token` (or `Authorization: Bearer`); 30 min; claims `sub`/`iat`/`exp` only |
+| Session | a random key in the HttpOnly cookie `access_token`; the server keeps its SHA-256 in `user_sessions` (ADR-065). Ends after 60 minutes without activity, after 12 hours in any case, when somebody signs out here or everywhere, and with the account. Requests with `X-Background` do not prolong it |
+| Way back after signing in | the page travels in our cookie, never through the provider; only addresses of our own pages count (`auth/return_to.py`) |
 | Sessions of a closed account | refused at once |
-| JWT hardening | algorithm pinned (no `alg:none`), `exp` and `sub` required, signature verified, tests for tampering/expiry |
 | Cookie flags | `HttpOnly`, `SameSite=Lax`, `Secure` outside `ENVIRONMENT=development` |
 | `dev-login` | exists only when `ENVIRONMENT=development` (404 otherwise, test-covered) |
 
@@ -119,7 +119,7 @@ One role is used for planning and applying. A separate read-only role (ADR-010) 
 
 | Data | Rule |
 |---|---|
-| `JWT_SECRET_KEY`, GitHub client secret, GitHub App key, LLM key | env/secret manager only; startup fails if missing ✅; 💡 JWT secret ≥ 32 chars |
+| GitHub client secret, GitHub App key, LLM key | env/secret manager only; startup fails if missing ✅ |
 | AWS temporary credentials | memory only, never logged, never persisted |
 | OpenTofu state | the customer's own S3 bucket with its lock file (ADR-027), never PostgreSQL |
 | Customer secrets | the customer's Secrets Manager; PostgreSQL has names, the ARN and the version (ADR-038) |

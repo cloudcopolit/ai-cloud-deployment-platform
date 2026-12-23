@@ -83,6 +83,7 @@
   "POST /auth/dev-login",
   "POST /auth/email-login",
   "POST /auth/logout",
+  "POST /auth/logout-everywhere",
   "POST /aws-accounts/{account_id}/verify",
   "POST /deployments/{deployment_id}/apply",
   "POST /deployments/{deployment_id}/approve",
@@ -146,6 +147,12 @@
    "runs": false,
    "status": false,
    "terminal": false
+  },
+  "Actor": {
+   "kind": false,
+   "name": true,
+   "token": true,
+   "you": false
   },
   "AgentRunRead": {
    "agent_type": false,
@@ -217,6 +224,7 @@
   },
   "ApprovalRead": {
    "approved_by": true,
+   "by": true,
    "consumed_at": true,
    "decided_at": true,
    "deployment_id": true,
@@ -297,6 +305,7 @@
   },
   "AuditEntryRead": {
    "action": false,
+   "actor": true,
    "actor_user_id": true,
    "created_at": false,
    "details": false,
@@ -455,6 +464,7 @@
    "promoted_from_id": true,
    "region": true,
    "repository_id": false,
+   "requested_by": false,
    "resources": false,
    "rollback_target_id": true,
    "rolled_back_from_id": true,
@@ -493,6 +503,7 @@
    "kind": false,
    "monthly_cost_usd": true,
    "project_id": false,
+   "requested_by": false,
    "status": false,
    "terminal": false
   },
@@ -954,6 +965,7 @@
   "TeamAuditEntry": {
    "action": false,
    "actor_name": true,
+   "actor_token": true,
    "actor_user_id": true,
    "created_at": false,
    "details": false,

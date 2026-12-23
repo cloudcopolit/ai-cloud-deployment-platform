@@ -7,7 +7,7 @@
 | Topic | Rule |
 |---|---|
 | Base URL | `http://localhost:8000` (dev). Production: `api.<domain>` sharing a parent domain with the frontend (cookie must not be third-party) |
-| Auth | `access_token` **HttpOnly cookie** (browser) or `Authorization: Bearer <jwt>` (Swagger/tools). Frontend must use `credentials: "include"`. `401` ⇒ not logged in |
+| Auth | `access_token` **HttpOnly cookie** (browser) or `Authorization: Bearer <key>` (Swagger/tools: a session `cpu_…` or an API token `cpt_…`). Frontend must use `credentials: "include"`. `401` ⇒ not logged in |
 | Content type | JSON (`application/json`) |
 | IDs | UUID strings |
 | Timestamps | ISO‑8601 UTC |

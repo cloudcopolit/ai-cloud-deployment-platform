@@ -12,6 +12,8 @@ class TeamAuditEntry(BaseModel):
     actor_user_id: UUID | None = None
     # empty: CloudPilot did it, following a plan or a rule somebody approved
     actor_name: str | None = None
+    # the API token that acted for this person
+    actor_token: str | None = None
     target_type: str
     target_id: str | None = None
     target_name: str | None = None  # of a person: whose role changed, who was removed

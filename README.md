@@ -134,7 +134,7 @@ pnpm dev                                               # http://localhost:3000
 
 | File | Copy to | Contents |
 |---|---|---|
-| [`backend/.env.example`](backend/.env.example) | `backend/.env` | `DATABASE_URL`, `ENVIRONMENT`, `JWT_SECRET_KEY`, GitHub OAuth client ID/secret/redirect URI, `FRONTEND_URL` |
+| [`backend/.env.example`](backend/.env.example) | `backend/.env` | `DATABASE_URL`, `ENVIRONMENT`, GitHub OAuth client ID/secret/redirect URI, `FRONTEND_URL` |
 | [`frontend/.env.example`](frontend/.env.example) | `frontend/.env.local` | `NEXT_PUBLIC_API_URL` |
 
 Real `.env` files are ignored by Git. Never commit them, paste them into issues, or put secrets in `NEXT_PUBLIC_*` variables (those are shipped to the browser).

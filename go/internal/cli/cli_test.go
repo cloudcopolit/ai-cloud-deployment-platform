@@ -177,7 +177,7 @@ func delivered(status string, more m) m {
 }
 
 var plan = m{
-	"plan_summary": m{"add": 1, "change": 2, "destroy": 1, "resources": []any{
+	"plan_summary": m{"add": 1, "change": 2, "replace": 0, "destroy": 1, "resources": []any{
 		m{"address": "aws_ecs_service.api", "action": "update"}, m{"address": "aws_sqs_queue.old", "action": "delete"},
 	}},
 	"cost_estimate": m{"monthly_total": 41.5, "monthly_change": -3},
@@ -305,7 +305,7 @@ func TestACommitGoesLiveAfterSomebodyApproves(t *testing.T) {
 		"Waiting for the checks of this commit: test\n", "Reading the code\n",
 		"See https://app.example.com/projects/" + shop + "/deployments/" + deployment,
 		"  running  Build the application\n", "  done     Build the application (1m20s)\n",
-		"The plan: 1 to add, 2 to change, 1 to delete.\n  delete aws_sqs_queue.old\n  About $41.50 a month (-3.00).\n",
+		"The plan: 1 to delete, 0 to replace, 2 to change, 1 to add.\n  delete aws_sqs_queue.old\n  About $41.50 a month (-3.00).\n",
 		"It waits for somebody to approve this plan.\n  cloudpilot approve " + deployment, "Done.",
 	} {
 		if strings.Count(said, wanted) != 1 {

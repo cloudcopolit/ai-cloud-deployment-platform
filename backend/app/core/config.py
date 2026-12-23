@@ -23,9 +23,9 @@ class Settings(BaseSettings):
     llm_model_groq: str | None = None
     llm_price_groq: str | None = None
 
-    jwt_secret_key: str = Field(..., min_length=32)
-    jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
+    # NIST SP 800-63B-4 recommends at most one hour without activity and 24 hours in all
+    session_idle_minutes: int = Field(60, ge=5, le=480)
+    session_hours: int = Field(12, ge=1, le=24)
     frontend_url: str = "http://localhost:3000"
     github_client_id: str
     github_client_secret: str

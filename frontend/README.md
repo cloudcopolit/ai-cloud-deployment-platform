@@ -9,7 +9,7 @@
 | Icons           | Lucide                                           |
 | Validation      | Zod                                              |
 | HTTP client     | Axios (browser) + native `fetch` (server)        |
-| Auth            | Cookie-based JWT — issued by the FastAPI backend |
+| Auth            | A session of the FastAPI backend, named by a cookie |
 | Package manager | pnpm                                             |
 
 Not used: `next-auth`, tokens in `localStorage`, refresh tokens.
@@ -120,5 +120,5 @@ pnpm dlx shadcn@latest add <component>
 ## Notes
 
 - Next.js 16 requires dynamic reads (`searchParams`, `cookies()`, uncached `fetch`) to live inside `<Suspense>`. Static shell outside, dynamic content inside.
-- The `access_token` cookie is HttpOnly — JavaScript cannot read it. Get user data via `/auth/me`, never by decoding the JWT.
-- No refresh token yet — JWT expires after 30 minutes; user re-logs in.
+- The `access_token` cookie is HttpOnly — JavaScript cannot read it. Get user data via `/auth/me`.
+- A session ends after an hour without activity and after twelve in any case. Requests of a page that refreshes itself carry `X-Background` and do not prolong it.

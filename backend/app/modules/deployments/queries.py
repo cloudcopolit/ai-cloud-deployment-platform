@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.actors import CLOUDPILOT, Actor, Actors
 from app.core.errors import NotFound
 from app.core.permissions import Permission, access_to, get_project_for_user, require
 from app.models import (
@@ -77,7 +78,20 @@ def _kind(deployment: Deployment) -> str:
     return "promotion" if deployment.promoted_from_id is not None else "release"
 
 
-def _summary(deployment: Deployment, environment: Environment, sha: str) -> DeploymentSummary:
+def approval_read(approval: Approval, actors: Actors) -> ApprovalRead:
+    by = actors.of(approval.approved_by, approval.approved_with, by_rule=approval.in_advance)
+    return ApprovalRead.model_validate(approval).model_copy(update={"by": by})
+
+
+def _requested_by(deployment: Deployment, actors: Actors) -> Actor:
+    if deployment.trigger_type == "AUTO":
+        return CLOUDPILOT
+    return actors.of(deployment.created_by, deployment.created_with)
+
+
+def _summary(
+    deployment: Deployment, environment: Environment, sha: str, actors: Actors
+) -> DeploymentSummary:
     return DeploymentSummary(
         id=deployment.id,
         project_id=deployment.project_id,
@@ -93,6 +107,7 @@ def _summary(deployment: Deployment, environment: Environment, sha: str) -> Depl
         created_at=deployment.created_at,
         completed_at=deployment.completed_at,
         created_by=deployment.created_by,
+        requested_by=_requested_by(deployment, actors),
         monthly_cost_usd=(deployment.cost_estimate or {}).get("monthly_total"),
         error_code=deployment.error_code,
         error_message=deployment.error_message,
@@ -129,6 +144,8 @@ def _without_details(full: DeploymentRead) -> DeploymentRead:
             "outputs": None,
             "health": None,
             "sessions": [],
+            # that somebody decided, and when, is for everyone; the words are not
+            "approval": full.approval and full.approval.model_copy(update={"reason": None}),
         }
     )
 
@@ -149,13 +166,14 @@ def read(db: Session, deployment: Deployment, user: User) -> DeploymentRead:
         .order_by(InfrastructureResource.resource_type, InfrastructureResource.resource_name)
     ).all()
     approval = latest_approval(db, deployment.id)
+    actors = Actors(db, [deployment.created_by, approval.approved_by if approval else None], user)
     live = live_deployment(db, deployment.environment_id)
     config = deployment.config or {}
     variables = config.get("variables", {})
     project = db.get_one(Project, deployment.project_id)
     access = access_to(db, user, project.team_id, project_id=project.id, environment=environment)
     full = DeploymentRead(
-        **_summary(deployment, environment, commit.sha).model_dump(),
+        **_summary(deployment, environment, commit.sha, actors).model_dump(),
         repository_id=deployment.repository_id,
         commit_id=deployment.commit_id,
         architecture_version_id=deployment.architecture_version_id,
@@ -189,7 +207,7 @@ def read(db: Session, deployment: Deployment, user: User) -> DeploymentRead:
         if live is not None and live.id == deployment.id
         else None,
         steps=[DeploymentStepRead.model_validate(s) for s in steps],
-        approval=ApprovalRead.model_validate(approval) if approval else None,
+        approval=approval_read(approval, actors) if approval else None,
         resources=[InfrastructureResourceRead.model_validate(r) for r in resources],
         permissions=sorted(access.permissions),
     )
@@ -215,7 +233,9 @@ def list_deployments(
     )
     if environment_id is not None:
         query = query.where(Deployment.environment_id == environment_id)
-    return [_summary(d, environment, sha) for d, environment, sha in db.execute(query)]
+    rows = db.execute(query).all()
+    actors = Actors(db, [d.created_by for d, _, _ in rows], user)
+    return [_summary(d, environment, sha, actors) for d, environment, sha in rows]
 
 
 def deployment_audit(db: Session, deployment_id: uuid.UUID, user: User) -> list[AuditEntryRead]:
@@ -229,4 +249,10 @@ def deployment_audit(db: Session, deployment_id: uuid.UUID, user: User) -> list[
         )
         .order_by(AuditLog.created_at)
     ).all()
-    return [AuditEntryRead.model_validate(r) for r in rows]
+    actors = Actors(db, [row.actor_user_id for row in rows], user)
+    return [
+        AuditEntryRead.model_validate(row).model_copy(
+            update={"actor": actors.of(row.actor_user_id, row.actor_token)}
+        )
+        for row in rows
+    ]

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-import jwt
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
@@ -10,8 +9,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import settings
-from app.core.one_time_secrets import API_TOKEN
-from app.core.security import decode_access_token
+from app.core.one_time_secrets import API_TOKEN, SESSION
 
 MAX_BODY_BYTES = 2_000_000  # the largest honest request is a report of an agent, with logs
 CSRF_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -32,19 +30,12 @@ def _origin_from_url(candidate: str | None) -> str | None:
     return f"{parsed.scheme.lower()}://{host}"
 
 
-def _valid_bearer_token(raw_value: str | None) -> bool:
+def _has_a_key_of_ours(raw_value: str | None) -> bool:
     if not raw_value or not raw_value.lower().startswith("bearer "):
         return False
     token = raw_value.split(None, 1)[1].strip()
-    if not token:
-        return False
-    if token.startswith(f"{API_TOKEN}_"):
-        return True  # checked when the route runs, which then does not look at the cookie
-    try:
-        decode_access_token(token)
-    except (TypeError, ValueError, jwt.PyJWTError):
-        return False
-    return True
+    # checked when the route runs, which then does not look at the cookie
+    return token.startswith((f"{API_TOKEN}_", f"{SESSION}_"))
 
 
 def _is_allowed_reference(candidate: str | None, allowed: str) -> bool:
@@ -78,7 +69,7 @@ class OriginSecurityMiddleware(BaseHTTPMiddleware):
         exempt = path in ORIGIN_EXEMPT_PATHS or path.startswith(ORIGIN_EXEMPT_PREFIX)
         signed = exempt and self._only_origin is None
         if request.method in CSRF_METHODS and not signed:
-            if self._only_origin is None and _valid_bearer_token(
+            if self._only_origin is None and _has_a_key_of_ours(
                 request.headers.get("Authorization")
             ):
                 response = await call_next(request)

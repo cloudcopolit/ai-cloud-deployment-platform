@@ -16,7 +16,6 @@ x-backend-env: &backend-env
   DATABASE_URL: postgresql+psycopg://cloudpilot:${POSTGRES_PASSWORD}@db:5432/cloudpilot
   ENVIRONMENT: production
   SEED_DEV_DATA: "false"
-  JWT_SECRET_KEY: ${JWT_SECRET_KEY}
   GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-not-configured}
   GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-not-configured}
   GITHUB_REDIRECT_URI: https://${APP_HOST}:8443/auth/github/callback

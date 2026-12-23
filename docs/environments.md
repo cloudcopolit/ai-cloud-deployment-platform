@@ -39,7 +39,7 @@ missing instead of falling back to an insecure value.
 |---|---|---|---|
 | `ENVIRONMENT` | yes | backend | `development` enables `/auth/dev-login` and non-`Secure` cookies; use `production` everywhere else |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | yes | db, backend | Also build the backend's `DATABASE_URL`; URL-encode special characters in the password |
-| `JWT_SECRET_KEY` | yes | backend | Generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `SESSION_IDLE_MINUTES`, `SESSION_HOURS` | no | backend | When a session ends: after 60 minutes in which nobody did anything, after 12 hours in any case |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI` | yes | backend | From your GitHub OAuth App |
 | `FRONTEND_URL` | yes | backend | Exact frontend origin (CORS and post-login redirect) |
 | `PUBLIC_API_URL` | yes | frontend | API address as seen by the browser. Inlined into the frontend at **build** time, so rebuild after changing it |

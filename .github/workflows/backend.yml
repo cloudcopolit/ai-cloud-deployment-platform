@@ -114,7 +114,6 @@ jobs:
     env:
       # placeholders: Alembic only needs the settings object to load; nothing is called
       DATABASE_URL: postgresql+psycopg://cloudpilot:cloudpilot@localhost:5432/cloudpilot_migrations
-      JWT_SECRET_KEY: ci-only-not-a-secret-0123456789abcdefghijklmnopqrstuvwxyz
       GITHUB_CLIENT_ID: ci-placeholder
       GITHUB_CLIENT_SECRET: ci-placeholder
     steps:

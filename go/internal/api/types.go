@@ -80,6 +80,7 @@ type Deployment struct {
 	Plan         *struct {
 		Add       int               `json:"add"`
 		Change    int               `json:"change"`
+		Replace   int               `json:"replace"`
 		Destroy   int               `json:"destroy"`
 		Resources []PlannedResource `json:"resources"`
 	} `json:"plan_summary"`

@@ -284,9 +284,7 @@ def run_plan(job: Job) -> None:
         checks.append(room)
     d.plan_hash = plan_hash
     d.plan_summary = {
-        "add": summary.add,
-        "change": summary.change,
-        "destroy": summary.destroy,
+        **summary.counts(),
         "resources": summary.resources,
         "tofu_version": plan_json.get("terraform_version"),
         "plan_key": ws.plan_key(plan_hash),
@@ -297,9 +295,7 @@ def run_plan(job: Job) -> None:
         "PLAN",
         "SUCCESS",
         output={
-            "add": summary.add,
-            "change": summary.change,
-            "destroy": summary.destroy,
+            **summary.counts(),
             "log_tail": result.tail[-25:] or init.tail[-10:],
         },
     )

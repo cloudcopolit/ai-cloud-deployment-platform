@@ -26,7 +26,6 @@ SENSITIVE_KEYS = {
     "token",
     "secret",
     "password",
-    "jwt_secret_key",
     "github_client_secret",
 }
 

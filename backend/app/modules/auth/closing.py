@@ -26,6 +26,7 @@ from app.models import (
     User,
 )
 from app.models.deployment import IN_PROGRESS
+from app.modules.auth import sessions
 
 NOBODY_LEFT = "Everybody has left this team."
 
@@ -66,6 +67,7 @@ def close_account(db: Session, user: User, request: Request | None = None) -> No
         .where(ApiToken.user_id == user.id, ApiToken.revoked_at.is_(None))
         .values(revoked_at=now)
     )
+    sessions.end_all(db, user)
     db.execute(delete(RoleOverride).where(RoleOverride.user_id == user.id))
     user.github_user_id = f"closed:{user.id.hex}"  # signing in again makes a new account
     user.name = user.email = user.avatar_url = user.github_login = None

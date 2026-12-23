@@ -44,7 +44,7 @@ locals {
   # one secret, but each process receives only its own names
   required_secrets = {
     api = [
-      "JWT_SECRET_KEY", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY",
+      "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY",
       "GITHUB_WEBHOOK_SECRET", "ANTHROPIC_API_KEY",
     ]
     worker  = ["GITHUB_APP_ID", "GITHUB_APP_PRIVATE_KEY", "ANTHROPIC_API_KEY"]
