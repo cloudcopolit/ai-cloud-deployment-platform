@@ -11,6 +11,7 @@ from app.modules.deployments.router import router as deployments_router
 from app.modules.environments.router import router as environments_router
 from app.modules.guide.router import router as guide_router
 from app.modules.llm.router import router as llm_router
+from app.modules.observe.router import router as observe_router
 from app.modules.projects.router import router as projects_router
 from app.modules.repositories.router import router as repositories_router
 from app.modules.servers.router import router as servers_router
@@ -32,6 +33,7 @@ api_router.include_router(servers_router)
 api_router.include_router(agent_router)
 api_router.include_router(environments_router)
 api_router.include_router(deployments_router)
+api_router.include_router(observe_router)
 api_router.include_router(delivery_router)
 api_router.include_router(webhooks_router)
 api_router.include_router(llm_router)

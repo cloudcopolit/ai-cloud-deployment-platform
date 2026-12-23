@@ -114,6 +114,13 @@ func TestWhatIsSent(t *testing.T) {
 		},
 		"report":  map[string]any{"steps": []StepReport{{Step: "BUILD", Status: "SUCCESS", Message: "Built 1 of 1 images", Log: []string{"#1 DONE"}}}},
 		"outcome": Outcome{OK: true, Resources: []Thing{{Type: "container", Name: "web", ID: "c1"}}},
+		"answers": []Answer{
+			{Logs: &Logs{Lines: []LogLine{{At: aMinute(0), Service: "web", Copy: "0123abcd", Text: "listening"}}}},
+			{Metrics: chart([]sample{{At: aMinute(0), Server: usage{CPU: 3, Memory: 40, Disk: 20}, Apps: map[string]appSample{
+				"cp-0b8f7f0e": {Services: map[string]usage{"web": {CPU: 12.5, Memory: 30, Copies: 1}}, Requests: 200, Errors: 2, P95: 41},
+			}}}, "cp-0b8f7f0e", time.Minute)},
+			{Error: "this is not an application of CloudPilot"},
+		},
 	}
 	fresh, err := json.MarshalIndent(sent, "", " ")
 	if err != nil {

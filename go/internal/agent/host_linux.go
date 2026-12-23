@@ -50,8 +50,11 @@ func start(ctx context.Context, in io.Reader, out io.Writer, name string, args .
 	program.Stdin = in
 	var problems transcript
 	program.Stdout, program.Stderr = out, &problems
-	if out == nil {
+	switch out.(type) {
+	case nil:
 		program.Stdout = &problems
+	case *keeper: // the log of a container is both streams, in the order they were written
+		program.Stderr = out
 	}
 	program.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive", "BUILDKIT_PROGRESS=plain", "COMPOSE_PROGRESS=plain")
 	if err := program.Run(); err != nil {

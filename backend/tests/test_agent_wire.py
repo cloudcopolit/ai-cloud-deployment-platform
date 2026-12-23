@@ -6,15 +6,18 @@ from __future__ import annotations
 import base64
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from app.core.config import settings
-from app.modules.agent.schemas import Outcome, Report, StepReport
+from app.modules.agent.schemas import Answer, Outcome, Question, Report, StepReport
+from app.modules.observe.schemas import LogsRequest
 from app.servers import plan, sealing, signing
 from app.servers.facts import Facts
 
@@ -112,6 +115,19 @@ def written(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "order": body,
         "order_signature": signing.sign(body),
         "request_signature": b64(server_key.sign(request)),
+        "question": Question(
+            id=UUID(ENVIRONMENT),
+            kind="LOGS",
+            question={
+                "app": "cp-0b8f7f0e",
+                **LogsRequest(
+                    service="web",
+                    since=datetime(2026, 1, 1, tzinfo=UTC),
+                    until=datetime(2026, 1, 1, 1, tzinfo=UTC),
+                    search="Error",
+                ).model_dump(mode="json"),
+            },
+        ).model_dump(mode="json"),
     }
 
 
@@ -123,6 +139,7 @@ def test_the_examples_are_what_this_code_writes(monkeypatch: pytest.MonkeyPatch)
         WIRE.write_text(text, encoding="utf-8")
     kept = json.loads(WIRE.read_text(encoding="utf-8"))
     assert kept["request_signature"] == fresh["request_signature"]
+    assert kept["question"] == fresh["question"], "UPDATE_GOLDEN=1"
 
     def without_sealed(order: str) -> dict[str, Any]:
         """Sealing the same value twice gives two texts."""
@@ -144,3 +161,9 @@ def test_what_the_agent_sends_is_understood() -> None:
         step="BUILD", status="SUCCESS", message="Built 1 of 1 images", log=["#1 DONE"]
     )
     assert Outcome.model_validate(sent["outcome"]).resources[0].name == "web"
+    logs, metrics, error = (Answer.model_validate(answer) for answer in sent["answers"])
+    assert logs.logs is not None
+    assert logs.logs.lines[0].text == "listening"
+    assert metrics.metrics is not None
+    assert {(s.of, s.name) for s in metrics.metrics.series} >= {("web", "cpu"), ("site", "errors")}
+    assert error.error == "this is not an application of CloudPilot"

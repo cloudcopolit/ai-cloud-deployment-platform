@@ -10,7 +10,16 @@ from app.integrations.github_app import GitHubClient, get_github_client
 from app.modules.agent import service
 from app.modules.agent.dependencies import CurrentServer
 from app.modules.agent.install import install_script
-from app.modules.agent.schemas import Greeting, Joined, JoinRequest, Next, Outcome, Report
+from app.modules.agent.schemas import (
+    Answer,
+    Asked,
+    Greeting,
+    Joined,
+    JoinRequest,
+    Next,
+    Outcome,
+    Report,
+)
 from app.servers import progress
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -46,10 +55,17 @@ def get_source(
     )
 
 
-@router.post("/v1/work/{work_id}/report", status_code=status.HTTP_204_NO_CONTENT)
-def report_steps(work_id: UUID, data: Report, db: DbSession, server: CurrentServer) -> None:
-    """Also without steps, every few seconds: the agent is still at it."""
+@router.post("/v1/work/{work_id}/report", response_model=Asked)
+def report_steps(work_id: UUID, data: Report, db: DbSession, server: CurrentServer) -> Asked:
+    """Also without steps, every few seconds: the agent is still at it. While it works it does
+    not ask for work, so questions reach it here."""
     progress.report(db, server, work_id, data.steps)
+    return Asked(questions=service.questions_for(db, server))
+
+
+@router.post("/v1/questions/{question_id}/answer", status_code=status.HTTP_204_NO_CONTENT)
+def answer_question(question_id: UUID, data: Answer, db: DbSession, server: CurrentServer) -> None:
+    service.take_answer(db, server, question_id, data)
 
 
 @router.post("/v1/work/{work_id}/outcome", status_code=status.HTTP_204_NO_CONTENT)

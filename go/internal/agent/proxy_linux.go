@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -79,8 +80,12 @@ func (s *sites) caddyfile() string {
 		if address == "" {
 			address = fmt.Sprintf("http://:%d", entry.Site.Port)
 		}
+		fmt.Fprintf(&b, "\n# %s\n%s {\n\tencode zstd gzip\n\theader -Server\n", app, address)
+		// status and duration of each request, to count them; nothing about who sent it or for what
+		fmt.Fprintf(&b, "\tlog {\n\t\toutput file /var/log/caddy/%s.log {\n\t\t\troll_size 10MiB\n\t\t\troll_keep 1\n\t\t}\n", app)
+		b.WriteString("\t\tformat filter {\n\t\t\twrap json\n\t\t\tfields {\n\t\t\t\trequest delete\n\t\t\t\tresp_headers delete\n\t\t\t}\n\t\t}\n\t}\n")
 		// route: in this order, so the list of addresses comes before everything else
-		fmt.Fprintf(&b, "\n# %s\n%s {\n\tencode zstd gzip\n\theader -Server\n\troute {\n", app, address)
+		b.WriteString("\troute {\n")
 		if len(entry.Site.Allowed) > 0 {
 			fmt.Fprintf(&b, "\t\t@others not remote_ip %s\n", strings.Join(entry.Site.Allowed, " "))
 			b.WriteString("\t\trespond @others \"Not allowed from this address\" 403\n")
@@ -114,7 +119,7 @@ func (h *Host) proxyFile(s *sites) ([]byte, error) {
 		"command":        []string{"caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"},
 		"ports":          published,
 		"networks":       []string{"proxy"},
-		"volumes":        []string{h.path("proxy", "conf") + ":/etc/caddy:ro,z", "data:/data", "config:/config"},
+		"volumes":        []string{h.path("proxy", "conf") + ":/etc/caddy:ro,z", h.path("proxy", "access") + ":/var/log/caddy:z", "data:/data", "config:/config"},
 	}, map[string]string{labelService: "proxy"})
 	return json.MarshalIndent(object{
 		"name":     proxyName,
@@ -156,6 +161,9 @@ func (h *Host) applySites(ctx context.Context, s *sites) error {
 		return err
 	}
 	if err := writeFile(file, content, 0o600); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(h.path("proxy", "access"), 0o700); err != nil {
 		return err
 	}
 	// starts it, or makes it again when its image or its ports changed

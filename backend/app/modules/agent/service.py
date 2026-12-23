@@ -20,8 +20,16 @@ from app.deploy.source import UnsafeArchive
 from app.integrations.github_app import GitHubClient
 from app.jobs import archive
 from app.models import Repository, Server
-from app.modules.agent.schemas import Greeting, Joined, JoinRequest, Next, Order
-from app.servers import progress
+from app.modules.agent.schemas import (
+    Answer,
+    Greeting,
+    Joined,
+    JoinRequest,
+    Next,
+    Order,
+    Question,
+)
+from app.servers import progress, questions
 
 SOON_S, LATER_S = 3, 20
 
@@ -70,10 +78,24 @@ def next_work(db: Session, server: Server, greeting: Greeting) -> Next:
     if greeting.facts is not None:
         server.facts = greeting.facts.model_dump()
     db.commit()
+    asked = questions_for(db, server)
     work = progress.take(db, server)
     if work is not None:
-        return Next(order=Order(body=work.body, signature=work.signature), seconds=SOON_S)
-    return Next(seconds=SOON_S if progress.is_working(db, server) else LATER_S)
+        order = Order(body=work.body, signature=work.signature)
+        return Next(order=order, questions=asked, seconds=SOON_S)
+    soon = progress.is_working(db, server) or questions.is_watched(db, server)
+    return Next(questions=asked, seconds=SOON_S if soon else LATER_S)
+
+
+def questions_for(db: Session, server: Server) -> list[Question]:
+    rows = questions.take(db, server)
+    return [Question.model_validate(row, from_attributes=True) for row in rows]
+
+
+def take_answer(db: Session, server: Server, question_id: uuid.UUID, data: Answer) -> None:
+    found = data.logs or data.metrics
+    kept = found.model_dump(mode="json") if found else None
+    questions.answer(db, server, question_id, kept, data.error)
 
 
 def source_of(

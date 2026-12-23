@@ -80,6 +80,8 @@ class FakeAWS:
         self.unhealthy: set[str] = set()  # services whose new version never works
         self.services: dict[str, dict[str, Any]] = {}  # ECS
         self.networks, self.network_quota = 1, 5
+        self.said: list[tuple[float, str, str]] = []  # when, stream, text of a log line
+        self.numbers: dict[str, list[tuple[datetime, float]]] = {}  # metric -> its points
 
     def service_named(self, name: str) -> dict[str, Any]:
         first = {"id": "ecs-0", "status": "PRIMARY", "rolloutState": "COMPLETED"}
@@ -314,6 +316,35 @@ class FakeClient:
     # ───────────── logs
     def _logs__get_log_events(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
         return {"events": [{"message": f"a line of {kw['logStreamName']}\n"}]}
+
+    def _logs__filter_log_events(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        """Oldest first and two lines a page, which is how the real one is awkward."""
+        words = json.loads(kw.get("filterPattern", '""'))
+        found = [
+            {"timestamp": int(at * 1000), "logStreamName": stream, "message": text}
+            for at, stream, text in sorted(aws.said)
+            if kw["startTime"] <= int(at * 1000) <= kw["endTime"]
+            and stream.startswith(kw.get("logStreamNamePrefix", ""))
+            and words in text
+        ]
+        start = int(kw.get("nextToken", 0))
+        more = {"nextToken": str(start + 2)} if len(found) > start + 2 else {}
+        return {"events": found[start : start + 2], **more}
+
+    def _cloudwatch__get_metric_data(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        def points(query: dict[str, Any]) -> list[tuple[datetime, float]]:
+            return aws.numbers.get(query["MetricStat"]["Metric"]["MetricName"], [])
+
+        return {
+            "MetricDataResults": [
+                {
+                    "Id": query["Id"],
+                    "Timestamps": [at for at, _ in points(query)],
+                    "Values": [value for _, value in points(query)],
+                }
+                for query in kw["MetricDataQueries"]
+            ]
+        }
 
     def _logs__describe_log_groups(self, aws: FakeAWS, logGroupNamePrefix: str) -> dict[str, Any]:
         live = any(logGroupNamePrefix in arn for arn in aws.live)
