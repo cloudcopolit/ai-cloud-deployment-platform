@@ -91,6 +91,25 @@ def handle_push(db: Session, payload: dict[str, Any]) -> int:
     return seen
 
 
+def handle_pull_request(db: Session, payload: dict[str, Any]) -> int:
+    """Something changed about a pull request: look at all of them soon. Nothing of the message is
+    used but which repository it is about."""
+    repository = payload.get("repository")
+    github_id = str(repository.get("id", "")) if isinstance(repository, dict) else ""
+    projects = select(Repository.project_id).where(Repository.github_repository_id == github_id)
+    rows = db.scalars(
+        select(Environment).where(
+            Environment.project_id.in_(projects),
+            Environment.archived_at.is_(None),
+            Environment.previews["on"].as_boolean(),
+        )
+    ).all()
+    for row in rows:
+        row.previews_checked_at = None
+    db.commit()
+    return len(rows)
+
+
 def _is_followed(db: Session, repo: Repository, branch: str) -> bool:
     """An environment of the project deploys the pushes of this branch."""
     return (

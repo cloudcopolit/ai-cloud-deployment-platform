@@ -133,7 +133,7 @@ def run_apply(job: ServerJob) -> None:
         return
     job.audit("APPLY_STARTED", server=job.server.name)
     # as text: the agent compares the fingerprint of exactly these characters
-    context = str(job.environment.id)
+    context = str(job.environment.preview_of_id or job.environment.id)
     _order(job, "DEPLOY", plan=text, plan_hash=job.deployment.plan_hash, seal_context=context)
 
 

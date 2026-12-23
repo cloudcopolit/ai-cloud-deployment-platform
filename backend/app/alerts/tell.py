@@ -86,6 +86,8 @@ def deployment(db: Session, d: Deployment) -> None:
         return
     event, said = _STATES[d.status]
     environment = db.get_one(Environment, d.environment_id)
+    if environment.preview_of_id is not None and d.status != "AWAITING_APPROVAL":
+        return  # its pull request on GitHub says it, to the people who work on it
     project = db.get_one(Project, environment.project_id)
     summary = d.plan_summary or {}
     text = {

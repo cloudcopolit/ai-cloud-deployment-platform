@@ -24,7 +24,7 @@ from app.modules.delivery.schemas import (
     DeliveryRule,
     stored,
 )
-from app.modules.environments.lookup import environment_for, live_deployment
+from app.modules.environments.lookup import environment_for, live_deployment, not_a_copy
 from app.modules.repositories.service import resolve_commit
 
 RECENT = 15
@@ -117,6 +117,7 @@ def set_rule(
     """The person who allows plans without a look is recorded as the one who approves them, and
     the permission ends when that person is no longer an admin of the team."""
     environment, project = environment_for(db, environment_id, user, "environments")
+    not_a_copy(environment)
     before = stored(environment.delivery)
     stands = rule.approval != "always" or rule.undo_failed
     after = before.model_copy(
@@ -154,6 +155,11 @@ def _supersede(
     for older in db.scalars(query.with_for_update()):
         older.status, older.reason = "SUPERSEDED", reason
         older.completed_at = datetime.now(UTC)
+
+
+def stop(db: Session, environment_id: uuid.UUID, reason: str) -> None:
+    """Nothing new comes to this environment any more. The caller commits."""
+    _supersede(db, environment_id, reason)
 
 
 def follow(

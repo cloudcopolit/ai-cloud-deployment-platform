@@ -1,4 +1,4 @@
-from app.models.access import ApiToken, RoleOverride, TeamInvitation  # noqa: F401
+from app.models.access import ApiToken, PipelineTrust, RoleOverride, TeamInvitation  # noqa: F401
 from app.models.agent import AgentRun, AgentTask, AiCall  # noqa: F401
 from app.models.alert import (  # noqa: F401
     Alert,

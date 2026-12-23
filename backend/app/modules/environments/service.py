@@ -35,6 +35,7 @@ from app.modules.environments.lookup import (
     environment_for,
     in_progress,
     live_deployment,
+    not_a_copy,
     record,
 )
 from app.modules.environments.schemas import (
@@ -208,7 +209,11 @@ def list_environments(db: Session, project_id: uuid.UUID, user: User) -> list[En
     project = get_project_for_user(db, user, project_id)
     rows = db.scalars(
         select(Environment)
-        .where(Environment.project_id == project_id, Environment.archived_at.is_(None))
+        .where(
+            Environment.project_id == project_id,
+            Environment.archived_at.is_(None),
+            Environment.preview_of_id.is_(None),
+        )
         .order_by(Environment.created_at, Environment.id)
         .limit(100)
     ).all()
@@ -276,6 +281,7 @@ def update_environment(
     lifted = data.protected is False or data.four_eyes is False
     needed: Permission = "own" if lifted else "environments"
     environment, project = environment_for(db, environment_id, user, needed)
+    not_a_copy(environment)
     changes: list[str] = []
     moved = place.move(
         db, environment, project, aws_account_id=data.aws_account_id, server_id=data.server_id
@@ -304,15 +310,30 @@ def archive_environment(
 ) -> None:
     """Hide an environment whose infrastructure is gone. History stays."""
     environment, project = environment_for(db, environment_id, user, "environments")
+    if db.scalar(
+        select(Environment.id)
+        .where(Environment.preview_of_id == environment.id, Environment.archived_at.is_(None))
+        .limit(1)
+    ):
+        raise Conflict(
+            "Pull requests still have copies of this environment. Turn them off; they are gone a "
+            "few minutes later."
+        )
     if applied_deployment(db, environment.id) or in_progress(db, environment.id):
         raise Conflict("Destroy the environment's infrastructure before removing it.")
     if domain_of(db, environment.id) is not None:
         raise Conflict("Remove the environment's domain first.")
     if environment.secret_arn:
         delete_secrets(db, environment)
+    record(db, project, environment, user, request, "ENVIRONMENT_ARCHIVED", {})
+    put_away(db, environment)
+    db.commit()
+
+
+def put_away(db: Session, environment: Environment) -> None:
+    """Its history stays, and its name is free. The caller checked that nothing is left of it, and
+    commits."""
     site_checks.follow(db, environment, False)
     alert_state.close_all(db, environment.id)
     environment.archived_at = datetime.now(UTC)
-    environment.name = f"{environment.name[:11]}-{environment.id.hex[:8]}"  # frees the name
-    record(db, project, environment, user, request, "ENVIRONMENT_ARCHIVED", {})
-    db.commit()
+    environment.name = f"{environment.name[:11]}-{environment.id.hex[:8]}"

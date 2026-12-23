@@ -31,7 +31,11 @@ def _environments(db: Session, project_ids: Sequence[UUID]) -> dict[UUID, list[P
     found: dict[UUID, list[ProjectEnvironment]] = {}
     rows = db.scalars(
         select(Environment)
-        .where(Environment.project_id.in_(project_ids), Environment.archived_at.is_(None))
+        .where(
+            Environment.project_id.in_(project_ids),
+            Environment.archived_at.is_(None),
+            Environment.preview_of_id.is_(None),  # they stand with the one they copy
+        )
         .order_by(Environment.created_at, Environment.name)
     )
     for row in rows:

@@ -112,6 +112,7 @@ def _places(db: Session, user: User, project_id: uuid.UUID | None) -> Sequence[_
             TeamMember.user_id == user.id,
             Project.status == "ACTIVE",
             Environment.archived_at.is_(None),
+            Environment.preview_of_id.is_(None),
         )
         .order_by(Project.name, Project.id, Environment.created_at)
         .limit(MOST_ENVIRONMENTS)

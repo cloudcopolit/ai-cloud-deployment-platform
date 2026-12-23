@@ -238,19 +238,34 @@ def destroy_environment(
         close(db, current, code="SUPERSEDED", message="The environment is being destroyed.")
         db.flush()
     limit_team(db, project.team_id, "deploy_destroy")
-    deployment, _ = deployment_for(db, newest.id, user, "environments", lock=True)
-    deployment.status = "DESTROY_QUEUED"
-    deployment.error_code = deployment.error_message = None
-    deployment.completed_at = None
+    start_destroying(db, environment, project, newest, user=user, request=request)
+    db.commit()
+    return read(db, newest, user)
+
+
+def start_destroying(
+    db: Session,
+    environment: Environment,
+    project: Project,
+    newest: Deployment,
+    *,
+    user: User | None = None,
+    request: Request | None = None,
+    reason: str | None = None,
+) -> None:
+    """Queue it. ``user`` is None when a rule did it that somebody allowed in advance. The caller
+    checked the rights, that nothing else is changing the environment, and commits."""
+    db.refresh(newest, with_for_update=True)
+    newest.status = "DESTROY_QUEUED"
+    newest.error_code = newest.error_message = None
+    newest.completed_at = None
     audit.record(
         db,
         team_id=project.team_id,
         action="DESTROY_REQUESTED",
         target_type="deployment",
-        target_id=deployment.id,
-        actor_user_id=user.id,
+        target_id=newest.id,
+        actor_user_id=user.id if user else None,
         request=audit.request_info(request),
-        details={"environment": environment.name},
+        details={"environment": environment.name, **({"reason": reason} if reason else {})},
     )
-    db.commit()
-    return read(db, deployment, user)

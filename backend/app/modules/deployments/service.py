@@ -56,11 +56,12 @@ from app.modules.deployments.schemas import (
 from app.modules.environments.lookup import (
     account_of,
     applied_deployment,
+    base_of,
     domain_of,
     environment_for,
     in_progress,
     server_of,
-    variables_of,
+    variables_in_use,
 )
 from app.modules.environments.settings import EnvironmentSettings, merged
 from app.modules.environments.variables import config_fingerprint, needed_variables
@@ -104,6 +105,7 @@ class Target:
     # one of the two
     account: AWSAccount | None
     server: Server | None
+    secrets: Environment  # whose secret values it uses: itself, or what it is a copy of
 
 
 @dataclass(frozen=True)
@@ -168,7 +170,7 @@ def _checked_target(
     """The environment with everything it needs, or one answer listing all that is missing."""
     account, server = account_of(db, environment), server_of(db, environment)
     settings = merged(environment.size, environment.settings, {})  # type: ignore[arg-type]
-    variables = variables_of(db, environment.id)
+    variables = variables_in_use(db, environment)
     needed = needed_variables(version.report.model_dump(mode="json"))
     has_servers = part(version.plan, ComponentType.ECS_SERVICE) is not None
     present = {v.name for v in variables} | set(known_missing)
@@ -185,7 +187,8 @@ def _checked_target(
             " ".join(f.message for f in findings),
             details=[{"code": f.code, "message": f.message} for f in findings],
         )
-    return Target(environment, project, settings, variables, account, server)
+    secrets = base_of(db, environment)
+    return Target(environment, project, settings, variables, account, server, secrets)
 
 
 # ───────────────────────── images and files ─────────────────────────
@@ -290,6 +293,7 @@ def _variables(
         plan=plan,
         settings=target.settings,
         environment=environment,
+        secrets=target.secrets,
         project=target.project,
         account=target.account,
         variables=target.variables,
@@ -357,7 +361,7 @@ def _queue(
             "settings": target.settings.model_dump(),
             "needs_person": origin.needs_person,
             "variables_fingerprint": release.fingerprint
-            or config_fingerprint(target.variables, environment.secret_version_id),
+            or config_fingerprint(target.variables, target.secrets.secret_version_id),
         },
     )
     if release.source is not None:

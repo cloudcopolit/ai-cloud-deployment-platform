@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import audit
-from app.core.errors import NotFound
+from app.core.errors import Conflict, NotFound
 from app.core.permissions import Permission, require
 from app.models import (
     AWSAccount,
@@ -24,6 +24,7 @@ from app.models import (
     User,
 )
 from app.models.deployment import IN_PROGRESS
+from app.modules.previews import schemas as previews
 
 
 def environment_for(
@@ -42,6 +43,14 @@ def environment_for(
         environment=environment,
     )
     return environment, project
+
+
+def not_a_copy(environment: Environment) -> None:
+    if environment.preview_of_id is not None:
+        raise Conflict(
+            f"{environment.name} is the copy for a pull request. It takes its settings and "
+            "variables from the environment it was made from; change them there."
+        )
 
 
 def account_of(db: Session, environment: Environment) -> AWSAccount | None:
@@ -93,6 +102,31 @@ def live_deployment(db: Session, environment_id: uuid.UUID) -> Deployment | None
         .limit(1)
     )
     return last if last is not None and last.status == "SUCCESS" else None
+
+
+def design_source(db: Session, environment: Environment) -> Deployment | None:
+    """The release whose design new code follows: the one that runs, or for the first release of a
+    pull request's copy the one of the environment it was made from."""
+    live = live_deployment(db, environment.id)
+    if live is None and environment.preview_of_id is not None:
+        return live_deployment(db, environment.preview_of_id)
+    return live
+
+
+def base_of(db: Session, environment: Environment) -> Environment:
+    """Whose variables and secret it uses: its own, or those of the one it is a copy of."""
+    if environment.preview_of_id is None:
+        return environment
+    return db.get_one(Environment, environment.preview_of_id)
+
+
+def variables_in_use(db: Session, environment: Environment) -> list[EnvironmentVariable]:
+    """A copy for a pull request gets secrets only where an admin allowed it."""
+    base = base_of(db, environment)
+    rows = variables_of(db, base.id)
+    if base is environment or previews.stored(base.previews).with_secrets:
+        return rows
+    return [row for row in rows if row.kind == "plain"]
 
 
 def applied_deployment(db: Session, environment_id: uuid.UUID) -> Deployment | None:

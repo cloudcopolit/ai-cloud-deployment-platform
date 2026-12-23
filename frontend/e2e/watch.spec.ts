@@ -6,6 +6,8 @@ test('turn on the check from outside for one environment', async ({ page }) => {
   await signIn(page, 'owner')
   await openDemoProject(page)
   await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Environments' }).click()
+  // the page before has links to environments too
+  await expect(page.getByRole('heading', { name: 'Environments', level: 1 })).toBeVisible()
   const dev = page.getByRole('main').getByRole('link', { name: 'dev', exact: true })
   const create = page.getByRole('button', { name: 'Create environment' })
   await expect(dev.or(create).first()).toBeVisible()

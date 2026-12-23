@@ -362,7 +362,9 @@ def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
 
 def _run_release_command(job: Job, session: Any) -> bool:
     secret = job.variables.get("app_secret")
-    if secret:
+    # a copy for a pull request reads the secret of another environment, whose releases decide
+    # which versions stay
+    if secret and job.environment.preview_of_id is None:
         secrets_store.keep_version(session, secret["arn"], secret["version_id"])
     commands = job.config.get("release_commands") or []
     if not commands:

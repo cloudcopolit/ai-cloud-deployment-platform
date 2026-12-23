@@ -20,7 +20,7 @@ from app.db.session import SessionLocal
 from app.deploy import jobs as deploy_jobs
 from app.deploy.runner import keep_alive
 from app.integrations.github_app import GitHubClient, get_github_client
-from app.jobs import assistant, delivery, deployments, housekeeping, watch, watcher
+from app.jobs import assistant, delivery, deployments, housekeeping, previews, watch, watcher
 from app.jobs.queue import claim_next, sweep
 from app.jobs.runner import execute
 from app.knowledge.store import embed_missing
@@ -60,6 +60,14 @@ def _advance_deliveries(github: GitHubClient) -> bool:
         return True  # it comes back when its lease ends
 
 
+def _look_at_pull_requests(github: GitHubClient) -> None:
+    try:
+        with SessionLocal() as db:
+            previews.look(db, github)
+    except Exception:  # the next look starts from what is there
+        logger.exception("previews_crashed")
+
+
 def _embed_knowledge() -> None:
     """Passages of a new version of the guide get their vectors, some at a time."""
     try:
@@ -85,6 +93,7 @@ def run(stop: threading.Event, *, once: bool = False) -> int:
                 logger.info("sweep", extra={"context": swept.__dict__})
             with SessionLocal() as db:
                 delivery.look_at_branches(db, github)
+            _look_at_pull_requests(github)
             _embed_knowledge()
             with SessionLocal() as db:
                 watch.tell(db)

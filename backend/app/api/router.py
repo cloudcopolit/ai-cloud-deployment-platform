@@ -14,6 +14,7 @@ from app.modules.environments.router import router as environments_router
 from app.modules.guide.router import router as guide_router
 from app.modules.observe.router import router as observe_router
 from app.modules.overview.router import router as overview_router
+from app.modules.previews.router import router as previews_router
 from app.modules.projects.router import router as projects_router
 from app.modules.repositories.router import router as repositories_router
 from app.modules.servers.router import router as servers_router
@@ -35,6 +36,7 @@ api_router.include_router(aws_accounts_router)
 api_router.include_router(servers_router)
 api_router.include_router(agent_router)
 api_router.include_router(environments_router)
+api_router.include_router(previews_router)
 api_router.include_router(deployments_router)
 api_router.include_router(observe_router)
 api_router.include_router(alerts_router)

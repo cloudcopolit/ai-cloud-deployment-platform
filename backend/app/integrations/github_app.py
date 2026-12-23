@@ -97,6 +97,18 @@ class Tree:
 
 
 @dataclass(frozen=True)
+class PullRequestInfo:
+    number: int
+    title: str
+    author: str | None
+    branch: str
+    head: str  # its newest commit
+    into: str
+    labels: tuple[str, ...]
+    same_repository: bool  # False: the branch is in somebody's fork
+
+
+@dataclass(frozen=True)
 class CheckInfo:
     """One of the repository's own checks of a commit: an action, or a status of another tool."""
 
@@ -355,6 +367,32 @@ class GitHubClient:
         )
         return [self._commit_info(c) for c in data]
 
+    def open_pull_requests(self, owner: str, name: str) -> list[PullRequestInfo]:
+        """The hundred that changed last, the newest first."""
+        if mirror := self._route(owner):
+            return mirror.open_pull_requests(owner, name)
+        data, _, _ = self._get_json(
+            owner,
+            name,
+            f"/repos/{owner}/{name}/pulls",
+            {"state": "open", "sort": "updated", "direction": "desc", "per_page": 100},
+        )
+        return [
+            PullRequestInfo(
+                number=int(pull["number"]),
+                title=str(pull.get("title") or ""),
+                author=(pull.get("user") or {}).get("login"),
+                branch=str(pull["head"]["ref"]),
+                head=str(pull["head"]["sha"]).lower(),
+                into=str(pull["base"]["ref"]),
+                labels=tuple(str(label["name"]) for label in pull.get("labels") or []),
+                # the repository of a deleted fork is null
+                same_repository=(pull["head"].get("repo") or {}).get("id")
+                == pull["base"]["repo"]["id"],
+            )
+            for pull in data
+        ]
+
     def get_commit(self, owner: str, name: str, ref: str) -> CommitInfo:
         if mirror := self._route(owner):
             return mirror.get_commit(owner, name, ref)
@@ -509,12 +547,24 @@ class GitHubClient:
         return response.json() if response.status_code < 300 else None
 
     def open_deployment(
-        self, owner: str, name: str, sha: str, *, environment: str, production: bool
+        self,
+        owner: str,
+        name: str,
+        sha: str,
+        *,
+        environment: str,
+        production: bool,
+        temporary: bool = False,
     ) -> str | None:
         """Show a deployment on GitHub's page of the repository. Returns its id there."""
         if mirror := self._route(owner):
             return mirror.open_deployment(
-                owner, name, sha, environment=environment, production=production
+                owner,
+                name,
+                sha,
+                environment=environment,
+                production=production,
+                temporary=temporary,
             )
         made = self._write(
             owner,
@@ -527,6 +577,8 @@ class GitHubClient:
                 "auto_merge": False,
                 "required_contexts": [],  # CloudPilot looked at the checks itself
                 "production_environment": production,
+                # GitHub shows it on the pull request, and hides it when it is gone
+                "transient_environment": temporary,
             },
         )
         return str(made["id"]) if made and "id" in made else None

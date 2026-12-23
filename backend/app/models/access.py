@@ -87,6 +87,10 @@ class ApiToken(UUIDPrimaryKeyMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True
     )
+    # a key a pipeline got for one environment; None: every place its owner may go
+    environment_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("environments.id", ondelete="RESTRICT"), index=True
+    )
     name: Mapped[str] = mapped_column(String(60))
     prefix: Mapped[str] = mapped_column(String(12))  # to recognize it in a list
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
@@ -97,3 +101,27 @@ class ApiToken(UUIDPrimaryKeyMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PipelineTrust(UUIDPrimaryKeyMixin, Base):
+    """Runs of one repository on GitHub Actions may deploy to one environment, without a key that
+    somebody has to store: GitHub signs who they are (ADR-069). They act for the person who
+    allowed it, for as long as that person may do it."""
+
+    __tablename__ = "pipeline_trusts"
+
+    environment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("environments.id", ondelete="RESTRICT"), index=True
+    )
+    # GitHub's number of the repository; a new repository under an old name has another one
+    github_repository_id: Mapped[str] = mapped_column(String(50), index=True)
+    repository: Mapped[str] = mapped_column(String(200))  # owner/name, as it was then
+    ref: Mapped[str] = mapped_column(String(255))  # refs/heads/main, refs/tags/v*
+    # the environment on GitHub, whose own rules a run has passed; None: any
+    github_environment: Mapped[str | None] = mapped_column(String(255))
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
