@@ -38,6 +38,8 @@ func secondDocker(t *testing.T) string {
 	}
 	daemon := exec.Command("dockerd", "--host", socket, "--data-root", folder+"/data", "--exec-root", folder+"/exec",
 		"--pidfile", folder+"/pid", "--iptables=false", "--ip6tables=false", "--bip", "10.201.0.1/24",
+		// where both share one containerd, as on GitHub's machines, neither sees what the other has
+		"--containerd-namespace", "second", "--containerd-plugins-namespace", "second-plugins",
 		"--default-address-pool", "base=10.202.0.0/16,size=24")
 	daemon.Stdout, daemon.Stderr = log, log
 	if err := daemon.Start(); err != nil {

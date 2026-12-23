@@ -109,6 +109,7 @@ services:
   ops-api:
     environment:
       OPS_URL: http://localhost:3210
+      FRONTEND_URL: http://localhost:3100
       GITHUB_API_URL: http://fake-github:8080
       OPS_GITHUB_WEB_URL: http://fake-github:8080
       OPS_GITHUB_ORG: cloudpilot-staff

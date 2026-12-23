@@ -184,6 +184,8 @@ services:
       GITHUB_CLIENT_SECRET: not-used
       GITHUB_API_URL: ${GITHUB_API_URL:-https://api.github.com}
       OPS_URL: ${OPS_URL:-http://localhost:3200}
+      # where support opens the pages of a customer who allowed it
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       OPS_GITHUB_ORG: ${OPS_GITHUB_ORG:-}
       OPS_GITHUB_CLIENT_ID: ${OPS_GITHUB_CLIENT_ID:-}
       OPS_GITHUB_CLIENT_SECRET: ${OPS_GITHUB_CLIENT_SECRET:-}
