@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
+import { loadPage } from '@/lib/load-page'
 
 const WORDS = 'close my account'
 
@@ -25,9 +26,7 @@ export function CloseAccount() {
     setFailure(null)
     const result = await apiFetch('/auth/me', z.null(), { method: 'DELETE' })
     if (result.ok) {
-      // a full load: nothing of the closed account stays in the page
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.assign('/')
+      loadPage('/')
       return
     }
     setBusy(false)

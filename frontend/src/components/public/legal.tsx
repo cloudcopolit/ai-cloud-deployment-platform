@@ -21,8 +21,7 @@ export function Legal({ text }: { text: LegalText }) {
         <p className="text-sm text-muted-foreground">In force since {IN_FORCE_SINCE}.</p>
       ) : (
         <Notice tone="warning" title={`Draft of ${DRAFT_OF}, not in force yet`}>
-          It describes what CloudPilot does today. A lawyer has to review it, and the words in brackets are still
-          missing.
+          It describes what CloudPilot does today. A lawyer has to review it, and the words in brackets are still missing.
         </Notice>
       )}
     </Article>

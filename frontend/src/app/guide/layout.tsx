@@ -1,5 +1,5 @@
-import { PublicPage } from '@/components/landing/public-page'
+import { PublicPage } from '@/components/public/frame'
 
 export default function GuideLayout({ children }: { children: React.ReactNode }) {
-  return <PublicPage link={{ href: '/guide', label: 'Guide' }}>{children}</PublicPage>
+  return <PublicPage here="/guide">{children}</PublicPage>
 }

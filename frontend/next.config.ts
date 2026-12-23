@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
 
 // A page that approves changes to a customer's AWS account must never be framed by another site.
+// The policy for scripts has a nonce for each answer, so it is in src/proxy.ts. That is also why no
+// part of a page is prepared in advance (cacheComponents): prepared scripts cannot carry a nonce.
 // Browsers ignore Strict-Transport-Security over plain HTTP, so local development is unaffected.
 const SECURITY_HEADERS = [
-  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
@@ -14,8 +15,6 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   headers: async () => [{ source: '/:path*', headers: SECURITY_HEADERS }],
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {

@@ -49,7 +49,7 @@ export function Combobox({
         aria-expanded={open}
         aria-haspopup="listbox"
         disabled={disabled}
-        className="flex h-(--control-md,--spacing(9)) w-full items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-start text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-destructive"
+        className="flex h-(--control-md) w-full items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-start text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-destructive"
         {...control}
       >
         <span className={cn('truncate', !chosen && 'text-muted-foreground')}>{chosen?.label ?? placeholder}</span>

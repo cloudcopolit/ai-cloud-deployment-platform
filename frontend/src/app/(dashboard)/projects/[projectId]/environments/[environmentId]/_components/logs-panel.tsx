@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { inBackground } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import type { Environment, Logs } from '@/lib/api/schemas'
 import { SPANS, asText, lineTime, looksLikeTrouble, withEarlier } from '@/lib/observe/logs'
@@ -57,6 +58,7 @@ export function LogsPanel({ environment }: { environment: Environment }) {
     let timer: ReturnType<typeof setTimeout> | undefined
     const run = async () => {
       if (!document.hidden) await load(controller.signal)
+      inBackground(controller.signal) // from now on the page asks by itself
       if (follow && !controller.signal.aborted) timer = setTimeout(() => void run(), FOLLOW_MS)
     }
     void run()

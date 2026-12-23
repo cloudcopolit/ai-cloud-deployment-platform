@@ -15,7 +15,7 @@ import {
 } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { may, ROLE_TEXT } from '@/lib/permissions'
-import { getCurrentUser } from '@/lib/session'
+import { whoIsThis } from '@/lib/session'
 import { TeamTabs } from './_components/team-tabs'
 
 export const metadata = { title: 'Members and access' }
@@ -33,7 +33,7 @@ export default function TeamPage({ params }: { params: Params }) {
 async function TeamContent({ params }: { params: Params }) {
   const { teamId } = await params
   const path = `/teams/${teamId}`
-  const [team, user] = await Promise.all([apiGet(path, TeamSchema), getCurrentUser()])
+  const [team, who] = await Promise.all([apiGet(path, TeamSchema), whoIsThis()])
   if (!team.ok) return <ErrorState failure={team} />
   const manages = may(team.data, 'members')
   const reads = may(team.data, 'audit')
@@ -58,7 +58,7 @@ async function TeamContent({ params }: { params: Params }) {
       />
       <TeamTabs
         team={team.data}
-        myId={user?.id ?? ''}
+        myId={who.state === 'in' ? who.user.id : ''}
         members={members.data}
         tokens={tokens.ok ? tokens.data : []}
         invitations={invitations?.ok ? invitations.data : []}

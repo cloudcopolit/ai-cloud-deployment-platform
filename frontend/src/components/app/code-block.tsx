@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { codeToTokensBase, createCssVariablesTheme, type BundledLanguage } from 'shiki'
 
 import { CopyButton } from '@/components/app/copy-button'
@@ -5,10 +6,7 @@ import { CopyButton } from '@/components/app/copy-button'
 const theme = createCssVariablesTheme({ name: 'cloudpilot', variablePrefix: '--shiki-' })
 
 /** Colored on the server: the browser gets the finished text and no highlighter. */
-async function colored(code: string, language: BundledLanguage) {
-  'use cache'
-  return codeToTokensBase(code, { lang: language, theme })
-}
+const colored = cache((code: string, language: BundledLanguage) => codeToTokensBase(code, { lang: language, theme }))
 
 export async function CodeBlock({ code, language, title }: { code: string; language: BundledLanguage; title: string }) {
   const lines = await colored(code, language)

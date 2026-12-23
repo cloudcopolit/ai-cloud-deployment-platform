@@ -1,63 +1,26 @@
 import localFont from 'next/font/local'
 
-/* Files come from @fontsource/rajdhani, so neither the build nor the browser contacts Google. */
-/* Rajdhani ships 300–700; only the weights the UI uses are loaded. */
-const rajdhani = localFont({
-  src: [
-    {
-      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-400-normal.woff2',
-      weight: '400'
-    },
-    {
-      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-500-normal.woff2',
-      weight: '500'
-    },
-    {
-      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-600-normal.woff2',
-      weight: '600'
-    },
-    {
-      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-700-normal.woff2',
-      weight: '700'
-    }
-  ],
-  variable: '--font-rajdhani',
-  display: 'swap'
-})
-
-/* Accented Latin letters (names, places). Not preloaded: most pages never need it. */
-const rajdhaniExt = localFont({
-  src: [
-    {
-      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-ext-400-normal.woff2',
-      weight: '400'
-    },
-    {
-      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-ext-500-normal.woff2',
-      weight: '500'
-    },
-    {
-      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-ext-600-normal.woff2',
-      weight: '600'
-    },
-    {
-      path: '../../node_modules/@fontsource/rajdhani/files/rajdhani-latin-ext-700-normal.woff2',
-      weight: '700'
-    }
-  ],
-  variable: '--font-rajdhani-ext',
-  display: 'swap',
-  preload: false,
-  adjustFontFallback: false
-})
-
-/* The proposed text faces (project_context/34). Not preloaded while only /design uses them. */
+/* Files come from the @fontsource packages, so neither the build nor the browser contacts Google. */
 const plex = localFont({
   src: '../../node_modules/@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2',
   weight: '100 700',
   variable: '--font-plex',
+  display: 'swap'
+})
+/* Names from Central Europe and Turkey; fetched only where such letters are. */
+const plexExt = localFont({
+  src: '../../node_modules/@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-ext-wght-normal.woff2',
+  weight: '100 700',
+  variable: '--font-plex-ext',
   display: 'swap',
-  preload: false
+  preload: false,
+  adjustFontFallback: false,
+  declarations: [
+    {
+      prop: 'unicode-range',
+      value: 'U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0'
+    }
+  ]
 })
 const plexMono = localFont({
   src: [
@@ -85,4 +48,4 @@ const plexArabic = localFont({
 })
 
 /** Class names for <html>; the stylesheet uses the variables they define. */
-export const FONTS = [rajdhani, rajdhaniExt, plex, plexMono, plexArabic].map((font) => font.variable).join(' ')
+export const FONTS = [plex, plexExt, plexMono, plexArabic].map((font) => font.variable).join(' ')

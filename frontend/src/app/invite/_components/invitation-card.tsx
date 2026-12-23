@@ -77,7 +77,7 @@ export function InvitationCard({ signedIn }: { signedIn: boolean }) {
       <section className="space-y-4 rounded-2xl border bg-card p-6">
         <h1 className="font-display text-xl font-semibold">You are invited to a team</h1>
         <p className="text-sm text-muted-foreground">Sign in as the person who was invited to see it.</p>
-        <Link href="/login" className={buttonVariants({ size: 'lg' })}>
+        <Link href="/login?next=/invite" className={buttonVariants({ size: 'lg' })}>
           Sign in
         </Link>
       </section>

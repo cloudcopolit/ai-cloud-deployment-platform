@@ -1,14 +1,15 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { PageHeader } from '@/components/app/page-header'
+import { ErrorState } from '@/components/app/states'
 import { Panel } from '@/components/deployments/panel'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getCurrentUser, getTeams } from '@/lib/session'
+import { getTeams, signedIn } from '@/lib/session'
 import { ROLE_TEXT } from '@/lib/permissions'
 import { CloseAccount } from './_components/close-account'
+import { SignOutEverywhere } from './_components/sessions'
 
 export const metadata: Metadata = { title: 'Your account' }
 
@@ -24,8 +25,9 @@ export default function AccountPage() {
 }
 
 async function Account() {
-  const user = await getCurrentUser()
-  if (!user) redirect('/login')
+  const who = await signedIn()
+  if (who.state === 'unknown') return <ErrorState failure={who.failure} />
+  const { user } = who
   const teams = await getTeams()
   const known = [
     ['Name', user.name],
@@ -66,6 +68,13 @@ async function Account() {
             </li>
           ))}
         </ul>
+      </Panel>
+      <Panel
+        title="Where you are signed in"
+        className="lg:col-span-2"
+        description="A session ends after an hour without activity, and after twelve hours in any case. If you lost a device, or used somebody else's, end all of them now."
+      >
+        <SignOutEverywhere />
       </Panel>
       <Panel
         title="Close your account"

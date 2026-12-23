@@ -7,6 +7,7 @@ import { Panel } from '@/components/deployments/panel'
 import { LineChart } from '@/components/observe/line-chart'
 import { Select } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { inBackground } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import type { Environment, Metrics } from '@/lib/api/schemas'
 import { TITLES, formatValue, groups, summary, type Group } from '@/lib/observe/chart'
@@ -50,6 +51,7 @@ export function MetricsPanel({ environment }: { environment: Environment }) {
     let timer: ReturnType<typeof setTimeout> | undefined
     const run = async () => {
       if (!document.hidden) await load(controller.signal)
+      inBackground(controller.signal) // from now on the page asks by itself
       if (!controller.signal.aborted) timer = setTimeout(() => void run(), 60_000)
     }
     void run()

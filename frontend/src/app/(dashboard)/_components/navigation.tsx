@@ -16,7 +16,8 @@ import type { User } from '@/lib/validations/auth'
 import { LogoutButton } from './logout-button'
 
 export interface NavigationData {
-  user: User
+  /** null while the API does not answer */
+  user: User | null
   teams: Team[]
   projects: Project[]
 }
@@ -124,7 +125,7 @@ export function Sidebar({ user, teams, projects }: NavigationData) {
         </Link>
         <Pages teams={teams} projects={projects} />
       </div>
-      <Me user={user} />
+      {user ? <Me user={user} /> : null}
     </aside>
   )
 }
@@ -151,7 +152,7 @@ export function MobileMenu({ user, teams, projects }: NavigationData) {
           <DialogTitle className="px-2 py-1">Menu</DialogTitle>
           <Pages teams={teams} projects={projects} />
         </div>
-        <Me user={user} />
+        {user ? <Me user={user} /> : null}
       </DialogContent>
     </Dialog>
   )

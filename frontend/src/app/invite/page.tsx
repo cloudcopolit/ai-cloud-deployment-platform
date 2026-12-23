@@ -1,8 +1,9 @@
 import { Suspense } from 'react'
 
+import { ErrorState } from '@/components/app/states'
 import { Logo } from '@/components/brand/logo'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getCurrentUser } from '@/lib/session'
+import { whoIsThis } from '@/lib/session'
 import { InvitationCard } from './_components/invitation-card'
 
 export const metadata = { title: 'Invitation', robots: { index: false, follow: false }, referrer: 'no-referrer' as const }
@@ -19,6 +20,7 @@ export default function InvitePage() {
 }
 
 async function Invitation() {
-  const user = await getCurrentUser()
-  return <InvitationCard signedIn={user !== null} />
+  const who = await whoIsThis()
+  if (who.state === 'unknown') return <ErrorState failure={who.failure} />
+  return <InvitationCard signedIn={who.state === 'in'} />
 }

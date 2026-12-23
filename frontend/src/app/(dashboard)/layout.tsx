@@ -1,14 +1,14 @@
 import Link from 'next/link'
 import { cache, Suspense } from 'react'
-import { redirect } from 'next/navigation'
 
+import { SessionDialog } from '@/components/app/session-dialog'
 import { ThemeToggle } from '@/components/app/theme'
 import { Logo } from '@/components/brand/logo'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiGet } from '@/lib/api/server'
 import { Notice } from '@/components/app/states'
 import { GitHubAccessSchema, ProjectSchema } from '@/lib/api/schemas'
-import { getCurrentUser, getTeams } from '@/lib/session'
+import { getTeams, signedIn } from '@/lib/session'
 import { PendingInvitation } from './_components/pending-invitation'
 import { MobileMenu, Sidebar, type NavigationData } from './_components/navigation'
 
@@ -60,18 +60,26 @@ async function PausedTeams() {
 }
 
 const navigation = cache(async (): Promise<NavigationData> => {
-  const user = await getCurrentUser()
-  if (!user) redirect('/login')
+  const who = await signedIn()
+  // the page itself says that the API does not answer
+  if (who.state === 'unknown') return { user: null, teams: [], projects: [] }
   // Both requests start together (no waterfall).
-  const [teams, projects] = await Promise.all([
-    getTeams(),
-    apiGet('/projects', ProjectSchema.array())
-  ])
-  return { user, teams: teams.ok ? teams.data : [], projects: projects.ok ? projects.data : [] }
+  const [teams, projects] = await Promise.all([getTeams(), apiGet('/projects', ProjectSchema.array())])
+  return {
+    user: who.user,
+    teams: teams.ok ? teams.data : [],
+    projects: projects.ok ? projects.data : []
+  }
 })
 
 async function SideNavigation() {
-  return <Sidebar {...(await navigation())} />
+  const data = await navigation()
+  return (
+    <>
+      <Sidebar {...data} />
+      {data.user ? <SessionDialog userId={data.user.id} /> : null}
+    </>
+  )
 }
 
 async function PhoneNavigation() {
