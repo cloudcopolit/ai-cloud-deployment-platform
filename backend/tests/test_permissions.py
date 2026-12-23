@@ -154,12 +154,13 @@ def test_who_manages_a_team_sees_who_has_a_second_factor(world: World) -> None:
     world.db.commit()
     path = f"/teams/{world.team.id}/members"
 
-    def seen_by(headers: dict[str, str]) -> list[bool | None]:
+    def seen_by(headers: dict[str, str]) -> dict[str, bool | None]:
         rows = world.client.get(path, headers=headers).json()
-        return [row["second_factor"] for row in rows]
+        return {row["user_id"]: row["second_factor"] for row in rows}
 
-    assert seen_by(world.h) == [True, None]
-    assert seen_by(headers_for(viewer)) == [None, None]
+    owner = str(world.owner.id)
+    assert seen_by(world.h) == {owner: True, str(viewer.id): None}
+    assert set(seen_by(headers_for(viewer)).values()) == {None}
 
 
 def test_whoever_asked_may_still_say_no(world: World) -> None:

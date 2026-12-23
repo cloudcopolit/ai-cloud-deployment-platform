@@ -56,6 +56,8 @@
   {"ask": "use CloudPilot from Claude Code", "answer": ["apps#connect-claude-code"]},
   {"ask": "connect Cursor over MCP", "answer": ["apps#connect-claude-cursor-or-another-app", "apps#what-an-assistant-can-do-here"]},
   {"ask": "disconnect an app that somebody connected", "answer": ["apps#end-a-connection"]},
+  {"ask": "update the agent on my server", "answer": ["servers#update-the-agent"]},
+  {"ask": "require two-factor authentication for production", "answer": ["environments#protected-and-restricted-environments"]},
   {"ask": "what is the weather in Cairo tomorrow", "answer": []},
   {"ask": "recommend a good restaurant", "answer": []}
 ]

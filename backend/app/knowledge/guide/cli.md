@@ -34,4 +34,4 @@ If the environment waits for the checks of a commit, name the ones that count. O
 
 ## A pipeline cannot approve by itself
 
-Unless its token has the right to and you pass `--approve`. An environment that needs two people never accepts an approval by a token of the person who asked.
+Unless its token has the right to and you pass `--approve`. An environment that needs two people never accepts an approval by a token of the person who asked, and one that needs a second factor accepts none from a token.

@@ -18,7 +18,7 @@ What your applications do with the data of your own customers is your responsibi
     {
       anchor: 'account',
       heading: 'Your account',
-      text: `When you sign in with GitHub or Google we receive your identifier there, your name, e-mail address, picture, and GitHub login. We ask for nothing else, and the key we receive for that moment is not stored.
+      text: `When you sign in with GitHub or Google we receive your identifier there, your name, e-mail address, picture, and GitHub login. GitHub also says whether your account there has a second factor; people who manage your team can see that. We ask for nothing else, and the key we receive for that moment is not stored.
 
 For every sign-in we keep when it was, when it was last used and when it ended, and only a fingerprint of the key in your browser.
 

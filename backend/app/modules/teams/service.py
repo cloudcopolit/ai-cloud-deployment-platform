@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.permissions import Access, access_to, require
+from app.db.tenancy import beyond_own_teams
 from app.models import Project, Team, TeamMember, User
 from app.modules.billing.catalog import begin_free
 from app.modules.teams.limits import plan_of
@@ -56,10 +57,12 @@ def get_team_details(db: Session, team_id: UUID, user: User) -> TeamRead:
 
 
 def create_team(db: Session, user: User, data: TeamCreate) -> TeamRead:
-    team = Team(name=data.name)
-    db.add(team)
-    db.flush()
-    db.add(TeamMember(team_id=team.id, user_id=user.id, role="OWNER"))
+    with beyond_own_teams(db, "a team has nobody in it before its first member"):
+        team = Team(name=data.name)
+        db.add(team)
+        db.flush()
+        db.add(TeamMember(team_id=team.id, user_id=user.id, role="OWNER"))
+        db.flush()
     begin_free(db, team.id)
     db.commit()
     db.refresh(team)

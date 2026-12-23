@@ -81,7 +81,8 @@ flowchart LR
 | Approvals | `approvals` | ✅ (deployments) |
 | Incident / Healing | `incidents`, `healing_actions` | 📋 |
 | Cost | `cost_estimates`, `cost_records` | 📋 |
-| Customers' servers | `servers`, `server_work`, `server_questions` (unlogged; a row lives for minutes) | ✅ |
+| Customers' servers | `servers` (`trusts_key`: which key of CloudPilot it obeys), `server_work` (`signatures` by the name of the key), `server_questions` (unlogged; a row lives for minutes), `signing_handovers` (each older key names the next) | ✅ |
+| Rights | role `cloudpilot_person` with a policy `own_teams` on every table of a team, function `cloudpilot_teams()` ([ADR-081](12-decisions-adr.md)) | ✅ |
 | Alerts and messages | `alerts` (one open row for each thing that is wrong), `site_checks`, `notification_channels` (address encrypted), `notifications` (a message and how its sending went; 30 days) | ✅ |
 | Assistant | `assistant_questions` (question, steps in words, answer; 30 days, for the person who asked alone), `assistant_notes` (unlogged: what a look found, until the answer is there) | ✅ |
 | Environments: copies, hours, pipelines | `environments` holds the rule for copies (`previews`), what a copy was made for (`preview_of_id`, `preview`, `expires_at`), its working hours (`hours`) and whether it runs (`power`); `pipeline_trusts`; `api_tokens.environment_id` for a key that a pipeline got | ✅ |

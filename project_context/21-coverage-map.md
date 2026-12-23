@@ -26,5 +26,5 @@
 | API | Modular monolith, queue in PostgreSQL, rate limits, generated reference, tokens | Live events | |
 | AI | Rules first, Claude first among providers, budgets, metering, six read-only tools, knowledge store | Reviewer, prompt caching ([20](20-scale-rag-iac-tools.md)) | An embedding model |
 | Infrastructure code | One stack with optional parts, tested with `tofu test`; Compose for servers by fixed rules | Catalogue of blocks | |
-| Security | Untrusted repositories, split identities, boundary, approval by hash, sealed secrets, signed orders, sealed activity logs, threat model ([32](32-threat-model.md)) | Row-level security, a key in KMS | Outside review, penetration test, licences for personal data |
+| Security | Untrusted repositories, split identities, boundary, approval by hash, sealed secrets, signed orders, sealed activity logs, a second lock between teams in the database, keys in KMS that can be changed, signed releases of the agent, a second factor as an option, threat model ([32](32-threat-model.md)) | Passkeys for approvals | Outside review, penetration test, licences for personal data |
 | Own operations | One host with Compose; Fargate as code with dashboards, alarms and approved releases ([ADR-060](12-decisions-adr.md)) | A status page that does not live on our platform | A first run, a practised restore, on-call |

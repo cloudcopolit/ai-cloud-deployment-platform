@@ -30,9 +30,10 @@
 
 - `require(db, user, team_id, permission, …)` reads the role and its exceptions **from the DB on every request** (they can change while a session is valid). ADR-052.
 - Which role has which permission: `03` §4. Default deny: an endpoint without an explicit permission is a bug; a test walks through every route with a read-only token.
-- **Restricted environments** hide variables, logs and resource addresses from everyone without a role in them. **Two people**: whoever asked for a deployment cannot approve it, also not through a standing approval. Both are options per environment; the second one and the protection from being destroyed can only be lifted by an owner.
+- **Restricted environments** hide variables, logs and resource addresses from everyone without a role in them. **Two people**: whoever asked for a deployment cannot approve it, also not through a standing approval. **A second factor**: approving and destroying take a person who signed in with one ([ADR-080](12-decisions-adr.md)). All are options per environment; the last two and the protection from being destroyed can only be lifted by an owner.
 - **Invitations and API tokens** (ADR-053) are 256 random bits, stored as a hash, shown once, and end by themselves. The key of an invitation stands behind the `#` of its link and reaches no log.
 - **Tenant isolation:** every query on a team-owned entity must be scoped by the caller's team membership. Use one helper (`get_project_for_user(db, user, project_id, permission)`) so no router builds its own query. Return **404, not 403**, for objects of other teams (no existence leak).
+- **Second lock:** a request of a person runs with the database role `cloudpilot_person`, which PostgreSQL shows only rows of that person's teams (`app/db/tenancy.py`, [ADR-081](12-decisions-adr.md)). It does not replace the check above: it is for the day somebody forgets it.
 - 💡 Test: for each endpoint, a user from team B gets 404 on team A's resource (parametrized "IDOR" test).
 - Plan limits (`plans.limits`) are enforced in services, not routers.
 
@@ -40,7 +41,8 @@
 
 | Question | Answer |
 |---|---|
-| Who can write an order for a server? | Only the deploy runner: it has the only copy of `AGENT_SIGNING_KEY`, and signs after it checked the approval. The API passes orders on |
+| Who can write an order for a server? | Only the deploy runner: `AGENT_SIGNING_KEY` names a key in AWS KMS that only it may use, and it signs after it checked the approval. The API passes orders on |
+| Can that key be changed? | Yes: the old one signs which one follows, and servers move by themselves ([ADR-079](12-decisions-adr.md)) |
 | What can an order ask for? | Containers of images built on that server or pinned by digest, with limits. There is no field for a command of the server, a mount, a port of a service or a privilege, and the agent validates every name again |
 | Can an order be repeated or sent elsewhere? | It names one server, ends after an hour, and the agent notes its id before it starts |
 | How does a server prove itself? | Ed25519 signature over method, address, time and body, five minutes of clock difference; the private key never leaves the server |

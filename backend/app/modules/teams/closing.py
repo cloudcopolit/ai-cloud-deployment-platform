@@ -16,6 +16,7 @@ from app.core import audit
 from app.core.config import settings
 from app.core.errors import BadRequest, Conflict
 from app.core.permissions import require
+from app.db.tenancy import beyond_own_teams
 from app.models import (
     AssistantQuestion,
     AWSAccount,
@@ -113,6 +114,13 @@ def close(
 ) -> uuid.UUID | None:
     """Returns the last invoice if there is one to pay first; then the owner comes back."""
     require(db, user, team_id, "own")
+    with beyond_own_teams(db, "nobody is in the team any more when the last steps come"):
+        return _close(db, team_id, user, name, request)
+
+
+def _close(
+    db: Session, team_id: uuid.UUID, user: User, name: str, request: Request | None
+) -> uuid.UUID | None:
     team = db.get_one(Team, team_id, with_for_update=True, populate_existing=True)
     if name != team.name:
         raise BadRequest("Type the name of the team to close it.")

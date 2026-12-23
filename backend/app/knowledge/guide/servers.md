@@ -9,13 +9,17 @@ A Linux server with at least 1 GB of memory and root access. Supported operating
 
 ## Install the agent
 
-Open **Servers**, give the server a name and press **Add server**. Run the command it shows on the server. The key in it works once and for 30 minutes. The command installs Docker when it is missing, and a small program, the CloudPilot agent, as a service.
+Open **Servers**, give the server a name and press **Add server**. Run the command it shows on the server. The key in it works once and for 30 minutes. The command installs Docker when it is missing, and a small program, the CloudPilot agent, as a service. Before it installs the agent it checks with `openssl` that CloudPilot signed it; if not, nothing is installed.
 
 ## What the agent does
 
 It opens no port. It asks CloudPilot for work every few seconds and does only what is signed for this server, approved by your team, and not done before. A plan describes containers; it cannot contain a command for the server.
 
 When somebody opens **Logs** or **Metrics**, the agent also answers with lines and numbers of the applications CloudPilot runs there. That changes nothing, and it does not read anything else of the server.
+
+## Update the agent
+
+The page of the server says when a newer agent is out. Run `sudo cloudpilot-agent update` on the server. It replaces itself only with a newer version that CloudPilot signed, and your applications go on running.
 
 ## Firewall and domains
 

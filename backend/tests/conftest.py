@@ -65,6 +65,7 @@ from sqlalchemy import Engine  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from app.db.session import engine, get_db  # noqa: E402
+from app.db.tenancy import act_for_nobody  # noqa: E402
 from app.integrations.github_app import get_github_client  # noqa: E402
 from app.main import app  # noqa: E402
 from tests.fakes import FakeGitHub  # noqa: E402
@@ -103,7 +104,13 @@ def db_session(migrated_engine: Engine) -> Iterator[Session]:
 
 @pytest.fixture
 def client(db_session: Session) -> Iterator[TestClient]:
-    app.dependency_overrides[get_db] = lambda: db_session
+    def one_request() -> Iterator[Session]:
+        try:
+            yield db_session
+        finally:  # what a test does next is in nobody's name
+            act_for_nobody(db_session)
+
+    app.dependency_overrides[get_db] = one_request
     try:
         with TestClient(app) as test_client:
             yield test_client

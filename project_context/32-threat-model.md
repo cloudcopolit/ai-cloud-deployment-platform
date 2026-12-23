@@ -59,14 +59,14 @@ flowchart LR
 
 | Threat | What stops it | What is left |
 |---|---|---|
-| Reading another team's data by guessing ids | Every query goes through the caller's membership; other teams' objects answer 404. A test calls every route with a read-only token | One database user for all teams: a query that forgets the team would leak. No row-level security (R3) |
+| Reading another team's data by guessing ids | Every query goes through the caller's membership; other teams' objects answer 404. A test calls every route with a read-only token | A second lock in the database shows a person's request only rows of their teams ([ADR-081](12-decisions-adr.md)). It does not count for work without a person: webhooks, workers |
 | A page of another site acts in the name of a visitor | `SameSite` cookie, and the origin is checked on every change | — |
 | A stolen session | A random key in an `HttpOnly` cookie, of which the database holds only the hash. It ends after an hour without activity and after twelve in any case, at once with "Sign out everywhere", and with the account (ADR-065) | Whoever has it can act until then; nobody is told about a sign-in from a new place |
 | A stolen token of the command line | One team, chosen rights, an end, only a hash is stored; it cannot invite, create tokens or close the account | Whoever has it can use it until it is revoked; no alert for a new address |
 | A member approves what they asked for | Two people as an option of the environment, checked in the service | It is an option, off by default |
 | Script in a page | React escapes everything, the guide's Markdown knows no HTML, no framing by others. The site and the console run only scripts with a nonce that is new for every page (ADR-065); a planted script is part of the browser tests | Styles are allowed inline |
 | Floods, huge requests | Firewall per address, limits per address and team, 2 MB for a request, no more requests than database connections | A distributed flood costs money: budget alarm |
-| Somebody else signs in as a person | GitHub or Google decide who it is; the development sign-ins do not exist in production (tests) | We depend on the customer's GitHub account; its second factor is not demanded (R7) |
+| Somebody else signs in as a person | GitHub or Google decide who it is; the development sign-ins do not exist in production (tests) | We depend on the customer's GitHub account. Its second factor is shown to who manages the team, and an environment can demand it for approving ([ADR-080](12-decisions-adr.md)): an option, off by default |
 
 ### B2 · Staff
 
@@ -110,17 +110,18 @@ flowchart LR
 | A plan does more than was approved | The hash of the plan file is approved and compared before it is applied; code refuses forbidden resources before a person sees the plan | — |
 | Our role is used for something else | A boundary that the role cannot change, only tagged resources, one session for each job with its name in the customer's CloudTrail | Inside the boundary it can delete what we created |
 | **The runner is taken over** | See section 5 | |
+| The runner is used to carry data out | Its proxy knows the services of the role by name, and buckets only with the names we give them; a machine, a load balancer or an API that somebody has at AWS is refused. A test derives the list from the role | A service on the list, used with an AWS account of their own (R14) |
 | A build breaks out | CodeBuild runs in the customer's account with a role that reads one folder and writes one image | It is their code and their account |
 
 ### B7 · Customers' servers
 
 | Threat | What stops it | What is left |
 |---|---|---|
-| Orders from somebody else | Every order is signed by a key only the runner has, names one server, ends after an hour, and is carried out once | The key cannot be changed without joining every server again (R2) |
+| Orders from somebody else | Every order is signed with a key in AWS KMS that only the runner may use and nobody can read, names one server, ends after an hour, and is carried out once. The key can be changed: the old one names the new one ([ADR-079](12-decisions-adr.md)) | Whoever controls the runner can sign as long as they do |
 | Our API is taken over and sends orders | It has no key: it can withhold orders, not write them | — |
 | A server lies | It can only lie about itself; its reports are data, limited in size | — |
 | A name of a customer leads our health check into our network | Resolved once, public addresses only, connected to that address | — |
-| The agent's program is exchanged | The install command compares the checksum we publish; releases come from a protected workflow | Checksums and program come from two places we both control (R8) |
+| The agent's program is exchanged | A release has one signed list with its version. The installer checks it before it unpacks, the agent before it updates itself with the key it was built with ([ADR-079](12-decisions-adr.md)) | The first installation trusts the address of CloudPilot that shows the command |
 | Whoever holds the API reads logs through the agent | The agent answers only about applications of CloudPilot, 500 lines at a time; each environment is asked with the rights of a person | A taken-over API can read logs it asks for, as it could on AWS. It still cannot change anything |
 | Answers of a server are read by somebody else | Only the person who asked can collect one, once; the table is in no backup and rows live for five minutes | None known |
 
@@ -188,8 +189,8 @@ flowchart LR
 
 ## 5. Three bad days
 
-**Somebody controls the runner.** They have one job's session in one customer's account, and with the database and the platform role they can open the others; with the signing key they can order servers. This is the worst case, and the reason the runner is alone: no internet but AWS, no code of customers, a fresh container for every job, no login. What would help next: an alarm when accounts are opened that have no job, and a key in AWS KMS that signs but cannot be copied (R2).
-*What to do:* turn off deployments and servers in the console, delete the platform role's policy (every account is closed at once), then rotate.
+**Somebody controls the runner.** They have one job's session in one customer's account, and with the database and the platform role they can open the others; with the signing key they can order servers. This is the worst case, and the reason the runner is alone: no internet but the AWS services it has a use for, no code of customers, a fresh container for every job, no login. The key for servers cannot be copied: once they are out, they sign nothing. What would help next: an alarm when accounts are opened that have no job.
+*What to do:* turn off deployments and servers in the console, delete the platform role's policy (every account is closed at once), then put a new key in front of the old one (RUNBOOK, 9) and take the old one away as soon as the servers moved.
 
 **Somebody reads the database.** They know every customer's resources and external ids, but the ids open nothing without the platform role, and there are no secrets to use. *What to do:* tell the customers and the authority within the time the law sets, make new external ids.
 
@@ -200,14 +201,11 @@ flowchart LR
 | # | Risk | What to do | When |
 |---|---|---|---|
 | R1 | A restore was never practised | The steps are in the RUNBOOK; do it on the first real platform | Before the first paying customer |
-| R2 | The servers' key cannot be rotated and exists as text | A second key the agent accepts, then a key in KMS that never leaves it | Batch 4 |
-| R3 | One forgotten filter shows another team's data | Row-level security in PostgreSQL for the tables of a team, as a second lock | Batch 4 |
-| R7 | We do not know whether a person uses a second factor | Show it where GitHub tells us; let an owner demand it for production | Batch 4 |
-| R8 | Program and checksum share an origin | Sign releases of the agent and check the signature in the installer | Batch 4 |
 | R9 | `orjson` 3.13.0 has an advisory | Decision of the owner: accept until fixed, or do without LangGraph | Now |
 | R10 | Keys were pasted into a chat | Rotate them | Now |
 | R11 | Nobody outside the team has looked | A penetration test and a review of the onboarding role | Before general availability |
-| R12 | The proxy lets the runner reach all of AWS, also buckets of others | A list of services instead of `*.amazonaws.com`; buckets only of connected accounts | Batch 4 |
+| R13 | A stolen session can approve until it ends | A passkey for approvals, as an option of the environment | After v1.1 |
+| R14 | Whoever controls the runner can carry data out through a service on its list, with an AWS account of their own | A proxy that knows which accounts are connected | With the penetration test |
 
 ## 7. When this changes
 

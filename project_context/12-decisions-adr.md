@@ -85,6 +85,9 @@
 | 076 | The status page says what processes and switches say | Accepted |
 | 077 | Advice about sizes comes from rules and a week of numbers | Accepted |
 | 078 | Assistants that people already use connect over MCP, and never approve | Accepted |
+| 079 | Keys that sign can be used and not read, and each names the next one | Accepted |
+| 080 | An environment can ask for a second factor | Accepted |
+| 081 | PostgreSQL is a second lock between teams | Accepted |
 
 ---
 
@@ -663,6 +666,42 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - *The transport is our own, 200 lines* (`app/modules/mcp/wire.py`), because we answer requests and never send any. The official clients test it: TypeScript in the browser suite, with the newest and an older revision.
 **Alternatives.** The official SDK as the server (brings a second web framework into the process, sessions and streams we do not use, and its own idea of sign-in); a token that people paste (against [24](24-one-click-integrations.md); still possible for programs without a person); a program on the developer's computer that speaks for them (another thing to install and update); letting an app approve with a second question (the model writes the question).
 **Consequences.** What an app reads goes to a company the customer chose, not we; the page of consent and the privacy policy say so. Changes of the protocol are ours to follow: the suite pins the version of the client. Listing in the directories of assistants needs a public address first.
+
+---
+
+## ADR-079 · Keys that sign can be used and not read, and each names the next one — Accepted (2026-12-23)
+**Context.** Every connected server obeys one key (ADR-055). It was text in the runner's environment: whoever reads that once can order containers on every server for ever, and changing it meant joining every server again. The agent itself came with a checksum that CloudPilot and the release share an owner for.
+**Decision.**
+- *The key is in AWS KMS*, made outside of the platform's own code (`bootstrap/keys.tf`). The runner may use it, nobody can read it, and the workflow that releases the platform can neither use it nor change who may. ECDSA on P-256, because the AWS provider, OpenSSL on every server and Go's standard library all know it. Only a fingerprint goes to AWS, so an order can have any length. What is signed says what it is: an order is never a key.
+- *A key names the one that follows it.* While two are configured the runner signs every order with both and writes down, once, that the older one trusts the newer. A server sends which key it obeys with every question, hears of the next one, checks it with the one it has, keeps it, and forgets the old one. The console shows who has not moved. The notes stay, so a server that was off for a year walks from key to key.
+- *A release has one signed list*: its first line is the version, the others are fingerprints. The key for that is a second one, for the workflow in GitHub's environment `programs`. The installer checks the list with `openssl` before it unpacks anything, and refuses an older release that somebody serves in place of the newest. `cloudpilot-agent update` checks with the key that was built into the agent that runs, so it depends on nothing it downloads.
+**Alternatives.** Ed25519 in KMS (exists since the end of 2025; our provider version does not know it, and `openssl` needs other options for it by version); a certificate authority of our own (lists of what was revoked, for one signer); Sigstore for the agent (the customer would have to install its program first; GitHub's statement stays for whoever wants to check it); automatic updates (possible with the same check, off until somebody asks).
+**Consequences.** Two keys cost $1 a month each, and an order one call. Whoever controls the runner can still sign while they do. A development installation keeps its key as text. Neither the keys nor a release exist in AWS yet.
+
+---
+
+## ADR-080 · An environment can ask for a second factor — Accepted (2026-12-23)
+**Context.** Whoever takes over a member's GitHub account can approve for production. We could not even say who has a second factor.
+**Decision.**
+- *GitHub tells us at every sign-in*, with the right we ask for already (`read:user`). We keep yes, no or not known. Google does not say, so it counts as not known.
+- *An option of the environment, off by default*: approving and destroying take a person whose last sign-in had it. Tokens cannot approve there, and a rule in advance counts only while the person who allowed it has one.
+- *Turning it on takes a second factor* (nobody locks themselves out), *turning it off takes an owner with one*.
+- People who manage a team see it in the list of members.
+**Alternatives.** Demanding it for everybody (GitHub does so for many already; a wall for the others); codes or passkeys of our own (a passkey for approvals is the better answer against a stolen session, and planned as an option); trusting only teams' GitHub organizations.
+**Consequences.** It says how somebody signed in, not that they are there now. A stolen session of twelve hours still approves.
+
+---
+
+## ADR-081 · PostgreSQL is a second lock between teams — Accepted (2026-12-23)
+**Context.** Every service asks for the caller's team. Hundreds of queries do, and one that forgets shows a customer the data of another.
+**Decision.**
+- *As soon as a request belongs to a person, its connection takes the role `cloudpilot_person`* (`app/db/tenancy.py`), for each transaction anew. For this role every table of a team has a rule: only rows of the person's teams, for reading and writing. A key narrows it to its team. Tables that no person's request needs are closed.
+- *A child asks its parent* (a step its deployment, a deployment its project), so there is one place that knows members.
+- *Work that nobody in particular asked for does not take the role*: workers, runners, webhooks, agents of servers, signing in. The owner of the tables is not limited, so nothing of that changed.
+- *Four places leave the role by name*, with `beyond_own_teams(db, "why")`: a new team before its first member, accepting an invitation, closing a team, closing an account.
+- *A test fails for a new table* until somebody said whose it is, and compares that with the rules in the database.
+**Alternatives.** A schema or database for each team (migrations times customers); a separate login for people with its own pool (twice the connections); limiting the owner too (a webhook that forgets to say who it is would see nothing, at the worst moment).
+**Consequences.** Measured with 300,000 deployments of 2,000 teams: indexes are used as before, a query takes 0.2 to 0.3 ms longer, a transaction one short statement more. It protects against a forgotten filter, not against somebody who can write SQL. A count over all teams has to leave the role, or it is silently too small. A dump restored into another PostgreSQL needs the role first.
 
 ---
 

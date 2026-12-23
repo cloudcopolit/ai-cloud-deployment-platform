@@ -45,7 +45,9 @@ deploy:
 
 ## The agent
 
-CloudPilot shows the command that installs it, under **Servers**. On the server, `cloudpilot-agent help` lists what a person can do there: `status`, `backup`, `restore` and `uninstall`.
+CloudPilot shows the command that installs it, under **Servers**. On the server, `cloudpilot-agent help` lists what a person can do there: `status`, `backup`, `restore`, `update` and `uninstall`.
+
+The list of each release, `checksums.txt`, is signed. The installer and `update` check it; so can you, with the public key that stands in the installer: `openssl dgst -sha256 -verify key.pem -signature checksums.txt.sig checksums.txt`. The key will also stand here once there is a first release.
 
 | Where | What |
 |---|---|

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.alerts import tell
 from app.core import audit
 from app.core.errors import Conflict
+from app.db.tenancy import beyond_own_teams
 from app.deploy.live import live_deployments
 from app.models import (
     Deployment,
@@ -30,6 +31,11 @@ from app.modules.tokens import service as tokens
 
 
 def close_account(db: Session, user: User, request: Request | None = None) -> None:
+    with beyond_own_teams(db, "the person leaves every team on the way"):
+        _close(db, user, request)
+
+
+def _close(db: Session, user: User, request: Request | None) -> None:
     db.refresh(user, with_for_update=True)
     memberships = db.execute(
         select(TeamMember, Team)
