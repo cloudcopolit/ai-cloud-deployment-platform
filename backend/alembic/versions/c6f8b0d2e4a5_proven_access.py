@@ -9,7 +9,6 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.dialects import postgresql
 
 revision: str = "c6f8b0d2e4a5"
 down_revision: str | Sequence[str] | None = "b5e7a9c1d3f4"
@@ -18,9 +17,11 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column('repositories', sa.Column('proven', sa.String(length=8), nullable=True))
-    op.create_check_constraint(op.f('ck_repositories_proven_valid'), 'repositories', "proven IN ('READ','WRITE')")
+    op.add_column("repositories", sa.Column("proven", sa.String(length=8), nullable=True))
+    op.create_check_constraint(
+        op.f("ck_repositories_proven_valid"), "repositories", "proven IN ('READ','WRITE')"
+    )
 
 
 def downgrade() -> None:
-    op.drop_column('repositories', 'proven')
+    op.drop_column("repositories", "proven")

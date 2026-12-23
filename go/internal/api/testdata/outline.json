@@ -3,6 +3,7 @@
   "DELETE /assistant/questions/{question_id}/thread",
   "DELETE /auth/me",
   "DELETE /channels/{channel_id}",
+  "DELETE /clients/{client_id}",
   "DELETE /environments/{environment_id}",
   "DELETE /environments/{environment_id}/awake",
   "DELETE /environments/{environment_id}/domain",
@@ -35,6 +36,8 @@
   "GET /auth/me",
   "GET /auth/ways",
   "GET /aws-accounts/{account_id}/onboarding",
+  "GET /clients/{client_id}",
+  "GET /clients/{client_id}/report",
   "GET /deliveries/{delivery_id}",
   "GET /deployments/{deployment_id}",
   "GET /deployments/{deployment_id}/audit",
@@ -66,6 +69,7 @@
   "GET /projects/{project_id}/detached",
   "GET /projects/{project_id}/environment-sizes",
   "GET /projects/{project_id}/environments",
+  "GET /projects/{project_id}/handover",
   "GET /projects/{project_id}/previews",
   "GET /projects/{project_id}/repositories",
   "GET /readings/{reading_id}",
@@ -85,6 +89,7 @@
   "GET /teams/{team_id}/aws-accounts",
   "GET /teams/{team_id}/billing",
   "GET /teams/{team_id}/channels",
+  "GET /teams/{team_id}/clients",
   "GET /teams/{team_id}/closing",
   "GET /teams/{team_id}/exceptions",
   "GET /teams/{team_id}/gitlab",
@@ -95,7 +100,9 @@
   "GET /teams/{team_id}/servers",
   "GET /teams/{team_id}/support",
   "GET /teams/{team_id}/tokens",
+  "PATCH /aws-accounts/{account_id}",
   "PATCH /channels/{channel_id}",
+  "PATCH /clients/{client_id}",
   "PATCH /environments/{environment_id}",
   "PATCH /projects/{project_id}",
   "PATCH /servers/{server_id}",
@@ -160,6 +167,7 @@
   "POST /teams",
   "POST /teams/{team_id}/aws-accounts",
   "POST /teams/{team_id}/channels",
+  "POST /teams/{team_id}/clients",
   "POST /teams/{team_id}/close",
   "POST /teams/{team_id}/exceptions",
   "POST /teams/{team_id}/gitlab",
@@ -186,10 +194,12 @@
  "schemas": {
   "AWSAccountConnectRequest": {
    "aws_account_id": false,
+   "client_id": true,
    "default_region": false
   },
   "AWSAccountRead": {
    "aws_account_id": false,
+   "client_id": true,
    "connected_at": false,
    "default_region": false,
    "external_id": false,
@@ -204,6 +214,9 @@
    "team_id": false,
    "verification_message": true,
    "verified_identity_arn": true
+  },
+  "AWSAccountUpdate": {
+   "client_id": true
   },
   "About": {
    "client_id": true,
@@ -604,6 +617,40 @@
   "ChannelsRead": {
    "available": false,
    "channels": false
+  },
+  "ClientCreate": {
+   "name": false,
+   "report_language": false
+  },
+  "ClientName": {
+   "id": false,
+   "name": false
+  },
+  "ClientPlace": {
+   "id": false,
+   "kind": false,
+   "name": false
+  },
+  "ClientProject": {
+   "id": false,
+   "name": false
+  },
+  "ClientRead": {
+   "aws_usd": false,
+   "created_at": false,
+   "id": false,
+   "name": false,
+   "open_alerts": false,
+   "people": false,
+   "places": false,
+   "projects": false,
+   "report_language": false,
+   "running": false,
+   "team_id": false
+  },
+  "ClientUpdate": {
+   "name": true,
+   "report_language": true
   },
   "Closed": {
    "closed": false,
@@ -1031,6 +1078,40 @@
    "public_key": false,
    "signature": false
   },
+  "HandoverEnvironment": {
+   "architecture_id": true,
+   "commit_sha": true,
+   "domain": true,
+   "id": false,
+   "kept": false,
+   "monthly_usd": true,
+   "name": false,
+   "place": true,
+   "region": true,
+   "released_at": true,
+   "size": false,
+   "url": true,
+   "variables": false,
+   "version_number": true
+  },
+  "HandoverRead": {
+   "at": false,
+   "client": true,
+   "description": true,
+   "environments": false,
+   "project": false,
+   "repositories": false,
+   "team": false
+  },
+  "HandoverRepository": {
+   "name": false,
+   "owner": false,
+   "url": false
+  },
+  "HandoverVariable": {
+   "kind": false,
+   "name": false
+  },
   "Health": {
    "checked_at": true,
    "result": true,
@@ -1068,11 +1149,13 @@
    "server": false
   },
   "InvitationCreate": {
+   "client_id": true,
    "email": true,
    "github_login": true,
    "role": false
   },
   "InvitationCreated": {
+   "client_id": true,
    "created_at": false,
    "email": true,
    "expires_at": false,
@@ -1085,6 +1168,7 @@
    "key": false
   },
   "InvitationPreview": {
+   "client": true,
    "invited_by": true,
    "is_you": false,
    "person": false,
@@ -1092,6 +1176,7 @@
    "team_name": false
   },
   "InvitationRead": {
+   "client_id": true,
    "created_at": false,
    "email": true,
    "expires_at": false,
@@ -1398,6 +1483,7 @@
    "version": false
   },
   "ProjectCreate": {
+   "client_id": true,
    "description": true,
    "name": false
   },
@@ -1407,6 +1493,8 @@
    "size": false
   },
   "ProjectRead": {
+   "client_id": true,
+   "client_name": true,
    "created_at": false,
    "deployment_count": false,
    "description": true,
@@ -1421,6 +1509,7 @@
    "updated_at": false
   },
   "ProjectUpdate": {
+   "client_id": true,
    "description": true,
    "name": true
   },
@@ -1507,6 +1596,45 @@
   "Report": {
    "steps": false
   },
+  "ReportEnvironment": {
+   "answered_percent": true,
+   "aws_counted": false,
+   "aws_usd": true,
+   "failed": false,
+   "health": true,
+   "hidden": false,
+   "id": false,
+   "minutes_down": false,
+   "name": false,
+   "outages": false,
+   "place": true,
+   "releases": false,
+   "size": false,
+   "url": true,
+   "watched": false
+  },
+  "ReportProject": {
+   "description": true,
+   "environments": false,
+   "id": false,
+   "name": false
+  },
+  "ReportRead": {
+   "aws_usd": true,
+   "client": false,
+   "first": false,
+   "language": false,
+   "last": false,
+   "projects": false,
+   "team": false
+  },
+  "ReportRelease": {
+   "approved_by": true,
+   "at": false,
+   "commit_sha": false,
+   "kind": false,
+   "message": false
+  },
   "RepositoryConnect": {
    "url": false
   },
@@ -1574,6 +1702,7 @@
    "unit": false
   },
   "ServerCreate": {
+   "client_id": true,
    "name": false
   },
   "ServerEnvironment": {
@@ -1586,6 +1715,7 @@
   "ServerRead": {
    "address": true,
    "agent_version": true,
+   "client_id": true,
    "created_at": false,
    "environments": false,
    "facts": true,
@@ -1601,6 +1731,7 @@
   },
   "ServerUpdate": {
    "address": true,
+   "client_id": true,
    "inner_address": true,
    "name": true
   },
@@ -1732,6 +1863,7 @@
   },
   "TeamMemberRead": {
    "avatar_url": true,
+   "client_id": true,
    "email": true,
    "joined_at": false,
    "name": true,
@@ -1742,6 +1874,7 @@
   "TeamRead": {
    "apps": false,
    "assistant": false,
+   "client": true,
    "created_at": false,
    "id": false,
    "member_count": false,

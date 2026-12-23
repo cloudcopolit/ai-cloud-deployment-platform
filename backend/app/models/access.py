@@ -16,7 +16,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.models.team_member import ROLES_SQL
+from app.models.client import of_a_client
+from app.models.team_member import FOR_ONE_CLIENT, ROLES_SQL
 from app.models.type import UUIDPrimaryKeyMixin
 
 
@@ -64,6 +65,8 @@ class TeamInvitation(UUIDPrimaryKeyMixin, Base):
         CheckConstraint(
             "(email IS NULL) <> (github_login IS NULL)", name="ck_team_invitations_one_person"
         ),
+        CheckConstraint(FOR_ONE_CLIENT, name="one_client"),
+        of_a_client("team_invitations"),
     )
 
     team_id: Mapped[uuid.UUID] = mapped_column(
@@ -72,6 +75,8 @@ class TeamInvitation(UUIDPrimaryKeyMixin, Base):
     email: Mapped[str | None] = mapped_column(String(320))
     github_login: Mapped[str | None] = mapped_column(String(39))
     role: Mapped[str] = mapped_column(String(20))
+    # they will see only this client's projects
+    client_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     invited_by: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), index=True

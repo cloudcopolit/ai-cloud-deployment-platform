@@ -15,10 +15,10 @@ from tests.factories import headers_for, make_environment, make_user
 from tests.fakes import FakeGitHub
 
 TABLE = {
-    "VIEWER": {"view", "details"},
-    "BILLING": {"view", "billing"},
-    "APPROVER": {"view", "details", "approve"},
-    "DEVELOPER": {"view", "details", "develop", "deploy", "variables"},
+    "VIEWER": {"view", "team", "details"},
+    "BILLING": {"view", "team", "billing"},
+    "APPROVER": {"view", "team", "details", "approve"},
+    "DEVELOPER": {"view", "team", "details", "develop", "deploy", "variables"},
     "ADMIN": set(EVERYTHING) - {"own", "billing"},
     "OWNER": set(EVERYTHING),
 }

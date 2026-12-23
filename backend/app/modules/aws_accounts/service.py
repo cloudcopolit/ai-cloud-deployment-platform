@@ -30,9 +30,11 @@ from app.modules.aws_accounts.access import require_deploy
 from app.modules.aws_accounts.schemas import (
     AWSAccountConnectRequest,
     AWSAccountRead,
+    AWSAccountUpdate,
     EgressIpRead,
     OnboardingRead,
 )
+from app.modules.clients.lookup import client_of, give_place
 
 
 def _names(account: AWSAccount) -> OnboardingNames:
@@ -47,9 +49,11 @@ def connect_aws_account(
     request: Request | None = None,
 ) -> AWSAccountRead:
     require(db, user, team_id, "connections")
+    client = client_of(db, team_id, data.client_id) if data.client_id else None
     account = AWSAccount(
         id=uuid.uuid4(),
         team_id=team_id,
+        client_id=client.id if client else None,
         aws_account_id=data.aws_account_id,
         # unique per account, >= 32 chars (ADR-027); an identifier, not a secret
         external_id=f"cp-{secrets.token_hex(20)}",
@@ -78,8 +82,22 @@ def connect_aws_account(
     return AWSAccountRead.model_validate(account)
 
 
+def update_aws_account(
+    db: Session,
+    account_id: uuid.UUID,
+    user: User,
+    data: AWSAccountUpdate,
+    request: Request | None = None,
+) -> AWSAccountRead:
+    account = _account_for(db, account_id, user, "connections")
+    if data.client_id != account.client_id:
+        give_place(db, account, data.client_id, user, request)
+        db.commit()
+    return AWSAccountRead.model_validate(account)
+
+
 def list_team_aws_accounts(db: Session, team_id: uuid.UUID, user: User) -> list[AWSAccountRead]:
-    require(db, user, team_id)
+    require(db, user, team_id, "team")
     rows = db.scalars(
         select(AWSAccount)
         .where(AWSAccount.team_id == team_id)
@@ -89,7 +107,7 @@ def list_team_aws_accounts(db: Session, team_id: uuid.UUID, user: User) -> list[
 
 
 def _account_for(
-    db: Session, account_id: uuid.UUID, user: User, permission: Permission = "view"
+    db: Session, account_id: uuid.UUID, user: User, permission: Permission = "team"
 ) -> AWSAccount:
     account = db.get(AWSAccount, account_id)
     if account is None:

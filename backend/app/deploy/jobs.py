@@ -11,11 +11,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, join
 
 from app.alerts.rest import came_to_rest
 from app.core import audit, metrics
 from app.core.config import settings
+from app.core.turns import in_turn
 from app.models import Approval, Deployment, DeploymentStep, Environment, Project
 
 # status that waits -> (action, status while it runs)
@@ -76,16 +77,21 @@ def now() -> datetime:
 def claim(
     db: Session, owner: str, jobs: Mapping[str, tuple[str, str]]
 ) -> tuple[uuid.UUID, str] | None:
-    """Atomically take the oldest waiting job of these kinds. Returns (id, action)."""
-    job = db.scalar(
-        select(Deployment)
-        .join(Environment, Environment.id == Deployment.environment_id)
-        .where(Deployment.status.in_(list(jobs)))
+    """Atomically take the waiting job of these kinds whose turn it is. Returns (id, action)."""
+    of_team = join(Deployment, Environment).join(Project, Project.id == Deployment.project_id)
+    waiting = in_turn(
+        db,
+        select(Deployment).select_from(of_team).where(Deployment.status.in_(list(jobs))),
+        work=of_team,
+        team=Project.team_id,
+        started=Deployment.started_at,
+        running=Deployment.status.in_(RUNNING),
+        at_once=settings.team_deployments_at_once,
         # copies for pull requests wait until nothing else does
-        .order_by(Environment.preview_of_id.is_not(None), Deployment.created_at, Deployment.id)
-        .limit(1)
-        .with_for_update(skip_locked=True, of=Deployment)
+        first=(Environment.preview_of_id.is_not(None),),
+        then=(Deployment.created_at, Deployment.id),
     )
+    job = db.scalar(waiting.with_for_update(skip_locked=True, of=Deployment))
     if job is None:
         db.rollback()
         return None

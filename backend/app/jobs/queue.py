@@ -8,10 +8,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, join
 
 from app.core.config import settings
-from app.models import AgentRun, AgentTask, RepositoryAnalysis
+from app.core.turns import in_turn
+from app.models import AgentRun, AgentTask, Project, Repository, RepositoryAnalysis
 
 TERMINAL = frozenset({"SUCCESS", "BLOCKED", "FAILED", "TIMED_OUT", "CANCELLED"})
 
@@ -21,17 +22,24 @@ def _now() -> datetime:
 
 
 def claim_next(db: Session, worker_id: str) -> uuid.UUID | None:
-    """Atomically take the oldest QUEUED job. Two workers never get the same job: the row
-    lock plus SKIP LOCKED makes the second worker skip it."""
-    job = db.scalar(
+    """Atomically take the QUEUED job whose turn it is. Two workers never get the same job: the
+    row lock plus SKIP LOCKED makes the second worker skip it."""
+    of_team = join(RepositoryAnalysis, Repository).join(Project)
+    waiting = in_turn(
+        db,
         select(RepositoryAnalysis)
+        .select_from(of_team)
         .where(
             RepositoryAnalysis.status == "QUEUED", RepositoryAnalysis.cancel_requested.is_(False)
-        )
-        .order_by(RepositoryAnalysis.created_at, RepositoryAnalysis.id)
-        .limit(1)
-        .with_for_update(skip_locked=True)
+        ),
+        work=of_team,
+        team=Project.team_id,
+        started=RepositoryAnalysis.started_at,
+        running=RepositoryAnalysis.status == "RUNNING",
+        at_once=settings.team_analyses_at_once,
+        then=(RepositoryAnalysis.created_at, RepositoryAnalysis.id),
     )
+    job = db.scalar(waiting.with_for_update(skip_locked=True, of=RepositoryAnalysis))
     if job is None:
         db.rollback()
         return None

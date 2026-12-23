@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.models.client import of_a_client
 from app.models.type import TimestampMixin, UUIDPrimaryKeyMixin
 
 
@@ -26,6 +27,7 @@ class Server(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __tablename__ = "servers"
     __table_args__ = (
+        of_a_client("servers"),
         CheckConstraint("status IN ('PENDING','ACTIVE','REVOKED')", name="ck_servers_status"),
         CheckConstraint(
             "status <> 'ACTIVE' OR (public_key IS NOT NULL AND sealing_key IS NOT NULL)",
@@ -36,6 +38,8 @@ class Server(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     team_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("teams.id", ondelete="RESTRICT"), index=True
     )
+    # only this client's projects may run here
+    client_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     name: Mapped[str] = mapped_column(String(60))
     status: Mapped[str] = mapped_column(String(16), default="PENDING", server_default="PENDING")
     # the one-time key of the install command, as a hash

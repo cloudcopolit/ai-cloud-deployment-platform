@@ -15,12 +15,14 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.models.client import of_a_client
 from app.models.type import UUIDPrimaryKeyMixin
 
 
 class AWSAccount(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "aws_accounts"
     __table_args__ = (
+        of_a_client("aws_accounts"),
         CheckConstraint(
             "status IN ('PENDING_VERIFICATION','ACTIVE','VERIFICATION_FAILED','DISCONNECTED')",
             name="ck_aws_accounts_status",
@@ -30,6 +32,8 @@ class AWSAccount(UUIDPrimaryKeyMixin, Base):
     team_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("teams.id", ondelete="RESTRICT"), index=True
     )
+    # only this client's projects may run here
+    client_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     aws_account_id: Mapped[str] = mapped_column(String(12))
     role_arn: Mapped[str | None] = mapped_column(Text)
     readonly_role_arn: Mapped[str | None] = mapped_column(Text)

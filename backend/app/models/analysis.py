@@ -29,6 +29,7 @@ class RepositoryAnalysis(UUIDPrimaryKeyMixin, Base):
         ),
         # worker polling (04 §9)
         Index("ix_repository_analyses_status_created_at", "status", "created_at"),
+        Index("ix_repository_analyses_started_at", "started_at"),  # whose turn it is
         # one job per Idempotency-Key and requester
         Index(
             "uq_repository_analyses_requested_by_idempotency_key",

@@ -27,7 +27,7 @@ BY_TEAM = frozenset(
         *("credits", "invoices", "limit_overrides", "notification_channels", "payments"),
         *("projects", "role_overrides", "servers", "subscriptions", "support_consents"),
         *("support_visits", "team_invitations", "team_members", "usage_days"),
-        *("ai_calls", "code_connections"),
+        *("ai_calls", "clients", "code_connections"),
     }
 )
 THROUGH = {

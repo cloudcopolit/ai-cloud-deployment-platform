@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -73,7 +73,7 @@ def latest_approval(db: Session, deployment_id: uuid.UUID) -> Approval | None:
     )
 
 
-def _kind(deployment: Deployment) -> str:
+def kind_of(deployment: Deployment) -> Literal["release", "promotion", "rollback"]:
     if deployment.rollback_target_id is not None:
         return "rollback"
     return "promotion" if deployment.promoted_from_id is not None else "release"
@@ -116,7 +116,7 @@ def summary(
         ),
         status=deployment.status,
         terminal=deployment.status not in MOVING,
-        kind=_kind(deployment),
+        kind=kind_of(deployment),
         commit_sha=sha,
         created_at=deployment.created_at,
         completed_at=deployment.completed_at,

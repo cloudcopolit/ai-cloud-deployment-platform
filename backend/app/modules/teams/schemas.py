@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.permissions import TeamRole
+from app.models.team_member import CLIENT_ROLES
 from app.modules.billing.schemas import InvoiceSummary
 
 GITHUB_LOGIN = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$"
@@ -19,9 +20,17 @@ class TeamMemberRead(BaseModel):
     email: str | None = None
     avatar_url: str | None = None
     role: str
+    client_id: UUID | None = None  # they see only this client's projects
     joined_at: datetime
     # at their last sign-in; None: not known, or not for you to know
     second_factor: bool | None = None
+
+
+class ClientName(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
 
 
 class TeamRead(BaseModel):
@@ -30,6 +39,8 @@ class TeamRead(BaseModel):
     id: UUID
     name: str
     role: str
+    # the reader was invited to one client, and sees only its projects
+    client: ClientName | None = None
     # what the reader may do in all of it; a project or an environment can differ
     permissions: list[str] = []
     created_at: datetime
@@ -101,6 +112,7 @@ class InvitationCreate(BaseModel):
     email: str | None = Field(None, max_length=320, pattern=EMAIL)
     github_login: str | None = Field(None, pattern=GITHUB_LOGIN)
     role: TeamRole = "DEVELOPER"
+    client_id: UUID | None = None  # only this client's projects, and nothing of the team
 
     @field_validator("email", "github_login", mode="before")
     @classmethod
@@ -111,6 +123,8 @@ class InvitationCreate(BaseModel):
     def _one_person(self) -> Self:
         if (self.email is None) == (self.github_login is None):
             raise ValueError("give an email address or a GitHub login")
+        if self.client_id is not None and self.role not in CLIENT_ROLES:
+            raise ValueError("somebody of one client can be a developer, approver or viewer")
         return self
 
 
@@ -121,6 +135,7 @@ class InvitationRead(BaseModel):
     email: str | None = None
     github_login: str | None = None
     role: str
+    client_id: UUID | None = None
     created_at: datetime
     expires_at: datetime
 
@@ -139,6 +154,7 @@ class InvitationPreview(BaseModel):
     team_name: str
     invited_by: str | None = None
     role: str
+    client: str | None = None  # only the projects of this client
     person: str
     is_you: bool
 

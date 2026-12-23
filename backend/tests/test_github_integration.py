@@ -109,8 +109,12 @@ def test_fetch_profile_uses_public_email(mock_github) -> None:
 
 @pytest.mark.parametrize(
     ("said", "known"),
-    [({"two_factor_authentication": True}, True), ({"two_factor_authentication": False}, False)]
-    + [({}, None), ({"two_factor_authentication": "yes"}, None)],
+    [
+        ({"two_factor_authentication": True}, True),
+        ({"two_factor_authentication": False}, False),
+        ({}, None),
+        ({"two_factor_authentication": "yes"}, None),
+    ],
 )
 def test_whether_a_second_factor_is_on_is_what_github_says(
     mock_github: Any, said: dict[str, Any], known: bool | None

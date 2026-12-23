@@ -16,11 +16,28 @@ depends_on: str | Sequence[str] | None = None
 
 ROLE = "cloudpilot_person"
 # Written out here on purpose: a migration does not change when app/db/tenancy.py does.
-BY_TEAM = (
-    "ai_calls api_tokens audit_logs aws_accounts billing_accounts connected_apps credits invoices "
-    "limit_overrides notification_channels payments projects role_overrides servers subscriptions "
-    "support_consents support_visits team_invitations team_members usage_days"
-).split()
+BY_TEAM = [
+    "ai_calls",
+    "api_tokens",
+    "audit_logs",
+    "aws_accounts",
+    "billing_accounts",
+    "connected_apps",
+    "credits",
+    "invoices",
+    "limit_overrides",
+    "notification_channels",
+    "payments",
+    "projects",
+    "role_overrides",
+    "servers",
+    "subscriptions",
+    "support_consents",
+    "support_visits",
+    "team_invitations",
+    "team_members",
+    "usage_days",
+]
 THROUGH = {
     "agent_runs": ("project_id", "projects"),
     "agent_tasks": ("agent_run_id", "agent_runs"),
@@ -49,10 +66,15 @@ THROUGH = {
     "services": ("analysis_id", "repository_analyses"),
     "site_checks": ("environment_id", "environments"),
 }
-CLOSED = (
-    "audit_seals payment_events signing_handovers staff_audit_logs staff_changes staff_sessions "
-    "staff_users"
-).split()
+CLOSED = [
+    "audit_seals",
+    "payment_events",
+    "signing_handovers",
+    "staff_audit_logs",
+    "staff_changes",
+    "staff_sessions",
+    "staff_users",
+]
 
 # once for each query and not for each row, because it is written as a query of its own
 MINE = "= ANY ((SELECT cloudpilot_teams())::uuid[])"
@@ -60,7 +82,7 @@ ME = "(SELECT nullif(current_setting('cloudpilot.person', true), '')::uuid)"
 RULES = {
     **{table: f"{table}.team_id {MINE}" for table in BY_TEAM},
     **{
-        table: f"EXISTS (SELECT 1 FROM {parent} WHERE {parent}.id = {table}.{column})"
+        table: f"EXISTS (SELECT 1 FROM {parent} WHERE {parent}.id = {table}.{column})"  # noqa: S608
         for table, (column, parent) in THROUGH.items()
     },
     "teams": f"teams.id {MINE}",

@@ -7,35 +7,39 @@ from sqlalchemy.orm import Session
 from app.core import audit
 from app.core.permissions import Access, access_to, require
 from app.db.tenancy import beyond_own_teams
-from app.models import Project, Team, TeamMember, User
+from app.models import Client, Project, Team, TeamMember, User
 from app.modules.billing.catalog import begin_free
 from app.modules.teams.limits import plan_of
-from app.modules.teams.schemas import TeamCreate, TeamRead, TeamUpdate
+from app.modules.teams.schemas import ClientName, TeamCreate, TeamRead, TeamUpdate
 
 
-def _read(db: Session, team: Team, access: Access) -> TeamRead:
-    members = db.scalar(
-        select(func.count()).select_from(TeamMember).where(TeamMember.team_id == team.id)
-    )
-    projects = db.scalar(
+def _read(db: Session, team: Team, user: User, access: Access) -> TeamRead:
+    member = db.get_one(TeamMember, (team.id, user.id))
+    client = db.get_one(Client, member.client_id) if member.client_id else None
+    members = select(func.count()).select_from(TeamMember).where(TeamMember.team_id == team.id)
+    projects = (
         select(func.count())
         .select_from(Project)
         .where(Project.team_id == team.id, Project.status == "ACTIVE")
     )
+    if client is not None:
+        members = members.where(TeamMember.client_id == client.id)
+        projects = projects.where(Project.client_id == client.id)
     plan = plan_of(db, team.id)
     return TeamRead(
         id=team.id,
         name=team.name,
         role=access.role,
+        client=ClientName.model_validate(client) if client else None,
         permissions=sorted(access.permissions),
         created_at=team.created_at,
-        member_count=members or 0,
-        project_count=projects or 0,
+        member_count=db.scalar(members) or 0,
+        project_count=db.scalar(projects) or 0,
         plan_code=plan.code if plan else "FREE",
         assistant=team.assistant,
         apps=team.apps,
         paused_reason=access.paused,
-        unpaid=team.unpaid_since is not None and team.paused_at is None,
+        unpaid=client is None and team.unpaid_since is not None and team.paused_at is None,
     )
 
 
@@ -48,12 +52,12 @@ def list_user_teams(db: Session, user: User) -> list[TeamRead]:
     )
     if user.token is not None:
         query = query.where(Team.id == user.token.team_id)
-    return [_read(db, team, access_to(db, user, team.id)) for team in db.scalars(query)]
+    return [_read(db, team, user, access_to(db, user, team.id)) for team in db.scalars(query)]
 
 
 def get_team_details(db: Session, team_id: UUID, user: User) -> TeamRead:
     access = require(db, user, team_id)
-    return _read(db, db.get_one(Team, team_id), access)
+    return _read(db, db.get_one(Team, team_id), user, access)
 
 
 def create_team(db: Session, user: User, data: TeamCreate) -> TeamRead:
@@ -66,7 +70,7 @@ def create_team(db: Session, user: User, data: TeamCreate) -> TeamRead:
     begin_free(db, team.id)
     db.commit()
     db.refresh(team)
-    return _read(db, team, access_to(db, user, team.id))
+    return _read(db, team, user, access_to(db, user, team.id))
 
 
 def update_team(
@@ -92,4 +96,4 @@ def update_team(
         )
     db.commit()
     db.refresh(team)
-    return _read(db, team, access)
+    return _read(db, team, user, access)

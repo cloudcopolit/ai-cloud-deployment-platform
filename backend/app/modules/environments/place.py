@@ -16,6 +16,7 @@ from app.models import (
     Project,
     Server,
 )
+from app.modules.clients.lookup import fits
 from app.modules.environments.lookup import applied_deployment, domain_of, in_progress
 from app.servers import fleet
 from app.servers.facts import Facts
@@ -23,9 +24,10 @@ from app.servers.plan import FIRST_PORT
 
 
 def _account(db: Session, account_id: uuid.UUID, project: Project) -> AWSAccount:
-    account = db.get(AWSAccount, account_id)
+    account = db.get(AWSAccount, account_id, with_for_update={"read": True})
     if account is None or account.team_id != project.team_id:
         raise NotFound("AWS account not found.")
+    fits(project, account)
     return account
 
 
@@ -33,6 +35,7 @@ def _server(db: Session, server_id: uuid.UUID, project: Project) -> Server:
     server = db.get(Server, server_id, with_for_update=True)  # one port is given out at a time
     if server is None or server.team_id != project.team_id or server.status == "REVOKED":
         raise NotFound("Server not found.")
+    fits(project, server)
     return server
 
 

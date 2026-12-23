@@ -11,6 +11,7 @@ class ServerCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=60)
+    client_id: UUID | None = None  # only this client's projects may run there
 
     @field_validator("name")
     @classmethod
@@ -28,6 +29,7 @@ class ServerUpdate(BaseModel):
     address: IPvAnyAddress | None = None
     # where the other servers of the team reach it, for example in a private network
     inner_address: IPvAnyAddress | None = None
+    client_id: UUID | None = None
 
 
 class ServerEnvironment(BaseModel):
@@ -41,6 +43,7 @@ class ServerEnvironment(BaseModel):
 class ServerRead(BaseModel):
     id: UUID
     name: str
+    client_id: UUID | None
     status: Literal["PENDING", "ACTIVE", "REVOKED"]
     online: bool
     last_seen_at: datetime | None

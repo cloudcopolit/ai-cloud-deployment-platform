@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Request, status
 
 from app.core.dependencies import DbSession
 from app.modules.auth.dependencies import CurrentUser
@@ -26,9 +26,9 @@ def get_project_by_id(project_id: UUID, db: DbSession, user: CurrentUser) -> Pro
 
 @router.patch("/projects/{project_id}", response_model=ProjectRead)
 def update_project_by_id(
-    project_id: UUID, data: ProjectUpdate, db: DbSession, user: CurrentUser
+    project_id: UUID, data: ProjectUpdate, db: DbSession, user: CurrentUser, request: Request
 ) -> ProjectRead:
-    return service.update_project(db, project_id, user, data)
+    return service.update_project(db, project_id, user, data, request)
 
 
 @router.post("/projects/{project_id}/archive", response_model=ProjectRead)

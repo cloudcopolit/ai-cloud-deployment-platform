@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     worker_stale_after_s: int = Field(60, ge=5)  # no heartbeat for this long = worker lost
     job_max_attempts: int = Field(2, ge=1)  # a lost job is re-queued until this many attempts
     max_active_jobs_per_team: int = Field(5, ge=1)
+    # Whose turn it is (ADR-087): of one team, so many are worked on at once
+    team_analyses_at_once: int = Field(3, ge=1)
+    team_deployments_at_once: int = Field(3, ge=1)
+    team_questions_at_once: int = Field(3, ge=1)
 
     # Architecture (ADR-023): priced, deployable patterns.
     architect_automated_archetypes: bool = True

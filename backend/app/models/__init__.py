@@ -31,6 +31,7 @@ from app.models.billing import (  # noqa: F401
     UsageDay,
 )
 from app.models.branch import Branch  # noqa: F401
+from app.models.client import Client  # noqa: F401
 from app.models.commit import Commit  # noqa: F401
 from app.models.delivery import Delivery  # noqa: F401
 from app.models.deployment import Deployment, DeploymentStep, InfrastructureResource  # noqa: F401

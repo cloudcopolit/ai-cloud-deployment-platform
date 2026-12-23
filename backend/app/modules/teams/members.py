@@ -11,6 +11,7 @@ from app.core import audit
 from app.core.errors import BadRequest, Conflict, Forbidden, NotFound
 from app.core.permissions import require
 from app.models import Environment, Project, RoleOverride, TeamMember, User
+from app.models.team_member import CLIENT_ROLES
 from app.modules.code import service as code
 from app.modules.teams.schemas import (
     ExceptionCreate,
@@ -19,6 +20,11 @@ from app.modules.teams.schemas import (
     TeamMemberRead,
 )
 from app.modules.tokens import service as tokens
+
+ONE_CLIENT = (
+    "Somebody of one client can be a developer, approver or viewer. The other roles are about the "
+    "whole team."
+)
 
 
 def _member(db: Session, team_id: UUID, user_id: UUID) -> TeamMember:
@@ -48,23 +54,29 @@ def _read(member: TeamMember, user: User) -> TeamMemberRead:
         email=user.email,
         avatar_url=user.avatar_url,
         role=member.role,
+        client_id=member.client_id,
         joined_at=member.joined_at,
     )
 
 
 def list_team_members(db: Session, team_id: UUID, user: User) -> list[TeamMemberRead]:
-    manages = "members" in require(db, user, team_id).permissions
-    rows = db.execute(
+    """Of a team that works for several clients, each client sees its own people only."""
+    access = require(db, user, team_id)
+    manages = "members" in access.permissions
+    own = db.get_one(TeamMember, (team_id, user.id)).client_id
+    query = (
         select(TeamMember, User)
         .join(User, User.id == TeamMember.user_id)
         .where(TeamMember.team_id == team_id)
         .order_by(TeamMember.joined_at, User.id)
     )
+    if own is not None:
+        query = query.where(TeamMember.client_id == own)
     return [
         _read(member, person).model_copy(
             update={"second_factor": person.second_factor if manages else None}
         )
-        for member, person in rows
+        for member, person in db.execute(query)
     ]
 
 
@@ -80,6 +92,8 @@ def change_role(
     member = _member(db, team_id, user_id)
     if "OWNER" in {member.role, data.role} and "own" not in access.permissions:
         raise Forbidden("Only an owner can make or change an owner.")
+    if member.client_id is not None and data.role not in CLIENT_ROLES:
+        raise BadRequest(ONE_CLIENT)
     before = member.role
     if before != data.role:
         _keep_an_owner(db, team_id, member)
@@ -174,6 +188,8 @@ def add_exception(
     project = db.get(Project, data.project_id)
     if project is None or project.team_id != team_id:
         raise NotFound("Project not found.")
+    if member.client_id is not None and member.client_id != project.client_id:
+        raise BadRequest("This person belongs to one client, and the project does not.")
     environment = db.get(Environment, data.environment_id) if data.environment_id else None
     if data.environment_id and (environment is None or environment.project_id != project.id):
         raise NotFound("Environment not found.")

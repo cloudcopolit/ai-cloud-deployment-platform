@@ -583,7 +583,7 @@ def test_the_script_installs_only_what_cloudpilot_signed(
     if change == "openssl":
         script = script.replace("command -v openssl", "command -v no-such-openssl")
     done = subprocess.run(
-        ["sh", "-s", "--", "cps_key"],
+        ["/bin/sh", "-s", "--", "cps_key"],
         input=script,
         env={"PATH": f"{tools}:{os.environ['PATH']}"},
         capture_output=True,
@@ -596,7 +596,9 @@ def test_the_script_installs_only_what_cloudpilot_signed(
     if installs:
         assert joined.read_text() == "join --api https://api.example.com cps_key\n"
     else:
-        assert ("Install openssl" if change == "openssl" else "nothing was installed") in done.stderr
+        assert (
+            "Install openssl" if change == "openssl" else "nothing was installed"
+        ) in done.stderr
 
 
 def test_without_keys_there_are_no_servers(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -658,7 +660,7 @@ def test_a_key_in_aws_signs_without_leaving_it(monkeypatch: pytest.MonkeyPatch) 
     asked: list[dict[str, Any]] = []
 
     class Kms:
-        def get_public_key(self, KeyId: str) -> dict[str, bytes]:  # noqa: N803 - AWS's name
+        def get_public_key(self, KeyId: str) -> dict[str, bytes]:
             assert KeyId == arn
             return {"PublicKey": base64.b64decode(public)}
 

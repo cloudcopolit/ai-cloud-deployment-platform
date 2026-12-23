@@ -17,6 +17,7 @@ from app.core.permissions import Permission, require
 from app.core.switches import require_on
 from app.models import Environment, EnvironmentServer, Project, Server, ServerWork, User
 from app.modules.agent.install import can_install, newer_than
+from app.modules.clients.lookup import client_of, give_place
 from app.modules.servers.schemas import (
     InstallCommand,
     ServerCreate,
@@ -68,6 +69,7 @@ def _read(db: Session, server: Server) -> ServerRead:
     return ServerRead(
         id=server.id,
         name=server.name,
+        client_id=server.client_id,
         status=server.status,
         online=server.status == "ACTIVE"
         and seen is not None
@@ -128,7 +130,7 @@ def _command(db: Session, server: Server) -> InstallCommand:
 
 
 def list_servers(db: Session, team_id: uuid.UUID, user: User) -> list[ServerRead]:
-    require(db, user, team_id)
+    require(db, user, team_id, "team")
     rows = db.scalars(
         select(Server)
         .where(Server.team_id == team_id, Server.status != "REVOKED")
@@ -138,7 +140,7 @@ def list_servers(db: Session, team_id: uuid.UUID, user: User) -> list[ServerRead
 
 
 def get_server(db: Session, server_id: uuid.UUID, user: User) -> ServerRead:
-    return _read(db, _server_for(db, server_id, user, "view"))
+    return _read(db, _server_for(db, server_id, user, "team"))
 
 
 def add_server(
@@ -152,7 +154,14 @@ def add_server(
         )
     if len(list_servers(db, team_id, user)) >= MOST_PER_TEAM:
         raise Conflict(f"A team can have up to {MOST_PER_TEAM} servers.")
-    server = Server(id=uuid.uuid4(), team_id=team_id, name=data.name, created_by=user.id)
+    client = client_of(db, team_id, data.client_id) if data.client_id else None
+    server = Server(
+        id=uuid.uuid4(),
+        team_id=team_id,
+        client_id=client.id if client else None,
+        name=data.name,
+        created_by=user.id,
+    )
     db.add(server)
     db.flush()
     _record(db, server, user, request, "SERVER_ADDED")
@@ -180,7 +189,10 @@ def update_server(
         server.address = str(data.address) if data.address else None
     if "inner_address" in data.model_fields_set:
         server.inner_address = str(data.inner_address) if data.inner_address else None
-    _record(db, server, user, request, "SERVER_CHANGED", fields=sorted(data.model_fields_set))
+    if "client_id" in data.model_fields_set and data.client_id != server.client_id:
+        give_place(db, server, data.client_id, user, request)
+    if fields := sorted(data.model_fields_set - {"client_id"}):
+        _record(db, server, user, request, "SERVER_CHANGED", fields=fields)
     db.commit()
     return _read(db, server)
 

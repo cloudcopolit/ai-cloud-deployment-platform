@@ -2,7 +2,7 @@
 
 # Database schema
 
-66 tables.
+67 tables.
 
 ## agent_runs
 
@@ -266,7 +266,8 @@ A day on which the ends of all logs were written to a place where nobody can cha
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
-| team_id | UUID | no | teams.id |
+| team_id | UUID | no | clients.team_id, teams.id |
+| client_id | UUID | yes | clients.id |
 | aws_account_id | VARCHAR(12) | no |  |
 | role_arn | TEXT | yes |  |
 | readonly_role_arn | TEXT | yes |  |
@@ -323,6 +324,23 @@ Who the invoices of a team are for, and the limits the team set itself.
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
 
 - `uq_branches_one_deployment_branch`: unique on repository_id
+
+## clients
+
+Somebody a team works for (ADR-088). Projects, AWS accounts, servers and people can belong to one, and then they do not mix with those of another.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| team_id | UUID | no | teams.id |
+| name | VARCHAR(120) | no |  |
+| report_language | VARCHAR(2) | no |  |
+| created_by | UUID | no | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| archived_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `ck_clients_report_language`: report_language IN ('en','ar')
+- `uq_clients_team_id_name`: unique on team_id
 
 ## code_connections
 
@@ -845,7 +863,8 @@ When one of our processes was last there. For the status page; alarms look at me
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
-| team_id | UUID | no | teams.id |
+| team_id | UUID | no | clients.team_id, teams.id |
+| client_id | UUID | yes | clients.id |
 | name | VARCHAR(255) | no |  |
 | description | TEXT | yes |  |
 | status | VARCHAR(20) | no |  |
@@ -1013,7 +1032,8 @@ A machine of the customer with CloudPilot's agent on it. It proves who it is wit
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
-| team_id | UUID | no | teams.id |
+| team_id | UUID | no | clients.team_id, teams.id |
+| client_id | UUID | yes | clients.id |
 | name | VARCHAR(60) | no |  |
 | status | VARCHAR(16) | no |  |
 | join_token_hash | VARCHAR(64) | yes |  |
@@ -1224,10 +1244,11 @@ A link that lets one named person join a team. The link itself is never stored.
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
-| team_id | UUID | no | teams.id |
+| team_id | UUID | no | clients.team_id, teams.id |
 | email | VARCHAR(320) | yes |  |
 | github_login | VARCHAR(39) | yes |  |
 | role | VARCHAR(20) | no |  |
+| client_id | UUID | yes | clients.id |
 | token_hash | VARCHAR(64) | no |  |
 | invited_by | UUID | no | users.id |
 | created_at | TIMESTAMP WITH TIME ZONE | no |  |
@@ -1239,6 +1260,7 @@ A link that lets one named person join a team. The link itself is never stored.
 
 - `ck_team_invitations_ck_team_invitations_one_person`: (email IS NULL) <> (github_login IS NULL)
 - `ck_team_invitations_ck_team_invitations_role`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER')
+- `ck_team_invitations_one_client`: client_id IS NULL OR role IN ('DEVELOPER','APPROVER','VIEWER')
 
 ## team_members
 
@@ -1246,11 +1268,13 @@ Junction table between users and teams (N:M).
 
 | Column | Type | Null | References |
 |---|---|:-:|---|
-| **team_id** | UUID | no | teams.id |
+| **team_id** | UUID | no | clients.team_id, teams.id |
 | **user_id** | UUID | no | users.id |
 | role | VARCHAR(20) | no |  |
+| client_id | UUID | yes | clients.id |
 | joined_at | TIMESTAMP WITH TIME ZONE | no |  |
 
+- `ck_team_members_one_client`: client_id IS NULL OR role IN ('DEVELOPER','APPROVER','VIEWER')
 - `ck_team_members_role_valid`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER')
 
 ## teams

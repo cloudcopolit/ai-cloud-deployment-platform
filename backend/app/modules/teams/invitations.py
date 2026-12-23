@@ -14,7 +14,8 @@ from app.core.one_time_secrets import INVITATION, digest_of, new_secret
 from app.core.permissions import require
 from app.core.ratelimit import limit_team
 from app.db.tenancy import beyond_own_teams
-from app.models import Team, TeamInvitation, TeamMember, User
+from app.models import Client, Team, TeamInvitation, TeamMember, User
+from app.modules.clients.lookup import client_of
 from app.modules.teams.schemas import (
     InvitationCreate,
     InvitationCreated,
@@ -52,6 +53,7 @@ def invite(
     access = require(db, user, team_id, "members")
     if data.role == "OWNER" and "own" not in access.permissions:
         raise Forbidden("Only an owner can invite an owner.")
+    client = client_of(db, team_id, data.client_id) if data.client_id else None
     limit_team(db, team_id, "invitations")
     waiting = db.scalars(_open(team_id)).all()
     if any((w.email, w.github_login) == (data.email, data.github_login) for w in waiting):
@@ -68,6 +70,7 @@ def invite(
         email=data.email,
         github_login=data.github_login,
         role=data.role,
+        client_id=client.id if client else None,
         token_hash=stored,
         invited_by=user.id,
         expires_at=datetime.now(UTC) + VALID_FOR,
@@ -82,7 +85,11 @@ def invite(
         target_id=row.id,
         actor_user_id=user.id,
         request=audit.request_info(request),
-        details={"person": _person(row), "role": data.role},
+        details={
+            "person": _person(row),
+            "role": data.role,
+            **({"client": client.name} if client else {}),
+        },
     )
     db.commit()
     db.refresh(row)
@@ -136,14 +143,16 @@ def _is_for(row: TeamInvitation, user: User) -> bool:
 
 
 def preview(db: Session, key: str, user: User) -> InvitationPreview:
-    row = _find(db, key)
-    return InvitationPreview(
-        team_name=db.get_one(Team, row.team_id).name,
-        invited_by=db.get_one(User, row.invited_by).name,
-        role=row.role,
-        person=row.email or f"@{row.github_login}",
-        is_you=_is_for(row, user),
-    )
+    with beyond_own_teams(db, "whoever was invited is not in the team yet"):
+        row = _find(db, key)
+        return InvitationPreview(
+            team_name=db.get_one(Team, row.team_id).name,
+            invited_by=db.get_one(User, row.invited_by).name,
+            role=row.role,
+            client=db.get_one(Client, row.client_id).name if row.client_id else None,
+            person=row.email or f"@{row.github_login}",
+            is_you=_is_for(row, user),
+        )
 
 
 def accept(db: Session, key: str, user: User, request: Request | None = None) -> JoinedTeam:
@@ -156,7 +165,11 @@ def accept(db: Session, key: str, user: User, request: Request | None = None) ->
                 "of your own."
             )
         if db.get(TeamMember, (row.team_id, user.id)) is None:
-            db.add(TeamMember(team_id=row.team_id, user_id=user.id, role=row.role))
+            db.add(
+                TeamMember(
+                    team_id=row.team_id, user_id=user.id, role=row.role, client_id=row.client_id
+                )
+            )
             audit.record(
                 db,
                 team_id=row.team_id,

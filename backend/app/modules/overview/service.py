@@ -14,7 +14,7 @@ from sqlalchemy.sql import Select
 
 from app.alerts.site import SILENT_AFTER
 from app.core.actors import Actors
-from app.core.permissions import access_to
+from app.core.permissions import access_to, theirs
 from app.deploy.live import live_deployments
 from app.models import (
     Alert,
@@ -53,7 +53,7 @@ def read(db: Session, user: User, project_id: uuid.UUID | None = None) -> Overvi
     places = _places(db, user, project_id)
     ids = [environment.id for environment, _ in places]
     by_id = {environment.id: (environment, project) for environment, project in places}
-    live = _running(db, ids)
+    live = running_in(db, ids)
     latest = {
         d.environment_id: d
         for d in db.scalars(
@@ -120,6 +120,7 @@ def _places(db: Session, user: User, project_id: uuid.UUID | None) -> Sequence[_
         .join(TeamMember, TeamMember.team_id == Project.team_id)
         .where(
             TeamMember.user_id == user.id,
+            theirs(),
             Project.status == "ACTIVE",
             Environment.archived_at.is_(None),
             Environment.preview_of_id.is_(None),
@@ -134,7 +135,7 @@ def _places(db: Session, user: User, project_id: uuid.UUID | None) -> Sequence[_
     return [(environment, project) for environment, project in db.execute(query)]
 
 
-def _running(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, Deployment]:
+def running_in(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, Deployment]:
     live = live_deployments()
     rows = db.scalars(
         select(Deployment)
@@ -161,7 +162,7 @@ def _label(environment: Environment) -> DeploymentEnvironment:
     )
 
 
-def _health(
+def health_of(
     environment: Environment, live: Deployment | None, alerts: list[Alert], check: SiteCheck | None
 ) -> Health:
     if live is None:
@@ -203,7 +204,7 @@ def _environment(
         project_name=project.name,
         on="server" if environment.server_id else on_aws,
         url=(live.outputs or {}).get("url") if live else None,
-        health=_health(environment, live, alerts, check),
+        health=health_of(environment, live, alerts, check),
         release=release,
         monthly_usd=(live.cost_estimate or {}).get("monthly_total") if live else None,
         open_alerts=len(alerts),

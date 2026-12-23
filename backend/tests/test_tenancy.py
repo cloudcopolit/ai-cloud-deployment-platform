@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from sqlalchemy import Table, delete, event, func, select, text, update
+from sqlalchemy import Table, delete, event, func, insert, select, text, update
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
@@ -122,9 +122,9 @@ def test_nothing_of_another_team_is_changed_or_written(world: World, stranger: U
     changed = db.execute(update(Project).where(Project.id == project_id).values(name="taken"))
     assert changed.rowcount == 0  # type: ignore[attr-defined]
     assert db.execute(delete(TeamMember)).rowcount == 1  # type: ignore[attr-defined]
+    joining = insert(TeamMember).values(team_id=team_id, user_id=me, role="OWNER")
     with pytest.raises(ProgrammingError, match="row-level security"), db.begin_nested():
-        db.add(TeamMember(team_id=team_id, user_id=me, role="OWNER"))
-        db.flush()
+        db.execute(joining)
     with pytest.raises(ProgrammingError, match="permission denied"), db.begin_nested():
         db.scalar(select(StaffUser.id))
 

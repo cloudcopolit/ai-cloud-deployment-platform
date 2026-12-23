@@ -1,5 +1,5 @@
-"""The Arabic pages of the guide say what the English ones say, and the Arabic pages of the site know
-the texts this API writes."""
+"""The Arabic pages of the guide say what the English ones say, and the Arabic pages of the site
+know the texts this API writes."""
 
 from __future__ import annotations
 

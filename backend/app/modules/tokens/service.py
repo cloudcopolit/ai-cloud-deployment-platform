@@ -19,7 +19,7 @@ from app.modules.tokens.schemas import TokenCreate, TokenCreated, TokenRead
 MOST_PER_PERSON = 20
 NOTE_USE_EVERY = timedelta(minutes=5)
 SCOPES: dict[str, frozenset[Permission]] = {
-    "read": frozenset({"view", "details"}),
+    "read": frozenset({"view", "team", "details"}),
     "deploy": frozenset({"develop", "deploy"}),
     "variables": frozenset({"variables"}),
     "approve": frozenset({"approve"}),

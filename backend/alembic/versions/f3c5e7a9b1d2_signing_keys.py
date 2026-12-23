@@ -18,25 +18,42 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.create_table('signing_handovers',
-    sa.Column('from_key', sa.String(length=16), nullable=False),
-    sa.Column('public_key', sa.String(length=255), nullable=False),
-    sa.Column('signature', sa.String(length=255), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('id', sa.Uuid(), nullable=False),
-    sa.PrimaryKeyConstraint('id', name=op.f('pk_signing_handovers')),
-    sa.UniqueConstraint('from_key', name=op.f('uq_signing_handovers_from_key'))
+    op.create_table(
+        "signing_handovers",
+        sa.Column("from_key", sa.String(length=16), nullable=False),
+        sa.Column("public_key", sa.String(length=255), nullable=False),
+        sa.Column("signature", sa.String(length=255), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_signing_handovers")),
+        sa.UniqueConstraint("from_key", name=op.f("uq_signing_handovers_from_key")),
     )
     # orders that wait at this moment get no signature: the agent refuses them, and they end by themselves
-    op.add_column('server_work', sa.Column('signatures', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False))
-    op.alter_column('server_work', 'signatures', server_default=None)
-    op.drop_column('server_work', 'signature')
-    op.add_column('servers', sa.Column('trusts_key', sa.String(length=16), nullable=True))
+    op.add_column(
+        "server_work",
+        sa.Column(
+            "signatures",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default="{}",
+            nullable=False,
+        ),
+    )
+    op.alter_column("server_work", "signatures", server_default=None)
+    op.drop_column("server_work", "signature")
+    op.add_column("servers", sa.Column("trusts_key", sa.String(length=16), nullable=True))
 
 
 def downgrade() -> None:
-    op.drop_column('servers', 'trusts_key')
-    op.add_column('server_work', sa.Column('signature', sa.String(length=128), server_default='', nullable=False))
-    op.alter_column('server_work', 'signature', server_default=None)
-    op.drop_column('server_work', 'signatures')
-    op.drop_table('signing_handovers')
+    op.drop_column("servers", "trusts_key")
+    op.add_column(
+        "server_work",
+        sa.Column("signature", sa.String(length=128), server_default="", nullable=False),
+    )
+    op.alter_column("server_work", "signature", server_default=None)
+    op.drop_column("server_work", "signatures")
+    op.drop_table("signing_handovers")

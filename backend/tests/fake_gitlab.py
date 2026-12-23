@@ -125,7 +125,7 @@ class FakeGitLab:
             self.refresh.pop(dict(parse_qsl(request))["token"], None)
             return httpx.Response(200, json={})
         path = str(request.url.raw_path.decode()).split("?")[0].removeprefix("/api/v4")
-        query = {key: values for key, values in parse_qs(url.query).items()}
+        query = dict(parse_qs(url.query))
         key = request.headers.get("authorization", "").removeprefix("Bearer ")
         if key and key not in self.access:
             return httpx.Response(401, json={"message": "401 Unauthorized"})
@@ -154,7 +154,7 @@ class FakeGitLab:
             return self._write(project, request.method, rest, body)
         if rest and project.visibility != "public" and level < 20:
             return httpx.Response(403, json={"message": "403 Forbidden"})
-        return self._look(project, rest, {k: v for k, v in query.items()}, person)
+        return self._look(project, rest, dict(query), person)
 
     def _token(self, asked: dict[str, str]) -> httpx.Response:
         refused = httpx.Response(400, json={"error": "invalid_grant"})

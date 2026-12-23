@@ -113,6 +113,7 @@
 
 | Method | Path | Body | What it does |
 |---|---|---|---|
+| PATCH | `/aws-accounts/{account_id}` | AWSAccountUpdate | Update Aws Account |
 | GET | `/aws-accounts/{account_id}/onboarding` |  | The CloudFormation template (and how to deploy it) for this account. |
 | POST | `/aws-accounts/{account_id}/verify` |  | Real STS AssumeRole with the External ID; also proves it fails without it. |
 | GET | `/network/egress-ip` |  | Get Egress Ip |
@@ -133,6 +134,18 @@
 | PUT | `/teams/{team_id}/billing/limits` | SpendingLimits | Set Limits |
 | PUT | `/teams/{team_id}/plan` | PlanChoice | From today on. It is refused while more runs than the plan holds: nothing that runs is ever stopped by a plan. |
 | POST | `/webhooks/payments/{name}` |  | What came of a payment. Only a message with the provider's signature counts. |
+
+## clients
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/clients/{client_id}` |  | Read Client |
+| PATCH | `/clients/{client_id}` | ClientUpdate | Change Client |
+| DELETE | `/clients/{client_id}` |  | Archive Client |
+| GET | `/clients/{client_id}/report` |  | Read Report |
+| GET | `/projects/{project_id}/handover` |  | Read Handover |
+| GET | `/teams/{team_id}/clients` |  | List Clients |
+| POST | `/teams/{team_id}/clients` | ClientCreate | Add Client |
 
 ## code
 

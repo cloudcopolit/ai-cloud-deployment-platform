@@ -75,6 +75,7 @@ class Deployment(UUIDPrimaryKeyMixin, Base):
         CheckConstraint(
             "(aws_account_id IS NULL) <> (server_id IS NULL)", name="ck_deployments_one_place"
         ),
+        Index("ix_deployments_started_at", "started_at"),  # whose turn it is
         Index(
             "uq_deployments_in_progress",
             "environment_id",

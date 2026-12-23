@@ -141,13 +141,16 @@ def test_an_account_is_connected_without_pasting_anything(nour: Desk) -> None:
     assert row is not None
     assert row.box is not None
     assert not any(key in row.box for key in (*nour.gitlab.access, *nour.gitlab.refresh))
-    assert nour.db.scalar(select(AuditLog.action).order_by(AuditLog.created_at.desc()).limit(1)) == (
-        "CODE_CONNECTED"
-    )
+    assert nour.db.scalar(
+        select(AuditLog.action).order_by(AuditLog.created_at.desc()).limit(1)
+    ) == ("CODE_CONNECTED")
 
 
 def test_what_comes_back_has_to_be_what_was_asked_for(
-    client: TestClient, db_session: Session, gitlab: FakeGitLab, nour: Desk,
+    client: TestClient,
+    db_session: Session,
+    gitlab: FakeGitLab,
+    nour: Desk,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     failed = "/dashboard?gitlab=failed"
@@ -206,7 +209,9 @@ def test_a_private_project_is_connected_by_its_address(
     made = nour.connect(f"{shop.path}/-/tree/main/app")
     assert (made["host"], made["owner"], made["name"]) == ("GITLAB", "nile/backend", "shop")
     assert (made["access_mode"], made["is_private"], made["branch_count"]) == (
-        "CONNECTION", True, 1,
+        "CONNECTION",
+        True,
+        1,
     )
     nour.connect(shop.path, 409)
     repository = nour.repository()
@@ -362,8 +367,12 @@ def test_who_is_no_maintainer_gets_no_webhook(nour: Desk, shop: FakeProject) -> 
 
 @pytest.fixture
 def live(
-    client: TestClient, db_session: Session, fake_github: FakeGitHub, gitlab: FakeGitLab,
-    shop: FakeProject, monkeypatch: pytest.MonkeyPatch,
+    client: TestClient,
+    db_session: Session,
+    fake_github: FakeGitHub,
+    gitlab: FakeGitLab,
+    shop: FakeProject,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> World:
     """A world whose repository is at GitLab from now on."""
     world = build_world(client, db_session, fake_github, monkeypatch)
@@ -371,15 +380,22 @@ def live(
     path = f"/teams/{world.team.id}/gitlab"
     url = world.post(path, {"writes": True})["url"]
     client.get(
-        "/gitlab/callback", params=gitlab.allow(url, "nour"), headers=world.h,
+        "/gitlab/callback",
+        params=gitlab.allow(url, "nour"),
+        headers=world.h,
         follow_redirects=False,
     )
     row = code.mine(db_session, world.team.id, world.owner)
     assert row is not None
     db_session.execute(
         update(Repository).values(
-            host="GITLAB", host_repository_id=str(shop.number), owner="nile/backend", name="shop",
-            url=f"{SITE}/{shop.path}", connection_id=row.id, proven="WRITE",
+            host="GITLAB",
+            host_repository_id=str(shop.number),
+            owner="nile/backend",
+            name="shop",
+            url=f"{SITE}/{shop.path}",
+            connection_id=row.id,
+            proven="WRITE",
             access_mode="CONNECTION",
         )
     )
@@ -399,8 +415,13 @@ def test_a_deployment_is_shown_on_the_merge_request(live: World, shop: FakeProje
     assert commit is not None
     deployment = db.get_one(Deployment, uuid.UUID(created["id"]))
     delivery = Delivery(
-        environment_id=live.environment.id, repository_id=repository.id, commit_id=commit.id,
-        branch_name="feature/pay", status="DEPLOYING", deployment_id=deployment.id, next_at=now(),
+        environment_id=live.environment.id,
+        repository_id=repository.id,
+        commit_id=commit.id,
+        branch_name="feature/pay",
+        status="DEPLOYING",
+        deployment_id=deployment.id,
+        next_at=now(),
     )
     db.add(delivery)
     db.commit()
@@ -454,7 +475,10 @@ def test_jobs_of_a_pipeline_as_checks(gitlab: FakeGitLab, shop: FakeProject) -> 
     ]
     found = plain(gitlab).checks("nile/backend", "shop", shop.commits["main"][0]["id"])
     assert {check.name: check.state for check in found} == {
-        "test": "passed", "build": "pending", "scan": "failed", "docs": "passed",
+        "test": "passed",
+        "build": "pending",
+        "scan": "failed",
+        "docs": "passed",
     }
 
 
@@ -466,7 +490,8 @@ def test_merge_requests_and_those_of_forks(gitlab: FakeGitLab, shop: FakeProject
     shop.open_request(9, "feature", sha=None)
     found = plain(gitlab).open_pull_requests("nile/backend", "shop")
     assert [(p.number, p.same_repository, p.labels) for p in found] == [
-        (8, False, ()), (7, True, ("preview",)),
+        (8, False, ()),
+        (7, True, ("preview",)),
     ]
 
 
@@ -575,9 +600,9 @@ def test_somebody_signs_in_with_gitlab(
     user = db_session.scalars(select(User).where(User.github_user_id == "gitlab:500")).one()
     assert (user.name, user.email, user.second_factor) == ("Nour", "nour@example.com", True)
     assert db_session.scalar(
-        select(Team.id).join(TeamMember, TeamMember.team_id == Team.id).where(
-            TeamMember.user_id == user.id
-        )
+        select(Team.id)
+        .join(TeamMember, TeamMember.team_id == Team.id)
+        .where(TeamMember.user_id == user.id)
     )
 
 

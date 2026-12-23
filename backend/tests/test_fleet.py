@@ -1,5 +1,5 @@
-"""One environment on several servers (ADR-084): who gets which order, when it is over, and what the
-page says. The agents are stand-ins; the real ones do it in go/internal/agent/fleet_docker_test.go."""
+"""One environment on several servers (ADR-084): who gets which order, when it is over, and what
+the page says. The agents are stand-ins; go/internal/agent/fleet_docker_test.go has real ones."""
 
 from __future__ import annotations
 
@@ -135,9 +135,7 @@ def test_what_stands_in_the_way_is_said_before_anybody_approves(
     assert "port 7443 by nginx" in failed(vps.planned())
     vps.agent.ask(facts=KNOWS)
     late = jobs.now() - timedelta(minutes=11)
-    vps.world.db.execute(
-        update(Server).where(Server.name == "web-2").values(last_seen_at=late)
-    )
+    vps.world.db.execute(update(Server).where(Server.name == "web-2").values(last_seen_at=late))
     vps.world.db.commit()
     assert "web-2: it has stopped calling" in failed(vps.planned())
 
@@ -207,9 +205,7 @@ def test_what_fails_on_one_server_fails(vps: OnServer, second: Agent) -> None:
     other = second.order()
     second.finish(other, ok=False, code="OTHER_SERVER_FAILED", message="it did not start")
     assert world.get(f"/deployments/{d['id']}")["status"] == "APPLYING"  # not theirs to say
-    vps.agent.finish(
-        order, ok=False, code="OTHER_SERVER_FAILED", message="web-2: it did not start"
-    )
+    vps.agent.finish(order, ok=False, code="OTHER_SERVER_FAILED", message="web-2: it did not start")
     done = world.get(f"/deployments/{d['id']}")
     assert (done["status"], done["error_code"]) == ("FAILED", "OTHER_SERVER_FAILED")
     assert done["error_message"] == "web-2: it did not start"
@@ -264,7 +260,9 @@ def test_removing_a_server_from_cloudpilot_takes_it_out(vps: OnServer, second: A
     assert (shown["other_servers"], shown["pending_settings"]) == ([], ["other_servers"])
     d, order = vps.ordered()
     assert json.loads(order["plan"])["fleet"] is None
-    assert len(vps.world.db.scalars(select(ServerWork).where(ServerWork.role == "LEAVES")).all()) == 0
+    assert (
+        len(vps.world.db.scalars(select(ServerWork).where(ServerWork.role == "LEAVES")).all()) == 0
+    )
     assert d["status"] == "AWAITING_APPROVAL"
 
 
@@ -298,7 +296,9 @@ def test_a_silent_server_does_not_hold_up_the_end(vps: OnServer, second: Agent) 
     assert world.get(f"/deployments/{d['id']}")["status"] == "DESTROYING"
     old = jobs.now() - timedelta(minutes=4)
     waits = ServerWork.role == "OTHER", ServerWork.status == "QUEUED"
-    main = world.db.scalar(select(ServerWork).where(ServerWork.kind == "DESTROY", ServerWork.role == "MAIN"))
+    main = world.db.scalar(
+        select(ServerWork).where(ServerWork.kind == "DESTROY", ServerWork.role == "MAIN")
+    )
     assert main is not None
     world.db.execute(update(ServerWork).where(ServerWork.id == main.id).values(created_at=old))
     world.db.execute(update(ServerWork).where(*waits).values(created_at=old))

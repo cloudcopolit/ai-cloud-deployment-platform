@@ -9,6 +9,13 @@ REGION = r"^[a-z]{2}(-[a-z]+)+-\d$"
 class AWSAccountConnectRequest(BaseModel):
     aws_account_id: str = Field(..., pattern=r"^\d{12}$")
     default_region: str = Field(default="us-east-1", pattern=REGION)
+    client_id: UUID | None = None  # only this client's projects may run there
+
+
+class AWSAccountUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    client_id: UUID | None  # null: every project of the team may use it
 
 
 class AWSAccountRead(BaseModel):
@@ -16,6 +23,7 @@ class AWSAccountRead(BaseModel):
 
     id: UUID
     team_id: UUID
+    client_id: UUID | None = None
     aws_account_id: str
     role_arn: str | None = None
     external_id: str

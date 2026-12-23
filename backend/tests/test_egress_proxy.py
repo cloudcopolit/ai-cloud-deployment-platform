@@ -66,9 +66,7 @@ def test_every_service_of_the_role_is_reached() -> None:
 
 def test_the_list_names_no_service_that_the_role_does_not_use() -> None:
     known = {
-        host.removeprefix(f"{part}.").partition(".")[0]
-        if part == "api"
-        else host.partition(".")[0]
+        host.removeprefix(f"{part}.").partition(".")[0] if part == "api" else host.partition(".")[0]
         for service in (services_of_the_role() | {"sts", "kms"}) - {"s3"}
         for host in hosts_of(service)
         for part in [host.partition(".")[0]]
@@ -85,7 +83,11 @@ def test_the_list_names_no_service_that_the_role_does_not_use() -> None:
 
 def test_buckets_are_those_of_connected_accounts_and_our_own() -> None:
     names = OnboardingNames("111122223333", "0b8f7f0e")
-    for bucket in (names.state_bucket, names.sites_bucket, "cloudpilot-platform-seals-111122223333"):
+    for bucket in (
+        names.state_bucket,
+        names.sites_bucket,
+        "cloudpilot-platform-seals-111122223333",
+    ):
         for host in (f"{bucket}.s3.eu-central-1.amazonaws.com", f"{bucket}.s3.amazonaws.com"):
             assert is_allowed(host), host
 

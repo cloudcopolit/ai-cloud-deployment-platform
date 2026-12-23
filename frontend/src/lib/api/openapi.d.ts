@@ -667,6 +667,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/aws-accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Aws Account */
+        patch: operations["update_aws_account_aws_accounts__account_id__patch"];
+        trace?: never;
+    };
     "/aws-accounts/{account_id}/costs": {
         parameters: {
             query?: never;
@@ -756,6 +773,42 @@ export interface paths {
          * @description Sends a message a moment later. How it went is in the list of channels.
          */
         post: operations["test_channel_channels__channel_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Client */
+        get: operations["read_client_clients__client_id__get"];
+        put?: never;
+        post?: never;
+        /** Archive Client */
+        delete: operations["archive_client_clients__client_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Client */
+        patch: operations["change_client_clients__client_id__patch"];
+        trace?: never;
+    };
+    "/clients/{client_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Report */
+        get: operations["read_report_clients__client_id__report_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1863,6 +1916,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{project_id}/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Handover */
+        get: operations["read_handover_projects__project_id__handover_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{project_id}/previews": {
         parameters: {
             query?: never;
@@ -2363,6 +2433,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Clients */
+        get: operations["list_clients_teams__team_id__clients_get"];
+        put?: never;
+        /** Add Client */
+        post: operations["add_client_teams__team_id__clients_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/close": {
         parameters: {
             query?: never;
@@ -2800,6 +2888,8 @@ export interface components {
         AWSAccountConnectRequest: {
             /** Aws Account Id */
             aws_account_id: string;
+            /** Client Id */
+            client_id?: string | null;
             /**
              * Default Region
              * @default us-east-1
@@ -2810,6 +2900,8 @@ export interface components {
         AWSAccountRead: {
             /** Aws Account Id */
             aws_account_id: string;
+            /** Client Id */
+            client_id?: string | null;
             /**
              * Connected At
              * Format: date-time
@@ -2847,6 +2939,11 @@ export interface components {
             verification_message?: string | null;
             /** Verified Identity Arn */
             verified_identity_arn?: string | null;
+        };
+        /** AWSAccountUpdate */
+        AWSAccountUpdate: {
+            /** Client Id */
+            client_id: string | null;
         };
         /**
          * About
@@ -3877,6 +3974,99 @@ export interface components {
             available: ("EMAIL" | "SLACK" | "WEBHOOK")[];
             /** Channels */
             channels: components["schemas"]["ChannelRead"][];
+        };
+        /** ClientCreate */
+        ClientCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Report Language
+             * @default en
+             * @enum {string}
+             */
+            report_language: "en" | "ar";
+        };
+        /** ClientName */
+        ClientName: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * ClientPlace
+         * @description An AWS account or a server that only this client's projects may use.
+         */
+        ClientPlace: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "aws" | "server";
+            /** Name */
+            name: string;
+        };
+        /** ClientProject */
+        ClientProject: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** ClientRead */
+        ClientRead: {
+            /** Aws Usd */
+            aws_usd: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Open Alerts */
+            open_alerts: number;
+            /** People */
+            people: number;
+            /** Places */
+            places: components["schemas"]["ClientPlace"][];
+            /** Projects */
+            projects: components["schemas"]["ClientProject"][];
+            /**
+             * Report Language
+             * @enum {string}
+             */
+            report_language: "en" | "ar";
+            /** Running */
+            running: number;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+        };
+        /** ClientUpdate */
+        ClientUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Report Language */
+            report_language?: ("en" | "ar") | null;
         };
         /** Closed */
         Closed: {
@@ -4976,6 +5166,84 @@ export interface components {
             /** Signature */
             signature: string;
         };
+        /** HandoverEnvironment */
+        HandoverEnvironment: {
+            /** Architecture Id */
+            architecture_id: string | null;
+            /** Commit Sha */
+            commit_sha: string | null;
+            /** Domain */
+            domain: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kept */
+            kept: string[];
+            /** Monthly Usd */
+            monthly_usd: number | null;
+            /** Name */
+            name: string;
+            place: components["schemas"]["ClientPlace"] | null;
+            /** Region */
+            region: string | null;
+            /** Released At */
+            released_at: string | null;
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "development" | "staging" | "production";
+            /** Url */
+            url: string | null;
+            /** Variables */
+            variables: components["schemas"]["HandoverVariable"][];
+            /** Version Number */
+            version_number: number | null;
+        };
+        /**
+         * HandoverRead
+         * @description What somebody needs who looks after a project from now on.
+         */
+        HandoverRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Client */
+            client: string | null;
+            /** Description */
+            description: string | null;
+            /** Environments */
+            environments: components["schemas"]["HandoverEnvironment"][];
+            /** Project */
+            project: string;
+            /** Repositories */
+            repositories: components["schemas"]["HandoverRepository"][];
+            /** Team */
+            team: string;
+        };
+        /** HandoverRepository */
+        HandoverRepository: {
+            /** Name */
+            name: string;
+            /** Owner */
+            owner: string;
+            /** Url */
+            url: string;
+        };
+        /** HandoverVariable */
+        HandoverVariable: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "plain" | "secret";
+            /** Name */
+            name: string;
+        };
         /**
          * Health
          * @description What CloudPilot knows, not what it hopes: without a check from outside nobody has looked.
@@ -5070,6 +5338,8 @@ export interface components {
          * @description For one person, named by email address or GitHub login.
          */
         InvitationCreate: {
+            /** Client Id */
+            client_id?: string | null;
             /** Email */
             email?: string | null;
             /** Github Login */
@@ -5083,6 +5353,8 @@ export interface components {
         };
         /** InvitationCreated */
         InvitationCreated: {
+            /** Client Id */
+            client_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -5114,6 +5386,8 @@ export interface components {
         };
         /** InvitationPreview */
         InvitationPreview: {
+            /** Client */
+            client?: string | null;
             /** Invited By */
             invited_by?: string | null;
             /** Is You */
@@ -5127,6 +5401,8 @@ export interface components {
         };
         /** InvitationRead */
         InvitationRead: {
+            /** Client Id */
+            client_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -5871,6 +6147,8 @@ export interface components {
         };
         /** ProjectCreate */
         ProjectCreate: {
+            /** Client Id */
+            client_id?: string | null;
             /** Description */
             description?: string | null;
             /** Name */
@@ -5896,6 +6174,10 @@ export interface components {
         };
         /** ProjectRead */
         ProjectRead: {
+            /** Client Id */
+            client_id?: string | null;
+            /** Client Name */
+            client_name?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -5944,6 +6226,8 @@ export interface components {
         };
         /** ProjectUpdate */
         ProjectUpdate: {
+            /** Client Id */
+            client_id?: string | null;
             /** Description */
             description?: string | null;
             /** Name */
@@ -6171,6 +6455,126 @@ export interface components {
             /** Steps */
             steps?: components["schemas"]["StepReport"][];
         };
+        /** ReportEnvironment */
+        ReportEnvironment: {
+            /** Answered Percent */
+            answered_percent?: number | null;
+            /**
+             * Aws Counted
+             * @default false
+             */
+            aws_counted: boolean;
+            /** Aws Usd */
+            aws_usd?: string | null;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            health?: components["schemas"]["Health"] | null;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Minutes Down
+             * @default 0
+             */
+            minutes_down: number;
+            /** Name */
+            name: string;
+            /**
+             * Outages
+             * @default 0
+             */
+            outages: number;
+            place?: components["schemas"]["ClientPlace"] | null;
+            /**
+             * Releases
+             * @default []
+             */
+            releases: components["schemas"]["ReportRelease"][];
+            /**
+             * Size
+             * @enum {string}
+             */
+            size: "development" | "staging" | "production";
+            /** Url */
+            url?: string | null;
+            /**
+             * Watched
+             * @default false
+             */
+            watched: boolean;
+        };
+        /** ReportProject */
+        ReportProject: {
+            /** Description */
+            description: string | null;
+            /** Environments */
+            environments: components["schemas"]["ReportEnvironment"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * ReportRead
+         * @description A month for the people the team works for. What CloudPilot costs is not in it: that is
+         *     between the team and us.
+         */
+        ReportRead: {
+            /** Aws Usd */
+            aws_usd: string | null;
+            /** Client */
+            client: string;
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "ar";
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            /** Projects */
+            projects: components["schemas"]["ReportProject"][];
+            /** Team */
+            team: string;
+        };
+        /** ReportRelease */
+        ReportRelease: {
+            approved_by: components["schemas"]["Actor"] | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Commit Sha */
+            commit_sha: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "release" | "promotion" | "rollback";
+            /** Message */
+            message: string;
+        };
         /**
          * RepositoryConnect
          * @description Connect by URL. Owner, name, id and default branch are resolved at its host, never
@@ -6357,6 +6761,8 @@ export interface components {
         };
         /** ServerCreate */
         ServerCreate: {
+            /** Client Id */
+            client_id?: string | null;
             /** Name */
             name: string;
         };
@@ -6385,6 +6791,8 @@ export interface components {
             address: string | null;
             /** Agent Version */
             agent_version: string | null;
+            /** Client Id */
+            client_id: string | null;
             /**
              * Created At
              * Format: date-time
@@ -6422,6 +6830,8 @@ export interface components {
         ServerUpdate: {
             /** Address */
             address?: string | null;
+            /** Client Id */
+            client_id?: string | null;
             /** Inner Address */
             inner_address?: string | null;
             /** Name */
@@ -6761,6 +7171,8 @@ export interface components {
         TeamMemberRead: {
             /** Avatar Url */
             avatar_url?: string | null;
+            /** Client Id */
+            client_id?: string | null;
             /** Email */
             email?: string | null;
             /**
@@ -6792,6 +7204,7 @@ export interface components {
              * @default false
              */
             assistant: boolean;
+            client?: components["schemas"]["ClientName"] | null;
             /**
              * Created At
              * Format: date-time
@@ -8461,6 +8874,41 @@ export interface operations {
             };
         };
     };
+    update_aws_account_aws_accounts__account_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AWSAccountUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AWSAccountRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_costs_aws_accounts__account_id__costs_put: {
         parameters: {
             query?: never;
@@ -8640,6 +9088,135 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_client_clients__client_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_client_clients__client_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_client_clients__client_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_report_clients__client_id__report_get: {
+        parameters: {
+            query?: {
+                /** @description Any day of the month; empty: this one */
+                month?: string | null;
+            };
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportRead"];
                 };
             };
             /** @description Validation Error */
@@ -10936,6 +11513,37 @@ export interface operations {
             };
         };
     };
+    read_handover_projects__project_id__handover_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HandoverRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_previews_projects__project_id__previews_get: {
         parameters: {
             query?: never;
@@ -12033,6 +12641,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChannelCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_clients_teams__team_id__clients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_client_teams__team_id__clients_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRead"];
                 };
             };
             /** @description Validation Error */
