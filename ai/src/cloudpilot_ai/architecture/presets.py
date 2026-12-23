@@ -7,8 +7,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from cloudpilot_ai.words import counted
 from cloudpilot_ai.architecture.pricing import PriceTable, monthly
+from cloudpilot_ai.words import counted
 
 # Fargate accepts only these combinations: CPU units -> memory in MiB.
 FARGATE_SIZES: dict[int, tuple[int, ...]] = {
@@ -153,7 +153,8 @@ def estimate(
                 name,
                 monthly(p["fargate_vcpu_hour"], vcpu, hourly=True)
                 + monthly(p["fargate_gb_hour"], gb, hourly=True),
-                f"{counted(tasks, 'copy', 'copies')} on Fargate: {vcpu:g} vCPU x ${p['fargate_vcpu_hour'].usd}/h + "
+                f"{counted(tasks, 'copy', 'copies')} on Fargate: "
+                f"{vcpu:g} vCPU x ${p['fargate_vcpu_hour'].usd}/h + "
                 f"{gb:g} GB x ${p['fargate_gb_hour'].usd}/h, 730 h",
             )
         )
@@ -162,7 +163,7 @@ def estimate(
             Line(
                 "network",
                 monthly(p["public_ipv4_hour"], addresses, hourly=True),
-                f"{counted(addresses, 'public IPv4 address', 'public IPv4 addresses')}, one per copy, x "
+                f"{counted(addresses, 'public address', 'public addresses')}, one per copy, x "
                 f"${p['public_ipv4_hour'].usd}/h; no NAT gateway",
             )
         )

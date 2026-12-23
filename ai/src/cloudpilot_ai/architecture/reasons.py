@@ -12,7 +12,6 @@ from typing import Literal
 
 from pydantic import Field
 
-from cloudpilot_ai.words import counted
 from cloudpilot_ai.architecture.presets import PRESETS, Preset, Shape, estimate, total
 from cloudpilot_ai.architecture.pricing import PriceTable
 from cloudpilot_ai.architecture.web_app import CACHE_ENV, DATABASE_ENV, shape_of
@@ -27,6 +26,7 @@ from cloudpilot_ai.contracts import (
     ShortStr,
     Strict,
 )
+from cloudpilot_ai.words import counted
 
 SourceKind = Literal["code", "answer", "workload", "rule", "default"]
 CriterionId = Literal["price", "availability", "data", "effort", "growth"]
@@ -163,7 +163,7 @@ def _from_code(report: AnalysisReport, plan: ArchitecturePlan, parts: _Parts) ->
         found.append(
             Requirement(
                 id="variables",
-                statement=f"The code reads {counted(len(unset), 'variable')} that you set: {names}.",
+                statement=f"The code reads {counted(len(unset), 'variable')} you set: {names}.",
                 source="code",
                 where=sorted({v.referenced_in for v in unset if v.referenced_in})[:5],
                 met_by=parts.of(ComponentType.SECRETS_MANAGER),
@@ -339,7 +339,9 @@ def _aws_scores(size: Preset, shape: Shape, usd: float) -> list[Score]:
             why=f"Can go back to any second of the last {size.backup_days} days.",
         )
     elif size.backup_days:
-        data = Score(criterion="data", points=3, why=f"Backups of {counted(size.backup_days, 'day')}.")
+        data = Score(
+            criterion="data", points=3, why=f"Backups of {counted(size.backup_days, 'day')}."
+        )
     else:
         data = Score(criterion="data", points=1, why="No backups; it ends with the environment.")
     grows = size.max_tasks > size.min_tasks

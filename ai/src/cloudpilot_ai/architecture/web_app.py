@@ -13,7 +13,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from uuid import UUID
 
-from cloudpilot_ai.words import counted
 from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS, PRESETS, Shape, estimate, total
 from cloudpilot_ai.architecture.pricing import PriceTable
 from cloudpilot_ai.automation import MANAGED_CACHES, MANAGED_DATABASES, WEB_APP, not_automated
@@ -34,6 +33,7 @@ from cloudpilot_ai.contracts import (
     Severity,
     WorkloadProfile,
 )
+from cloudpilot_ai.words import counted
 
 HTTP_TYPES = {ServiceType.API, ServiceType.WEB}
 # Variables the deployment provides itself.
@@ -613,8 +613,8 @@ def _assumptions(fit: Eligibility, by_preset: str, env_names: list[str]) -> list
         items.append(
             Assumption(
                 statement=(
-                    f"The code reads {counted(len(env_names), 'variable')} you set per environment, for "
-                    f"example {', '.join(env_names[:5])}."
+                    f"The code reads {counted(len(env_names), 'variable')} that you set, "
+                    f"for example {', '.join(env_names[:5])}."
                 ),
                 impact=Impact.MEDIUM,
             )
