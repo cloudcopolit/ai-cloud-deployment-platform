@@ -87,6 +87,12 @@ class Settings(BaseSettings):
     rate_limit_ip_per_minute: int = Field(120, ge=1)
     trusted_proxies: str = ""  # comma-separated peer IPs whose X-Forwarded-For is trusted
 
+    # Search by meaning in the knowledge (ADR-059). Any service that speaks OpenAI's embeddings
+    # format, for example one of our own; empty: search goes by words only.
+    embeddings_url: str | None = None  # up to and without /embeddings
+    embeddings_model: str | None = None
+    embeddings_api_key: str | None = None
+
     # Language models (ADR-022). A provider without a key is never called (MOCKED-ONLY).
     llm_provider_priority: str = "anthropic,groq,openai,gemini,xai"
     anthropic_api_key: str | None = None

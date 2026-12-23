@@ -33,6 +33,10 @@ x-backend-environment: &backend-environment
   LANGSMITH_TRACING: "false"
   LANGCHAIN_TRACING_V2: "false"
   FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+  # Search by meaning in the guide (ADR-059); empty = by words only
+  EMBEDDINGS_URL: ${EMBEDDINGS_URL:-}
+  EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-}
+  EMBEDDINGS_API_KEY: ${EMBEDDINGS_API_KEY:-}
   # Dev only: owner cloudpilot-examples is served by github-dev-mirror (examples/); empty = off.
   GITHUB_DEV_MIRROR_URL: ${GITHUB_DEV_MIRROR_URL:-}
   # Priced, deployable architecture patterns (ADR-023); enabled by default.
@@ -59,7 +63,7 @@ x-backend-environment: &backend-environment
 
 services:
   db:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     container_name: cloudpilot-db
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-cloudpilot}

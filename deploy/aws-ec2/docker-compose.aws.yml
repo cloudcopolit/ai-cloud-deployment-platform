@@ -46,7 +46,7 @@ x-backend-env: &backend-env
 services:
   db:
     <<: *hardening
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: cloudpilot
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}

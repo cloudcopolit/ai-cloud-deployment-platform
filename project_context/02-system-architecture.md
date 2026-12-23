@@ -96,7 +96,7 @@ Full sequence diagrams: [`07-workflows-and-sequences.md`](07-workflows-and-seque
 
 ### 5.1 Today (local development) ✅
 ```
-Docker:  postgres:16 (cloudpilot-db, :5432)
+Docker:  pgvector/pgvector:pg16 (cloudpilot-db, :5432)
 Host:    uvicorn app.main:app  (:8000)   ←→   Next.js (:3000)
 ```
 

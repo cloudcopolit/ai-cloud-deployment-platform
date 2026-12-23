@@ -13,6 +13,7 @@ import time
 import uuid
 
 from app.core.config import settings
+from app.core.errors import CloudPilotError
 from app.core.logging import configure_logging
 from app.db.session import SessionLocal
 from app.deploy import jobs as deploy_jobs
@@ -21,6 +22,7 @@ from app.integrations.github_app import GitHubClient, get_github_client
 from app.jobs import delivery, deployments
 from app.jobs.queue import claim_next, sweep
 from app.jobs.runner import execute
+from app.knowledge.store import embed_missing
 
 logger = logging.getLogger("cloudpilot.worker")
 SWEEP_EVERY_S = 15
@@ -57,6 +59,16 @@ def _advance_deliveries(github: GitHubClient) -> bool:
         return True  # it comes back when its lease ends
 
 
+def _embed_knowledge() -> None:
+    """Passages of a new version of the guide get their vectors, some at a time."""
+    try:
+        with SessionLocal() as db:
+            if done := embed_missing(db):
+                logger.info("knowledge_embedded", extra={"context": {"passages": done}})
+    except CloudPilotError as exc:  # the next look tries again; search by words goes on
+        logger.warning("knowledge_not_embedded", extra={"context": {"reason": exc.message}})
+
+
 def run(stop: threading.Event, *, once: bool = False) -> int:
     """Main loop. With once=True, processes at most one job (used by tests). Returns jobs run."""
     me = worker_id()
@@ -72,6 +84,7 @@ def run(stop: threading.Event, *, once: bool = False) -> int:
                 logger.info("sweep", extra={"context": swept.__dict__})
             with SessionLocal() as db:
                 delivery.look_at_branches(db, github)
+            _embed_knowledge()
             last_sweep = time.monotonic()
         if _run_deployment_step(me, github):
             processed += 1

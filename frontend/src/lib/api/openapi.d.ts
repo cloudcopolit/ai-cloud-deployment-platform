@@ -807,6 +807,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Pages */
+        get: operations["list_pages_guide_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guide/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Page */
+        get: operations["read_page_guide__slug__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/db": {
         parameters: {
             query?: never;
@@ -852,6 +886,26 @@ export interface paths {
         put?: never;
         /** Preview Invitation */
         post: operations["preview_invitation_invitations_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/knowledge/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Knowledge
+         * @description Passages of the guide that answer a question. No model writes anything here.
+         */
+        get: operations["search_knowledge_knowledge_search_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3228,6 +3282,46 @@ export interface components {
             /** Resources */
             resources?: components["schemas"]["Thing"][];
         };
+        /** PageLink */
+        PageLink: {
+            /** Slug */
+            slug: string;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+        };
+        /** PageRead */
+        PageRead: {
+            /** Sections */
+            sections: components["schemas"]["SectionRead"][];
+            /** Slug */
+            slug: string;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * PassageRead
+         * @description A passage that answers a question, and where it stands in the guide.
+         */
+        PassageRead: {
+            /** Anchor */
+            anchor: string;
+            /** By Meaning */
+            by_meaning: boolean;
+            /** By Words */
+            by_words: boolean;
+            /** Heading */
+            heading: string;
+            /** Page */
+            page: string;
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
+        };
         /** ProjectCreate */
         ProjectCreate: {
             /** Description */
@@ -3417,6 +3511,17 @@ export interface components {
             points: number;
             /** Why */
             why: string;
+        };
+        /** SectionRead */
+        SectionRead: {
+            /** Anchor */
+            anchor: string;
+            /** Codes */
+            codes: string[];
+            /** Heading */
+            heading: string;
+            /** Text */
+            text: string;
         };
         /** ServerCreate */
         ServerCreate: {
@@ -5441,6 +5546,57 @@ export interface operations {
             };
         };
     };
+    list_pages_guide_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageLink"][];
+                };
+            };
+        };
+    };
+    read_page_guide__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     health_db_health_db_get: {
         parameters: {
             query?: never;
@@ -5514,6 +5670,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvitationPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_knowledge_knowledge_search_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassageRead"][];
                 };
             };
             /** @description Validation Error */

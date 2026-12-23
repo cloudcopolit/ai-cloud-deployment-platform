@@ -6,6 +6,7 @@ set -e
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     echo "==> Applying database migrations..."
     alembic upgrade head
+    python -m app.knowledge
 
     # Seed initial plans and demo data if SEED_DEV_DATA flag is set
     if [ "$SEED_DEV_DATA" = "true" ] || [ "$SEED_DEV_DATA" = "1" ]; then

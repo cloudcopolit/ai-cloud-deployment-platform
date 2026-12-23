@@ -30,7 +30,10 @@
   "GET /environments/{environment_id}/estimate",
   "GET /environments/{environment_id}/variables",
   "GET /github/access",
+  "GET /guide",
+  "GET /guide/{slug}",
   "GET /health/db",
+  "GET /knowledge/search",
   "GET /llm/providers",
   "GET /meta",
   "GET /network/egress-ip",
@@ -750,6 +753,26 @@
    "remaining": false,
    "resources": false
   },
+  "PageLink": {
+   "slug": false,
+   "summary": false,
+   "title": false
+  },
+  "PageRead": {
+   "sections": false,
+   "slug": false,
+   "summary": false,
+   "title": false
+  },
+  "PassageRead": {
+   "anchor": false,
+   "by_meaning": false,
+   "by_words": false,
+   "heading": false,
+   "page": false,
+   "text": false,
+   "title": false
+  },
   "ProjectCreate": {
    "description": true,
    "name": false
@@ -816,6 +839,12 @@
    "criterion": false,
    "points": false,
    "why": false
+  },
+  "SectionRead": {
+   "anchor": false,
+   "codes": false,
+   "heading": false,
+   "text": false
   },
   "ServerCreate": {
    "name": false

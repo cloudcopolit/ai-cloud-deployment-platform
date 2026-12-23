@@ -14,8 +14,8 @@ export function Footer() {
           <Link href="#" className="hover:text-foreground transition-colors">
             Terms of Service
           </Link>
-          <Link href="#" className="hover:text-foreground transition-colors">
-            Help Center
+          <Link href="/guide" className="hover:text-foreground transition-colors">
+            Guide
           </Link>
         </div>
       </div>

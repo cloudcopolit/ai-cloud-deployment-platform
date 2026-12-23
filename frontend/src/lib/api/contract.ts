@@ -62,5 +62,7 @@ export type Contract = [
   Nobody<Unknown<'DesignReasonsSchema', 'DesignReasons'>>,
   Nobody<Unknown<'RequirementSchema', 'Requirement'>>,
   Nobody<Unknown<'CriterionSchema', 'Criterion'>>,
-  Nobody<Unknown<'DesignOptionSchema', 'Option'>>
+  Nobody<Unknown<'DesignOptionSchema', 'Option'>>,
+  Nobody<Unknown<'GuidePageSchema', 'PageRead'>>,
+  Nobody<Unknown<'PassageSchema', 'PassageRead'>>
 ]

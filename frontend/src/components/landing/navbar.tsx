@@ -34,6 +34,9 @@ export function Navbar() {
           <Link href="#control" className="hover:text-foreground transition-colors">
             Control
           </Link>
+          <Link href="/guide" className="hover:text-foreground transition-colors">
+            Guide
+          </Link>
         </nav>
         <GithubButton buttonClass="w-30 h- md:w-40 md:h-12" />
       </div>

@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useCallback, useId, useState } from 'react'
 
+import { WhatToDo } from '@/components/guide/what-to-do'
 import { ErrorState, Notice } from '@/components/app/states'
 import { StatusBadge } from '@/components/app/status-badge'
 import { Button } from '@/components/ui/button'
@@ -120,7 +121,8 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
 
       {job.error_message ? (
         <Notice tone="warning" title={job.error_code ?? 'Error'}>
-          {job.error_message}
+          <p>{job.error_message}</p>
+          <WhatToDo code={job.error_code} />
         </Notice>
       ) : null}
 

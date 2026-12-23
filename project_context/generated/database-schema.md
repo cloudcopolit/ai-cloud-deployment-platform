@@ -2,7 +2,7 @@
 
 # Database schema
 
-38 tables.
+39 tables.
 
 ## agent_runs
 
@@ -384,6 +384,26 @@ One running copy of a project: where it runs, size, access, variables and domain
 | **id** | UUID | no |  |
 
 - `ck_infrastructure_resources_ck_infrastructure_resources_status`: status IN ('CREATING','ACTIVE','FAILED','DESTROYED')
+
+## knowledge_passages
+
+A section of a page that can be found by its words and, when an embedding model is configured, by its meaning.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| source | VARCHAR(100) | no |  |
+| anchor | VARCHAR(200) | no |  |
+| position | INTEGER | no |  |
+| title | VARCHAR(200) | no |  |
+| heading | VARCHAR(200) | no |  |
+| text | TEXT | no |  |
+| codes | VARCHAR(64)[] | no |  |
+| content_hash | VARCHAR(64) | no |  |
+| words | TSVECTOR | no |  |
+| embedding | vector | yes |  |
+| embedding_model | VARCHAR(128) | yes |  |
+| updated_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
 
 ## limit_overrides
 

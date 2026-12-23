@@ -112,6 +112,14 @@
 | GET | `/projects/{project_id}/environments` |  | List Environments |
 | POST | `/projects/{project_id}/environments` | EnvironmentCreateRequest | Create Environment |
 
+## guide
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/guide` |  | List Pages |
+| GET | `/guide/{slug}` |  | Read Page |
+| GET | `/knowledge/search` |  | Passages of the guide that answer a question. No model writes anything here. |
+
 ## llm
 
 | Method | Path | Body | What it does |

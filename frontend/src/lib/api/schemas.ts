@@ -23,6 +23,24 @@ export const TeamSchema = z.object({
 })
 export type Team = z.infer<typeof TeamSchema>
 
+/** The guide for customers, and passages of it that answer a question. */
+export const PageLinkSchema = z.object({ slug: z.string(), title: z.string(), summary: z.string() })
+export const GuideSectionSchema = z.object({
+  anchor: z.string(),
+  heading: z.string(),
+  text: z.string(),
+  codes: z.array(z.string())
+})
+export const GuidePageSchema = PageLinkSchema.extend({ sections: z.array(GuideSectionSchema) })
+export const PassageSchema = z.object({
+  page: z.string(),
+  anchor: z.string(),
+  title: z.string(),
+  heading: z.string(),
+  text: z.string()
+})
+export type Passage = z.infer<typeof PassageSchema>
+
 /** Why a design is what it is: what it has to do, and how the ways to run it compare. */
 export const RequirementSchema = z.object({
   id: z.string(),

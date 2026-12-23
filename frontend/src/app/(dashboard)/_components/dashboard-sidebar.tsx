@@ -75,6 +75,10 @@ export function DashboardSidebar({ user, teams, projects }: DashboardSidebarProp
             <SpriteIcon name="ui-server" className="size-4" />
             Servers
           </Link>
+          <Link href="/guide" className={link('/guide', false)}>
+            <SpriteIcon name="ui-book-open" className="size-4" />
+            Guide
+          </Link>
           </div>
 
           {teams.map((team) => {

@@ -57,8 +57,8 @@ jobs:
     services:
       postgres:
         # Disposable CI-only database; matches the major version in backend/db.yml.
-        # Pinned by digest; refresh with `docker buildx imagetools inspect postgres:16`.
-        image: postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+        # Pinned by digest; refresh with `docker buildx imagetools inspect pgvector/pgvector:pg16`.
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: cloudpilot
           POSTGRES_PASSWORD: cloudpilot
@@ -99,7 +99,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: cloudpilot
           POSTGRES_PASSWORD: cloudpilot

@@ -1,0 +1,32 @@
+from pydantic import BaseModel
+
+
+class SectionRead(BaseModel):
+    anchor: str
+    heading: str
+    text: str
+    # error codes this section explains
+    codes: list[str]
+
+
+class PageLink(BaseModel):
+    slug: str
+    title: str
+    summary: str
+
+
+class PageRead(PageLink):
+    sections: list[SectionRead]
+
+
+class PassageRead(BaseModel):
+    """A passage that answers a question, and where it stands in the guide."""
+
+    page: str
+    anchor: str
+    title: str
+    heading: str
+    text: str
+    # how it was found: by the words of the question, by its meaning, or both
+    by_words: bool
+    by_meaning: bool

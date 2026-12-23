@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useState } from 'react'
 import { Check, ExternalLink, RotateCw, X } from 'lucide-react'
 
+import { WhatToDo } from '@/components/guide/what-to-do'
 import { ErrorState, Notice } from '@/components/app/states'
 import { DeploymentBadge, EnvironmentBadge } from '@/components/deployments/badges'
 import { Panel } from '@/components/deployments/panel'
@@ -283,6 +284,7 @@ export function DeploymentLive({
           <p className="mt-1 font-mono text-xs text-muted-foreground">{d.error_code}</p>
         </div>
       ) : null}
+      <WhatToDo code={d.error_code} />
 
       {d.url ? (
         <section aria-label="Address" className="rounded-2xl border border-success/50 bg-card p-5">

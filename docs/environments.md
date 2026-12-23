@@ -20,7 +20,7 @@ Requirements: Docker with Compose v2.24 or newer.
 
 | Service | Image | Depends on | Health check |
 |---|---|---|---|
-| `db` | `postgres:16` (pinned by digest) | — | `pg_isready` |
+| `db` | `pgvector/pgvector:pg16` | — | `pg_isready` |
 | `migrate` | `backend/Dockerfile` (`runtime`) | `db` healthy | One-off: runs `alembic upgrade head` (plus the seed in development) and exits |
 | `backend` | `backend/Dockerfile` (`runtime`) | `migrate` completed successfully | `GET /health/db` (checks the database connection) |
 | `frontend` | `frontend/Dockerfile` (`runtime`; `dev` in development) | `backend` healthy | `GET /login` |
