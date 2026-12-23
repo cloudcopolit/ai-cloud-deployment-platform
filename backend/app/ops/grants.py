@@ -108,6 +108,8 @@ GRANTS: dict[str, Grant] = {
     "audit_seals": Grant(ALL),
     "limit_overrides": Grant(ALL, insert=ALL, update="ended_at"),
     "rate_limit_buckets": Grant(ALL, insert=ALL, update="count"),
+    # it waits for the tables of its version before it starts (app.db.wait)
+    "alembic_version": Grant(ALL),
 }
 
 

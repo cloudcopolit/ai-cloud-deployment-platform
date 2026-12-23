@@ -192,6 +192,7 @@ def test_the_release_step_prepares_an_empty_database(
     release.prepare()  # again changes nothing
     try:
         assert wait.is_current(connect_to(new_database))
+        assert wait.is_current(connect_to(url))  # the console waits with its own role
         with connect_to(url).connect() as connection:
             plans = connection.scalars(text("SELECT code FROM plans ORDER BY code")).all()
             assert plans == ["AGENCY", "FREE", "PRO"]
