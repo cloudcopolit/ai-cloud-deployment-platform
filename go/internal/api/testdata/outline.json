@@ -4,7 +4,9 @@
   "DELETE /auth/me",
   "DELETE /channels/{channel_id}",
   "DELETE /environments/{environment_id}",
+  "DELETE /environments/{environment_id}/awake",
   "DELETE /environments/{environment_id}/domain",
+  "DELETE /environments/{environment_id}/pipelines/{trust_id}",
   "DELETE /servers/{server_id}",
   "DELETE /teams/{team_id}/exceptions/{exception_id}",
   "DELETE /teams/{team_id}/invitations/{invitation_id}",
@@ -34,6 +36,9 @@
   "GET /environments/{environment_id}/delivery",
   "GET /environments/{environment_id}/domain",
   "GET /environments/{environment_id}/estimate",
+  "GET /environments/{environment_id}/hours",
+  "GET /environments/{environment_id}/pipelines",
+  "GET /environments/{environment_id}/previews",
   "GET /environments/{environment_id}/variables",
   "GET /github/access",
   "GET /guide",
@@ -50,6 +55,7 @@
   "GET /projects/{project_id}/deployments",
   "GET /projects/{project_id}/environment-sizes",
   "GET /projects/{project_id}/environments",
+  "GET /projects/{project_id}/previews",
   "GET /projects/{project_id}/repositories",
   "GET /readings/{reading_id}",
   "GET /repositories/{repo_id}",
@@ -100,15 +106,21 @@
   "POST /deployments/{deployment_id}/approve",
   "POST /deployments/{deployment_id}/cancel",
   "POST /deployments/{deployment_id}/promote",
+  "POST /environments/{environment_id}/awake",
   "POST /environments/{environment_id}/deliveries",
   "POST /environments/{environment_id}/destroy",
   "POST /environments/{environment_id}/domain",
+  "POST /environments/{environment_id}/end",
   "POST /environments/{environment_id}/estimate",
+  "POST /environments/{environment_id}/hours/estimate",
+  "POST /environments/{environment_id}/keep",
   "POST /environments/{environment_id}/logs",
   "POST /environments/{environment_id}/metrics",
+  "POST /environments/{environment_id}/pipelines",
   "POST /environments/{environment_id}/rollback",
   "POST /invitations/accept",
   "POST /invitations/preview",
+  "POST /pipelines/sign-in",
   "POST /projects/{project_id}/archive",
   "POST /projects/{project_id}/deployments",
   "POST /projects/{project_id}/environments",
@@ -128,6 +140,8 @@
   "POST /webhooks/aws-alarms",
   "POST /webhooks/github",
   "PUT /environments/{environment_id}/delivery",
+  "PUT /environments/{environment_id}/hours",
+  "PUT /environments/{environment_id}/previews",
   "PUT /environments/{environment_id}/variables",
   "PUT /repositories/{repo_id}/deployment-branch"
  ],
@@ -395,6 +409,9 @@
    "checked_at": false,
    "entries": false,
    "intact": false
+  },
+  "AwakeRequest": {
+   "hours": false
   },
   "BranchRead": {
    "id": false,
@@ -683,6 +700,7 @@
    "assistant_logs": false,
    "aws_account_id": true,
    "created_at": false,
+   "expires_at": true,
    "four_eyes": false,
    "has_infrastructure": false,
    "id": false,
@@ -693,6 +711,9 @@
    "open_alerts": false,
    "pending_settings": false,
    "permissions": false,
+   "power": false,
+   "preview": true,
+   "preview_of_id": true,
    "project_id": false,
    "protected": false,
    "restricted": false,
@@ -801,6 +822,17 @@
    "result": true,
    "since": true,
    "state": false
+  },
+  "HoursRead": {
+   "awake_until": true,
+   "error": true,
+   "next_change": true,
+   "possible": false,
+   "power": false,
+   "rule": false,
+   "saves_usd": true,
+   "should_run": false,
+   "since": true
   },
   "ImageSource": {
    "image_uri": false,
@@ -967,6 +999,55 @@
    "text": false,
    "title": false
   },
+  "PipelineRepository": {
+   "default_branch": false,
+   "id": false,
+   "name": false
+  },
+  "PipelineSignIn": {
+   "environment": true,
+   "token": false
+  },
+  "PipelineSignedIn": {
+   "environment_id": false,
+   "expires_at": false,
+   "token": false
+  },
+  "PipelinesRead": {
+   "api_url": false,
+   "reference": false,
+   "repositories": false,
+   "trusts": false
+  },
+  "PreviewRead": {
+   "copy_of": false,
+   "deployment_id": true,
+   "environment_id": false,
+   "expires_at": false,
+   "monthly_usd": true,
+   "name": false,
+   "pull_request": false,
+   "pull_request_url": false,
+   "reason": true,
+   "status": false,
+   "url": true
+  },
+  "PreviewRule": {
+   "branch": true,
+   "days": false,
+   "label": true,
+   "monthly_budget_usd": false,
+   "most": false,
+   "on": false,
+   "with_secrets": false
+  },
+  "PreviewsRead": {
+   "approved_by": true,
+   "monthly_usd": true,
+   "previews": false,
+   "repository": true,
+   "rule": false
+  },
   "ProjectCreate": {
    "description": true,
    "name": false
@@ -997,6 +1078,13 @@
   "PromoteDeploymentRequest": {
    "allow_missing_variables": false,
    "environment_id": false
+  },
+  "PullRequest": {
+   "author": true,
+   "branch": false,
+   "head": false,
+   "number": false,
+   "title": false
   },
   "Question": {
    "id": false,
@@ -1269,6 +1357,20 @@
    "access_token": false,
    "token_type": false
   },
+  "TrustCreate": {
+   "github_environment": true,
+   "ref": false,
+   "repository_id": false
+  },
+  "TrustRead": {
+   "created_at": false,
+   "created_by_name": true,
+   "github_environment": true,
+   "id": false,
+   "last_used_at": true,
+   "ref": false,
+   "repository": false
+  },
   "UserRead": {
    "avatar_url": true,
    "email": true,
@@ -1323,6 +1425,14 @@
    "status": false,
    "terminal": false,
    "your_decision": false
+  },
+  "WorkingHours": {
+   "database": false,
+   "days": false,
+   "end": false,
+   "on": false,
+   "start": false,
+   "timezone": false
   },
   "WorkloadProfileInput": {
    "availability_target": false,

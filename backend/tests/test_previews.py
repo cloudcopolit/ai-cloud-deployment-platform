@@ -182,6 +182,8 @@ def test_a_pull_request_gets_a_copy_and_loses_it_with_its_end(world: World) -> N
     assert (found["pull_request"]["head"], found["status"]) == (second, "running")
     assert copy.expires_at > previews.now() + timedelta(days=1)
 
+    [listed] = world.get(f"/projects/{world.project.id}/previews")
+    assert (listed["name"], listed["copy_of"]) == ("pr-7", "dev")
     # nothing else of the product shows it as an environment
     names = [e["name"] for e in world.get(f"/projects/{world.project.id}/environments")]
     assert names == ["dev"]

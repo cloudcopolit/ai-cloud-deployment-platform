@@ -38,6 +38,11 @@ type Check struct {
 	State string `json:"state"`
 }
 
+// PipelineSignedIn is a key for one environment and one hour.
+type PipelineSignedIn struct {
+	Token string `json:"token"`
+}
+
 type Delivery struct {
 	ID            string  `json:"id"`
 	Status        string  `json:"status"`
@@ -194,6 +199,14 @@ func (c *Client) Deployment(ctx context.Context, id string) (Deployment, error) 
 
 func (c *Client) Delivery(ctx context.Context, id string) (Delivery, error) {
 	return read[Delivery](ctx, c, "/deliveries/"+id)
+}
+
+// SignInPipeline gives a job of GitHub Actions a key for one environment. The proof is GitHub's
+// signature, so the client needs no token yet.
+func (c *Client) SignInPipeline(ctx context.Context, signed, environment string) (string, error) {
+	got, err := send[PipelineSignedIn](ctx, c, http.MethodPost, "/pipelines/sign-in",
+		map[string]string{"token": signed, "environment": environment})
+	return got.Token, err
 }
 
 // Deliver brings a commit into an environment; an empty commit means the newest one.

@@ -17,7 +17,7 @@ import { Select } from '@/components/ui/select'
 import type { EnvironmentOverview } from '@/lib/api/schemas'
 import { shortSha } from '@/lib/format'
 
-const WORST = ['failing', 'nothing_runs', 'unwatched', 'healthy']
+const WORST = ['failing', 'nothing_runs', 'unwatched', 'asleep', 'healthy']
 const needsLook = (row: EnvironmentOverview) =>
   row.health.state === 'failing' || row.open_alerts > 0 || row.open_deployment_status === 'AWAITING_APPROVAL'
 

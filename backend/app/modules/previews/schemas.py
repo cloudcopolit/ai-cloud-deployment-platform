@@ -39,6 +39,7 @@ class PullRequest(BaseModel):
 class PreviewRead(BaseModel):
     environment_id: UUID
     name: str
+    copy_of: str
     pull_request: PullRequest
     pull_request_url: str
     expires_at: datetime

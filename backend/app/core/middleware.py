@@ -14,7 +14,7 @@ from app.core.one_time_secrets import API_TOKEN, SESSION
 MAX_BODY_BYTES = 2_000_000  # the largest honest request is a report of an agent, with logs
 CSRF_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # Server-to-server endpoints authenticated by a signature instead of a cookie.
-ORIGIN_EXEMPT_PATHS = {"/webhooks/github", "/webhooks/aws-alarms"}
+ORIGIN_EXEMPT_PATHS = {"/webhooks/github", "/webhooks/aws-alarms", "/pipelines/sign-in"}
 ORIGIN_EXEMPT_PREFIX = "/agent/v1/"
 
 

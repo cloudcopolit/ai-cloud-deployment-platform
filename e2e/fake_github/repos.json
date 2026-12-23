@@ -103,7 +103,32 @@
             "Dockerfile": "FROM public.ecr.aws/docker/library/caddy:2-alpine\nEXPOSE 8000\nCMD [\"caddy\", \"respond\", \"--listen\", \":8000\", \"--body\", \"hello from release one\"]\n"
           }
         }
+      ],
+      "greeting": [
+        {
+          "message": "A small service for one server",
+          "date": "2026-01-10T10:00:00Z",
+          "files": {
+            "requirements.txt": "fastapi==0.141.1\nuvicorn==0.44.0\n",
+            "app/main.py": "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n@app.get(\"/health\")\ndef health():\n    return {\"status\": \"ok\"}\n",
+            "Dockerfile": "FROM public.ecr.aws/docker/library/caddy:2-alpine\nEXPOSE 8000\nCMD [\"caddy\", \"respond\", \"--listen\", \":8000\", \"--body\", \"hello from release one\"]\n"
+          }
+        },
+        {
+          "message": "Greet differently",
+          "date": "2026-01-11T10:00:00Z",
+          "files": {
+            "Dockerfile": "FROM public.ecr.aws/docker/library/caddy:2-alpine\nEXPOSE 8000\nCMD [\"caddy\", \"respond\", \"--listen\", \":8000\", \"--body\", \"hello from the pull request\"]\n"
+          }
+        }
       ]
-    }
+    },
+    "pulls": [
+      {
+        "number": 7,
+        "title": "Greet differently",
+        "branch": "greeting"
+      }
+    ]
   }
 }

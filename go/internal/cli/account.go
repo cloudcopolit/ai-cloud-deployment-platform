@@ -44,13 +44,22 @@ func (a *App) account() (config.Account, error) {
 }
 
 // client is ready to call the API, or says how to sign in.
-func (a *App) client() (*api.Client, error) {
+func (a *App) client() (*api.Client, error) { return a.clientFor(context.Background(), "") }
+
+// clientFor is client for a change of one environment. In a job of GitHub Actions it needs no
+// token: GitHub signs who the job is, and CloudPilot answers with a key for that environment.
+func (a *App) clientFor(ctx context.Context, environment string) (*api.Client, error) {
 	account, err := a.account()
 	if err != nil {
 		return nil, err
 	}
 	if account.API == "" {
 		return nil, errors.New("where is CloudPilot? Use: cloudpilot login --api ADDRESS, or set CLOUDPILOT_API_URL")
+	}
+	if account.Token == "" && environment != "" {
+		if account.Token, err = a.pipelineKey(ctx, account.API, environment); err != nil {
+			return nil, err
+		}
 	}
 	if account.Token == "" {
 		return nil, errors.New("not signed in. Use: cloudpilot login, or set CLOUDPILOT_TOKEN")

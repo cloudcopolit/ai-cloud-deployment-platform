@@ -149,6 +149,17 @@ flowchart LR
 | Log lines with data of visitors reach a language model | Off for every environment until an admin allows it; what looks like a secret is removed first | Names and addresses in lines an admin allowed |
 | Questions cost more than they bring | So many a day for a team, one at a time for a person, five rounds, and a switch for staff | — |
 
+### B11 · Pull requests and pipelines
+
+| Threat | What stops it | What is left |
+|---|---|---|
+| A stranger opens a pull request to run code in a customer's account | A fork never gets a copy, whatever the rule says | Somebody who may push to the repository can run code in a copy |
+| Code in a copy reads secrets of a real environment | A copy gets no secret values unless an admin allows it, and the page says what that means | Where it was allowed, whoever may push to a branch can read them |
+| Copies fill the account or the bill | So many at a time, a budget for each, an end some days after the last push, and a comparison that finds what an event missed | An account whose role was removed keeps its copies until it is connected again |
+| Somebody forges the token of a pipeline, or uses one that was made for another service | GitHub's keys, one algorithm, our own address as the audience, minutes to live | A stolen token of a job, for its few minutes, for one environment |
+| A new repository takes over the name of a trusted one | GitHub's number of the repository counts, not its name | — |
+| A pipeline does more than deploy | Its key sees and deploys in one environment, for an hour, with the rights of the person who allowed it, and stops with the trust | A plan that the rule lets through without a person |
+
 ## 5. Three bad days
 
 **Somebody controls the runner.** They have one job's session in one customer's account, and with the database and the platform role they can open the others; with the signing key they can order servers. This is the worst case, and the reason the runner is alone: no internet but AWS, no code of customers, a fresh container for every job, no login. What would help next: an alarm when accounts are opened that have no job, and a key in AWS KMS that signs but cannot be copied (R2).

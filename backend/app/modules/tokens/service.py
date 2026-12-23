@@ -39,7 +39,7 @@ def sign_in(db: Session, key: str) -> User | None:
     if row is None or user is None:
         return None
     permissions = frozenset[str]().union(*(SCOPES.get(scope, frozenset()) for scope in row.scopes))
-    user.token = TokenAccess(row.id, row.team_id, permissions, row.name)
+    user.token = TokenAccess(row.id, row.team_id, permissions, row.name, row.environment_id)
     now = datetime.now(UTC)
     if row.last_used_at is None or now - row.last_used_at > NOTE_USE_EVERY:
         row.last_used_at = now
@@ -59,7 +59,8 @@ def list_tokens(db: Session, team_id: UUID, user: User) -> list[TokenRead]:
         _alive()
         .add_columns(User)
         .join(User, User.id == ApiToken.user_id)
-        .where(ApiToken.team_id == team_id)
+        # a key of a pipeline lives for an hour, and the audit log knows about it
+        .where(ApiToken.team_id == team_id, ApiToken.environment_id.is_(None))
         .order_by(ApiToken.created_at.desc())
     )
     if "members" not in access.permissions:
@@ -72,7 +73,11 @@ def create_token(
 ) -> TokenCreated:
     require(db, user, team_id)
     mine = db.scalars(
-        _alive().where(ApiToken.team_id == team_id, ApiToken.user_id == user.id)
+        _alive().where(
+            ApiToken.team_id == team_id,
+            ApiToken.user_id == user.id,
+            ApiToken.environment_id.is_(None),
+        )
     ).all()
     if len(mine) >= MOST_PER_PERSON:
         raise BadRequest(f"You have {len(mine)} tokens; remove one you no longer use.")

@@ -626,6 +626,18 @@ export const EnvironmentSettingsSchema = ServiceSizeSchema.extend({
 })
 export type EnvironmentSettings = z.infer<typeof EnvironmentSettingsSchema>
 
+export const PowerSchema = z.enum(['ON', 'STOPPING', 'OFF', 'STARTING'])
+export type Power = z.infer<typeof PowerSchema>
+
+/** What the copy of an environment knows about its pull request. */
+export const PullRequestSchema = z.object({
+  number: z.number(),
+  title: z.string(),
+  branch: z.string(),
+  head: z.string(),
+  author: z.string().nullable().optional()
+})
+
 export const EnvironmentSchema = z.object({
   id: z.string(),
   project_id: z.string(),
@@ -640,6 +652,11 @@ export const EnvironmentSchema = z.object({
   restricted: z.boolean(),
   four_eyes: z.boolean(),
   assistant_logs: z.boolean(),
+  // OFF: outside of its working hours
+  power: PowerSchema,
+  // the copy for a pull request, and until when it stays
+  preview: PullRequestSchema.nullable().optional(),
+  expires_at: z.string().nullable().optional(),
   permissions: PermissionsSchema,
   created_at: z.string(),
   updated_at: z.string(),
@@ -872,7 +889,7 @@ export type AuditEntry = z.infer<typeof AuditEntrySchema>
 // ───────────── the first page
 export const HealthSchema = z.object({
   /** unwatched: the check from outside is off, so nobody knows */
-  state: z.enum(['healthy', 'failing', 'unwatched', 'nothing_runs']),
+  state: z.enum(['healthy', 'failing', 'unwatched', 'nothing_runs', 'asleep']),
   since: z.string().nullable(),
   checked_at: z.string().nullable(),
   result: z.string().nullable()
@@ -1153,3 +1170,80 @@ export const AskedQuestionSchema = z.object({
 })
 export type AskedQuestion = z.infer<typeof AskedQuestionSchema>
 export const SuggestionUsedSchema = z.object({ project_id: z.string(), deployment_id: z.string() })
+
+// ───────────────────────── copies for pull requests ─────────────────────────
+export const PreviewRuleSchema = z.object({
+  on: z.boolean(),
+  branch: z.string().nullable(),
+  label: z.string().nullable(),
+  most: z.number(),
+  days: z.number(),
+  monthly_budget_usd: z.number(),
+  with_secrets: z.boolean()
+})
+export type PreviewRule = z.infer<typeof PreviewRuleSchema>
+export const PreviewSchema = z.object({
+  environment_id: z.string(),
+  name: z.string(),
+  copy_of: z.string(),
+  pull_request: PullRequestSchema,
+  pull_request_url: z.string(),
+  expires_at: z.string(),
+  status: z.enum(['preparing', 'running', 'waits', 'failed', 'ending']),
+  reason: z.string().nullable().optional(),
+  url: z.string().nullable().optional(),
+  deployment_id: z.string().nullable().optional(),
+  monthly_usd: z.number().nullable().optional()
+})
+export type Preview = z.infer<typeof PreviewSchema>
+export const PreviewsSchema = z.object({
+  rule: PreviewRuleSchema,
+  approved_by: z.string().nullable().optional(),
+  repository: z.string().nullable().optional(),
+  monthly_usd: z.number().nullable().optional(),
+  previews: z.array(PreviewSchema)
+})
+export type Previews = z.infer<typeof PreviewsSchema>
+
+// ───────────────────────── working hours ─────────────────────────
+export const WorkingHoursSchema = z.object({
+  on: z.boolean(),
+  timezone: z.string(),
+  /** Monday is 1 */
+  days: z.array(z.number()),
+  start: z.string(),
+  end: z.string(),
+  database: z.boolean()
+})
+export type WorkingHours = z.infer<typeof WorkingHoursSchema>
+export const HoursSchema = z.object({
+  rule: WorkingHoursSchema,
+  possible: z.boolean(),
+  power: PowerSchema,
+  should_run: z.boolean(),
+  since: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
+  awake_until: z.string().nullable().optional(),
+  next_change: z.string().nullable().optional(),
+  saves_usd: z.number().nullable().optional()
+})
+export type Hours = z.infer<typeof HoursSchema>
+
+// ───────────────────────── pipelines ─────────────────────────
+export const PipelineTrustSchema = z.object({
+  id: z.string(),
+  repository: z.string(),
+  ref: z.string(),
+  github_environment: z.string().nullable().optional(),
+  created_by_name: z.string().nullable().optional(),
+  created_at: z.string(),
+  last_used_at: z.string().nullable().optional()
+})
+export type PipelineTrust = z.infer<typeof PipelineTrustSchema>
+export const PipelinesSchema = z.object({
+  trusts: z.array(PipelineTrustSchema),
+  repositories: z.array(z.object({ id: z.string(), name: z.string(), default_branch: z.string() })),
+  api_url: z.string(),
+  reference: z.string()
+})
+export type Pipelines = z.infer<typeof PipelinesSchema>

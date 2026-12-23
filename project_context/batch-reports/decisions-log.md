@@ -46,3 +46,6 @@ One row per decision across all batches (see README.md in this folder).
 | D3.7 | 3 | Stay on Radix, own tables, differences and charts | Base UI; React Aria; a template; TanStack Table; Recharts | Neutral | [34](../34-frontend-design.md) | Accepted |
 | D3.8 | 3 | After an analysis the next step and the result come before the work of the agents | The agents' log first | Neutral | – | Accepted |
 | D3.9 | 3 | The model asks to look, the person's own page looks, a suggestion becomes a plan | An agent with tools in the worker; the model's calls inside one request; a chat that acts | Differentiator | ADR-067 | Accepted |
+| D3.10 | 3 | Copies for pull requests by comparing, from one environment, approved in advance within a budget | Working through events; one shared database; copied secrets | Differentiator on a customer's own server, otherwise parity | ADR-068 | Accepted |
+| D3.11 | 3 | Pipelines sign in with GitHub's signature, for one environment and one hour | Keys in the repository's secrets | Parity with the clouds, ahead of most platforms | ADR-069 | Accepted |
+| D3.12 | 3 | Working hours kept by the runner | Schedules in the customer's account; scaling to zero by traffic | Differentiator | ADR-070 | Accepted |

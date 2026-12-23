@@ -17,6 +17,7 @@ class TokenAccess:
     team_id: uuid.UUID
     permissions: frozenset[str]
     name: str
+    environment_id: uuid.UUID | None = None  # the only one it may do anything in
 
 
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):

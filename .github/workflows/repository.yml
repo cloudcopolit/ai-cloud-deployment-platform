@@ -71,4 +71,4 @@ jobs:
       - name: Audit GitHub Actions security (zizmor)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: zizmor --format=github .github/workflows
+        run: zizmor --format=github .github/workflows actions

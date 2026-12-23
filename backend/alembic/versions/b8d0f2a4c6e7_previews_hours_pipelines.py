@@ -64,6 +64,10 @@ def upgrade() -> None:
         ["github_repository_id"],
         unique=False,
     )
+    op.add_column(
+        "deliveries",
+        sa.Column("from_pipeline", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+    )
     op.add_column("api_tokens", sa.Column("environment_id", sa.Uuid(), nullable=True))
     op.create_index(
         op.f("ix_api_tokens_environment_id"), "api_tokens", ["environment_id"], unique=False
@@ -163,6 +167,7 @@ def downgrade() -> None:
     )
     op.drop_index(op.f("ix_api_tokens_environment_id"), table_name="api_tokens")
     op.drop_column("api_tokens", "environment_id")
+    op.drop_column("deliveries", "from_pipeline")
     op.drop_index(op.f("ix_pipeline_trusts_github_repository_id"), table_name="pipeline_trusts")
     op.drop_index(op.f("ix_pipeline_trusts_environment_id"), table_name="pipeline_trusts")
     op.drop_index(op.f("ix_pipeline_trusts_created_by"), table_name="pipeline_trusts")

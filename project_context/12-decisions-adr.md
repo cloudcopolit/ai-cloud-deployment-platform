@@ -486,6 +486,44 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 
 ---
 
+## ADR-068 · A pull request gets a copy of one environment, by comparing and not by events — Accepted (2026-12-23)
+**Context.** People want to try a change before it is merged. A copy costs money and may see secrets, a pull request can come from a stranger, and a message from GitHub that is lost must not leave something behind that is paid for ever.
+**Decision.**
+- *Off until an admin turns it on for one environment of a project.* That environment gives the copy its place, its design, its plain variables and who may open it. The copy is an environment like any other for the runner, in the smallest size, without backups, with a budget and an end.
+- *The worker compares the open pull requests with what exists*, every five minutes; a webhook only makes it look at once, and nothing of its content is used. Making, updating and removing are the same comparison.
+- *Whoever turns it on approves the plans in advance*: within every rule and the budget. A replacement or a removal still waits for a person. The approval ends with this person's role.
+- *Pull requests from forks never get a copy.* Secret values only where an admin allowed it; the copy then reads the secret of its environment, and nothing is copied.
+- *A copy ends* with its pull request, some days after the last push, or by hand, and is destroyed with the same proof as every environment. The same commit does not come back.
+- *Copies wait in the queue until nothing else does*, and are left out of lists, totals and messages; GitHub shows them on the pull request.
+**Alternatives.** Working through events one by one (a lost one leaves a copy); one shared database for all copies (saves most of the cost on AWS, but migrations of two pull requests break each other; possible later as an option); copying the values of secrets.
+**Consequences.** On AWS a copy costs one to two dollars a day and its first release takes as long as a new database and network do; on a customer's server it costs memory only. An AWS account has room for five networks in a region unless its owner asks for more; the plan says so. A push during the removal fills the same environment again.
+
+---
+
+## ADR-069 · A pipeline says who it is, and stores no key — Accepted (2026-12-23)
+**Context.** A key in the settings of a repository leaks, is copied and outlives the person who made it.
+**Decision.**
+- *An admin allows a repository on a branch or tag for one environment.* The repository is known by GitHub's number, so a new one under an old name gets nothing.
+- *GitHub signs who a job is* (OpenID Connect). CloudPilot accepts only RS256 with GitHub's keys, its own address as the audience, and gives a key for this environment and one hour. The program keeps it in memory.
+- *The key acts for the person who allowed the pipeline*, as long as they may deploy there, and can do nothing outside of this environment but see that it exists.
+- *What a pipeline asks for is treated like a push*: the environment's rule decides whether a person has to look. Its commit is not held back for other checks, because the job that asks is one of them.
+**Alternatives.** Keys in GitHub's secrets (still possible for other pipelines); trusting every branch of a repository.
+**Consequences.** The step for GitHub Actions runs a program that is checked against GitHub's own statement of where it was built. GitLab can follow the same way (batch 4).
+
+---
+
+## ADR-070 · Working hours are kept by the runner, in short steps — Accepted (2026-12-23)
+**Context.** An environment that nobody uses at night costs as much as by day. Turning it off is critical for whoever needs it, so it is a choice of the customer.
+**Decision.**
+- *Off by default, for one environment on AWS, with days, times and a time zone.* The page says what a month costs less before anybody saves it.
+- *The runner stops and starts*: scaling is suspended, copies are set to none, the database is stopped; in the morning the database first. Each step is short and the state is in the database, so a runner that dies loses nothing.
+- *What was planned is not changed.* OpenTofu manages neither the number of copies nor whether scaling is suspended.
+- *A release wakes what sleeps* before it changes anything, and keeps it on for two hours; so does somebody who works late. Alerts are quiet meanwhile, and the pages say "Sleeps", never "Healthy".
+**Alternatives.** Schedules inside the customer's account (go on without us, but need a role for a scheduler, change every plan, and a release at night fails on a stopped database); scaling to zero by traffic (Fargate behind a load balancer cannot wake by a visit).
+**Consequences.** If CloudPilot is down in the morning, the environment starts late. The load balancer, storage and a cache are paid all the time. Tested against a stand-in for AWS only.
+
+---
+
 ## Template
 
 ```

@@ -55,6 +55,8 @@ class HoursRead(BaseModel):
     # only where CloudPilot pays by the hour: an AWS account
     possible: bool
     power: Literal["ON", "STOPPING", "OFF", "STARTING"]
+    # by its hours, or because somebody works late
+    should_run: bool
     since: datetime | None = None
     error: str | None = None
     awake_until: datetime | None = None

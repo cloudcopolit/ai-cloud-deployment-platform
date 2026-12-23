@@ -168,6 +168,25 @@
 |---|---|---|---|
 | GET | `/overview` |  | What waits for a decision, what needs a look, and how every environment is doing. |
 
+## pipelines
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/environments/{environment_id}/pipelines` |  | Read Pipelines |
+| POST | `/environments/{environment_id}/pipelines` | TrustCreate | Trust Pipeline |
+| DELETE | `/environments/{environment_id}/pipelines/{trust_id}` |  | Remove Pipeline |
+| POST | `/pipelines/sign-in` | PipelineSignIn | A run on GitHub Actions shows who it is and gets a key for one environment and one hour. Authenticated by GitHub's signature, not by a session. |
+
+## previews
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/environments/{environment_id}/end` |  | Remove the copy for a pull request now, with everything in it. |
+| POST | `/environments/{environment_id}/keep` |  | The copy for a pull request stays a few days longer. |
+| GET | `/environments/{environment_id}/previews` |  | The rule for copies of this environment, and the ones that exist. |
+| PUT | `/environments/{environment_id}/previews` | PreviewRule | Set Previews |
+| GET | `/projects/{project_id}/previews` |  | List Previews |
+
 ## projects
 
 | Method | Path | Body | What it does |
@@ -236,3 +255,13 @@
 | Method | Path | Body | What it does |
 |---|---|---|---|
 | POST | `/webhooks/github` |  | Authenticated by HMAC signature, not by cookie (exempt from the Origin check). |
+
+## working hours
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/environments/{environment_id}/awake` | AwakeRequest | Start it now, or keep it on, for some hours. |
+| DELETE | `/environments/{environment_id}/awake` |  | Back To The Rule |
+| GET | `/environments/{environment_id}/hours` |  | Read Hours |
+| PUT | `/environments/{environment_id}/hours` | WorkingHours | Set Hours |
+| POST | `/environments/{environment_id}/hours/estimate` | WorkingHours | What this rule would save. Nothing is stored. |

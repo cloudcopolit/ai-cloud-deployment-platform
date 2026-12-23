@@ -2,7 +2,7 @@
 
 # Database schema
 
-47 tables.
+48 tables.
 
 ## agent_runs
 
@@ -98,6 +98,7 @@ A key for the command line or a pipeline: one person, one team, fewer rights tha
 |---|---|:-:|---|
 | team_id | UUID | no | teams.id |
 | user_id | UUID | no | users.id |
+| environment_id | UUID | yes | environments.id |
 | name | VARCHAR(60) | no |  |
 | prefix | VARCHAR(12) | no |  |
 | token_hash | VARCHAR(64) | no |  |
@@ -292,6 +293,7 @@ The way of one commit into one environment: the repository's own checks, the ana
 | commit_id | UUID | no | commits.id |
 | branch_name | VARCHAR(255) | no |  |
 | requested_by | UUID | yes | users.id |
+| from_pipeline | BOOLEAN | no |  |
 | status | VARCHAR(16) | no |  |
 | reason | TEXT | yes |  |
 | checks | JSONB | no |  |
@@ -427,6 +429,17 @@ One running copy of a project: where it runs, size, access, variables and domain
 | four_eyes | BOOLEAN | no |  |
 | assistant_logs | BOOLEAN | no |  |
 | delivery | JSONB | no |  |
+| previews | JSONB | no |  |
+| previews_checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| preview_of_id | UUID | yes | environments.id |
+| preview | JSONB | yes |  |
+| expires_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| hours | JSONB | no |  |
+| power | VARCHAR(8) | no |  |
+| power_since | TIMESTAMP WITH TIME ZONE | yes |  |
+| power_error | VARCHAR(300) | yes |  |
+| power_next_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| awake_until | TIMESTAMP WITH TIME ZONE | yes |  |
 | branch_checked_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | protected | BOOLEAN | no |  |
 | secret_arn | TEXT | yes |  |
@@ -438,6 +451,8 @@ One running copy of a project: where it runs, size, access, variables and domain
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
 
 - `ck_environments_ck_environments_one_place`: aws_account_id IS NULL OR server_id IS NULL
+- `ck_environments_ck_environments_power`: power IN ('ON','STOPPING','OFF','STARTING')
+- `ck_environments_ck_environments_preview_whole`: (preview_of_id IS NULL) = (preview IS NULL)
 - `ck_environments_ck_environments_size`: size IN ('development','staging','production')
 
 ## infrastructure_resources
@@ -538,6 +553,23 @@ One message to one channel. It is written with what it tells about, in one trans
 | **id** | UUID | no |  |
 
 - `ck_notifications_ck_notifications_status`: status IN ('QUEUED','SENT','GIVEN_UP')
+
+## pipeline_trusts
+
+Runs of one repository on GitHub Actions may deploy to one environment, without a key that somebody has to store: GitHub signs who they are (ADR-069). They act for the person who allowed it, for as long as that person may do it.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| environment_id | UUID | no | environments.id |
+| github_repository_id | VARCHAR(50) | no |  |
+| repository | VARCHAR(200) | no |  |
+| ref | VARCHAR(255) | no |  |
+| github_environment | VARCHAR(255) | yes |  |
+| created_by | UUID | no | users.id |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| last_used_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| removed_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
 
 ## plans
 

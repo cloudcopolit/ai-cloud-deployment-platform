@@ -51,7 +51,7 @@ ON_GITHUB = {
 def _check(db: Session, delivery: Delivery, github: GitHubClient) -> None:
     environment = db.get_one(Environment, delivery.environment_id)
     rule = stored(environment.delivery)
-    if not rule.wait_for_checks:
+    if not rule.wait_for_checks or delivery.from_pipeline:
         _analyze(db, delivery)
         return
     repository = db.get_one(Repository, delivery.repository_id)

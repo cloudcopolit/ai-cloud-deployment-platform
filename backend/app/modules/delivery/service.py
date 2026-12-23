@@ -247,6 +247,11 @@ def deliver_now(
         )
     branch = stored(environment.delivery).branch or repository.default_branch
     commit = resolve_commit(db, github, repository, branch, data.commit_sha)
-    delivery = queue(db, environment, repository, commit, branch, requested_by=user.id)
+    # a pipeline is like a push: the rule of the environment says whether a person has to look
+    pipeline = user.token is not None and user.token.environment_id is not None
+    delivery = queue(
+        db, environment, repository, commit, branch, requested_by=None if pipeline else user.id
+    )
+    delivery.from_pipeline = pipeline
     db.commit()
     return _read(delivery, commit, None)

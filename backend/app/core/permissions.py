@@ -108,6 +108,9 @@ def access_to(
         permissions &= {"view"}
     if token is not None:
         permissions &= token.permissions
+        only = token.environment_id
+        if only is not None and (environment is None or environment.id != only):
+            permissions &= {"view"}
     if paused_at is not None:
         permissions &= WHILE_PAUSED
     return Access(role, permissions, (reason or "Ask support.") if paused_at else None)

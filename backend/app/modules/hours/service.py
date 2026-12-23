@@ -51,6 +51,7 @@ def read(
         rule=rule,
         possible=possible,
         power=environment.power,
+        should_run=should_run(environment, now()),
         since=environment.power_since,
         error=environment.power_error,
         awake_until=environment.awake_until,

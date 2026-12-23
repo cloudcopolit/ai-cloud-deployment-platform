@@ -838,6 +838,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/environments/{environment_id}/awake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stay Awake
+         * @description Start it now, or keep it on, for some hours.
+         */
+        post: operations["stay_awake_environments__environment_id__awake_post"];
+        /** Back To The Rule */
+        delete: operations["back_to_the_rule_environments__environment_id__awake_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/environments/{environment_id}/deliveries": {
         parameters: {
             query?: never;
@@ -919,6 +940,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/environments/{environment_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End
+         * @description Remove the copy for a pull request now, with everything in it.
+         */
+        post: operations["end_environments__environment_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/environments/{environment_id}/estimate": {
         parameters: {
             query?: never;
@@ -937,6 +978,64 @@ export interface paths {
          * @description Price of a change of the settings; nothing is saved.
          */
         post: operations["estimate_settings_environments__environment_id__estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Hours */
+        get: operations["read_hours_environments__environment_id__hours_get"];
+        /** Set Hours */
+        put: operations["set_hours_environments__environment_id__hours_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/hours/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Estimate Hours
+         * @description What this rule would save. Nothing is stored.
+         */
+        post: operations["estimate_hours_environments__environment_id__hours_estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep
+         * @description The copy for a pull request stays a few days longer.
+         */
+        post: operations["keep_environments__environment_id__keep_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -974,6 +1073,62 @@ export interface paths {
         put?: never;
         /** Read Metrics */
         post: operations["read_metrics_environments__environment_id__metrics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Pipelines */
+        get: operations["read_pipelines_environments__environment_id__pipelines_get"];
+        put?: never;
+        /** Trust Pipeline */
+        post: operations["trust_pipeline_environments__environment_id__pipelines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/pipelines/{trust_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Pipeline */
+        delete: operations["remove_pipeline_environments__environment_id__pipelines__trust_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Previews
+         * @description The rule for copies of this environment, and the ones that exist.
+         */
+        get: operations["read_previews_environments__environment_id__previews_get"];
+        /** Set Previews */
+        put: operations["set_previews_environments__environment_id__previews_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1203,6 +1358,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pipelines/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign In
+         * @description A run on GitHub Actions shows who it is and gets a key for one environment and one hour.
+         *     Authenticated by GitHub's signature, not by a session.
+         */
+        post: operations["sign_in_pipelines_sign_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects": {
         parameters: {
             query?: never;
@@ -1339,6 +1515,23 @@ export interface paths {
         put?: never;
         /** Create Environment */
         post: operations["create_environment_projects__project_id__environments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Previews */
+        get: operations["list_previews_projects__project_id__previews_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2631,6 +2824,14 @@ export interface components {
             /** Intact */
             intact: boolean;
         };
+        /** AwakeRequest */
+        AwakeRequest: {
+            /**
+             * Hours
+             * @default 3
+             */
+            hours: number;
+        };
         /** BranchRead */
         BranchRead: {
             /**
@@ -3391,6 +3592,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Expires At */
+            expires_at?: string | null;
             /** Four Eyes */
             four_eyes: boolean;
             /**
@@ -3423,6 +3626,15 @@ export interface components {
             pending_settings: string[];
             /** Permissions */
             permissions: string[];
+            /**
+             * Power
+             * @default ON
+             * @enum {string}
+             */
+            power: "ON" | "STOPPING" | "OFF" | "STARTING";
+            preview?: components["schemas"]["PullRequest"] | null;
+            /** Preview Of Id */
+            preview_of_id?: string | null;
             /**
              * Project Id
              * Format: uuid
@@ -3691,7 +3903,30 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "healthy" | "failing" | "unwatched" | "nothing_runs";
+            state: "healthy" | "failing" | "unwatched" | "nothing_runs" | "asleep";
+        };
+        /** HoursRead */
+        HoursRead: {
+            /** Awake Until */
+            awake_until?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Next Change */
+            next_change?: string | null;
+            /** Possible */
+            possible: boolean;
+            /**
+             * Power
+             * @enum {string}
+             */
+            power: "ON" | "STOPPING" | "OFF" | "STARTING";
+            rule: components["schemas"]["WorkingHours"];
+            /** Saves Usd */
+            saves_usd?: number | null;
+            /** Should Run */
+            should_run: boolean;
+            /** Since */
+            since?: string | null;
         };
         /**
          * ImageSource
@@ -4070,6 +4305,131 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** PipelineRepository */
+        PipelineRepository: {
+            /** Default Branch */
+            default_branch: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** PipelineSignIn */
+        PipelineSignIn: {
+            /** Environment */
+            environment?: string | null;
+            /** Token */
+            token: string;
+        };
+        /** PipelineSignedIn */
+        PipelineSignedIn: {
+            /**
+             * Environment Id
+             * Format: uuid
+             */
+            environment_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Token */
+            token: string;
+        };
+        /** PipelinesRead */
+        PipelinesRead: {
+            /** Api Url */
+            api_url: string;
+            /** Reference */
+            reference: string;
+            /** Repositories */
+            repositories: components["schemas"]["PipelineRepository"][];
+            /** Trusts */
+            trusts: components["schemas"]["TrustRead"][];
+        };
+        /** PreviewRead */
+        PreviewRead: {
+            /** Copy Of */
+            copy_of: string;
+            /** Deployment Id */
+            deployment_id?: string | null;
+            /**
+             * Environment Id
+             * Format: uuid
+             */
+            environment_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Monthly Usd */
+            monthly_usd?: number | null;
+            /** Name */
+            name: string;
+            pull_request: components["schemas"]["PullRequest"];
+            /** Pull Request Url */
+            pull_request_url: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "preparing" | "running" | "waits" | "failed" | "ending";
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * PreviewRule
+         * @description Everything here is off until an admin turns it on for one environment of a project.
+         */
+        PreviewRule: {
+            /** Branch */
+            branch?: string | null;
+            /**
+             * Days
+             * @default 3
+             */
+            days: number;
+            /** Label */
+            label?: string | null;
+            /**
+             * Monthly Budget Usd
+             * @default 80
+             */
+            monthly_budget_usd: number;
+            /**
+             * Most
+             * @default 3
+             */
+            most: number;
+            /**
+             * On
+             * @default false
+             */
+            on: boolean;
+            /**
+             * With Secrets
+             * @default false
+             */
+            with_secrets: boolean;
+        };
+        /** PreviewsRead */
+        PreviewsRead: {
+            /** Approved By */
+            approved_by?: string | null;
+            /** Monthly Usd */
+            monthly_usd?: number | null;
+            /** Previews */
+            previews: components["schemas"]["PreviewRead"][];
+            /** Repository */
+            repository?: string | null;
+            rule: components["schemas"]["PreviewRule"];
+        };
         /** ProjectCreate */
         ProjectCreate: {
             /** Description */
@@ -4162,6 +4522,22 @@ export interface components {
              * Format: uuid
              */
             environment_id: string;
+        };
+        /**
+         * PullRequest
+         * @description What an environment knows about the pull request it was made for.
+         */
+        PullRequest: {
+            /** Author */
+            author?: string | null;
+            /** Branch */
+            branch: string;
+            /** Head */
+            head: string;
+            /** Number */
+            number: number;
+            /** Title */
+            title: string;
         };
         /**
          * Question
@@ -4897,6 +5273,44 @@ export interface components {
              */
             token_type: string;
         };
+        /**
+         * TrustCreate
+         * @description Runs of this repository on this branch or tag may deploy to the environment.
+         */
+        TrustCreate: {
+            /** Github Environment */
+            github_environment?: string | null;
+            /** Ref */
+            ref: string;
+            /**
+             * Repository Id
+             * Format: uuid
+             */
+            repository_id: string;
+        };
+        /** TrustRead */
+        TrustRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /** Github Environment */
+            github_environment?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Used At */
+            last_used_at?: string | null;
+            /** Ref */
+            ref: string;
+            /** Repository */
+            repository: string;
+        };
         /** UserRead */
         UserRead: {
             /** Avatar Url */
@@ -5035,6 +5449,49 @@ export interface components {
              * @enum {string}
              */
             your_decision: "allowed" | "second_person" | "not_allowed";
+        };
+        /**
+         * WorkingHours
+         * @description Off until an admin turns it on. Outside of these hours nothing of the environment runs and
+         *     nobody can open it; its data stays.
+         */
+        WorkingHours: {
+            /**
+             * Database
+             * @default true
+             */
+            database: boolean;
+            /**
+             * Days
+             * @default [
+             *       1,
+             *       2,
+             *       3,
+             *       4,
+             *       5
+             *     ]
+             */
+            days: number[];
+            /**
+             * End
+             * @default 20:00
+             */
+            end: string;
+            /**
+             * On
+             * @default false
+             */
+            on: boolean;
+            /**
+             * Start
+             * @default 08:00
+             */
+            start: string;
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
         };
         /** WorkloadProfileInput */
         WorkloadProfileInput: {
@@ -6641,6 +7098,72 @@ export interface operations {
             };
         };
     };
+    stay_awake_environments__environment_id__awake_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AwakeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    back_to_the_rule_environments__environment_id__awake_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     deliver_commit_environments__environment_id__deliveries_post: {
         parameters: {
             query?: never;
@@ -6872,6 +7395,37 @@ export interface operations {
             };
         };
     };
+    end_environments__environment_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     estimate_environment_environments__environment_id__estimate_get: {
         parameters: {
             query?: never;
@@ -6925,6 +7479,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EstimateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_hours_environments__environment_id__hours_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_hours_environments__environment_id__hours_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkingHours"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_hours_environments__environment_id__hours_estimate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkingHours"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    keep_environments__environment_id__keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewRead"];
                 };
             };
             /** @description Validation Error */
@@ -6995,6 +7681,168 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Reading"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_pipelines_environments__environment_id__pipelines_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelinesRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trust_pipeline_environments__environment_id__pipelines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrustCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_pipeline_environments__environment_id__pipelines__trust_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+                trust_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_previews_environments__environment_id__previews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_previews_environments__environment_id__previews_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRule"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewsRead"];
                 };
             };
             /** @description Validation Error */
@@ -7370,6 +8218,39 @@ export interface operations {
             };
         };
     };
+    sign_in_pipelines_sign_in_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PipelineSignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineSignedIn"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_user_projects_projects_get: {
         parameters: {
             query?: {
@@ -7717,6 +8598,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvironmentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_previews_projects__project_id__previews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewRead"][];
                 };
             };
             /** @description Validation Error */

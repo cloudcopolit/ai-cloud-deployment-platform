@@ -87,6 +87,10 @@ It ended, or the plan is not the one that was approved. Deploy again and approve
 
 Nothing was applied. This should not happen: somebody changed the file in the bucket. Look into CloudTrail, then deploy again.
 
+## ENVIRONMENT_ASLEEP: it was outside of its working hours
+
+A release starts an environment that sleeps, and waits up to 25 minutes for its database. This time the database did not start. Nothing was changed. Look at it in the RDS console of your account: a backup or maintenance may still run. Then deploy again.
+
 ## APPLY_FAILED: AWS refused a change
 
 The step shows the message of AWS. Some resources can exist already. Deploy again to continue from there, or destroy the environment. Common reasons are quotas and a type of machine that the region does not have.

@@ -31,6 +31,7 @@ import { settingName } from '@/lib/deployments/setting-names'
 import { shortSha } from '@/lib/format'
 import { may } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
+import { Sleeping } from './sleeping'
 import type { TabName } from './tabs'
 
 const KIND = { release: 'Release', promotion: 'Promotion', rollback: 'Way back to' } as const
@@ -221,8 +222,9 @@ export function OverviewPanel({
   const path = `/projects/${e.project_id}`
   return (
     <div className="space-y-8">
+      {e.power === 'ON' ? null : <Sleeping environment={e} />}
       {row ? <State environment={e} row={row} waiting={waiting} /> : null}
-      {waiting || attention.length || changed.length ? (
+      {waiting || attention.length || (changed.length && !e.preview) ? (
         <div className="space-y-3">
           {waiting ? (
             <Banner
@@ -267,7 +269,7 @@ export function OverviewPanel({
               {item.kind === 'alert' ? null : `${item.text} `}Since <Time at={item.since} />.
             </Banner>
           ))}
-          {changed.length ? (
+          {changed.length && !e.preview ? (
             <Notice tone="warning" title="Changes wait for a release">
               Changed since the running release: {changed.join(', ')}. The next release applies them.
             </Notice>
@@ -319,7 +321,7 @@ export function OverviewPanel({
           ]}
         />
       </Section>
-      {may(e, 'environments') ? <End environment={e} /> : null}
+      {may(e, 'environments') && !e.preview ? <End environment={e} /> : null}
     </div>
   )
 }

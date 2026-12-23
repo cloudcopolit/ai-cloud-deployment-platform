@@ -143,8 +143,9 @@ An ENVIRONMENT is written project/environment, for example shop/production.
 A DEPLOYMENT is its id, as "deployments" and "deploy" show it.
 
 Every command takes --json for scripts, and --help.
-In a pipeline, set CLOUDPILOT_TOKEN instead of signing in, and CLOUDPILOT_API_URL
-if CloudPilot does not run at its usual address.
+In a job of GitHub Actions with "id-token: write", deploy, promote and rollback need no
+token once an admin allowed the repository to deploy. In any other pipeline, set
+CLOUDPILOT_TOKEN. Set CLOUDPILOT_API_URL if CloudPilot does not run at its usual address.
 
 Exit codes: 0 done, 1 refused or failed, 2 wrong command, 3 still running after --timeout.
 `)

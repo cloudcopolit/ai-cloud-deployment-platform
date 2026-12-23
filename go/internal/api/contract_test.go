@@ -34,6 +34,7 @@ func TestTypesMatchTheAPI(t *testing.T) {
 		"ProjectRead":           Project{},
 		"EnvironmentRead":       Environment{},
 		"DeliveryRead":          Delivery{},
+		"PipelineSignedIn":      PipelineSignedIn{},
 		"DeliveryCheck":         Check{},
 		"DeploymentRead":        Deployment{},
 		"DeploymentStepRead":    Step{},

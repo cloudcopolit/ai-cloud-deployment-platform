@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.errors import Conflict, NotFound
+from app.core.permissions import get_project_for_user
 from app.models import Delivery, Deployment, Environment, Repository, User
 from app.models.delivery import OPEN_DELIVERIES
 from app.modules.delivery.service import live_repository
@@ -114,11 +115,26 @@ def read(db: Session, environment_id: uuid.UUID, user: User) -> PreviewsRead:
         approved_by=(approver.name or approver.email or "an admin") if approver else None,
         repository=f"{repository.owner}/{repository.name}" if repository else None,
         monthly_usd=price,
-        previews=[_preview(db, one) for one in previews_of(db, environment.id)],
+        previews=[_preview(db, one, environment.name) for one in previews_of(db, environment.id)],
     )
 
 
-def _preview(db: Session, environment: Environment) -> PreviewRead:
+def of_project(db: Session, project_id: uuid.UUID, user: User) -> list[PreviewRead]:
+    """All of them, with the name of the environment they were made from."""
+    get_project_for_user(db, user, project_id)
+    bases = db.scalars(
+        select(Environment)
+        .where(
+            Environment.project_id == project_id,
+            Environment.archived_at.is_(None),
+            Environment.preview_of_id.is_(None),
+        )
+        .order_by(Environment.created_at)
+    ).all()
+    return [_preview(db, one, base.name) for base in bases for one in previews_of(db, base.id)]
+
+
+def _preview(db: Session, environment: Environment, copy_of: str) -> PreviewRead:
     assert environment.expires_at is not None  # noqa: S101 - set when a copy is made
     latest = db.scalar(
         select(Delivery)
@@ -136,6 +152,7 @@ def _preview(db: Session, environment: Environment) -> PreviewRead:
     return PreviewRead(
         environment_id=environment.id,
         name=environment.name,
+        copy_of=copy_of,
         pull_request=pull,
         pull_request_url=f"https://github.com/{repository.owner}/{repository.name}/pull/{pull.number}"
         if repository
@@ -177,7 +194,8 @@ def keep(
         raise NotFound("This environment is not the copy for a pull request.")
     if has_ended(environment):
         raise Conflict("It is being removed already. Push to the pull request to get a new one.")
-    rule = stored(db.get_one(Environment, environment.preview_of_id).previews)
+    base = db.get_one(Environment, environment.preview_of_id)
+    rule = stored(base.previews)
     environment.expires_at = now() + timedelta(days=rule.days)
     audit.record(
         db,
@@ -190,7 +208,7 @@ def keep(
         details={"environment": environment.name, "until": environment.expires_at.isoformat()},
     )
     db.commit()
-    return _preview(db, environment)
+    return _preview(db, environment, base.name)
 
 
 def end_now(
