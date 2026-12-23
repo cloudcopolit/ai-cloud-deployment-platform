@@ -928,3 +928,27 @@ export const AuditVerificationSchema = z.object({
   checked_at: z.string()
 })
 export type AuditVerification = z.infer<typeof AuditVerificationSchema>
+
+// ───────────── logs and metrics
+export const LogLineSchema = z.object({ at: z.string(), service: z.string(), copy_id: z.string(), text: z.string() })
+export type LogLine = z.infer<typeof LogLineSchema>
+export const LogsSchema = z.object({ lines: z.array(LogLineSchema), more: z.boolean() })
+export type Logs = z.infer<typeof LogsSchema>
+export const SeriesSchema = z.object({
+  name: z.enum(['cpu', 'memory', 'copies', 'requests', 'errors', 'latency', 'storage_free', 'connections', 'disk_used']),
+  of: z.string(),
+  unit: z.enum(['percent', 'count', 'megabytes', 'milliseconds', 'per_minute']),
+  points: z.array(z.tuple([z.string(), z.number()]))
+})
+export type Series = z.infer<typeof SeriesSchema>
+export const MetricsSchema = z.object({ step_s: z.number(), series: z.array(SeriesSchema) })
+export type Metrics = z.infer<typeof MetricsSchema>
+/** AWS answers at once; a server is asked with its next call, so its answer is collected later. */
+export const ReadingSchema = z.object({
+  state: z.enum(['DONE', 'WAITING', 'FAILED']),
+  id: z.string().nullable(),
+  logs: LogsSchema.nullable(),
+  metrics: MetricsSchema.nullable(),
+  message: z.string().nullable()
+})
+export type Reading = z.infer<typeof ReadingSchema>

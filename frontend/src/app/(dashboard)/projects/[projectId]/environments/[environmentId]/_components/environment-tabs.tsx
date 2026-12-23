@@ -1,6 +1,6 @@
 'use client'
 
-import { ErrorState } from '@/components/app/states'
+import { EmptyState, ErrorState, Notice } from '@/components/app/states'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ApiResult } from '@/lib/api/result'
 import type {
@@ -15,6 +15,8 @@ import { may } from '@/lib/permissions'
 import type { Places } from '@/lib/places'
 import { DeliveryPanel } from './delivery-panel'
 import { DomainPanel } from './domain-panel'
+import { LogsPanel } from './logs-panel'
+import { MetricsPanel } from './metrics-panel'
 import { OverviewPanel } from './overview-panel'
 import { SettingsForm } from './settings-form'
 import { TABS, type TabName } from './tabs'
@@ -22,10 +24,21 @@ import { VariablesPanel } from './variables-panel'
 
 const LABEL: Record<TabName, string> = {
   overview: 'Overview',
+  logs: 'Logs',
+  metrics: 'Metrics',
   delivery: 'New code',
   variables: 'Variables and secrets',
   settings: 'Size and access',
   domain: 'Domain'
+}
+
+/** Logs and numbers exist while something runs, for people who may see them. */
+function WhereItRuns({ environment, children }: { environment: Environment; children: React.ReactNode }) {
+  if (!may(environment, 'details')) {
+    return <Notice title="Logs and metrics are hidden">{environment.name} is restricted. An admin can give you a role in it.</Notice>
+  }
+  if (!environment.has_infrastructure) return <EmptyState title="Nothing runs here yet">They appear after the first deployment.</EmptyState>
+  return children
 }
 
 export function EnvironmentTabs({
@@ -68,6 +81,16 @@ export function EnvironmentTabs({
           pendingVariables={variables.ok && variables.data.pending}
           deployments={deployments}
         />
+      </TabsContent>
+      <TabsContent value="logs">
+        <WhereItRuns environment={environment}>
+          <LogsPanel environment={environment} />
+        </WhereItRuns>
+      </TabsContent>
+      <TabsContent value="metrics">
+        <WhereItRuns environment={environment}>
+          <MetricsPanel environment={environment} />
+        </WhereItRuns>
       </TabsContent>
       <TabsContent value="delivery">
         {delivery.ok ? (

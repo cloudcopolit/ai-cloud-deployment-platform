@@ -8,9 +8,10 @@
 |---|---|---|---|
 | GET | `/agent/install.sh` |  | Installs the agent; the one-time key is its argument. |
 | POST | `/agent/v1/join` | JoinRequest | Join |
+| POST | `/agent/v1/questions/{question_id}/answer` | Answer | Answer Question |
 | POST | `/agent/v1/work` | Greeting | Says that the server is there, and answers with an order or with when to ask again. |
 | POST | `/agent/v1/work/{work_id}/outcome` | Outcome | Finish Work |
-| POST | `/agent/v1/work/{work_id}/report` | Report | Also without steps, every few seconds: the agent is still at it. |
+| POST | `/agent/v1/work/{work_id}/report` | Report | Also without steps, every few seconds: the agent is still at it. While it works it does not ask for work, so questions reach it here. |
 | GET | `/agent/v1/work/{work_id}/source` |  | Get Source |
 
 ## analysis
@@ -126,6 +127,14 @@
 | Method | Path | Body | What it does |
 |---|---|---|---|
 | GET | `/llm/providers` |  | Which language-model providers are REAL or MOCKED-ONLY, whether they answer, and the model the selection policy picks. Never includes keys. Cached for 10 minutes. |
+
+## observe
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| POST | `/environments/{environment_id}/logs` | LogsRequest | What the application said. A POST because a search term does not belong into an address. |
+| POST | `/environments/{environment_id}/metrics` | MetricsRequest | Read Metrics |
+| GET | `/readings/{reading_id}` |  | The answer of a server that was asked before. It can be read once. |
 
 ## other
 

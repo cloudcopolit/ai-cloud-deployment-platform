@@ -2,7 +2,7 @@
 
 # Database schema
 
-39 tables.
+40 tables.
 
 ## agent_runs
 
@@ -533,6 +533,26 @@ Another role for one member in one project, or in one of its environments.
 
 - `ck_role_overrides_ck_role_overrides_role`: role IN ('OWNER','ADMIN','DEVELOPER','APPROVER','BILLING','VIEWER') AND role <> 'OWNER'
 - `uq_role_overrides_place`: unique on user_id, project_id, environment_id
+
+## server_questions
+
+Something somebody wants to see from a server now. Unlogged: its rows are in no backup and on no standby, and they live for minutes (app/servers/questions.py).
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| server_id | UUID | no | servers.id |
+| environment_id | UUID | no | environments.id |
+| asked_by | UUID | no | users.id |
+| kind | VARCHAR(16) | no |  |
+| question | JSONB | no |  |
+| status | VARCHAR(16) | no |  |
+| answer | JSONB | yes |  |
+| message | VARCHAR(300) | yes |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| **id** | UUID | no |  |
+
+- `ck_server_questions_ck_server_questions_kind`: kind IN ('LOGS','METRICS')
+- `ck_server_questions_ck_server_questions_status`: status IN ('ASKED','TAKEN','DONE','FAILED')
 
 ## server_work
 

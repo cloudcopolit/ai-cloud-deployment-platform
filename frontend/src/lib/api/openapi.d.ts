@@ -41,6 +41,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/v1/questions/{question_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer Question */
+        post: operations["answer_question_agent_v1_questions__question_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent/v1/work": {
         parameters: {
             query?: never;
@@ -89,7 +106,8 @@ export interface paths {
         put?: never;
         /**
          * Report Steps
-         * @description Also without steps, every few seconds: the agent is still at it.
+         * @description Also without steps, every few seconds: the agent is still at it. While it works it does
+         *     not ask for work, so questions reach it here.
          */
         post: operations["report_steps_agent_v1_work__work_id__report_post"];
         delete?: never;
@@ -750,6 +768,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/environments/{environment_id}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Logs
+         * @description What the application said. A POST because a search term does not belong into an address.
+         */
+        post: operations["read_logs_environments__environment_id__logs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/environments/{environment_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read Metrics */
+        post: operations["read_metrics_environments__environment_id__metrics_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/environments/{environment_id}/rollback": {
         parameters: {
             query?: never;
@@ -1128,6 +1183,26 @@ export interface paths {
         put?: never;
         /** Connect Repo To Project */
         post: operations["connect_repo_to_project_projects__project_id__repositories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/readings/{reading_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Collect Reading
+         * @description The answer of a server that was asked before. It can be read once.
+         */
+        get: operations["collect_reading_readings__reading_id__get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1847,6 +1922,16 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** Answer */
+        Answer: {
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            logs?: components["schemas"]["Logs"] | null;
+            metrics?: components["schemas"]["Metrics"] | null;
+        };
         /**
          * AnswersCreate
          * @description Answers to a BLOCKED analysis's missing_info questions; starts a new analysis.
@@ -2074,6 +2159,11 @@ export interface components {
             status: string;
             /** Version Number */
             version_number: number;
+        };
+        /** Asked */
+        Asked: {
+            /** Questions */
+            questions?: components["schemas"]["Question"][];
         };
         /** AuditActions */
         AuditActions: {
@@ -3203,6 +3293,49 @@ export interface components {
              */
             process: string;
         };
+        /** LogLine */
+        LogLine: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Copy Id */
+            copy_id: string;
+            /** Service */
+            service: string;
+            /** Text */
+            text: string;
+        };
+        /** Logs */
+        Logs: {
+            /** Lines */
+            lines: components["schemas"]["LogLine"][];
+            /**
+             * More
+             * @default false
+             */
+            more: boolean;
+        };
+        /**
+         * LogsRequest
+         * @description The newest lines of a time span, oldest first.
+         */
+        LogsRequest: {
+            /**
+             * Limit
+             * @default 200
+             */
+            limit: number;
+            /** Search */
+            search?: string | null;
+            /** Service */
+            service?: string | null;
+            /** Since */
+            since?: string | null;
+            /** Until */
+            until?: string | null;
+        };
         /** MemberUpdate */
         MemberUpdate: {
             /**
@@ -3211,9 +3344,27 @@ export interface components {
              */
             role: "VIEWER" | "BILLING" | "APPROVER" | "DEVELOPER" | "ADMIN" | "OWNER";
         };
+        /** Metrics */
+        Metrics: {
+            /** Series */
+            series: components["schemas"]["Series"][];
+            /** Step S */
+            step_s: number;
+        };
+        /** MetricsRequest */
+        MetricsRequest: {
+            /**
+             * Hours
+             * @default 6
+             * @enum {integer}
+             */
+            hours: 1 | 6 | 24 | 72 | 168;
+        };
         /** Next */
         Next: {
             order?: components["schemas"]["Order"] | null;
+            /** Questions */
+            questions?: components["schemas"]["Question"][];
             /** Seconds */
             seconds: number;
         };
@@ -3396,6 +3547,44 @@ export interface components {
              */
             environment_id: string;
         };
+        /**
+         * Question
+         * @description Something to read about one environment; it changes nothing, so nobody signs it.
+         */
+        Question: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "LOGS" | "METRICS";
+            /** Question */
+            question: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * Reading
+         * @description AWS answers at once. A server is asked the next time it calls, so the answer comes later:
+         *     read it again under its id.
+         */
+        Reading: {
+            /** Id */
+            id?: string | null;
+            logs?: components["schemas"]["Logs"] | null;
+            /** Message */
+            message?: string | null;
+            metrics?: components["schemas"]["Metrics"] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "DONE" | "WAITING" | "FAILED";
+        };
         /** Report */
         Report: {
             /** Steps */
@@ -3526,6 +3715,26 @@ export interface components {
             heading: string;
             /** Text */
             text: string;
+        };
+        /** Series */
+        Series: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "cpu" | "memory" | "copies" | "requests" | "errors" | "latency" | "storage_free" | "connections" | "disk_used";
+            /** Of */
+            of: string;
+            /** Points */
+            points: [
+                string,
+                number
+            ][];
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "percent" | "count" | "megabytes" | "milliseconds" | "per_minute";
         };
         /** ServerCreate */
         ServerCreate: {
@@ -4031,6 +4240,43 @@ export interface operations {
             };
         };
     };
+    answer_question_agent_v1_questions__question_id__answer_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cloudpilot-server"?: string;
+                "x-cloudpilot-time"?: string;
+                "x-cloudpilot-signature"?: string;
+            };
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Answer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ask_for_work_agent_v1_work_post: {
         parameters: {
             query?: never;
@@ -4125,11 +4371,13 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Asked"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -5447,6 +5695,76 @@ export interface operations {
             };
         };
     };
+    read_logs_environments__environment_id__logs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reading"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_metrics_environments__environment_id__metrics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                environment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetricsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reading"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     rollback_environment_environments__environment_id__rollback_post: {
         parameters: {
             query?: never;
@@ -6224,6 +6542,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RepositoryRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    collect_reading_readings__reading_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reading_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reading"];
                 };
             };
             /** @description Validation Error */

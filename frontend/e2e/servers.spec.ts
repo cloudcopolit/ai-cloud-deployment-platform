@@ -71,9 +71,27 @@ test('from an install command to an application on a server, and away again', as
   const answer = await fetch(address ?? '')
   expect(await answer.text()).toContain('hello from release one')
 
-  // and nothing is left of it
+  // what it wrote and how it is doing, from the server itself
   await page.goto('/servers')
   await page.getByRole('link', { name: 'Demo Shop / box' }).click()
+  await page.getByRole('tab', { name: 'Logs' }).click()
+  const lines = page.getByRole('region', { name: 'Log lines' })
+  await expect(lines).toContainText('Server address', { timeout: 40_000 })
+  await page.getByLabel('Lines that contain').fill('nobody writes this')
+  await page.getByRole('button', { name: 'Search' }).click()
+  await expect(page.getByText('No line contains this')).toBeVisible({ timeout: 40_000 })
+  await page.getByLabel('Lines that contain').fill('SERVER ADDRESS')
+  await page.getByRole('button', { name: 'Search' }).click()
+  await expect(lines).toContainText('Server address', { timeout: 40_000 })
+  await expectAccessible(page, 'logs')
+  await page.getByRole('tab', { name: 'Metrics' }).click()
+  await page.getByLabel('Time').selectOption('Last hour')
+  const memory = page.getByRole('slider', { name: 'Memory, The whole server' })
+  await expect(memory).toHaveAttribute('aria-valuetext', /^[\d.]+% at \d\d:\d\d$/, { timeout: 90_000 })
+  await expectAccessible(page, 'metrics')
+
+  // and nothing is left of it
+  await page.getByRole('tab', { name: 'Overview' }).click()
   await page.getByLabel(/to confirm/).fill('box')
   await page.getByRole('button', { name: 'Destroy' }).click()
   await expect(page.getByText('Nothing is left.', { exact: true })).toBeVisible({ timeout: 120_000 })

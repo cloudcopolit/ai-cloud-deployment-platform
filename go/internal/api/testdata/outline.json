@@ -46,6 +46,7 @@
   "GET /projects/{project_id}/environment-sizes",
   "GET /projects/{project_id}/environments",
   "GET /projects/{project_id}/repositories",
+  "GET /readings/{reading_id}",
   "GET /repositories/{repo_id}",
   "GET /repositories/{repo_id}/analyses",
   "GET /repositories/{repo_id}/branches",
@@ -70,6 +71,7 @@
   "PATCH /teams/{team_id}",
   "PATCH /teams/{team_id}/members/{user_id}",
   "POST /agent/v1/join",
+  "POST /agent/v1/questions/{question_id}/answer",
   "POST /agent/v1/work",
   "POST /agent/v1/work/{work_id}/outcome",
   "POST /agent/v1/work/{work_id}/report",
@@ -90,6 +92,8 @@
   "POST /environments/{environment_id}/destroy",
   "POST /environments/{environment_id}/domain",
   "POST /environments/{environment_id}/estimate",
+  "POST /environments/{environment_id}/logs",
+  "POST /environments/{environment_id}/metrics",
   "POST /environments/{environment_id}/rollback",
   "POST /invitations/accept",
   "POST /invitations/preview",
@@ -198,6 +202,11 @@
    "user_answers": false,
    "warnings": false
   },
+  "Answer": {
+   "error": false,
+   "logs": true,
+   "metrics": true
+  },
   "AnswersCreate": {
    "answers": false
   },
@@ -279,6 +288,9 @@
    "source_analysis_id": true,
    "status": false,
    "version_number": false
+  },
+  "Asked": {
+   "questions": false
   },
   "AuditActions": {
    "actions": false
@@ -714,11 +726,36 @@
    "port": false,
    "process": false
   },
+  "LogLine": {
+   "at": false,
+   "copy_id": false,
+   "service": false,
+   "text": false
+  },
+  "Logs": {
+   "lines": false,
+   "more": false
+  },
+  "LogsRequest": {
+   "limit": false,
+   "search": true,
+   "service": true,
+   "since": true,
+   "until": true
+  },
   "MemberUpdate": {
    "role": false
   },
+  "Metrics": {
+   "series": false,
+   "step_s": false
+  },
+  "MetricsRequest": {
+   "hours": false
+  },
   "Next": {
    "order": true,
+   "questions": false,
    "seconds": false
   },
   "OnboardingRead": {
@@ -799,6 +836,18 @@
    "allow_missing_variables": false,
    "environment_id": false
   },
+  "Question": {
+   "id": false,
+   "kind": false,
+   "question": false
+  },
+  "Reading": {
+   "id": true,
+   "logs": true,
+   "message": true,
+   "metrics": true,
+   "state": false
+  },
   "Report": {
    "steps": false
   },
@@ -846,6 +895,12 @@
    "codes": false,
    "heading": false,
    "text": false
+  },
+  "Series": {
+   "name": false,
+   "of": false,
+   "points": false,
+   "unit": false
   },
   "ServerCreate": {
    "name": false
