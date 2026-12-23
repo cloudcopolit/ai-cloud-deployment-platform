@@ -74,7 +74,8 @@ test('invite somebody, make an exception, create a token, and find all of it in 
   await expect(page.getByText('deploy, read · yours')).toBeVisible()
   await expectAccessible(page, 'tokens')
   await page.getByRole('button', { name: 'Revoke My laptop' }).click()
-  await expect(page.getByText('No tokens yet.')).toBeVisible()
+  // others can be there: the command line made one before
+  await expect(page.getByRole('button', { name: 'Revoke My laptop' })).toHaveCount(0)
 
   await page.getByRole('tab', { name: 'Audit log' }).click()
   await expect(page.getByText('Bob Developer · API token revoked')).toBeVisible()

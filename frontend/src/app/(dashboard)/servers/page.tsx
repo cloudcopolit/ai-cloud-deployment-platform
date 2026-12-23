@@ -53,7 +53,7 @@ async function Servers() {
             </ul>
           ) : (
             <EmptyState title="No server yet">
-              Ubuntu 22.04 or 24.04, Debian 12 or 13, or RHEL, Rocky or AlmaLinux 8 or 9, with at least 1 GB of memory.
+              Ubuntu 22.04, 24.04 or 26.04, Debian 12 or 13, or RHEL, Rocky or AlmaLinux 8, 9 or 10, with at least 1 GB of memory.
             </EmptyState>
           )}
         </section>

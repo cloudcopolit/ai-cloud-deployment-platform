@@ -10,6 +10,7 @@ Status: **H0 to H2 are built** (batch 2, 2026-12-23), and H3's workers, cache an
 | secrets sealed in the browser | sealed by the API on arrival, in the same format |
 | `hosts`, `targets`, `agent_commands` | `servers`, `server_work`; an environment has an AWS account or a server |
 | compose up over the running version | the new release next to the old one, the proxy moves visitors when it is healthy |
+| Ubuntu 22.04/24.04, Debian 12, RHEL family | also Ubuntu 26.04 LTS, Debian 13 and version 10 of the RHEL family: Docker publishes packages for them. CI runs the whole journey on Ubuntu 26.04 |
 | `backup-local` with a timer | the agent saves databases itself; `cloudpilot-agent restore` brings one back |
 
 Not built: H3 replicas across servers, H4 logs, metrics and alerts, H5 offline installation, L1 to L3 autonomy.

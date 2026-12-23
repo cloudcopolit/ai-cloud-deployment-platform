@@ -61,6 +61,8 @@ test('from an install command to an application on a server, and away again', as
   await expect(page.getByRole('heading', { name: 'What changes on this machine' })).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText('Container app').or(page.getByText(/Container /)).first()).toBeVisible()
   await expectAccessible(page, 'plan for a server')
+  // a plan that breaks a rule cannot be approved: the rules are in the message then
+  await expect(page.getByLabel(/I looked at the changes/), await page.getByRole('main').innerText()).toBeVisible()
   await page.getByLabel(/I looked at the changes/).check()
   await page.getByRole('button', { name: 'Approve' }).click()
   await page.getByRole('button', { name: 'Deploy to box' }).click()

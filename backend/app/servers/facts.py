@@ -46,11 +46,11 @@ class Facts(BaseModel):
 
 # ID in /etc/os-release -> versions the agent knows how to install Docker on
 SUPPORTED = {
-    "ubuntu": ("22.04", "24.04"),
+    "ubuntu": ("22.04", "24.04", "26.04"),
     "debian": ("12", "13"),
-    "rhel": ("8", "9"),
-    "rocky": ("8", "9"),
-    "almalinux": ("8", "9"),
+    "rhel": ("8", "9", "10"),
+    "rocky": ("8", "9", "10"),
+    "almalinux": ("8", "9", "10"),
 }
 ARCHITECTURES = ("amd64", "arm64")
 
