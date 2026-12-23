@@ -83,6 +83,7 @@ flowchart LR
 | Code of a repository runs on our machines | It is only read as text. Builds happen in the customer's account or on their server | — |
 | Files that exhaust or escape: huge archives, links, `..` | Limits on count, size and time; paths are checked; no `git` on our side | — |
 | A file tells the model what to answer | Facts come from rules first; the model has no tools, answers in a fixed form, and what it says is checked against the files | A wrong recommendation that a person approves |
+| Somebody connects a private repository of somebody else, by its name | GitHub is asked whether this person may read it; without that the App's key is not used, and the answer is the one for a repository that does not exist ([ADR-082](12-decisions-adr.md)) | Who lost the right at GitHub keeps what they connected |
 | A forged push | Signature of GitHub over the body, constant-time comparison, only registered branches | — |
 | Our GitHub App's key leaks | Only the API and the worker receive it; it opens contents to read, nothing to write | It would open the source of every connected repository until rotated |
 

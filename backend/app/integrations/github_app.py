@@ -3,7 +3,9 @@
 Signing in uses the OAuth App in `github.py` (identity only). Reading repositories uses this
 client. Credentials are resolved per repository, most privileged first:
 
-1. GitHub App installation token: private and public repositories the App is installed on.
+1. GitHub App installation token: private and public repositories the App is installed on. Only
+   through ``with_app``: the App opens every repository that somebody installed it on, so whoever
+   asks for one has to show first that they may read it (ADR-082).
 2. ``GITHUB_TOKEN``: a personal/fine-grained token, public repositories, 5000 requests/hour.
 3. Anonymous: public repositories only, 60 requests/hour.
 
@@ -14,6 +16,7 @@ Nothing here executes repository content.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import hmac
 import re
@@ -41,6 +44,7 @@ from app.core.errors import (
 )
 
 AccessMode = Literal["GITHUB_APP", "TOKEN", "ANONYMOUS"]
+May = Literal["READ", "WRITE"]  # what a person may do in a repository, as its host says
 
 _NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9_])?"
 _OWNER = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?"
@@ -191,6 +195,7 @@ class GitHubClient:
         )
         self._lock = threading.Lock()
         self._installation_tokens: dict[str, tuple[str, float]] = {}
+        self._may: May | None = None
 
     def close(self) -> None:
         self._http.close()
@@ -205,6 +210,35 @@ class GitHubClient:
         )
 
     # ───────────────────────── credentials ─────────────────────────
+    def with_app(self, may: May | None) -> GitHubClient:
+        """This client for a repository in which somebody showed that they may read, or write.
+        Without that it reads what everybody can read."""
+        client = copy.copy(self)  # the same connections and the same short-lived tokens
+        client._may = may
+        return client
+
+    def permission_of(
+        self, owner: str, name: str, *, login: str | None, github_id: str
+    ) -> May | None:
+        """What a person may do in a repository on which the App is installed. Asked with the App's
+        own key, which is allowed to know. The number has to fit as well: names change hands."""
+        installation = self._installation_token(owner, name)
+        if installation is None or not login:
+            return None
+        response = self._send(
+            "GET",
+            f"/repos/{owner}/{name}/collaborators/{quote(login, safe='')}/permission",
+            headers={"Authorization": f"Bearer {installation}"},
+        )
+        if response.status_code in {403, 404}:
+            return None
+        self._raise_for_status(response, owner, name)
+        data = response.json()
+        if str((data.get("user") or {}).get("id")) != github_id:
+            return None
+        found: dict[str, May] = {"admin": "WRITE", "write": "WRITE", "read": "READ"}
+        return found.get(str(data.get("permission")))
+
     @property
     def app_configured(self) -> bool:
         return bool(self._app_id and self._app_key)
@@ -242,7 +276,7 @@ class GitHubClient:
         return str(data["token"])
 
     def _auth(self, owner: str, name: str) -> tuple[AccessMode, dict[str, str]]:
-        installation = self._installation_token(owner, name)
+        installation = self._installation_token(owner, name) if self._may else None
         if installation:
             return "GITHUB_APP", {"Authorization": f"Bearer {installation}"}
         if self._token:
@@ -307,8 +341,9 @@ class GitHubClient:
             )
         if status == 404:
             raise RepositoryNotFound(
-                f"Repository {owner}/{name} was not found or is not accessible. Private "
-                "repositories require the CloudPilot GitHub App to be installed on them.",
+                f"Repository {owner}/{name} was not found, or you may not read it. For a private "
+                "one, install the CloudPilot GitHub App on it and sign in with a GitHub account "
+                "that can read it.",
             )
         if status in {401, 403}:
             raise GitHubUnauthorized("GitHub rejected CloudPilot's credentials for this request.")
@@ -534,8 +569,9 @@ class GitHubClient:
 
     def _write(self, owner: str, name: str, path: str, body: dict[str, Any]) -> Any:
         """Answer of a write to the repository, or None when CloudPilot may not do it. Only the
-        App writes: its owner gave it that right, a token for reading did not."""
-        installation = self._installation_token(owner, name)
+        App writes: its owner gave it that right, a token for reading did not. And only where
+        somebody who may write connected the repository."""
+        installation = self._installation_token(owner, name) if self._may == "WRITE" else None
         if installation is None:
             return None
         response = self._send(

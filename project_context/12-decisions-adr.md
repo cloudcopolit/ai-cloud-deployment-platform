@@ -88,6 +88,7 @@
 | 079 | Keys that sign can be used and not read, and each names the next one | Accepted |
 | 080 | An environment can ask for a second factor | Accepted |
 | 081 | PostgreSQL is a second lock between teams | Accepted |
+| 082 | Whoever connects a repository shows that they may read it | Accepted |
 
 ---
 
@@ -702,6 +703,18 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - *A test fails for a new table* until somebody said whose it is, and compares that with the rules in the database.
 **Alternatives.** A schema or database for each team (migrations times customers); a separate login for people with its own pool (twice the connections); limiting the owner too (a webhook that forgets to say who it is would see nothing, at the worst moment).
 **Consequences.** Measured with 300,000 deployments of 2,000 teams: indexes are used as before, a query takes 0.2 to 0.3 ms longer, a transaction one short statement more. It protects against a forgotten filter, not against somebody who can write SQL. A count over all teams has to leave the role, or it is silently too small. A dump restored into another PostgreSQL needs the role first.
+
+---
+
+## ADR-082 · Whoever connects a repository shows that they may read it — Accepted (2026-12-23)
+**Context.** A repository is connected by its address (ADR-021), and the GitHub App's key opens every repository on which anybody installed the App. Nothing compared the two: somebody who knew the name of a customer's private repository could connect it to a project of their own, read its report, and have its source sent to their own AWS account or server. Found while preparing GitLab; nobody but us had used the platform.
+**Decision.**
+- *GitHub is asked what this person may do there*, with the App's own key, by login and number (names change hands). Without the right to read, a private repository is as unknown as one that does not exist, with the same words.
+- *What they showed is kept* (`repositories.proven`: read or write), and only then the App's key is used. The client that every part of CloudPilot gets has no such key; one file gives it (`app/modules/repositories/hosts.py`), and a test looks for others.
+- *Writing back* (deployments on GitHub's page) needs somebody who may write. A public repository of somebody else is read like by everybody, and nothing is written to it.
+- *A repository that becomes private later* stays closed until somebody shows it. Its pushes reach only projects where somebody did.
+**Alternatives.** A list of repositories to choose from, taken with the person's own GitHub token (needs a token that reads all their code); a link from the installation back to the team (says who installed the App, not who else may use it).
+**Consequences.** Somebody who signed in with Google cannot connect a private repository from GitHub. Who lost the right at GitHub keeps what they connected until the App is taken off or the repository removed.
 
 ---
 

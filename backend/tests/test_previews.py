@@ -29,6 +29,7 @@ from app.models import (
     Delivery,
     Deployment,
     Environment,
+    Repository,
     RepositoryAnalysis,
     Team,
     TeamMember,
@@ -485,6 +486,7 @@ def test_github_shows_the_copy_on_the_pull_request(
         world.github, "client", lambda: plain(app_id="1", app_private_key=key.decode())
     )
     remote(world).app_installed = True
+    world.db.execute(update(Repository).values(proven="WRITE"))
     rule(world)
     pull(world, 7)
     look(world)

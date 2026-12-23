@@ -27,6 +27,7 @@ from app.modules.environments.lookup import applied_deployment, in_progress
 from app.modules.environments.service import put_away
 from app.modules.previews.schemas import PullRequest, StoredPreviews, stored
 from app.modules.previews.service import has_ended, now, previews_of, settings_of
+from app.modules.repositories.hosts import client_for
 from app.modules.repositories.service import upsert_commits
 
 logger = logging.getLogger("cloudpilot.worker")
@@ -103,7 +104,9 @@ def _open_ones(
     if is_paused(db, project.team_id) or not is_on(db, "delivery", project.team_id):
         return None
     try:
-        found = github.open_pull_requests(repository.owner, repository.name)
+        found = client_for(db, github, repository).open_pull_requests(
+            repository.owner, repository.name
+        )
     except CloudPilotError as exc:
         logger.info("cannot read the pull requests: %s", exc.code)
         return None
@@ -160,7 +163,8 @@ def _bring(
         branch = Branch(repository_id=repository.id, name=pull.branch)
         db.add(branch)
         db.flush()
-    info = github.get_commit(repository.owner, repository.name, pull.head)
+    code = client_for(db, github, repository)
+    info = code.get_commit(repository.owner, repository.name, pull.head)
     [commit] = upsert_commits(db, repository, branch, [info])
     deliveries.queue(db, environment, repository, commit, pull.branch)
 
@@ -286,7 +290,7 @@ def _say_goodbye(db: Session, github: GitHubClient, environment: Environment) ->
         if delivery.github_state in {"inactive", "refused"}:
             continue
         try:
-            github.set_deployment_state(
+            client_for(db, github, repository).set_deployment_state(
                 repository.owner,
                 repository.name,
                 delivery.github_deployment_id or "",

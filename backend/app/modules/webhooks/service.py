@@ -71,7 +71,11 @@ def handle_push(db: Session, payload: dict[str, Any]) -> int:
     head = str(payload.get("after") or "")
     seen = 0
     # The same GitHub repository may be connected to several projects (Q-3).
-    for repo in db.scalars(select(Repository).where(Repository.github_repository_id == github_id)):
+    # Of a private one only those hear that somebody who may read it connected (ADR-082).
+    known = select(Repository).where(Repository.github_repository_id == github_id)
+    if repository.get("private") is not False:
+        known = known.where(Repository.proven.is_not(None))
+    for repo in db.scalars(known):
         branch = db.scalar(
             select(Branch).where(Branch.repository_id == repo.id, Branch.name == branch_name)
         )

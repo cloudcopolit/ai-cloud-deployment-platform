@@ -63,3 +63,4 @@ One row per decision across all batches (see README.md in this folder).
 | D4.4 | 4 | An environment can take approvals only from people with a second factor | Demanding it from everybody; codes of our own; passkeys (later, as an option) | Parity with bigger platforms | ADR-080 | Accepted |
 | D4.5 | 4 | PostgreSQL shows a person's request only rows of their teams | A schema for each team; a login of its own; limiting background work too | Not visible to customers; good practice | ADR-081 | Accepted |
 | D4.6 | 4 | The runner's way out names services and buckets instead of all of amazonaws.com | Leaving it; endpoints in the network for each service (a price for each) | Not visible to customers | ADR-026 | Accepted |
+| D4.7 | 4 | Whoever connects a private repository shows at its host that they may read it | Choosing from a list with a token that reads everything; trusting the name | A hole that was closed before the first customer | ADR-082 | Accepted |

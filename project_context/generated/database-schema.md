@@ -863,12 +863,14 @@ GitHub repository metadata only. Source code is never stored.
 | default_branch | VARCHAR(255) | no |  |
 | is_private | BOOLEAN | no |  |
 | access_mode | VARCHAR(16) | no |  |
+| proven | VARCHAR(8) | yes |  |
 | last_synced_at | TIMESTAMP WITH TIME ZONE | yes |  |
 | connected_at | TIMESTAMP WITH TIME ZONE | no |  |
 | updated_at | TIMESTAMP WITH TIME ZONE | no |  |
 | **id** | UUID | no |  |
 
 - `ck_repositories_access_mode_valid`: access_mode IN ('GITHUB_APP','TOKEN','ANONYMOUS')
+- `ck_repositories_proven_valid`: proven IN ('READ','WRITE')
 
 ## repository_analyses
 

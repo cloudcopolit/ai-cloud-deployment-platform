@@ -29,6 +29,7 @@ from app.modules.delivery import service
 from app.modules.delivery.progress import again, claim, end, is_held, is_too_old, move, now
 from app.modules.delivery.schemas import stored
 from app.modules.environments.lookup import design_source, live_deployment
+from app.modules.repositories.hosts import client_for
 from app.modules.repositories.service import upsert_commits
 
 logger = logging.getLogger("cloudpilot.worker")
@@ -56,7 +57,7 @@ def _check(db: Session, delivery: Delivery, github: GitHubClient) -> None:
         return
     repository = db.get_one(Repository, delivery.repository_id)
     commit = db.get_one(Commit, delivery.commit_id)
-    found = github.checks(repository.owner, repository.name, commit.sha)
+    found = client_for(db, github, repository).checks(repository.owner, repository.name, commit.sha)
     wanted = [c for c in found if not rule.required_checks or c.name in rule.required_checks]
     delivery.checks = [{"name": c.name, "state": c.state} for c in wanted]
     db.commit()
@@ -166,7 +167,7 @@ def _show(
         return
     repository = db.get_one(Repository, delivery.repository_id)
     commit = db.get_one(Commit, delivery.commit_id)
-    address = (repository.owner, repository.name)
+    address, github = (repository.owner, repository.name), client_for(db, github, repository)
     try:
         if delivery.github_deployment_id is None:
             delivery.github_deployment_id = github.open_deployment(
@@ -247,7 +248,9 @@ def look_at_branches(db: Session, github: GitHubClient) -> int:
         looked += 1
         name = str(stored(environment.delivery).branch)
         try:
-            head = github.list_commits(repository.owner, repository.name, name, 1)
+            head = client_for(db, github, repository).list_commits(
+                repository.owner, repository.name, name, 1
+            )
         except CloudPilotError as exc:
             logger.info("cannot read a followed branch: %s", exc.code)
             continue

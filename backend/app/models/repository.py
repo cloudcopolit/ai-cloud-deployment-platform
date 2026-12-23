@@ -26,6 +26,7 @@ class Repository(UUIDPrimaryKeyMixin, Base):
         CheckConstraint(
             "access_mode IN ('GITHUB_APP','TOKEN','ANONYMOUS')", name="access_mode_valid"
         ),
+        CheckConstraint("proven IN ('READ','WRITE')", name="proven_valid"),
     )
 
     project_id: Mapped[uuid.UUID] = mapped_column(
@@ -41,6 +42,9 @@ class Repository(UUIDPrimaryKeyMixin, Base):
     access_mode: Mapped[str] = mapped_column(
         String(16), default="ANONYMOUS", server_default=text("'ANONYMOUS'")
     )
+    # What the person who connected it may do there, as GitHub said (ADR-082). Empty: nobody showed
+    # that they may read it, so CloudPilot reads only what everybody can.
+    proven: Mapped[str | None] = mapped_column(String(8))
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     connected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

@@ -12,6 +12,7 @@ from app.core.errors import BadRequest, Conflict, NotFound
 from app.core.permissions import get_project_for_user, get_repository_for_user
 from app.integrations.github_app import CommitInfo, GitHubClient, parse_repository_url
 from app.models import Branch, Commit, Project, Repository, User
+from app.modules.repositories.hosts import client_for, not_found, open_for
 from app.modules.repositories.schemas import (
     BranchRead,
     CommitRead,
@@ -141,7 +142,8 @@ def connect_repository(
     project = get_project_for_user(db, user, project_id, "connections")
     _ensure_active(project)
     owner, name = parse_repository_url(data.url)
-    info = github.get_repository(owner, name)
+    info, may = open_for(github, user, owner, name)
+    github = github.with_app(may)
 
     duplicate = db.scalar(
         select(Repository.id).where(
@@ -161,6 +163,7 @@ def connect_repository(
         default_branch=info.default_branch,
         is_private=info.private,
         access_mode=info.access_mode,
+        proven=may,
     )
     db.add(repo)
     db.flush()
@@ -189,7 +192,16 @@ def sync_repository(db: Session, github: GitHubClient, repo_id: UUID, user: User
     """Refresh metadata, branches and the deployment branch's latest commits from GitHub."""
     repo, project = get_repository_for_user(db, user, repo_id)
     _ensure_active(project)
+    # whoever presses the button can show it, too: the App may be there only since yesterday
+    may = github.permission_of(
+        repo.owner, repo.name, login=user.github_login, github_id=user.github_user_id
+    )
+    if may == "WRITE" or repo.proven is None:
+        repo.proven = may
+    github = client_for(db, github, repo)
     info = github.get_repository(repo.owner, repo.name)
+    if info.private and repo.proven is None:
+        raise not_found(repo.owner, repo.name)
     if info.github_id != repo.github_repository_id:
         raise Conflict("The GitHub repository at this name is a different repository now.")
     repo.owner, repo.name, repo.url = info.owner, info.name, info.html_url
@@ -268,6 +280,7 @@ def list_repository_commits(
         branch = _branch_by_name(db, repo, branch_name)
 
     if refresh:
+        github = client_for(db, github, repo)
         fetched = upsert_commits(
             db,
             repo,
@@ -299,6 +312,7 @@ def resolve_commit(
     if branch_name is None:
         raise BadRequest("Choose a branch first.")
     branch = _branch_by_name(db, repo, branch_name)
+    github = client_for(db, github, repo)
     if sha:
         known = db.scalar(select(Commit).where(Commit.repository_id == repo.id, Commit.sha == sha))
         if known is not None:

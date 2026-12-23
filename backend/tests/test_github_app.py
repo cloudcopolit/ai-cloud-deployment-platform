@@ -120,6 +120,7 @@ def test_app_installation_token_is_minted_cached_and_used() -> None:
         app_private_key=pem,
         transport=httpx.MockTransport(handler),
     )
+    client = client.with_app("READ")
     first = client.get_repository("acme", "private-app")
     second = client.get_repository("acme", "private-app")
 
@@ -240,7 +241,7 @@ def test_not_installed_lookup_is_cached_and_falls_back() -> None:
     pem, _ = _private_key_pem()
     fake = FakeGitHub()
     fake.add_repo("o", "r").add_commit("main", "x")
-    client = fake.client(app_id="42", app_private_key=pem)
+    client = fake.client(app_id="42", app_private_key=pem).with_app("READ")
 
     assert client.get_repository("o", "r").access_mode == "ANONYMOUS"
     client.list_branches("o", "r")

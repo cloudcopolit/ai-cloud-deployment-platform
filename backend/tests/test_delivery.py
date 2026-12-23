@@ -557,6 +557,8 @@ def app_key(monkeypatch: pytest.MonkeyPatch, world: World) -> None:
         world.github, "client", lambda: plain(app_id="1", app_private_key=key.decode())
     )
     remote(world).app_installed = True
+    world.db.execute(update(Repository).values(proven="WRITE"))
+    world.db.commit()
 
 
 @pytest.mark.usefixtures("app_key")
