@@ -8,6 +8,8 @@ from cloudpilot_ai.architecture import (
     edit_architecture_turn,
     propose_architecture,
 )
+from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
+from cloudpilot_ai.architecture.reasons import DesignReasons, reasons_for
 from cloudpilot_ai.automation import WEB_APP
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, WorkloadProfile
 from cloudpilot_ai.deployment import (
@@ -161,12 +163,9 @@ def generate_architecture_proposal(
     return _to_version_read(version)
 
 
-def get_architecture_version(
-    db: Session,
-    architecture_id: UUID,
-    version_number: int,
-    user: User,
-) -> ArchitectureVersionRead:
+def _version_for(
+    db: Session, architecture_id: UUID, version_number: int, user: User
+) -> ArchitectureVersion:
     arch = db.get(Architecture, architecture_id)
     if not arch:
         raise NotFound("Architecture not found.")
@@ -181,8 +180,38 @@ def get_architecture_version(
     )
     if not version:
         raise NotFound(f"Architecture version {version_number} not found.")
+    return version
 
-    return _to_version_read(version)
+
+def get_architecture_version(
+    db: Session,
+    architecture_id: UUID,
+    version_number: int,
+    user: User,
+) -> ArchitectureVersionRead:
+    return _to_version_read(_version_for(db, architecture_id, version_number, user))
+
+
+def explain_version(
+    db: Session, architecture_id: UUID, version_number: int, user: User
+) -> DesignReasons:
+    """What the design has to do and where that comes from, and how the ways to run it compare.
+    Worked out from the stored report and design, so it fits one that was edited too."""
+    version = _version_for(db, architecture_id, version_number, user)
+    analysis = db.get(RepositoryAnalysis, version.source_analysis_id)
+    if analysis is None or not analysis.analysis_data:
+        raise NotFound("The analysis of this design is not there any more.")
+    plan = ArchitecturePlan.model_validate(version.architecture_data or {}, strict=False)
+    try:
+        prices = load_prices(plan.region)
+    except PriceTableMissing:
+        prices = None
+    return reasons_for(
+        AnalysisReport.model_validate(analysis.analysis_data, strict=False),
+        plan,
+        prices,
+        analysis.user_answers,
+    )
 
 
 def list_project_architectures(

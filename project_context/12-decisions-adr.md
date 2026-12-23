@@ -369,6 +369,16 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** Admin pages inside the customers' application behind a role (one missing check away from every customer; cross-site scripting there would carry staff rights); Retool, Appsmith or Forest (quick, but customer data goes through another company, and rights and the log would be theirs); direct database access with a bastion (no reason, no second person, full rights); Google Workspace or an identity provider such as Okta (nothing against it later; GitHub is what the team has, and the organization already decides who is in it); a signed token instead of a stored session (cannot be ended early).
 **Consequences.** Two more processes to run. Grants have to be applied after a migration that adds a column the console shows; the tests run every page's request with that role, so a forgotten one is found before. Signing in as a customer (support view) is batch 3 and will need the customer's permission.
 
+## ADR-058 · A design names what asked for each of its parts — Accepted (2026-12-23)
+**Context.** A design came with a rationale per component and a list of assumptions. Nobody could check that nothing is missing or superfluous, where a requirement came from, or what the alternatives would have meant.
+**Decision.**
+- *Requirements with an origin.* Each is one sentence, says where it comes from (the code, with file and line; an answer; the described load; a rule of ours; a default) and which components answer it. A requirement without a component and a component without a requirement are both shown as a warning.
+- *Options that can be deployed, with scores.* AWS small, AWS with the production size, and the customer's own server get 0 to 5 points for price, staying up, keeping data, work, and room to grow, each with the sentence that explains the number. Weights start from the requirements (a database makes backups weigh most, an availability target makes staying up weigh most) and the reader can change them; the page ranks again at once.
+- *What was left out* is named with the reason that holds for this code, without a score: a number for something we cannot deploy would only look exact.
+- *Worked out when asked*, from the stored report and design, by rules. No model, no migration, and it fits a design somebody edited.
+**Alternatives.** Letting a language model write the comparison (reads well, but two readers would get two answers and nothing could be checked); storing it with each version (a second copy that is wrong after an edit); scoring Lambda, Kubernetes and others as well (they cannot be deployed by us, and their price depends on things we do not know); one score without weights (hides whose priorities it holds); React Flow for the drawing (the drawing we have shows the same design with AWS's icons and rules, needs no library, and is loaded without the editor, which now arrives after the page).
+**Consequences.** When the rules change, the reasons of an old version change with them; its components, prices and approval do not. A new component type needs a requirement that explains it, and a test fails until it has one.
+
 ---
 
 ## Template

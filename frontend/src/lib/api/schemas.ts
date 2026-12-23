@@ -23,6 +23,47 @@ export const TeamSchema = z.object({
 })
 export type Team = z.infer<typeof TeamSchema>
 
+/** Why a design is what it is: what it has to do, and how the ways to run it compare. */
+export const RequirementSchema = z.object({
+  id: z.string(),
+  statement: z.string(),
+  source: z.enum(['code', 'answer', 'workload', 'rule', 'default']),
+  where: z.array(z.string()),
+  met_by: z.array(z.string()),
+  note: z.string().nullable()
+})
+export type Requirement = z.infer<typeof RequirementSchema>
+
+const CriterionIdSchema = z.enum(['price', 'availability', 'data', 'effort', 'growth'])
+export type CriterionId = z.infer<typeof CriterionIdSchema>
+export const CriterionSchema = z.object({
+  id: CriterionIdSchema,
+  name: z.string(),
+  weight: z.number(),
+  why: z.string()
+})
+export type Criterion = z.infer<typeof CriterionSchema>
+export const ScoreSchema = z.object({ criterion: CriterionIdSchema, points: z.number(), why: z.string() })
+export const DesignOptionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  summary: z.string(),
+  monthly_usd: z.number().nullable(),
+  price_note: z.string(),
+  scores: z.array(ScoreSchema),
+  suits: z.number()
+})
+export type DesignOption = z.infer<typeof DesignOptionSchema>
+export const DesignReasonsSchema = z.object({
+  requirements: z.array(RequirementSchema),
+  unasked: z.array(z.string()),
+  criteria: z.array(CriterionSchema),
+  options: z.array(DesignOptionSchema),
+  left_out: z.array(z.object({ name: z.string(), reason: z.string() })),
+  pricing_as_of: z.string().nullable()
+})
+export type DesignReasons = z.infer<typeof DesignReasonsSchema>
+
 export const ProjectSchema = z.object({
   id: z.string(),
   team_id: z.string(),

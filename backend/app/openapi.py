@@ -11,7 +11,6 @@ import sys
 from typing import Any
 
 
-
 def outline(document: dict[str, Any]) -> dict[str, Any]:
     routes = [
         f"{method.upper()} {path}"

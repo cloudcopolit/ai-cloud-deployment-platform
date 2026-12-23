@@ -13,6 +13,7 @@
   "GET /analyses/{analysis_id}/activity",
   "GET /analyses/{analysis_id}/services",
   "GET /architectures/{architecture_id}/versions/{version_number}",
+  "GET /architectures/{architecture_id}/versions/{version_number}/reasons",
   "GET /architectures/{architecture_id}/versions/{version_number}/template",
   "GET /auth/github/callback",
   "GET /auth/github/login",
@@ -320,6 +321,12 @@
    "repository_id": false,
    "sha": false
   },
+  "Criterion": {
+   "id": false,
+   "name": false,
+   "weight": false,
+   "why": false
+  },
   "DatabaseSettings": {
    "backup_days": false,
    "final_snapshot": false,
@@ -472,6 +479,14 @@
    "project_id": false,
    "status": false,
    "terminal": false
+  },
+  "DesignReasons": {
+   "criteria": false,
+   "left_out": false,
+   "options": false,
+   "pricing_as_of": true,
+   "requirements": false,
+   "unasked": false
   },
   "DestroyRequest": {
    "confirm": false
@@ -687,6 +702,10 @@
   "JoinedTeam": {
    "team_id": false
   },
+  "LeftOut": {
+   "name": false,
+   "reason": false
+  },
   "Listener": {
    "port": false,
    "process": false
@@ -709,6 +728,15 @@
    "stack_name": false,
    "state_bucket": false,
    "template": false
+  },
+  "Option": {
+   "id": false,
+   "monthly_usd": true,
+   "name": false,
+   "price_note": false,
+   "scores": false,
+   "suits": false,
+   "summary": false
   },
   "Order": {
    "body": false,
@@ -773,8 +801,21 @@
   "RepositorySource": {
    "type": false
   },
+  "Requirement": {
+   "id": false,
+   "met_by": false,
+   "note": true,
+   "source": false,
+   "statement": false,
+   "where": false
+  },
   "RollbackDeploymentRequest": {
    "target_deployment_id": true
+  },
+  "Score": {
+   "criterion": false,
+   "points": false,
+   "why": false
   },
   "ServerCreate": {
    "name": false

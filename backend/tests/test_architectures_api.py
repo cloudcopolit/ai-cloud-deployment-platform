@@ -7,8 +7,23 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Branch, Commit, Project, Repository, Team, TeamMember, User
-from tests.factories import FASTAPI_FILES, run_queued_job_inline
+from app.models import (
+    Branch,
+    Commit,
+    Project,
+    Repository,
+    RepositoryAnalysis,
+    Team,
+    TeamMember,
+    User,
+)
+from tests.factories import (
+    FASTAPI_FILES,
+    connected_repository,
+    headers_for,
+    make_user,
+    run_queued_job_inline,
+)
 from tests.fakes import FakeGitHub
 
 
@@ -365,3 +380,27 @@ def test_describing_the_load_keeps_the_design_deployable(
     assert (created["archetype"], created["automated"]) == ("web-app", True)
     assert created["region"] == "eu-west-1"
     assert "10,000 users" in created["assumptions"][0]["statement"]
+
+
+def test_a_design_says_what_asked_for_each_part_and_how_the_ways_to_run_it_compare(
+    client: TestClient, db_session: Session, fake_github: FakeGitHub
+) -> None:
+    owner, stranger = make_user(db_session), make_user(db_session)
+    _, _, repository = connected_repository(db_session, fake_github, owner)
+    h = headers_for(owner)
+    analysis = client.post(f"/repositories/{repository.id}/analyses", json={}, headers=h).json()
+    run_queued_job_inline(db_session, fake_github, uuid.UUID(analysis["id"]))
+    made = client.post(f"/analyses/{analysis['id']}/architectures", json={}, headers=h).json()
+    path = f"/architectures/{made['architecture_id']}/versions/1/reasons"
+    reasons = client.get(path, headers=h).json()
+    assert reasons["unasked"] == []
+    by_id = {r["id"]: r for r in reasons["requirements"]}
+    assert by_id["data:postgresql"]["met_by"] == ["db"]
+    assert by_id["data:postgresql"]["where"][0].startswith("requirements.txt")
+    assert reasons["options"][0]["id"] == "aws_production"
+    assert client.get(path, headers=headers_for(stranger)).status_code == 404
+
+    job = db_session.get_one(RepositoryAnalysis, uuid.UUID(analysis["id"]))
+    job.analysis_data = None
+    db_session.commit()
+    assert client.get(path, headers=h).status_code == 404

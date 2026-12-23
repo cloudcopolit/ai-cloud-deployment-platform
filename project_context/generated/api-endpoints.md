@@ -34,6 +34,7 @@
 | POST | `/architectures/clarify` | ArchitectureClarifyRequest | Clarify Architecture Workload |
 | GET | `/architectures/{architecture_id}/versions/{version_number}` |  | Get Architecture Version Detail |
 | POST | `/architectures/{architecture_id}/versions/{version_number}/edit` | ArchitectureEditRequest | Edit Architecture Version Endpoint |
+| GET | `/architectures/{architecture_id}/versions/{version_number}/reasons` |  | Explain Architecture Version |
 | GET | `/architectures/{architecture_id}/versions/{version_number}/template` |  | Get Architecture Template Endpoint |
 | GET | `/projects/{project_id}/architectures` |  | Get Project Architectures |
 

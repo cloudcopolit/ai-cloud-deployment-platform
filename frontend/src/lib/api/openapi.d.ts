@@ -274,6 +274,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/architectures/{architecture_id}/versions/{version_number}/reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Explain Architecture Version */
+        get: operations["explain_architecture_version_architectures__architecture_id__versions__version_number__reasons_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/architectures/{architecture_id}/versions/{version_number}/template": {
         parameters: {
             query?: never;
@@ -2118,6 +2135,20 @@ export interface components {
             /** Sha */
             sha: string;
         };
+        /** Criterion */
+        Criterion: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "price" | "availability" | "data" | "effort" | "growth";
+            /** Name */
+            name: string;
+            /** Weight */
+            weight: number;
+            /** Why */
+            why: string;
+        };
         /** DatabaseSettings */
         DatabaseSettings: {
             /** Backup Days */
@@ -2551,6 +2582,21 @@ export interface components {
             status: string;
             /** Terminal */
             terminal: boolean;
+        };
+        /** DesignReasons */
+        DesignReasons: {
+            /** Criteria */
+            criteria: components["schemas"]["Criterion"][];
+            /** Left Out */
+            left_out: components["schemas"]["LeftOut"][];
+            /** Options */
+            options: components["schemas"]["Option"][];
+            /** Pricing As Of */
+            pricing_as_of: string | null;
+            /** Requirements */
+            requirements: components["schemas"]["Requirement"][];
+            /** Unasked */
+            unasked: string[];
         };
         /** DestroyRequest */
         DestroyRequest: {
@@ -3082,6 +3128,13 @@ export interface components {
              */
             team_id: string;
         };
+        /** LeftOut */
+        LeftOut: {
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
+        };
         /** Listener */
         Listener: {
             /** Port */
@@ -3132,6 +3185,26 @@ export interface components {
             state_bucket: string;
             /** Template */
             template: string;
+        };
+        /** Option */
+        Option: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "aws_small" | "aws_production" | "aws" | "own_server";
+            /** Monthly Usd */
+            monthly_usd: number | null;
+            /** Name */
+            name: string;
+            /** Price Note */
+            price_note: string;
+            /** Scores */
+            scores: components["schemas"]["Score"][];
+            /** Suits */
+            suits: number;
+            /** Summary */
+            summary: string;
         };
         /** Order */
         Order: {
@@ -3307,6 +3380,24 @@ export interface components {
              */
             type: "repository";
         };
+        /** Requirement */
+        Requirement: {
+            /** Id */
+            id: string;
+            /** Met By */
+            met_by?: string[];
+            /** Note */
+            note?: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "code" | "answer" | "workload" | "rule" | "default";
+            /** Statement */
+            statement: string;
+            /** Where */
+            where?: string[];
+        };
         /**
          * RollbackDeploymentRequest
          * @description Without a target: the release before the one that answers visitors now.
@@ -3314,6 +3405,18 @@ export interface components {
         RollbackDeploymentRequest: {
             /** Target Deployment Id */
             target_deployment_id?: string | null;
+        };
+        /** Score */
+        Score: {
+            /**
+             * Criterion
+             * @enum {string}
+             */
+            criterion: "price" | "availability" | "data" | "effort" | "growth";
+            /** Points */
+            points: number;
+            /** Why */
+            why: string;
         };
         /** ServerCreate */
         ServerCreate: {
@@ -4247,6 +4350,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArchitectureEditResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    explain_architecture_version_architectures__architecture_id__versions__version_number__reasons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                architecture_id: string;
+                version_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignReasons"];
                 };
             };
             /** @description Validation Error */

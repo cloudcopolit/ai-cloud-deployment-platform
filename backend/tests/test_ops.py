@@ -306,7 +306,7 @@ def test_every_route_is_in_the_table() -> None:
         shape(f"{method} {route.path.removeprefix('/ops/v1')}")
         for route in router.routes
         if isinstance(route, APIRoute) and route.path not in OPEN_ROUTES
-        for method in route.methods
+        for method in route.methods or ()
     }
     listed = {shape(route) for group in ROUTES.values() for route in group}
     assert routes == listed | {"POST /changes/*/decision"}  # depends on the kind of change

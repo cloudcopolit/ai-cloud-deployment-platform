@@ -1,6 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
+from cloudpilot_ai.architecture.reasons import DesignReasons
 from fastapi import APIRouter, Query, status
 
 from app.core.dependencies import DbSession
@@ -96,6 +97,13 @@ def get_architecture_template_endpoint(
         format=format,
         network_mode=network_mode,
     )
+
+
+@router.get("/architectures/{architecture_id}/versions/{version_number}/reasons")
+def explain_architecture_version(
+    architecture_id: UUID, version_number: int, db: DbSession, user: CurrentUser
+) -> DesignReasons:
+    return service.explain_version(db, architecture_id, version_number, user)
 
 
 @router.get(

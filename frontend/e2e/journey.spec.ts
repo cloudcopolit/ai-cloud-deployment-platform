@@ -64,9 +64,22 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await expect(diagram.locator('img[src="/aws-icons/ecs_service.svg"]')).toBeVisible()
   // the accessible alternative lists every component
   await expect(page.getByRole('table', { name: /Every component/ })).toContainText('Amazon Elastic Container Service')
+  // why: every requirement with its origin, and the ways to run it, weighed by the reader
+  const requirements = page.getByRole('region', { name: 'Requirements' })
+  await expect(requirements.getByText('The code keeps data in PostgreSQL.')).toBeVisible()
+  await expect(requirements.getByText(/^requirements\.txt/).first()).toBeVisible()
+  const ways = page.getByRole('region', { name: 'Ways to run it' }).getByRole('listitem')
+  await expect(ways.first()).toContainText('AWS, production')
+  await page.getByLabel('Price', { exact: true }).selectOption({ label: 'Matters most' })
+  for (const other of ['Stays up', 'Keeps data safe', 'Little work for you', 'Room to grow'])
+    await page.getByLabel(other, { exact: true }).selectOption({ label: 'Does not matter' })
+  await expect(ways.first()).toContainText('Your own server')
+  await page.getByRole('button', { name: 'Back to our suggestion' }).click()
+  await expect(ways.first()).toContainText('AWS, production')
+
   // honest labelling of the architecture plan mode
   await expect(
-    page.getByText(/Deterministic plan for the .* archetype|Prototype architect: same template for every repository/)
+    page.getByText(/Deterministic plan for the .* archetype|A sketch, not something CloudPilot can deploy/)
   ).toBeVisible()
   await diagram.getByRole('button', { name: /Internal load balancer/ }).click()
   await expect(page.getByText('Why the Architect chose it')).toBeVisible()
@@ -78,6 +91,10 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   // wait for the exit animation: axe measures contrast through a fading backdrop otherwise
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expectAccessible(page, 'architecture')
+  const desktop = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  if (desktop) await page.setViewportSize(desktop)
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectAccessible(page, 'architecture-black')
 })
