@@ -1,6 +1,6 @@
 # Coverage map: what exists, from the first page to the last
 
-> End of batch 1. **Built** = code with tests on `feat/fix-gaps`. **Partial** = works with a stated limit. **Designed** = a document, no code. **Missing** = no design.
+> End of batch 2. **Built** = code with tests on `feat/batch-2`. **Partial** = works with a stated limit. **Designed** = a document, no code. **Missing** = no design.
 
 ## User journey
 
