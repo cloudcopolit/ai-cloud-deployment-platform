@@ -88,6 +88,8 @@ class FakeAWS:
         self.suspended: dict[str, bool] = {}  # scalable target -> whether scaling sleeps
         self.networks, self.network_quota = 1, 5
         self.vcpu_quota = 6
+        # by service: how many of the old copies had to stay, each time somebody said it
+        self.keeps: dict[str, list[int]] = {}
         self.said: list[tuple[float, str, str]] = []  # when, stream, text of a log line
         self.costs: dict[tuple[str, str], float] = {}  # (day, value of our tag) -> dollars
         self.numbers: dict[str, list[tuple[datetime, float]]] = {}  # metric -> its points
@@ -506,8 +508,10 @@ class FakeClient:
 
     def _ecs__update_service(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
         service = aws.service_named(kw["service"])
-        if "taskDefinition" not in kw:  # only another number of copies
-            service["desiredCount"] = kw["desiredCount"]
+        if keeps := kw.get("deploymentConfiguration"):
+            aws.keeps.setdefault(kw["service"], []).append(keeps["minimumHealthyPercent"])
+        if "taskDefinition" not in kw:  # another number of copies, or how the next release goes
+            service["desiredCount"] = kw.get("desiredCount", service["desiredCount"])
             return {"service": service}
         old = [{**d, "status": "ACTIVE"} for d in service["deployments"]]
         ours = {"id": f"ecs-{aws.next_id()}", "status": "PRIMARY", "rolloutState": "IN_PROGRESS"}

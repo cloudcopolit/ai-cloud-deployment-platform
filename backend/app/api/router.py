@@ -24,6 +24,7 @@ from app.modules.overview.router import router as overview_router
 from app.modules.pipelines.router import router as pipelines_router
 from app.modules.previews.router import router as previews_router
 from app.modules.projects.router import router as projects_router
+from app.modules.readiness.router import router as readiness_router
 from app.modules.repositories.router import router as repositories_router
 from app.modules.servers.router import router as servers_router
 from app.modules.status.router import router as status_router
@@ -44,6 +45,7 @@ api_router.include_router(clients_router)
 api_router.include_router(repositories_router)
 api_router.include_router(code_router)
 api_router.include_router(analysis_router)
+api_router.include_router(readiness_router)
 api_router.include_router(architectures_router)
 api_router.include_router(terraform_router)
 api_router.include_router(aws_accounts_router)

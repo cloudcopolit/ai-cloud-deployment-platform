@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, false, func, select
+from sqlalchemy import ColumnElement, String, and_, cast, false, func, select
 from sqlalchemy.orm import Session
 
 from app.core.permissions import theirs
@@ -18,6 +18,7 @@ from app.models import (
     Architecture,
     ArchitectureVersion,
     AssistantQuestion,
+    AuditLog,
     Deployment,
     DeploymentStep,
     Environment,
@@ -86,6 +87,13 @@ def read(db: Session, user: User) -> list[CrewMember]:
             analyses,
             dockerfiles > 0,
             count=dockerfiles,
+        ),
+        counted(
+            "REPAIR",
+            AuditLog.created_at,
+            AuditLog.action == "PULL_REQUEST_OPENED",
+            AuditLog.target_id == cast(Repository.id, String),
+            Repository.project_id.in_(projects),
         ),
         counted("ARCHITECTURE", ArchitectureVersion.created_at, designs),
         # every plan on AWS is code (modules/terraform), and every plan is checked

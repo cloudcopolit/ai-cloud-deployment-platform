@@ -37,6 +37,7 @@ TEAM_LIMITS: dict[str, tuple[int, int]] = {
     "deploy_destroy": (10, 3600),
     "variables": (60, 3600),
     "domain": (10, 3600),
+    "pull_requests": (10, 3600),
     "invitations": (30, 3600),
 }
 

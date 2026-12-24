@@ -24,6 +24,7 @@ from cloudpilot_ai.analysis.detect_infra import (
     detect_dockerfiles,
     detect_files_outside_the_commit,
     detect_k8s_images,
+    detect_loopback,
     detect_static,
 )
 from cloudpilot_ai.analysis.detect_lang import (
@@ -110,6 +111,7 @@ def _diagnose(
         detect_env(facts)
         detect_code_signals(facts)
         detect_compose_hosts(facts)
+        detect_loopback(facts)
         detect_secrets(facts)
         return {"snapshot": snap, "facts": facts, "partial_errors": []}
 

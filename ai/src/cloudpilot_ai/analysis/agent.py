@@ -23,6 +23,7 @@ from cloudpilot_ai.analysis.detect_infra import (
     detect_dockerfiles,
     detect_files_outside_the_commit,
     detect_k8s_images,
+    detect_loopback,
     detect_static,
 )
 from cloudpilot_ai.analysis.detect_lang import (
@@ -177,6 +178,7 @@ def analyze_repository_with_trace(
         detect_env(facts)
         detect_code_signals(facts)
         detect_compose_hosts(facts)
+        detect_loopback(facts)
         detect_topology(facts, request.user_answers)
 
         task.output = {

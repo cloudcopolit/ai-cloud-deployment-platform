@@ -167,7 +167,7 @@ def _without_details(full: DeploymentRead) -> DeploymentRead:
 
 
 # The release starts, the health check may even pass, and the application still cannot do its work.
-WILL_NOT_WORK = frozenset({"HARDCODED_HOST"})
+WILL_NOT_WORK = frozenset({"HARDCODED_HOST", "LISTENS_LOCALLY"})
 
 
 def _known_problems(db: Session, deployment: Deployment) -> list[KnownProblem]:
