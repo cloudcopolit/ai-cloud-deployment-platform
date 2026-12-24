@@ -603,7 +603,10 @@ def test_an_unexpected_error_never_leaves_a_deployment_running(world: World) -> 
     created = world.deploy(source={"type": "image", "image_uri": IMAGE})
     FakeWorkspace.fail = "create"
     assert world.run("plan") == "FAILED"
-    assert world.get(f"/deployments/{created['id']}")["error_code"] == "RUNNER_ERROR"
+    ended = world.get(f"/deployments/{created['id']}")
+    assert ended["error_code"] == "RUNNER_ERROR"
+    states = {step["step_type"]: step["status"] for step in ended["steps"]}
+    assert (states["PLAN"], "RUNNING" in states.values()) == ("FAILED", False)
 
 
 def test_aws_errors_are_explained_by_operation(world: World) -> None:

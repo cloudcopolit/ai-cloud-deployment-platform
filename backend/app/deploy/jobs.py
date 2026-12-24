@@ -138,6 +138,7 @@ def sweep(db: Session) -> int:
         d.error_message = f"The process stopped responding while {was.lower().replace('_', ' ')}."
         d.completed_at = now()
         d.locked_by = None
+        end_running_steps(db, d)
         came_to_rest(db, d)
     unwanted = _unwanted(db)
     for d in unwanted:
@@ -171,6 +172,20 @@ def revoke_approvals(db: Session, deployment_id: uuid.UUID) -> None:
         update(Approval)
         .where(Approval.deployment_id == deployment_id, Approval.status == "APPROVED")
         .values(status="SUPERSEDED")
+    )
+
+
+def end_running_steps(db: Session, deployment: Deployment) -> None:
+    """A step ends with its deployment: the page must not show work that nobody does any more."""
+    db.execute(
+        update(DeploymentStep)
+        .where(DeploymentStep.deployment_id == deployment.id, DeploymentStep.status == "RUNNING")
+        .values(
+            status="FAILED",
+            completed_at=now(),
+            error_code=deployment.error_code,
+            error_message=deployment.error_message,
+        )
     )
 
 
