@@ -17,4 +17,6 @@ Under **Change it** you add or leave out parts, or say in words what should be d
 
 ## Taking it with you
 
-**Take it with you** shows the variables and commands to run the same stack yourself with OpenTofu, the open continuation of Terraform. The stack is public, so leaving CloudPilot does not mean rebuilding your infrastructure.
+**Terraform code** holds the infrastructure of this design as files you can read: network, services, data, addresses and secrets, with plain values. Look at them on the page or download the folder. It describes the same resources that CloudPilot makes, and works with OpenTofu, the open continuation of Terraform. Each deployment has its own copy, so leaving CloudPilot does not mean rebuilding your infrastructure.
+
+A design with parts that CloudPilot cannot deploy has a summary there instead.

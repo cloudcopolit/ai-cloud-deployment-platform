@@ -11,6 +11,7 @@ from typing import Any
 
 import yaml
 
+from cloudpilot_ai.analysis.detect_infra import PACKAGES
 from cloudpilot_ai.analysis.facts import Facts, directory_of, line_of
 from cloudpilot_ai.analysis.files import Kind, in_non_service_dir
 from cloudpilot_ai.analysis.topology.raw import GAP, Gaps, Mount, Raw, closed, inside, is_secret
@@ -90,6 +91,14 @@ def _complete(services: Mapping[str, Spec]) -> bool:
     )
 
 
+def _of_a_package(service: Spec) -> bool:
+    """Built from a folder that a package manager fills, as Laravel Sail does: a workplace for
+    developers, whose files are not even in the repository."""
+    build = service.get("build")
+    context = build.get("context") if isinstance(build, dict) else build
+    return PACKAGES.match(str(context or "")) is not None
+
+
 def file_sets(facts: Facts) -> list[FileSet]:
     """The ways to start this application, the one for visitors first."""
     found: list[tuple[tuple[int, int, str], FileSet]] = []
@@ -105,7 +114,7 @@ def file_sets(facts: Facts) -> list[FileSet]:
             if path in base:
                 continue
             own = _services(facts, path)
-            if not own:
+            if not own or any(_of_a_package(s) for s in own.values()):
                 continue
             special = bool(SPECIAL.search(_name(path)))
             below = [*base, *([main] if main and main != path else [])]

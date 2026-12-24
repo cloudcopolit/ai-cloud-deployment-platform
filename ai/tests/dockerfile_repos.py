@@ -23,7 +23,113 @@ DJANGO_SETTINGS = (
     "DATABASES = {'default': {'URL': os.environ.get('DATABASE_URL')}}\n"
 )
 
+LARAVEL = {
+    "name": "laravel/laravel",
+    "require": {"php": "^8.2", "laravel/framework": "^12.0", "ext-gd": "*"},
+}
+WEB_PROJECT = """<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.4" />
+    <ProjectReference Include="..\\Shop.Core\\Shop.Core.csproj" />
+  </ItemGroup>
+</Project>
+"""
+LIBRARY = """<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+</Project>
+"""
+
 REPOSITORIES: dict[str, dict[str, str]] = {
+    "php-laravel-vite": {
+        "composer.json": json.dumps(LARAVEL),
+        "composer.lock": json.dumps(
+            {
+                "packages": [
+                    {
+                        "name": "laravel/framework",
+                        "version": "v12.1.0",
+                        "require": {"php": "^8.2", "ext-mbstring": "*", "ext-openssl": "*"},
+                    },
+                    {
+                        "name": "maatwebsite/excel",
+                        "version": "3.1.0",
+                        "require": {"php": "~8.2.0|~8.3.0 || ~8.4.0", "ext-zip": "*"},
+                    },
+                ]
+            }
+        ),
+        ".env.example": "APP_KEY=\nDB_CONNECTION=pgsql\nREDIS_HOST=127.0.0.1\n",
+        "artisan": "#!/usr/bin/env php\n<?php\n",
+        "public/index.php": "<?php require __DIR__.'/../vendor/autoload.php';\n",
+        "config/app.php": "<?php return ['key' => env('APP_KEY')];\n",
+        "config/database.php": "<?php return ['redis' => env('REDIS_HOST')];\n",
+        "database/migrations/0001_users.php": "<?php\n",
+        "package.json": package(
+            "front", scripts={"build": "vite build"}, devDependencies={"vite": "7.0.0"}
+        ),
+        "package-lock.json": "{}",
+        "vite.config.js": "export default {}\n",
+    },
+    "php-symfony": {
+        "composer.json": json.dumps(
+            {
+                "require": {
+                    "php": ">=8.3",
+                    "symfony/framework-bundle": "7.2.*",
+                    "symfony/asset-mapper": "7.2.*",
+                }
+            }
+        ),
+        "composer.lock": '{"packages": []}',
+        "symfony.lock": "{}",
+        "public/index.php": "<?php\n",
+        "bin/console": "#!/usr/bin/env php\n",
+        ".env": "# defaults\nAPP_ENV=dev\nAPP_SECRET=made-up-for-this-test\nDEFAULT_URI=http://localhost\n"
+        'DATABASE_URL="postgresql://app:pw@127.0.0.1:5432/app"\n'
+        "MESSENGER_TRANSPORT_DSN='doctrine://default?auto_setup=0'\nHELLO=\"it's\"\n",
+        "migrations/Version1.php": "<?php\n",
+        "src/Kernel.php": "<?php\n",
+    },
+    "php-plain-pages": {
+        "index.php": "<?php $db = new mysqli(getenv('DB_HOST'), getenv('DB_USER'));\n",
+        "contact.php": "<?php echo 'hello';\n",
+        "style.css": "body {}\n",
+    },
+    "dotnet-solution": {
+        "Shop.sln": "",
+        "global.json": '{"sdk": {"version": "8.0.100"}}',
+        "Directory.Build.props": "<Project />",
+        "src/Shop.Api/Shop.Api.csproj": WEB_PROJECT,
+        "src/Shop.Api/Program.cs": "var app = WebApplication.CreateBuilder(args).Build();\n",
+        "src/Shop.Core/Shop.Core.csproj": LIBRARY,
+        "src/Shop.Core/Order.cs": "public record Order(int Id);\n",
+        "tests/Shop.Tests/Shop.Tests.csproj": LIBRARY,
+    },
+    "dotnet-single-project": {
+        "web.csproj": '<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup>'
+        "<TargetFramework>net11.0</TargetFramework><AssemblyName>Site</AssemblyName>"
+        "</PropertyGroup></Project>",
+        "Program.cs": "WebApplication.Create(args).Run();\n",
+    },
+    "rust-axum": {
+        "Cargo.toml": '[package]\nname = "links"\nversion = "0.1.0"\n\n[dependencies]\n'
+        'axum = "0.8"\nsqlx = { version = "0.8", features = ["postgres", "runtime-tokio"] }\n',
+        "Cargo.lock": '[[package]]\nname = "axum"\n\n[[package]]\nname = "openssl-sys"\n',
+        "src/main.rs": 'fn main() { let port = std::env::var("PORT"); }\n',
+        ".sqlx/query-1.json": "{}",
+        ".cargo/config.toml": '[target.x86_64-unknown-linux-gnu]\nlinker = "clang"\n'
+        'rustflags = ["-C", "link-arg=-fuse-ld=lld"]\n',
+        "migrations/1_links.sql": "CREATE TABLE links (id int);\n",
+        "static/app.css": "body {}\n",
+    },
+    "rust-workspace-member": {
+        "Cargo.toml": '[workspace]\nmembers = ["services/*"]\n',
+        "Cargo.lock": '[[package]]\nname = "prost-build"\n',
+        "services/gate/Cargo.toml": '[package]\nname = "gate"\n\n[dependencies]\nrocket = "0.5"\n',
+        "services/gate/src/main.rs": "fn main() {}\n",
+        "services/gate/templates/index.html.hbs": "hello\n",
+    },
     "monorepo-pnpm-next": {
         "package.json": package("top", private=True, packageManager="pnpm@10.4.1"),
         "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n  - '!packages/old'\n",

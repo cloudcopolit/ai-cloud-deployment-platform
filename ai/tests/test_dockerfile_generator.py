@@ -34,10 +34,13 @@ def frozen_catalog() -> Catalog:
         "go": ["1.27", "1.26"],
         "java": ["25", "21", "17"],
         "ruby": ["4.0", "3.4"],
+        "php": ["8.5", "8.4", "8.3"],
+        "dotnet": ["10", "11"],
+        "rust": ["1.100"],
     }
     shared = {
         name: f"docker.io/library/{name}:1"
-        for name in ("static", "distroless-static", "debian-slim")
+        for name in ("static", "distroless-static", "debian-slim", "composer")
     }
     runtimes: dict[str, object] = {}
     references = list(shared.values())
@@ -119,8 +122,8 @@ def test_the_order_of_files_does_not_matter(name: str) -> None:
 def test_the_package_has_no_clock_network_randomness_or_model() -> None:
     allowed = {
         "__future__", "collections", "cloudpilot_ai", "dataclasses", "fnmatch", "functools",
-        "hashlib", "importlib", "json", "pydantic", "re", "shlex", "tomllib", "typing",
-        "yaml",
+        "hashlib", "importlib", "json", "posixpath", "pydantic", "re", "shlex", "tomllib",
+        "typing", "yaml",
     }  # fmt: skip
     for path in PACKAGE.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -263,7 +266,7 @@ def test_several_go_programs_are_a_question() -> None:
             },
             "jsbundling-rails",
         ),
-        ({"composer.json": '{"require": {"laravel/framework": "11"}}', "artisan": ""}, "Laravel"),
+        ({"mix.exs": '{:phoenix, "~> 1.8"}', "lib/shop.ex": ""}, "Phoenix"),
     ],
 )
 def test_unsupported_stacks_say_why(files: dict[str, str], reason: str) -> None:

@@ -76,6 +76,23 @@ def test_java_wants_its_own_kind_of_address() -> None:
     ]
 
 
+@pytest.mark.parametrize(("engine", "driver"), [("postgresql", "pgsql"), ("mysql", "mysql")])
+def test_laravel_is_told_which_driver_to_use(engine: str, driver: str) -> None:
+    laravel = report(engine, language="php")
+    laravel["services"][0]["framework"] = "Laravel"
+    names = ["DB_CONNECTION", "DB_HOST", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD", "APP_KEY"]
+    found = suggest(names, laravel)
+    assert found["DB_CONNECTION"].value == driver
+    assert [found[n].value for n in names[1:5]] == [
+        "{{DB_HOST}}",
+        "{{DB_NAME}}",
+        "{{DB_USER}}",
+        "{{DB_PASSWORD}}",
+    ]
+    assert found["APP_KEY"].is_made_up
+    assert "DB_CONNECTION" not in suggest(names, report(engine, language="go"))
+
+
 @pytest.mark.parametrize(
     "name", ["SECRET_KEY", "DJANGO_SECRET_KEY", "SECRET_KEY_BASE", "JWT_SECRET", "NEXTAUTH_SECRET"]
 )

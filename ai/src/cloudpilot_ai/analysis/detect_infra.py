@@ -103,6 +103,9 @@ PORT_IN_CODE = [
     re.compile(r"""(?:--port|-p)\s+(\d{2,5})\b"""),
     re.compile(r"""ListenAndServe\(\s*":(\d{2,5})\""""),
     re.compile(r"""\.Run\(\s*":(\d{2,5})\""""),
+    # Rust: bind("0.0.0.0:8080"), bind(&"[::]:80".parse()?), SocketAddr::from(([0, 0, 0, 0], 80))
+    re.compile(r"""\bbind\(\s*&?\(?\s*"(?:0\.0\.0\.0|\[::\])(?::|"\s*,\s*)(\d{2,5})\b"""),
+    re.compile(r"""(?:\[0,\s*0,\s*0,\s*0\]|UNSPECIFIED(?:\.into\(\))?)\s*,\s*(\d{2,5})\b"""),
 ]
 
 
@@ -142,6 +145,15 @@ def _built_from(facts: Facts, path: str, text: str) -> str | None:
     return "." if sources and not there(f"{folder}/") and there("") else None
 
 
+# docker/production/nginx beside docker/production/apache: ways to run one application
+VARIANTS = re.compile(
+    r"\.?docker(/(prod(uction)?|dev(elopment)?|local|web|php|php-?fpm|fpm|apache|nginx|litespeed|"
+    r"caddy|frankenphp|octane|alpine|debian|\d[\d.]*))+"
+)
+# folders that a package manager fills; Laravel Sail builds from one
+PACKAGES = re.compile(r"(\./)?(vendor|node_modules)/")
+
+
 def detect_dockerfiles(facts: Facts) -> None:
     for path in facts.snapshot.of_kind(Kind.DOCKERFILE):
         text = facts.snapshot.files[path]
@@ -164,7 +176,7 @@ def detect_dockerfiles(facts: Facts) -> None:
             )
             continue
         root = directory_of(path)
-        if root in {"docker", "deploy", ".docker"}:
+        if root in {"docker", "deploy", ".docker"} or VARIANTS.fullmatch(root):
             root = "."  # Dockerfiles kept in a docker/ folder usually build the repository root
         svc = facts.service(root)
         if svc.dockerfile is None:
@@ -355,6 +367,9 @@ def detect_compose(facts: Facts) -> None:
             line = line_of(text, text.find(f"{name}:"))
             ev = facts.evidence(path, "compose_service", line)
             build = spec.get("build")
+            context = build.get("context") if isinstance(build, dict) else build
+            if PACKAGES.match(str(context or "")):
+                continue  # a workplace for developers
             if build:  # what a prebuilt database is told is nobody's question
                 for key in _environment_keys(spec.get("environment")):
                     facts.env(key, path)

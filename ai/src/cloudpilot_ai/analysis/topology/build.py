@@ -33,7 +33,7 @@ KAFKA_IMAGE = "apache/kafka:3.9.1"
 LABELS = {
     **{"kafka": "Kafka", "rabbitmq": "RabbitMQ", "mongodb": "MongoDB", "memcached": "Memcached"},
     **{"elasticsearch": "Elasticsearch", "nats": "NATS", "cassandra": "Cassandra"},
-    **{"clickhouse": "ClickHouse", "redis-stack": "Redis Stack"},
+    **{"clickhouse": "ClickHouse", "redis-stack": "Redis Stack", "sqlserver": "SQL Server"},
     **{"special-postgres": "PostgreSQL with extensions that Amazon RDS does not have"},
 }
 
@@ -63,6 +63,19 @@ def _own(containers: list[Raw], facts: Facts) -> list[Raw]:
     return [r for r in containers if engine_of(r, facts) is None and not is_tool(r)]
 
 
+def _code_says_more(own: list[Raw], facts: Facts) -> bool:
+    """One container of an image from elsewhere, beside code that makes one application: the
+    description runs what somebody published once, and the code is what has to be deployed."""
+    code = [s for s in facts.services.values() if s.language and s.manifest]
+    return (
+        len(own) == 1
+        and own[0].image is not None
+        and own[0].context is None
+        and len(code) == 1
+        and code[0].root == "."
+    )
+
+
 def detect_topology(facts: Facts, answers: dict[str, str]) -> None:
     """Fills ``facts.topology`` when the repository describes how its containers run together."""
     sources = _sources(facts)[:12]
@@ -80,6 +93,8 @@ def detect_topology(facts: Facts, answers: dict[str, str]) -> None:
         if size > 1:
             break
     if chosen is None or read is None or not read[0]:
+        return
+    if not wanted and _code_says_more(_own(read[0], facts), facts):
         return
     facts.topology = _Builder(facts, chosen, *read).build(answers)
     if len(sources) > 1:

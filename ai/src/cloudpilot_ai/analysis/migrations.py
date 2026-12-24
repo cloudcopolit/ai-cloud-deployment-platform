@@ -46,38 +46,55 @@ def plan_migrations(
         ways = _ways(facts, svc, view)
         if not ways or _starts_with_it(facts, svc, view):
             continue
-        key = f"migrations:{svc.name}"
-        choices = {way.command: f"Run: {way.command}" for way in ways}
-        choice = answers.get(key, "").strip()
-        command = choice if choice in choices or choice == "none" else ways[0].command
-        said = (
-            "You answered that nothing has to run before a release."
-            if command == "none"
-            else f"CloudPilot runs `{command}` before each release."
-        )
-        facts.finding(
-            "MIGRATIONS_BEFORE_RELEASE",
-            Severity.INFO,
-            f"The Dockerfile of '{svc.name}' does not prepare the database, and {ways[0].evidence} "
-            f"says how. {said}",
-            evidence=[facts.evidence(ways[0].evidence, "migrations")],
-        )
-        facts.ask(
-            key,
-            f"What should run before each release of '{svc.name}', to prepare the database?",
-            required=False,
-            options={**choices, "none": "Nothing: the application does it by itself"},
-        )
-        if command != "none":
+        command = _settle(facts, svc.name, f"The Dockerfile of '{svc.name}'", ways, answers)
+        if command:
             found[svc.name] = command
     return found
+
+
+def plan_for_images(facts: Facts, names: list[str], answers: dict[str, str]) -> dict[str, str]:
+    """The same for containers of an image from elsewhere: there is no code to look at, only what
+    the authors tell people to type."""
+    found = {}
+    for name in names:
+        ways = [w for w in _by_compose(facts, name) if PLAIN.fullmatch(w.command)]
+        if ways and (command := _settle(facts, name, f"The image of '{name}'", ways, answers)):
+            found[name] = command
+    return found
+
+
+def _settle(
+    facts: Facts, name: str, what: str, ways: list[Migration], answers: dict[str, str]
+) -> str | None:
+    key = f"migrations:{name}"
+    choices = {way.command: f"Run: {way.command}" for way in ways}
+    choice = answers.get(key, "").strip()
+    command = choice if choice in choices or choice == "none" else ways[0].command
+    said = (
+        "You answered that nothing has to run before a release."
+        if command == "none"
+        else f"CloudPilot runs `{command}` before each release."
+    )
+    facts.finding(
+        "MIGRATIONS_BEFORE_RELEASE",
+        Severity.INFO,
+        f"{what} does not prepare the database, and {ways[0].evidence} says how. {said}",
+        evidence=[facts.evidence(ways[0].evidence, "migrations")],
+    )
+    facts.ask(
+        key,
+        f"What should run before each release of '{name}', to prepare the database?",
+        required=False,
+        options={**choices, "none": "Nothing: the application does it by itself"},
+    )
+    return None if command == "none" else command
 
 
 def _ways(facts: Facts, svc: ServiceCandidate, view: RepoView) -> list[Migration]:
     """The author's own words first, then what the tool in the repository always needs."""
     prefix = "" if svc.root in {"", "."} else f"{svc.root}/"
     ways = [Migration(c, f"{prefix}Procfile") for c in [view.procfile("release")] if c]
-    ways += _in_pipelines(facts, svc)
+    ways += _by_compose(facts, svc.compose_name)
     ways += [
         Migration(f"bash {name}", f"{prefix}{name}")
         for name in SCRIPTS
@@ -95,16 +112,18 @@ def _ways(facts: Facts, svc: ServiceCandidate, view: RepoView) -> list[Migration
     return list(reversed(safe.values()))[:5]
 
 
-def _in_pipelines(facts: Facts, svc: ServiceCandidate) -> list[Migration]:
-    """docker compose run --rm backend bash scripts/prestart.sh"""
-    if not svc.compose_name:
+def _by_compose(facts: Facts, name: str | None) -> list[Migration]:
+    """docker compose run --rm backend bash scripts/prestart.sh, in the authors' own pipeline or in
+    their README. It is shown and can be changed before it runs, in a container of the customer."""
+    if not name:
         return []
     runs = re.compile(
-        rf"(?m)\bcompose\b.*\brun\s+(?:-\S+\s+)*{re.escape(svc.compose_name)}\s+(\S.*?)\s*$"
+        rf"(?m)\bcompose\b.*\b(?:run|exec)\s+(?:-\S+\s+)*{re.escape(name)}\s+(\S.*?)\s*$"
     )
     return [
         Migration(command, path)
-        for path in facts.snapshot.of_kind(Kind.CI)
+        for kind in (Kind.CI, Kind.INSTRUCTIONS)
+        for path in facts.snapshot.of_kind(kind)
         for command in runs.findall(facts.snapshot.files[path])
         if MIGRATES.search(command)
     ]

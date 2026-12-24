@@ -257,7 +257,15 @@ LOCKFILES = frozenset(
 )
 # Lockfiles whose text decides the runtime or the package manager version.
 READ_LOCKFILES = frozenset(
-    {"pnpm-lock.yaml", "Gemfile.lock", "uv.lock", "poetry.lock", "Pipfile.lock"}
+    {
+        "pnpm-lock.yaml",
+        "Gemfile.lock",
+        "uv.lock",
+        "poetry.lock",
+        "Pipfile.lock",
+        "composer.lock",
+        "Cargo.lock",
+    }
 )
 TOOLCHAIN_FILES = frozenset(
     {
@@ -269,6 +277,12 @@ TOOLCHAIN_FILES = frozenset(
         ".yarnrc.yml",
         "pnpm-workspace.yaml",
         "runtime.txt",
+        ".php-version",
+        "rust-toolchain",
+        "rust-toolchain.toml",
+        "global.json",
+        "Directory.Build.props",
+        "Directory.Packages.props",
     }
 )
 PLATFORM_FILES = frozenset(
@@ -363,13 +377,13 @@ def classify(path: str) -> Kind:
     name = parts(path)[-1]
     lower = name.lower()
     directory = posixpath.dirname(path)
-    if name in MANIFESTS:
+    if name in MANIFESTS or lower.endswith(".csproj"):
         return Kind.MANIFEST
     if name in LOCKFILES:
         return Kind.LOCKFILE
     if path == ".gitmodules" or name == ".gitattributes":
         return Kind.GIT
-    if name in TOOLCHAIN_FILES:
+    if name in TOOLCHAIN_FILES or path.endswith(".cargo/config.toml"):
         return Kind.TOOLCHAIN
     if re.match(r"^requirements([._-][\w-]+)?\.(txt|in)$", lower):
         return Kind.MANIFEST
@@ -445,4 +459,7 @@ def read_priority(path: str, kind: Kind) -> int | None:
     """Lower is read first; ``None`` means the file is listed but never read."""
     if kind is Kind.LOCKFILE:
         return 1 if parts(path)[-1] in READ_LOCKFILES else None
+    if kind is Kind.INSTRUCTIONS:  # for the commands with which the authors start it, nothing else
+        name = parts(path)[-1].lower()
+        return 4 if name.startswith("readme") and len(parts(path)) <= 2 else None
     return READ_PRIORITY.get(kind)

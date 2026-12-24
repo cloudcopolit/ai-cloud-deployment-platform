@@ -14,3 +14,6 @@ eb2571c5f08089469394646d869d289b414b79ba:backend/tests/test_servers.py:generic-a
 f9769e7434e26c9564dbad4c8ed3628b97a7da4c:go/internal/agent/testdata/wire.json:generic-api-key:2
 # a random text that OpenTofu's mocked provider gave for the id of an access point
 0ad8ffa4bc858d47876acf95e1f33adc52fe4b55:backend/tests/data/plans/many_containers.json:generic-api-key:3477
+# values that were invented for a test: a line of an .env file, and "bench-only" in Base64
+7057464caa4870c98a933b17775337d03062ffb1:ai/tests/dockerfile_repos.py:generic-api-key:88
+08f46d8582182fe507c3aa07625fcfc0e2c20e14:ai/eval/real_repos.yaml:generic-api-key:107

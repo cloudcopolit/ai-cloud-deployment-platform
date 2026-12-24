@@ -26,7 +26,7 @@ from cloudpilot_ai.deployment.dockerfile.providers.node import shell_command
 from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
 from cloudpilot_ai.deployment.dockerfile.wheels import (
     NOT_COMPILABLE,
-    PythonLimit,
+    DependencyLimit,
     compiled_from_source,
     python_limits,
 )
@@ -273,7 +273,7 @@ class PythonProvider:
         )
 
     @staticmethod
-    def _compiled(ctx: Context, limits: list[PythonLimit], cycle: str) -> set[str]:
+    def _compiled(ctx: Context, limits: list[DependencyLimit], cycle: str) -> set[str]:
         """Packages pip has to compile; refuses the ones that cannot succeed."""
         compiled = compiled_from_source(limits, cycle)
         for limit in compiled:

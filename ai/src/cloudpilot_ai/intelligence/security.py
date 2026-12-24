@@ -33,7 +33,9 @@ SENSITIVE_KEY = re.compile(
 )
 
 PLACEHOLDER = re.compile(
-    r"(?i)^(|changeme|change_me|replace[-_ ]?me.*|your[-_ ].*|<.*>|\$\{.*\}|xxx+|\*+|example|"
+    r"(?i)^(|changeme|change_me|replace[-_ ]?me.*|your[-_ ].*|xxx+|\*+|example|"
+    # a gap to be filled: ${X}, {value} in a format text, (.*) in a pattern
+    r"<.*>|\$?\{.*\}?|\(.*\)|"
     r"test|testing|dev|development|secret|password|postgres|root|admin|guest|localhost|none|null|"
     r"false|true|todo|dummy|sample|placeholder|default|\[redacted\])$"
 )

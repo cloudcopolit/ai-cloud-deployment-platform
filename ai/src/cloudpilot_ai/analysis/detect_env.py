@@ -265,26 +265,30 @@ def detect_env(facts: Facts) -> None:
         # a value of its own anywhere means that the code can do without
         if known is None or (known.required and not one.required):
             found[one.name] = one
+    words = _words_of_the_code(facts)
     for name, path in _from_examples(facts):
         if name not in found:
             # read in a way we do not know, or only by a tool: the code decides
-            found[name] = Reference(name, path, _is_mentioned(facts, name))
+            found[name] = Reference(name, path, words is None or name in words)
     for name in [n for n, v in facts.env_vars.items() if n not in found]:  # from Compose
         path = facts.env_vars[name].referenced_in or ""
-        found[name] = Reference(name, path, _is_mentioned(facts, name))
+        found[name] = Reference(name, path, words is None or name in words)
     facts.env_vars.clear()
     for one in found.values():
         if one.name not in NOT_A_QUESTION:
             facts.env(one.name, one.path, required=one.required)
 
 
-def _is_mentioned(facts: Facts, name: str) -> bool:
-    """Whether the code knows this name. Code that was not read is taken to know it."""
-    word = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])")
+def _words_of_the_code(facts: Facts) -> set[str] | None:
+    """Every name that stands in the code, or None when a part of it was not read: that part is
+    taken to know each of them. Large applications have hundreds of variables and thousands of
+    files, so the files are read once and not once for each variable."""
     snap = facts.snapshot
-    ours = [
-        path
-        for path, kind in snap.kinds.items()
-        if kind in {Kind.SOURCE, Kind.ENTRY} and not NOT_THE_APPLICATION.search(path)
-    ]
-    return any(path not in snap.files or word.search(snap.files[path]) for path in ours)
+    words: set[str] = set()
+    for path, kind in snap.kinds.items():
+        if kind not in {Kind.SOURCE, Kind.ENTRY} or NOT_THE_APPLICATION.search(path):
+            continue
+        if path not in snap.files:
+            return None
+        words.update(re.findall(r"[A-Za-z0-9_]+", snap.files[path]))
+    return words

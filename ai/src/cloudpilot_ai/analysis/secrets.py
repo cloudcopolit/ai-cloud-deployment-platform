@@ -61,7 +61,14 @@ def _only_on_this_machine(text: str) -> bool:
     return bool(hosts) and all("." not in h or h.startswith("127.") for h in hosts)
 
 
+_FOR_TESTS = re.compile(
+    r"(^|/)\.env\.(test|testing|ci|dist)$"
+)  # Symfony keeps one in every project
+
+
 def _harmless(path: str, text: str, hit: SecretHit) -> bool:
+    if _FOR_TESTS.search(path):
+        return True
     if hit.kind == "embedded URI password":
         return _only_on_this_machine(text)
     return hit.kind == "private key" and bool(_TESTS.search(path))
@@ -71,7 +78,7 @@ def detect_secrets(facts: Facts) -> None:
     snap = facts.snapshot
     for path, text in sorted(snap.files.items()):
         kind = snap.kinds.get(path)
-        if kind in {Kind.LOCKFILE, Kind.ENV_EXAMPLE}:
+        if kind in {Kind.LOCKFILE, Kind.ENV_EXAMPLE, Kind.INSTRUCTIONS}:
             continue
         # credentials.py is code about credentials
         is_kv = kind in {Kind.ENV_FILE, Kind.SECRET_CANDIDATE} and not path.endswith(_CODE)

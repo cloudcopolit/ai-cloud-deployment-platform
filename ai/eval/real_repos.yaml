@@ -1,7 +1,8 @@
 # Public repositories used to prove that generated Dockerfiles build, start and answer HTTP.
 # Pinned to one commit. Fields:
 #   needs    databases started next to the app (postgres, mysql, mongo, redis)
-#   env      variables of the running app; {postgres}, {mysql}, {mongo}, {redis} are host names
+#   env      variables of the running app; {postgres}, {mysql}, {mongo}, {redis} are host names,
+#            {random} is a new key for this run
 #   answers  replies to the analyzer's questions, as a user would give them
 #   path     what to request (default "/"); any status below 500 proves the app is serving
 #   services only these services are built (default: every service that gets a Dockerfile)
@@ -67,6 +68,62 @@ repositories:
     repo: digitalocean/sample-rails
     sha: 088bf1b1e3f0bad5432b960672725f0a206a0cb9
     env: {SECRET_KEY_BASE: bench-only-bench-only-bench-only}
+  # ── PHP
+  - {name: heroku-php, repo: heroku/php-getting-started, sha: ccc0ebb0c84d7044e57b981762de1ade886ccdff}
+  - {name: do-php, repo: digitalocean/sample-php, sha: 535b36e818f0b141a5f775211c6ebce2b85f8a44}
+  - {name: wordpress, repo: WordPress/WordPress, sha: 23b5edd388167a23eecca4adc2491ad51c34f530, path: /wp-admin/setup-config.php}
+  - name: laravel
+    repo: laravel/laravel
+    sha: a61022aaf79c999f26d5e3054ec5cd59d7cce6a2
+    env: {APP_KEY: "base64:YmVuY2gtb25seS1iZW5jaC1vbmx5LWJlbmNoLW9ubHk=", SESSION_DRIVER: file, CACHE_STORE: file}
+  - name: symfony-demo
+    repo: symfony/demo
+    sha: 2057831c670e25acfd093d3bf07ed4646f0f37fd
+    path: /en
+    env: {APP_SECRET: bench-only, DATABASE_URL: "sqlite:////app/data/database.sqlite"}
+  - name: koel  # Laravel with a large front end in Vue, locked to an older PHP
+    repo: koel/koel
+    sha: 4f8753e1329a7212d022bff0b07560a569d90976
+    needs: [mysql]
+    env:
+      APP_KEY: "base64:YmVuY2gtb25seS1iZW5jaC1vbmx5LWJlbmNoLW9ubHk="
+      DB_CONNECTION: mysql
+      DB_HOST: "{mysql}"
+      DB_DATABASE: app
+      DB_USERNAME: app
+      DB_PASSWORD: app
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+  # ── .NET
+  - name: do-dotnet
+    repo: digitalocean/sample-dotnet
+    sha: 9f8c4384bfdde82801e6e1af349f06ec5dbdc92b
+    needs: [postgres]
+    env: {DATABASE_URL: "postgres://app:app@{postgres}:5432/app"}
+  - name: dotnet-realworld  # a solution: settings for all projects stand at its top
+    repo: gothinkster/aspnetcore-realworld-example-app
+    sha: dc4c19f5c55f7f75520033c1b55574fc28532cff
+    own: true
+    path: /tags
+    env: {Jwt__SigningKey: "{random}", ConnectionStrings__Conduit: "Data Source=/tmp/app.db"}
+  # ── Rust
+  - {name: do-rust, repo: digitalocean/sample-rust, sha: f09e3c968a541de5877259ddcca12c01707f8cd2}
+  - name: rust-newsletter  # queries that were checked beforehand, and a folder with settings
+    repo: LukeMathWalker/zero-to-production
+    sha: 970987c5f793af6fc8e557731c9bbb23b620451e
+    own: true
+    needs: [postgres, redis]
+    path: /health_check
+    env:
+      APP_ENVIRONMENT: production
+      APP_APPLICATION__PORT: "8080"
+      APP_APPLICATION__BASE_URL: http://localhost
+      APP_DATABASE__HOST: "{postgres}"
+      APP_DATABASE__USERNAME: app
+      APP_DATABASE__PASSWORD: app
+      APP_DATABASE__DATABASE_NAME: app
+      APP_DATABASE__REQUIRE_SSL: "false"
+      APP_REDIS_URI: "redis://{redis}:6379"
   # ── Repositories with a Dockerfile of their own, and more than one service
   - name: taskboard-crud
     repo: Yousefa7medmaher/taskboard-crud

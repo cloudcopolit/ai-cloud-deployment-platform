@@ -28,8 +28,8 @@ NOT_COMPILABLE = frozenset(
 
 
 @dataclass(frozen=True)
-class PythonLimit:
-    newest: str  # newest Python release cycle, for example "3.12"
+class DependencyLimit:
+    newest: str  # newest release cycle of the language, for example "3.12"
     package: str  # the package that sets the limit
     version: str
 
@@ -60,7 +60,7 @@ def pinned_packages(repo: RepoView) -> dict[str, str]:
     return {re.sub(r"[-_.]+", "-", name).lower(): version for name, version in found}
 
 
-def python_limits(repo: RepoView) -> list[PythonLimit]:
+def python_limits(repo: RepoView) -> list[DependencyLimit]:
     """Limits of the pinned packages, strictest first."""
     limits = []
     for name, version in sorted(pinned_packages(repo).items()):
@@ -69,10 +69,10 @@ def python_limits(repo: RepoView) -> list[PythonLimit]:
             if _key(str(start)) <= _key(version):
                 newest = value
         if newest:
-            limits.append(PythonLimit(newest, name, version))
+            limits.append(DependencyLimit(newest, name, version))
     return sorted(limits, key=lambda limit: _key(limit.newest))
 
 
-def compiled_from_source(limits: list[PythonLimit], python: str) -> list[PythonLimit]:
+def compiled_from_source(limits: list[DependencyLimit], python: str) -> list[DependencyLimit]:
     """Packages without a ready-made build for this Python release."""
     return [limit for limit in limits if _key(limit.newest) < _key(python)]

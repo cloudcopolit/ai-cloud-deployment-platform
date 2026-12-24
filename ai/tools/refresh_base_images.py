@@ -35,6 +35,9 @@ RUNTIMES = {
     "go": ("go", 90),
     "java": ("eclipse-temurin", 180),
     "ruby": ("ruby", 180),
+    "php": ("php", 360),
+    "dotnet": ("dotnet", 0),
+    "rust": ("rust", 0),
 }
 # runtime -> image templates per role; {c} is the release cycle
 RUNTIME_IMAGES = {
@@ -57,11 +60,20 @@ RUNTIME_IMAGES = {
         "build": "public.ecr.aws/docker/library/ruby:{c}-trixie",
         "runtime": "public.ecr.aws/docker/library/ruby:{c}-slim-trixie",
     },
+    "php": {"build": "public.ecr.aws/docker/library/php:{c}-apache-trixie"},
+    "dotnet": {
+        "build": "mcr.microsoft.com/dotnet/sdk:{c}.0",
+        "runtime": "mcr.microsoft.com/dotnet/aspnet:{c}.0",
+    },
+    "rust": {"build": "public.ecr.aws/docker/library/rust:{c}-trixie"},
 }
+# built and run on one image, or run as one file on a shared image
+ONE_IMAGE = {"go", "php", "rust"}
 SHARED_IMAGES = {
     "static": "public.ecr.aws/nginx/nginx-unprivileged:stable-trixie",
     "distroless-static": "gcr.io/distroless/static-debian13:nonroot",
     "debian-slim": "public.ecr.aws/docker/library/debian:trixie-slim",
+    "composer": "public.ecr.aws/docker/library/composer:2",
     # what CloudPilot runs next to an application on a customer's own server
     "server-proxy": "public.ecr.aws/docker/library/caddy:2-alpine",
     "server-postgres": "public.ecr.aws/docker/library/postgres:17-trixie",
@@ -216,7 +228,7 @@ def build_catalog(client: httpx.Client, today: date) -> dict[str, Any]:
                 for role, template in RUNTIME_IMAGES[runtime].items()
                 if add(template.format(c=cycle))
             }
-            if "build" in roles and ("runtime" in roles or runtime == "go"):
+            if "build" in roles and ("runtime" in roles or runtime in ONE_IMAGE):
                 kept[cycle] = {**info, "images": roles}
         if runtime == "ruby":  # Bundler refuses to run on another patch release
             tags = patch_tags(client, "library/ruby")

@@ -25,6 +25,7 @@ from cloudpilot_ai.errors import AgentError, Budget
 from cloudpilot_ai.ports import RepositoryGateway
 
 MAX_FILE_BYTES = 256_000
+MAX_LOCKFILE_BYTES = 1_500_000  # they are long, and some say which release of a language fits
 MAX_SOURCE_FILES = 200  # source files sampled for env-var, port and route references
 # file names that usually carry ports, env reads, routes or the start-up code
 SIGNAL_NAME = re.compile(
@@ -74,6 +75,10 @@ class Snapshot:
         return self.hashes.get(path) or hashlib.sha256(path.encode()).hexdigest()
 
 
+def _most_bytes(kind: Kind) -> int:
+    return MAX_LOCKFILE_BYTES if kind is Kind.LOCKFILE else MAX_FILE_BYTES
+
+
 def _decode(data: bytes) -> str | None:
     if b"\x00" in data[:4096]:
         return None  # binary content behind a text-looking name
@@ -120,7 +125,7 @@ def take_snapshot(
     priority: dict[str, int] = {}
     for p, k in kinds.items():
         order = read_priority(p, k)
-        if sizes.get(p, 0) > MAX_FILE_BYTES:
+        if sizes.get(p, 0) > _most_bytes(k):
             _record_skip("budget_or_unreadable", p)
         elif order is None:
             _record_skip("low_signal", p)
@@ -156,7 +161,7 @@ def take_snapshot(
     def read(path: str) -> tuple[str, bytes | None]:
         budget.check(Stage.FETCH_REPOSITORY)
         try:
-            return path, repository.read_file(path, MAX_FILE_BYTES)
+            return path, repository.read_file(path, _most_bytes(kinds[path]))
         except AgentError as exc:
             if exc.info.code in {ErrorCode.HOST_RATE_LIMITED, ErrorCode.HOST_UNAUTHORIZED}:
                 raise

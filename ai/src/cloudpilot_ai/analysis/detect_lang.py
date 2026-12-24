@@ -563,12 +563,28 @@ OTHER_MANIFESTS = {
     "composer.json": (
         "php",
         "composer",
-        {"laravel/framework": ("Laravel", 8000), "symfony/framework-bundle": ("Symfony", 8000)},
+        {
+            "laravel/framework": ("Laravel", 8080),
+            "symfony/framework-bundle": ("Symfony", 8080),
+            "slim/slim": ("Slim", 8080),
+            "cakephp/cakephp": ("CakePHP", 8080),
+            "codeigniter4/framework": ("CodeIgniter", 8080),
+            "yiisoft/yii2": ("Yii", 8080),
+            "laminas/laminas-mvc": ("Laminas", 8080),
+        },
     ),
     "Cargo.toml": (
         "rust",
         "cargo",
-        {"actix-web": ("Actix Web", 8080), "axum": ("Axum", 3000), "rocket": ("Rocket", 8000)},
+        {
+            "actix-web": ("Actix Web", 8080),
+            "axum": ("Axum", 3000),
+            "rocket": ("Rocket", 8000),
+            "warp": ("warp", 3030),
+            "poem": ("Poem", 3000),
+            "salvo": ("Salvo", 5800),
+            "tonic": ("tonic", 50051),
+        },
     ),
     "mix.exs": ("elixir", "other", {"phoenix": ("Phoenix", 4000)}),
 }
@@ -598,6 +614,165 @@ def _ruby_stores(facts: Facts, path: str) -> None:
             facts.data_store(engine, f"{match.group(1)} in {path}", 0.9, ev)
 
 
+# what a package or crate says about the stores that the application talks to
+PHP_STORES = {
+    "ext-pdo_mysql": "mysql",
+    "ext-mysqli": "mysql",
+    "ext-pdo_pgsql": "postgresql",
+    "ext-pgsql": "postgresql",
+    "ext-redis": "redis",
+    "predis/predis": "redis",
+    "ext-mongodb": "mongodb",
+    "mongodb/laravel-mongodb": "mongodb",
+    "php-amqplib/php-amqplib": "rabbitmq",
+    "ext-rdkafka": "kafka",
+}
+# Laravel's DB_CONNECTION, and the beginning of Symfony's DATABASE_URL
+PHP_ENGINES = {
+    "mysql": "mysql",
+    "mariadb": "mysql",
+    "pgsql": "postgresql",
+    "postgresql": "postgresql",
+    "postgres": "postgresql",
+    "sqlite": "sqlite",
+}
+RUST_STORES = {
+    "tokio-postgres": "postgresql",
+    "deadpool-postgres": "postgresql",
+    "mysql_async": "mysql",
+    "fred": "redis",
+    "mongodb": "mongodb",
+    "rdkafka": "kafka",
+    "lapin": "rabbitmq",
+    "rusqlite": "sqlite",
+}
+SQL_CRATES = ("sqlx", "diesel", "sea-orm")  # the engine stands in their features
+RUST_FEATURES = {"postgres": "postgresql", "mysql": "mysql", "sqlite": "sqlite"}
+DOTNET_STORES = {
+    "npgsql": "postgresql",
+    "aspire.npgsql": "postgresql",
+    "mysql.data": "mysql",
+    "mysqlconnector": "mysql",
+    "pomelo.entityframeworkcore.mysql": "mysql",
+    "stackexchange.redis": "redis",
+    "aspire.stackexchange.redis": "redis",
+    "microsoft.extensions.caching.stackexchangeredis": "redis",
+    "mongodb.driver": "mongodb",
+    "confluent.kafka": "kafka",
+    "rabbitmq.client": "rabbitmq",
+    "masstransit.rabbitmq": "rabbitmq",
+    "microsoft.entityframeworkcore.sqlite": "sqlite",
+    "microsoft.data.sqlite": "sqlite",
+}
+PHP_FOLDERS = ("", "public/", "web/", "webroot/", "public_html/", "htdocs/", "www/")
+
+
+def _php_stores(facts: Facts, path: str) -> None:
+    text = facts.snapshot.files[path]
+    for package, engine in PHP_STORES.items():
+        if f'"{package}"' in text:
+            ev = facts.evidence(path, "composer_manifest", line_of(text, text.find(package)))
+            facts.data_store(engine, f"{package} in {path}", 0.85, ev)
+    before = "" if directory_of(path) == "." else f"{directory_of(path)}/"
+    for name, pattern in (
+        (".env.example", r"^(DB_CONNECTION)=\"?(\w+)"),
+        (".env", r"^(DATABASE_URL)=[\"']?(\w+):"),
+    ):
+        said = re.search(pattern, facts.snapshot.files.get(before + name, ""), re.M)
+        chosen = PHP_ENGINES.get(said[2]) if said else None
+        if said and chosen:
+            ev = facts.evidence(before + name, "env_example")
+            facts.data_store(chosen, f"{said[1]} in {before}{name}", 0.8, ev)
+
+
+def _rust_stores(facts: Facts, path: str) -> None:
+    try:
+        manifest = tomllib.loads(facts.snapshot.files[path])
+    except tomllib.TOMLDecodeError:
+        return
+    declared = manifest.get("dependencies")
+    ev = facts.evidence(path, "cargo_toml")
+    for crate, said in (declared if isinstance(declared, dict) else {}).items():
+        if engine := RUST_STORES.get(crate):
+            facts.data_store(engine, f"{crate} in {path}", 0.85, ev)
+        features = said.get("features") if isinstance(said, dict) else None
+        if "redis" in crate or any("redis" in str(f) for f in features or []):
+            facts.data_store("redis", f"{crate} in {path}", 0.85, ev)
+        if crate.startswith(SQL_CRATES) and isinstance(features, list):
+            for feature in map(str, features):
+                name = feature.removeprefix("sqlx-").removesuffix("_backend")
+                if engine := RUST_FEATURES.get(name):
+                    facts.data_store(engine, f"{crate} in {path}", 0.85, ev)
+
+
+def _plain_php(facts: Facts) -> None:
+    """Pages of PHP without a framework that has a name here: a folder with an index.php."""
+    paths = facts.snapshot.kinds
+    roots = {directory_of(p) for p in paths if p.endswith("composer.json")} | {"."}
+    for root in sorted(roots):
+        before = "" if root == "." else f"{root}/"
+        pages = [f"{before}{folder}index.php" for folder in PHP_FOLDERS]
+        page = next((p for p in pages if p in paths), None)
+        if page is None or in_non_service_dir(page):
+            continue
+        if root == "." and any(s.language == "php" for s in facts.services.values()):
+            continue
+        svc = facts.service(root)
+        if svc.framework is not None or svc.language not in (None, "php"):
+            continue
+        svc.language, svc.framework, svc.framework_kind = "php", "PHP", "backend"
+        svc.service_type = svc.service_type or ServiceType.WEB
+        svc.confidence = max(svc.confidence, 0.7)
+        svc.add_evidence(facts.evidence(page, "front_page"))
+        svc.set_port(8080, 0.35, "PHP default")
+
+
+def _built_at(facts: Facts, project: str) -> str:
+    """The folder of the service: where its Dockerfile stands, when that is not beside it."""
+    name = project.rsplit("/", 1)[-1].removesuffix(".csproj")
+    for path in facts.snapshot.of_kind(Kind.DOCKERFILE):
+        text = facts.snapshot.files.get(path, "")
+        if re.search(rf"\b{re.escape(name)}(\.csproj|\.dll)\b", text):
+            return directory_of(path)
+    return directory_of(project)
+
+
+def _dotnet(facts: Facts) -> None:
+    """A solution holds many projects; the ones that run say so by their SDK or their output."""
+    texts = {
+        path: facts.snapshot.files[path]
+        for path in facts.snapshot.of_kind(Kind.MANIFEST)
+        if path.endswith(".csproj") and not in_non_service_dir(path)
+    }
+    serves = any(re.search(r"Microsoft\.NET\.Sdk\.(Web|Worker)", text) for text in texts.values())
+    for path, text in texts.items():
+        ev = facts.evidence(path, "csproj")
+        test = re.search(r"Microsoft\.NET\.Test\.Sdk|<IsTestProject>\s*true", text, re.I)
+        for name in [] if test else re.findall(r'<PackageReference\s+Include="([^"]+)"', text):
+            _add_dep(facts, "nuget", name, None, path, False)
+            engine = DOTNET_STORES.get(name.lower())
+            if engine is None and name.lower().startswith("npgsql."):
+                engine = "postgresql"
+            if engine:
+                facts.data_store(engine, f"{name} in {path}", 0.85, ev)
+        web = "Microsoft.NET.Sdk.Web" in text
+        worker = "Microsoft.NET.Sdk.Worker" in text
+        program = not serves and re.search(r"<OutputType>\s*Exe\s*<", text, re.I)
+        if test or not (web or worker or program) or "Aspire.AppHost" in text:
+            continue
+        svc = facts.service(_built_at(facts, path))
+        svc.language = svc.language or "csharp"
+        svc.framework = svc.framework or ("ASP.NET Core" if web else ".NET")
+        svc.framework_kind = "backend" if web else "worker"
+        if web or worker:
+            svc.service_type = svc.service_type or (ServiceType.API if web else ServiceType.WORKER)
+        svc.manifest = path
+        svc.confidence = max(svc.confidence, 0.8)
+        svc.add_evidence(ev)
+        if web:
+            svc.set_port(8080, 0.35, "ASP.NET Core default")
+
+
 def detect_other(facts: Facts) -> None:
     snap = facts.snapshot
     for path in snap.of_kind(Kind.MANIFEST):
@@ -606,8 +781,13 @@ def detect_other(facts: Facts) -> None:
             continue
         language, ecosystem, frameworks = OTHER_MANIFESTS[name]
         text = snap.files[path]
-        if name == "Gemfile":
-            _ruby_stores(facts, path)
+        readers = {
+            "Gemfile": _ruby_stores,
+            "composer.json": _php_stores,
+            "Cargo.toml": _rust_stores,
+        }
+        if name in readers:
+            readers[name](facts, path)
         for dep, (display, port) in frameworks.items():
             index = text.find(dep)
             if index < 0:
@@ -616,6 +796,10 @@ def detect_other(facts: Facts) -> None:
             facts.framework(display, "backend", None, 0.8, ev)
             _add_dep(facts, ecosystem, dep, None, path, False)  # type: ignore[arg-type]
             svc = facts.service(directory_of(path))
+            if language in {"php", "ruby"} and svc.language in {"javascript", "typescript"}:
+                # the package.json beside it builds the front end, which the application serves
+                svc.language, svc.static_site, svc.needs_build = language, False, False
+                svc.service_type, svc.port, svc.port_confidence = ServiceType.WEB, None, 0.0
             svc.language = svc.language or language
             svc.framework = display
             svc.framework_kind = "backend"
@@ -625,11 +809,5 @@ def detect_other(facts: Facts) -> None:
             svc.add_evidence(ev)
             svc.set_port(port, 0.35, f"{display} default")
             break
-    for path in sorted(p for p in snap.kinds if p.endswith(".csproj")):
-        if in_non_service_dir(path):
-            continue
-        svc = facts.service(directory_of(path))
-        svc.language = svc.language or "csharp"
-        svc.framework = svc.framework or ".NET"
-        svc.confidence = max(svc.confidence, 0.6)
-        svc.add_evidence(facts.evidence(path, "csproj"))
+    _plain_php(facts)
+    _dotnet(facts)

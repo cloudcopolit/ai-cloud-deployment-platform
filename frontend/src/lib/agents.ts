@@ -93,7 +93,7 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
     name: 'Dockerfile writer',
     tagline: 'Writes a Dockerfile for a service that has none.',
     does: [
-      'Knows Node.js, Python, Java, Go, Ruby and sites without a server',
+      'Knows Node.js, Python, Java, Go, Ruby, PHP, .NET, Rust and sites without a server',
       'Pins every base image to its digest and runs as a user without rights',
       'Shows the file with the reason for each line; you may use your own instead'
     ],

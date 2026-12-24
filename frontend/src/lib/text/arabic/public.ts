@@ -121,11 +121,11 @@ export const PUBLIC = {
   // what it understands
   'What it understands': 'ما الذي يفهمه',
   Languages: 'اللغات',
-  'Node.js, Python, Go, Java, Ruby, and anything with a Dockerfile':
-    'Node.js وPython وGo وJava وRuby، وأي شيء فيه ملف Dockerfile',
+  'Node.js, Python, Go, Java, Ruby, PHP, .NET, Rust, and anything with a Dockerfile':
+    'Node.js وPython وGo وJava وRuby وPHP و.NET وRust، وأي شيء فيه ملف Dockerfile',
   Kinds: 'الأنواع',
-  'Websites, APIs, background workers, static sites, and several of them in one repository':
-    'مواقع، وواجهات API، ومهام تعمل في الخلفية، ومواقع ثابتة، وعدة منها في مستودع واحد',
+  'Websites, APIs, workers, static sites, and applications of many services from their Compose file':
+    'مواقع، وواجهات API، ومهام تعمل في الخلفية، ومواقع ثابتة، وتطبيقات من خدمات كثيرة من ملف Compose الخاص بها',
   Data: 'البيانات',
   'PostgreSQL, MySQL, and caches that speak the Redis protocol': 'PostgreSQL وMySQL، وذاكرة مؤقتة متوافقة مع Redis',
   'Ways to work': 'طرق العمل',

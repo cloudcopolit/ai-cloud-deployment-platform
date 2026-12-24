@@ -108,6 +108,7 @@ def suggest(names: Iterable[str], report: dict[str, Any]) -> dict[str, KnownValu
     )
     services = report.get("services", [])
     java = any(s.get("language") in {"java", "kotlin"} for s in services)
+    laravel = any(s.get("framework") == "Laravel" for s in services)
     # the configuration of the containers says which keys any long random text will do for
     random = {
         v["name"]
@@ -123,6 +124,9 @@ def suggest(names: Iterable[str], report: dict[str, Any]) -> dict[str, KnownValu
             # API behind the same address needs none
             if len(services) > 1 and _OWN_API.search(name):
                 found[name] = KnownValue(kind="plain", value="")
+        elif name == "DB_CONNECTION" and engine and laravel:
+            driver = {"postgresql": "pgsql"}.get(engine, engine)
+            found[name] = KnownValue(kind="plain", value=driver)
         elif made := _one(name, facts, engine if java else None):
             found[name] = made
     return found
