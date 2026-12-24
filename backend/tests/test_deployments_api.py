@@ -27,6 +27,7 @@ from app.models import (
     EnvironmentVariable,
     InfrastructureResource,
     Repository,
+    RepositoryAnalysis,
     TeamMember,
 )
 from tests.deploy_world import PLATFORM, FakeWorkspace, World, build_world
@@ -597,6 +598,18 @@ def test_an_error_in_the_worker_is_recorded_too(
     monkeypatch.setattr(world.github, "client", lambda: explode)
     assert world.run("source") == "FAILED"
     assert world.get(f"/deployments/{created['id']}")["error_code"] == "WORKER_ERROR"
+
+
+def test_what_will_not_work_is_said_before_the_approval(world: World) -> None:
+    created = world.deploy()
+    assert created["known_problems"] == []
+    analysis = world.db.get_one(RepositoryAnalysis, uuid.UUID(created["analysis_id"]))
+    host = {"code": "HARDCODED_HOST", "message": "main.py connects to 'db'.", "severity": "WARNING"}
+    other = {"code": "NO_LOCKFILE", "message": "There is none.", "severity": "WARNING"}
+    analysis.analysis_data = {**(analysis.analysis_data or {}), "warnings": [host, other]}
+    world.db.commit()
+    [problem] = world.get(f"/deployments/{created['id']}")["known_problems"]
+    assert problem["message"] == "main.py connects to 'db'."
 
 
 def test_an_unexpected_error_never_leaves_a_deployment_running(world: World) -> None:

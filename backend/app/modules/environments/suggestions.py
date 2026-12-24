@@ -123,6 +123,8 @@ def suggest(names: Iterable[str], report: dict[str, Any]) -> dict[str, KnownValu
 def _one(name: str, facts: Set[str], jdbc: str | None) -> KnownValue | None:
     if _OWN_KEY.match(name) and not _OTHERS.search(name):
         return KnownValue(kind="secret")
+    if name == "SPRING_PROFILES_ACTIVE" and jdbc:
+        return KnownValue(kind="plain", value={"postgresql": "postgres"}.get(jdbc, jdbc))
     fact = next((fact for pattern, fact in _RULES if pattern.match(name) and fact in facts), None)
     if fact is None:
         return None

@@ -812,6 +812,7 @@
    "health": true,
    "id": false,
    "kind": false,
+   "known_problems": false,
    "monthly_budget_usd": true,
    "monthly_cost_usd": true,
    "outputs": true,
@@ -1246,6 +1247,11 @@
    "refresh_token": false,
    "scope": false,
    "token_type": false
+  },
+  "KnownProblem": {
+   "code": false,
+   "message": false,
+   "suggested_action": true
   },
   "KnownValue": {
    "kind": false,

@@ -87,6 +87,10 @@ READERS = [
     _reader("rs", r"\benv::var(?:_os)?" + QUOTED, r"\)\s*\.(unwrap_or|ok|is_ok|is_err|map)"),
     _reader("ex exs", r"System\.(?:get_env|fetch_env!)" + QUOTED, r"\s*(,|\)\s*(\|\||==|!=))"),
 ]
+# "if" in front of it, or a "not": the code only wants to know whether it is there
+LOOKED_AT = re.compile(r"(!|Boolean\(|cmp\.Or\(|\b(?:if|unless|elif|elsif|not)\s)\s*$")
+# a value of its own that is only right on the computer of the person who wrote it
+FOR_DEVELOPMENT = re.compile(r"(?i)localhost|127\.0\.0\.1|change[-_ ]?me|insecure")
 # getEnv("LOG_LEVEL", "info"): nearly every project has a function like this
 OWN_HELPER = re.compile(r"\b\w*[eE]nv\w*" + QUOTED + r"\s*,\s*[^)\s]")
 # x := os.Getenv("X") and then a value for the case that there is none
@@ -104,6 +108,9 @@ SETTINGS_CLASS = re.compile(
 SETTINGS_FIELD = re.compile(r"(?m)^(?: {2,4}|\t)([A-Za-z]\w*)\s*:\s*([^=\n#]+?)\s*(?:=\s*(.+))?$")
 SETTINGS_PREFIX = re.compile(r"env_prefix\s*=\s*[\"'](\w*)[\"']")
 PLACEHOLDER = re.compile(r"\$\{" + NAME + r"(:[^}]*)?\}")  # Spring, and shells
+PROFILE = re.compile(
+    r"(^|/)src/main/resources/application-(mysql|postgres(ql)?)\.(properties|ya?ml)$"
+)
 PLACEHOLDER_FILES = (".yml", ".yaml", ".properties", ".xml", ".conf", ".toml")
 
 
@@ -153,10 +160,12 @@ def _in_code(path: str, text: str) -> Iterator[tuple[str, bool]]:
             if re.match(r"[\"'`]?\s*\]?\s*=(?![=>~])", rest):
                 continue  # the program sets it itself
             before = text[max(0, found.start() - 12) : found.start()]
-            looked_at = re.search(r"(!|Boolean\(|cmp\.Or\()\s*$", before) is not None
-            yield found.group(1), not (looked_at or reader.own.match(rest))
-    for name in OWN_HELPER.findall(text):
-        yield name, False
+            looked_at = LOOKED_AT.search(before) is not None
+            own = reader.own.match(rest) and not FOR_DEVELOPMENT.search(rest.split("\n", 1)[0])
+            yield found.group(1), not (looked_at or own)
+    for found in OWN_HELPER.finditer(text):
+        rest = text[found.end() : found.end() + 200].split("\n", 1)[0]
+        yield found.group(1), FOR_DEVELOPMENT.search(rest) is not None
     if language == "py":
         yield from _settings(text)
     elif language in JS.split():
@@ -175,6 +184,14 @@ def _in_dockerfile(text: str) -> Iterator[tuple[str, bool]]:
                 yield name, not default
 
 
+def _in_configuration(path: str, text: str) -> Iterator[tuple[str, bool]]:
+    """Placeholders of Spring and others. A file for one profile is only read when somebody chose
+    that profile, so nothing in it is needed by itself."""
+    one_profile = re.search(r"(^|/)application-[^/]+$", path) is not None
+    for name, default in PLACEHOLDER.findall(text):
+        yield name, not one_profile and (not default or bool(FOR_DEVELOPMENT.search(default)))
+
+
 def _references(facts: Facts) -> Iterator[Reference]:
     snap = facts.snapshot
     for path in snap.of_kind(Kind.SOURCE, Kind.ENTRY, Kind.APP_CONFIG, Kind.DOCKERFILE):
@@ -184,7 +201,7 @@ def _references(facts: Facts) -> Iterator[Reference]:
         if snap.kinds[path] is Kind.DOCKERFILE:
             found: Iterable[tuple[str, bool]] = _in_dockerfile(text)
         elif path.endswith(PLACEHOLDER_FILES):
-            found = ((name, not default) for name, default in PLACEHOLDER.findall(text))
+            found = _in_configuration(path, text)
         else:
             found = _in_code(path, text)
         for name, required in found:
@@ -227,6 +244,16 @@ def _of_frameworks(facts: Facts) -> Iterator[Reference]:
             # the key of the credentials; the application's own key stands in them
             name = "RAILS_MASTER_KEY" if credentials else "SECRET_KEY_BASE"
             yield Reference(name, credentials or f"{folder}config/application.rb", True)
+        if service.framework == "Spring Boot" and {"mysql", "postgresql"} & set(facts.data_stores):
+            # Spring takes these before anything that is written in its files
+            place = f"{folder}src/main/resources/application.properties"
+            for name in ("URL", "USERNAME", "PASSWORD"):
+                yield Reference(f"SPRING_DATASOURCE_{name}", place, True)
+            profiles = [
+                p for p in facts.snapshot.kinds if p.startswith(folder) and PROFILE.search(p)
+            ]
+            if profiles:
+                yield Reference("SPRING_PROFILES_ACTIVE", min(profiles), True)
         if service.framework == "Phoenix":
             yield Reference("SECRET_KEY_BASE", f"{folder}config/runtime.exs", True)
 

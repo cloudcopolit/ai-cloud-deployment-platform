@@ -336,6 +336,9 @@ ENV_FILE = re.compile(r"^\.env(\.(local|dev|development|prod|production|staging|
 INSTRUCTION_NAMES = frozenset({"readme.md", "agents.md", "claude.md", ".cursorrules", "readme"})
 
 
+SPRING_PROFILE = re.compile(r"^application-[\w-]+\.(properties|ya?ml)$")
+
+
 def parts(path: str) -> list[str]:
     return path.split("/")
 
@@ -395,7 +398,7 @@ def classify(path: str) -> Kind:
         return Kind.K8S
     if name in PLATFORM_FILES:
         return Kind.PLATFORM
-    if lower.startswith(APP_CONFIG_PREFIXES):
+    if lower.startswith(APP_CONFIG_PREFIXES) or SPRING_PROFILE.match(lower):
         return Kind.APP_CONFIG
     if SECRET_NAME.search(lower):
         return Kind.SECRET_CANDIDATE

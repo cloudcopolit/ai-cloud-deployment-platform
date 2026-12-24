@@ -68,6 +68,8 @@ _SHA = re.compile(r"^[0-9a-f]{40}$")
 
 MAX_BRANCH_PAGES = 3  # 300 branches is plenty for a picker; more are reported as truncated
 HOME = "@home"  # no name of a repository looks like this
+CLOSED = "@closed/"  # in front of an owner who turns our token away
+CLOSED_TTL = 3600
 NOT_INSTALLED_TTL = 300  # seconds before re-checking whether the App was installed on a repo
 DEFAULT_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 
@@ -235,8 +237,28 @@ class GitHubClient:
             return "GITHUB_APP", {"Authorization": f"Bearer {installation}"}
         if self._token:
             return "TOKEN", {"Authorization": f"Bearer {self._token}"}
-        home = self._home_token()
+        home = None if self._is_closed_to_us(owner) else self._home_token()
         return "ANONYMOUS", {"Authorization": f"Bearer {home}"} if home else {}
+
+    def _is_closed_to_us(self, owner: str) -> bool:
+        with self._lock:
+            return (
+                self._installation_tokens.get(f"{CLOSED}{owner}".lower(), ("", 0.0))[1]
+                > self._clock()
+            )
+
+    def _refused(self, mode: AccessMode, auth: dict[str, str], answer: httpx.Response) -> bool:
+        """Some organizations let only listed addresses in, and turn away every token from
+        elsewhere, also for what everybody may read. Asked without one, GitHub answers."""
+        limited = answer.headers.get("x-ratelimit-remaining") == "0"
+        return (
+            mode == "ANONYMOUS" and bool(auth) and answer.status_code in {401, 403} and not limited
+        )
+
+    def _ask_without_us(self, owner: str) -> None:
+        with self._lock:
+            until = self._clock() + CLOSED_TTL
+            self._installation_tokens[f"{CLOSED}{owner}".lower()] = ("", until)
 
     def _home_token(self) -> str | None:
         """Without it public repositories can still be read, so no failure here is one there."""
@@ -332,6 +354,11 @@ class GitHubClient:
                 "one, install the CloudPilot GitHub App on it and sign in with a GitHub account "
                 "that can read it.",
             )
+        if status == 403 and "IP allow list" in response.text:
+            raise HostUnauthorized(
+                f"{owner} lets only listed addresses in on GitHub. One of its owners has to allow "
+                "installed GitHub Apps there, or put CloudPilot's address on the list."
+            )
         if status in {401, 403}:
             raise HostUnauthorized("GitHub rejected CloudPilot's credentials for this request.")
         if status == 422:  # GitHub's answer for a SHA or ref it does not know
@@ -345,6 +372,9 @@ class GitHubClient:
     ) -> tuple[Any, AccessMode, httpx.Response]:
         mode, auth = self._auth(owner, name)
         response = self._send("GET", path, headers=auth, params=params)
+        if self._refused(mode, auth, response):
+            self._ask_without_us(owner)
+            response = self._send("GET", path, params=params)
         self._raise_for_status(response, owner, name)
         return response.json(), mode, response
 
@@ -505,7 +535,7 @@ class GitHubClient:
             return mirror.download_archive(owner, name, sha, destination, max_bytes)
         if not _SHA.match(sha):
             raise BadRequest("A full 40-character commit SHA is required.")
-        auth = {} if public_only else self._auth(owner, name)[1]
+        mode, auth = ("ANONYMOUS", {}) if public_only else self._auth(owner, name)
         url = f"{self._api_url}/repos/{owner}/{name}/tarball/{sha}"
         # GitHub answers with a redirect to a short-lived address on codeload.github.com, which
         # must not receive our token: httpx drops it when the host changes
@@ -515,6 +545,11 @@ class GitHubClient:
         ):
             if response.status_code >= 400:
                 response.read()
+                if self._refused(mode, auth, response):
+                    self._ask_without_us(owner)
+                    return self.download_archive(
+                        owner, name, sha, destination, max_bytes, public_only=True
+                    )
                 self._raise_for_status(response, owner, name)
             total = 0
             for chunk in response.iter_bytes():

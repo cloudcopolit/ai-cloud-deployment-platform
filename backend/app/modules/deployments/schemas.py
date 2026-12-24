@@ -181,6 +181,12 @@ class DeployedService(BaseModel):
     max_tasks: int
 
 
+class KnownProblem(BaseModel):
+    code: str
+    message: str
+    suggested_action: str | None = None
+
+
 class DeploymentRead(DeploymentSummary):
     repository_id: UUID
     commit_id: UUID
@@ -221,6 +227,8 @@ class DeploymentRead(DeploymentSummary):
     steps: list[DeploymentStepRead] = []
     approval: ApprovalRead | None = None
     resources: list[InfrastructureResourceRead] = []
+    # what the analysis found in this commit that will stop it from working where it runs
+    known_problems: list[KnownProblem] = []
     # what the reader may do here, and whether something is left out for them
     permissions: list[str] = []
     your_decision: YourDecision | None = None  # while the plan waits
