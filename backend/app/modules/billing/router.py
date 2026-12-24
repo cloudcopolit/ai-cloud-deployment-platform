@@ -14,6 +14,7 @@ from app.modules.billing.schemas import (
     BillingDetails,
     BillingRead,
     CostAccount,
+    CostMonth,
     InvoiceRead,
     PaymentPage,
     PlanChoice,
@@ -44,6 +45,17 @@ def estimate(usage: Annotated[Usage, Query()], db: DbSession) -> list[PlanEstima
 def read_billing(team_id: UUID, db: DbSession, user: CurrentUser) -> BillingRead:
     """The plan, this month until now, the limits the team set, and its invoices."""
     return service.read(db, team_id, user)
+
+
+@router.get("/teams/{team_id}/costs")
+def read_costs_by_month(
+    team_id: UUID,
+    db: DbSession,
+    user: CurrentUser,
+    months: Annotated[int, Query(ge=1, le=24)] = 6,
+) -> list[CostMonth]:
+    """What AWS cost month by month, project by project, in dollars."""
+    return service.costs(db, team_id, user, months)
 
 
 @router.put("/teams/{team_id}/plan", response_model=BillingRead)

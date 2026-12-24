@@ -6,6 +6,8 @@ from fastapi import APIRouter, Query, Request, status
 
 from app.core.dependencies import DbSession
 from app.modules.auth.dependencies import CurrentUser
+from app.modules.billing.costs import by_month
+from app.modules.billing.schemas import CostMonth
 from app.modules.clients import handover, report, service
 from app.modules.clients.schemas import (
     ClientCreate,
@@ -45,6 +47,18 @@ def change_client(
 @router.delete("/clients/{client_id}", status_code=status.HTTP_204_NO_CONTENT)
 def archive_client(client_id: UUID, db: DbSession, user: CurrentUser, request: Request) -> None:
     service.archive_client(db, client_id, user, request)
+
+
+@router.get("/clients/{client_id}/costs")
+def read_costs(
+    client_id: UUID,
+    db: DbSession,
+    user: CurrentUser,
+    months: Annotated[int, Query(ge=1, le=24)] = 6,
+) -> list[CostMonth]:
+    """What AWS cost month by month for the projects of this client, in dollars."""
+    client = service.read_client(db, client_id, user)
+    return by_month(db, client.team_id, months, client_id=client.id)
 
 
 @router.get("/clients/{client_id}/report")

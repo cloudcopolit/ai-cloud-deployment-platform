@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Copy, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { CheckboxField, Field } from '@/components/app/field'
 import { EmptyState, ErrorState } from '@/components/app/states'
+import { LogLines } from '@/components/observe/log-lines'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -13,9 +14,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { inBackground } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import type { Environment, Logs } from '@/lib/api/schemas'
-import { SPANS, asText, lineTime, looksLikeTrouble, withEarlier } from '@/lib/observe/logs'
+import { SPANS, asText, withEarlier } from '@/lib/observe/logs'
 import { look } from '@/lib/observe/read'
-import { cn } from '@/lib/utils'
 
 const FOLLOW_MS = 5000
 type Filter = { service: string; minutes: number; search: string; healthChecks: boolean }
@@ -29,8 +29,8 @@ export function LogsPanel({ environment }: { environment: Environment }) {
   const [busy, setBusy] = useState(true)
   const [follow, setFollow] = useState(false)
   const [seen, setSeen] = useState<string[]>(() => Object.keys(environment.settings.services))
-  const box = useRef<HTMLDivElement>(null)
-  const atEnd = useRef(true)
+  const [wrap, setWrap] = useState(true)
+  const search = useRef<HTMLInputElement>(null)
 
   const load = useCallback(
     async (signal: AbortSignal, before?: string) => {
@@ -70,19 +70,12 @@ export function LogsPanel({ environment }: { environment: Environment }) {
       controller.abort()
     }
   }, [load, follow])
-  // new lines come at the end; whoever scrolled up to read is left alone
-  useLayoutEffect(() => {
-    if (box.current && atEnd.current) box.current.scrollTop = box.current.scrollHeight
-  }, [logs])
 
   function change(part: Partial<Filter>) {
-    atEnd.current = true
     setBusy(true)
     setFilter((now) => ({ ...now, ...part }))
   }
   const lines = logs?.lines ?? []
-  const several = new Set(lines.map((line) => line.service)).size > 1
-  const now = new Date()
 
   return (
     <div className="space-y-4">
@@ -125,6 +118,7 @@ export function LogsPanel({ environment }: { environment: Environment }) {
             {(control) => (
               <Input
                 {...control}
+                ref={search}
                 type="search"
                 value={words}
                 maxLength={200}
@@ -144,11 +138,13 @@ export function LogsPanel({ environment }: { environment: Environment }) {
           <CheckboxField
             checked={follow}
             onChange={(event) => {
-              atEnd.current = true
               setFollow(event.target.checked)
             }}
           >
             Follow new lines
+          </CheckboxField>
+          <CheckboxField checked={wrap} onChange={(event) => setWrap(event.target.checked)}>
+            Wrap long lines
           </CheckboxField>
           {environment.server_id ? null : (
             <CheckboxField checked={filter.healthChecks} onChange={(event) => change({ healthChecks: event.target.checked })}>
@@ -180,57 +176,35 @@ export function LogsPanel({ environment }: { environment: Environment }) {
         </EmptyState>
       ) : null}
       {lines.length ? (
-        <div
-          ref={box}
-          role="region"
-          aria-label="Log lines"
-          aria-busy={busy}
-          tabIndex={0}
-          className={cn(
-            'h-[60vh] min-h-72 overflow-auto rounded-xl border bg-card py-2 font-mono text-xs leading-5 outline-none transition-opacity focus-visible:ring-3 focus-visible:ring-ring/50',
-            busy && !follow && 'opacity-60'
-          )}
-          onScroll={(event) => {
-            const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
-            atEnd.current = scrollHeight - scrollTop - clientHeight < 24
-          }}
-        >
-          {logs?.more ? (
-            <div className="px-4 py-2 font-primary">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  atEnd.current = false
-                  setFollow(false)
-                  setBusy(true)
-                  void load(new AbortController().signal, lines[0]?.at)
-                }}
-              >
-                Earlier lines
-              </Button>
-            </div>
-          ) : null}
-          <ol>
-            {lines.map((line, i) => (
-              <li
-                key={`${line.at}/${line.copy_id}/${i}`}
-                className={cn(
-                  'flex flex-wrap gap-x-3 border-s-2 border-transparent px-4 hover:bg-muted',
-                  looksLikeTrouble(line.text) && 'border-destructive bg-destructive/5'
-                )}
-              >
-                <time dateTime={line.at} title={line.at} className="shrink-0 text-muted-foreground tabular-nums">
-                  {lineTime(line.at, now)}
-                </time>
-                {several ? <span className="w-20 shrink-0 truncate text-muted-foreground">{line.service}</span> : null}
-                <span className="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap max-sm:basis-full">{line.text}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
+        <LogLines
+          // another question begins at the end of its answer
+          key={JSON.stringify(filter)}
+          lines={lines}
+          label="Log lines"
+          wrap={wrap}
+          busy={busy && !follow}
+          onSearch={() => search.current?.focus()}
+          className="h-[60vh] min-h-72"
+          before={
+            logs?.more ? (
+              <div className="px-4 py-2 font-primary">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setFollow(false)
+                    setBusy(true)
+                    void load(new AbortController().signal, lines[0]?.at)
+                  }}
+                >
+                  Earlier lines
+                </Button>
+              </div>
+            ) : null
+          }
+        />
       ) : null}
     </div>
   )

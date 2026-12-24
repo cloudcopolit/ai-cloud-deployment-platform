@@ -677,9 +677,12 @@ def test_overview_and_the_use_of_language_models(
         "No team": 0.5,
     }
     assert [(f["outcome"], f["calls"]) for f in use["failures"]] == [("timeout", 1)]
+    [today] = use["by_day"]
+    assert (today["provider"], today["calls"], today["usd"]) == ("anthropic", 3, 0.75)
     db_session.add(call("ask", "ok", None, None))  # a model without a price
     db_session.commit()
-    assert billing.get("/ai")["total"]["usd"] is None
+    use = billing.get("/ai")
+    assert (use["total"]["usd"], use["by_day"][0]["usd"]) == (None, None)
     assert billing.get(f"/customers/{world.team.id}")["ai_usd_30_days"] == 0.25
 
 

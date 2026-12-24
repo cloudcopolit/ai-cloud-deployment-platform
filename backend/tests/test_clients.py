@@ -405,6 +405,44 @@ def test_a_month_in_numbers(world: World, middle_of_december: datetime) -> None:
     assert world.client.get(path, headers=world.h).status_code == 400
 
 
+def test_costs_month_by_month(world: World, middle_of_december: datetime) -> None:
+    del middle_of_december
+    books = add(world, "Nile Books")
+    for day, kind, usd in (
+        (date(2026, 11, 3), "ENVIRONMENT", "10"),
+        (date(2026, 11, 4), "COPY", "2.5"),
+        (date(2026, 12, 2), "ENVIRONMENT", "4"),
+        (date(2026, 5, 2), "ENVIRONMENT", "99"),  # too long ago
+    ):
+        world.db.add(
+            UsageDay(
+                team_id=world.team.id,
+                day=day,
+                kind=kind,
+                project_id=world.project.id,
+                environment_id=world.environment.id,
+                label="x",
+                quantity=Decimal(usd),
+                basis="plan",
+            )
+        )
+    world.db.commit()
+    months = world.get(f"/teams/{world.team.id}/costs?months=3")
+    assert [month["first"] for month in months] == ["2026-10-01", "2026-11-01", "2026-12-01"]
+    assert [[p["usd"] for p in month["projects"]] for month in months] == [[], [12.5], [4.0]]
+    assert (months[1]["projects"][0]["project"], months[1]["projects"][0]["client"]) == (
+        world.project.name,
+        None,
+    )
+    # nothing belongs to the client yet, and then the project does
+    assert all(not month["projects"] for month in world.get(f"/clients/{books}/costs"))
+    give(world, books)
+    assert world.get(f"/clients/{books}/costs")[-1]["projects"][0]["client"] == "Nile Books"
+    # somebody who sees one client does not see what the team pays
+    guest = person_of(world, books)
+    as_(world, guest, f"/teams/{world.team.id}/costs", 403)
+
+
 def test_a_restricted_environment_stays_closed_in_the_report(world: World) -> None:
     books = add(world, "Nile Books")
     give(world, books)

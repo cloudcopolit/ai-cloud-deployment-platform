@@ -1000,7 +1000,11 @@ def test_a_bank_transfer_and_more_time(owing: Shop, hire: Hire) -> None:
     [payment] = owing.db.scalars(select(Payment))
     refused = staff.post(f"/payments/{payment.id}/refund", 400, amount="1")
     assert "by bank transfer" in refused["error"]["message"]
-    assert staff.get("/billing")["paid_30_days"][0]["currency"] == "USD"
+    seen = staff.get("/billing")
+    assert seen["paid_30_days"][0]["currency"] == "USD"
+    assert [month["first"] for month in seen["months"]][-2:] == ["2027-03-01", "2027-04-01"]
+    assert seen["months"][-1]["paid"] == seen["paid_30_days"]
+    assert seen["months"][-2]["aws_usd"] > 0
 
 
 def test_a_transfer_is_noted_once_and_a_big_one_by_two(

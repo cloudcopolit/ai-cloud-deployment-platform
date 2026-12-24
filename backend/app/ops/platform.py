@@ -29,7 +29,7 @@ from app.models import (
 )
 from app.modules.servers.service import ONLINE_FOR
 from app.ops.permissions import require
-from app.ops.schemas import AiFailure, AiRead, AiUse, Overview, Queue, ServerRow, Step
+from app.ops.schemas import AiDay, AiFailure, AiRead, AiUse, Overview, Queue, ServerRow, Step
 from app.servers import signing
 
 
@@ -163,16 +163,21 @@ def servers(db: Session, staff: StaffUser) -> list[ServerRow]:
 
 
 # ───────────────────────── language models ─────────────────────────
+def _usd() -> ColumnElement[Any]:
+    """The sum, or nothing when a call of them has no price: half a sum would be a wrong one."""
+    unpriced = func.count().filter(AiCall.cost_usd.is_(None) & (AiCall.output_tokens > 0))
+    return case((unpriced == 0, func.coalesce(func.sum(AiCall.cost_usd), 0)))
+
+
 def _use(db: Session, since: datetime, by: Any = None, limit: int = 20) -> list[AiUse]:
     failed = func.count().filter(AiCall.outcome != "ok")
     # a model without a price makes the sum a lie, so then there is none
-    unpriced = func.count().filter(AiCall.cost_usd.is_(None) & (AiCall.output_tokens > 0))
     columns = [
         func.count(),
         failed,
         func.coalesce(func.sum(AiCall.input_tokens), 0),
         func.coalesce(func.sum(AiCall.output_tokens), 0),
-        case((unpriced == 0, func.coalesce(func.sum(AiCall.cost_usd), 0))),
+        _usd(),
         func.avg(AiCall.latency_ms).filter(AiCall.outcome == "ok"),
     ]
     query = select(by if by is not None else func.max("All"), *columns).select_from(AiCall)
@@ -204,9 +209,30 @@ def ai(db: Session, staff: StaffUser, days: int) -> AiRead:
         .group_by(AiCall.provider, AiCall.outcome)
         .order_by(func.count().desc())
     )
+    day = func.date(func.timezone("UTC", AiCall.created_at))
+    by_day = db.execute(
+        select(
+            day,
+            AiCall.provider,
+            func.count(),
+            _usd(),
+        )
+        .where(AiCall.created_at > since)
+        .group_by(day, AiCall.provider)
+        .order_by(day, AiCall.provider)
+    )
     model = func.concat(AiCall.provider, " · ", func.coalesce(AiCall.model, "not reached"))
     return AiRead(
         days=days,
+        by_day=[
+            AiDay(
+                day=at,
+                provider=provider,
+                calls=n,
+                usd=None if usd is None else round(float(usd), 4),
+            )
+            for at, provider, n, usd in by_day
+        ],
         total=_use(db, since)[0],
         by_model=_use(db, since, model),
         by_task=_use(db, since, AiCall.task),

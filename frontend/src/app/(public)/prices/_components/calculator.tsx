@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { NumberField } from '@/components/app/field'
+import { Rolling } from '@/components/app/rolling'
 import { ErrorState } from '@/components/app/states'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
@@ -118,7 +119,11 @@ function Result({ found, old }: { found: PlanEstimate[]; old: boolean }) {
             </th>
             {found.map((plan) => (
               <td key={plan.code} className="py-3 ps-3 text-end text-base font-semibold whitespace-nowrap tabular-nums">
-                {plan.fits ? formatMoney(plan.total, plan.currency) : t('Too small')}
+                {plan.fits ? (
+                  <Rolling value={Number(plan.total)} format={{ style: 'currency', currency: plan.currency }} />
+                ) : (
+                  t('Too small')
+                )}
               </td>
             ))}
           </tr>

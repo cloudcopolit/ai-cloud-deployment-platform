@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
@@ -282,8 +282,16 @@ class AiFailure(BaseModel):
     last_at: datetime
 
 
+class AiDay(BaseModel):
+    day: date
+    provider: str
+    calls: int
+    usd: float | None  # None when a call of this day has no price
+
+
 class AiRead(BaseModel):
     days: int
+    by_day: list[AiDay]
     total: AiUse
     by_model: list[AiUse]
     by_task: list[AiUse]
@@ -391,12 +399,19 @@ class MoneyRow(BaseModel):
     amount: Amount
 
 
+class MoneyMonth(BaseModel):
+    first: date
+    aws_usd: Amount
+    paid: list[MoneyRow]
+
+
 class BillingOverview(BaseModel):
     enabled: bool
     alone_up_to_usd: Amount
     paying_teams: int
     paid_30_days: list[MoneyRow]
     aws_30_days_usd: Amount  # what we look after
+    months: list[MoneyMonth]
     open: list[InvoiceRow]
     unmatched: list[EventRow]
     refunds: list[RefundRow]
