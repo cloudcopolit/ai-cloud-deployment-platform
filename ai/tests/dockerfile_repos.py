@@ -85,6 +85,9 @@ REPOSITORIES: dict[str, dict[str, str]] = {
         "symfony.lock": "{}",
         "public/index.php": "<?php\n",
         "bin/console": "#!/usr/bin/env php\n",
+        ".env": "# defaults\nAPP_ENV=dev\nAPP_SECRET=Zk29sLq81mPzQw\nDEFAULT_URI=http://localhost\n"
+        'DATABASE_URL="postgresql://app:pw@127.0.0.1:5432/app"\n'
+        "MESSENGER_TRANSPORT_DSN='doctrine://default?auto_setup=0'\nHELLO=\"it's\"\n",
         "migrations/Version1.php": "<?php\n",
         "src/Kernel.php": "<?php\n",
     },

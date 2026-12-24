@@ -1,7 +1,8 @@
 # Public repositories used to prove that generated Dockerfiles build, start and answer HTTP.
 # Pinned to one commit. Fields:
 #   needs    databases started next to the app (postgres, mysql, mongo, redis)
-#   env      variables of the running app; {postgres}, {mysql}, {mongo}, {redis} are host names
+#   env      variables of the running app; {postgres}, {mysql}, {mongo}, {redis} are host names,
+#            {random} is a new key for this run
 #   answers  replies to the analyzer's questions, as a user would give them
 #   path     what to request (default "/"); any status below 500 proves the app is serving
 #   services only these services are built (default: every service that gets a Dockerfile)
@@ -104,15 +105,25 @@ repositories:
     sha: dc4c19f5c55f7f75520033c1b55574fc28532cff
     own: true
     path: /tags
-    env: {Jwt__SigningKey: "YmVuY2gtb25seS1iZW5jaC1vbmx5LWJlbmNoLW9ubHk=", ConnectionStrings__Conduit: "Data Source=/tmp/app.db"}
+    env: {Jwt__SigningKey: "{random}", ConnectionStrings__Conduit: "Data Source=/tmp/app.db"}
   # ── Rust
   - {name: do-rust, repo: digitalocean/sample-rust, sha: f09e3c968a541de5877259ddcca12c01707f8cd2}
-  - name: rust-axum-sqlx
-    repo: launchbadge/realworld-axum-sqlx
-    sha: f1b25654773228297e35c292f357d33b7121a101
-    needs: [postgres]
-    path: /api/tags
-    env: {DATABASE_URL: "postgresql://app:app@{postgres}:5432/app", HMAC_KEY: bench-only}
+  - name: rust-newsletter  # queries that were checked beforehand, and a folder with settings
+    repo: LukeMathWalker/zero-to-production
+    sha: 970987c5f793af6fc8e557731c9bbb23b620451e
+    own: true
+    needs: [postgres, redis]
+    path: /health_check
+    env:
+      APP_ENVIRONMENT: production
+      APP_APPLICATION__PORT: "8080"
+      APP_APPLICATION__BASE_URL: http://localhost
+      APP_DATABASE__HOST: "{postgres}"
+      APP_DATABASE__USERNAME: app
+      APP_DATABASE__PASSWORD: app
+      APP_DATABASE__DATABASE_NAME: app
+      APP_DATABASE__REQUIRE_SSL: "false"
+      APP_REDIS_URI: "redis://{redis}:6379"
   # ── Repositories with a Dockerfile of their own, and more than one service
   - name: taskboard-crud
     repo: Yousefa7medmaher/taskboard-crud

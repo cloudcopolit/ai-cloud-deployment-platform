@@ -12,6 +12,7 @@ from cloudpilot_ai.contracts import Evidence
 from cloudpilot_ai.deployment.dockerfile.context import (
     RUNTIME_HOME,
     RUNTIME_USER,
+    SECRET_NAME,
     Context,
     apt_install,
     writable_workdir,
@@ -126,6 +127,28 @@ opcache.validate_timestamps = 0
 EMPTY_KEY = "base64:" + "A" * 43 + "="  # only so that Laravel starts while the image is built
 PORT = 8080
 COMPOSER_CACHE = "/root/.composer/cache"
+
+
+def _defaults(ctx: Context) -> str:
+    """What stands in .env, which Symfony keeps in the repository for this: defaults that the
+    environment overrules. Whatever could be a secret or holds a password stays out."""
+    found, left_out = {}, []
+    for line in (ctx.repo.read(".env") or "").splitlines():
+        match = re.fullmatch(r"\s*([A-Z][A-Z0-9_]*)=(?:\"([^\"]*)\"|'([^']*)'|([^\s#]*))\s*", line)
+        if not match or match[1] in {"APP_ENV", "APP_DEBUG"}:
+            continue
+        name, value = match[1], next((v for v in match.groups()[1:] if v is not None), "")
+        if SECRET_NAME.search(name) or re.search(r"://[^/\s]*@", value) or len(value) > 200:
+            left_out.append(name)
+        elif value and "$" not in value:
+            found[name] = value
+    if left_out:
+        ctx.assume(f"Not taken from .env, to be set as variables: {', '.join(left_out[:8])}.")
+    rows = "".join(
+        "    '{}' => '{}',\n".format(name, value.replace("\\", "\\\\").replace("'", "\\'"))
+        for name, value in sorted(found.items())
+    )
+    return f"<?php return [\n{rows}];\n"[:4000]
 
 
 def _requires(manifest: dict[str, Any]) -> dict[str, str]:
@@ -353,14 +376,10 @@ class PhpProvider:
         commands = ["composer dump-autoload --optimize --no-dev"]
         if framework == "Symfony":
             # Symfony reads .env.local.php in place of .env, which never goes into an image
-            steps.append(WriteFile(destination=".env.local.php", content="<?php return [];\n"))
+            steps.append(WriteFile(destination=".env.local.php", content=_defaults(ctx)))
             commands.append("composer run-script --no-dev post-install-cmd")
             if "symfony/asset-mapper" in _requires(repo.json("composer.json")):
                 commands.append("php bin/console asset-map:compile")
-            ctx.assume(
-                "Symfony gets its settings from the environment only: values that stand in .env "
-                "have to be set there."
-            )
         steps.append(Run(commands=commands, env=env))
         return steps
 

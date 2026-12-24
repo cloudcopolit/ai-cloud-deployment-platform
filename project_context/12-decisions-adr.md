@@ -872,6 +872,22 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** A model that rewrites the file (more cases, and every change has to be read as if a stranger wrote it; worth another look where no rule fits); changing the code during the build (it works at once, and nobody knows why); asking for the right to write from everybody (more than most need).
 **Consequences.** Our GitHub App may only read today. Until its owner allows “Contents” and “Pull requests” to be written, everybody gets the patch, and the page says why. Whoever installed the App has to agree to the new rights once. At GitLab there is the patch only. Go has no rule: it needs more than one line.
 
+## ADR-098 · PHP, .NET and Rust get their Dockerfile from the same writer — Accepted (2026-12-24)
+**Context.** The writer knew five languages. A repository in PHP, C# or Rust was told to bring a Dockerfile, and those three are WordPress, Laravel, most of what companies run on ASP.NET Core, and a growing part of new services. The owner asked for a platform that takes any application.
+**Decision.** Three more providers of the same kind: they read files, decide by rules, and take images from the catalog that is refreshed every week. Real repositories are built, started and asked in CI.
+- *PHP runs behind the Apache of the official image.* One container serves pages and files, and an `.htaccess` goes on working. Extensions come from `composer.json`, from what the locked packages ask for, and from the code where there is no manifest. The lockfile also says which release of PHP is the newest that every package accepts. A front end that is built with Node is built in the same place, because some of them ask the application for its routes. Laravel and Symfony get the steps that they need, their migrations before a release, and a worker for their queue.
+- *A .NET project is built with the projects it refers to*: the build gets the folder that holds all of them and the settings above them. A solution has one service for each project that runs, not for each project. What is made for a release without security fixes runs on the oldest one that has them, and the page says so.
+- *Rust ends as one program on a small Debian image*, with the libraries that its lockfile names. A member of a workspace is built from the top of it.
+**Alternatives.** Buildpacks (Heroku, Cloud Native: they know all of it, and give an image that nobody can read or keep, from builders we do not control); Nixpacks or Railpack (another toolchain in the customer's build, for the same three languages); FrankenPHP or nginx with FPM for PHP (faster, and either an image from Docker Hub, which refuses anonymous pulls, or two processes in one container).
+**Consequences.** Not written: Elixir, WordPress's configuration (its core repository has none, the official image makes one from variables), .NET Framework, which needs Windows, and applications that .NET Aspire puts together, whose connections stand in a program and not in a file. SQL Server runs in a container for tests only: Amazon's managed one is not in our stack.
+
+## ADR-099 · A release leaves alone what it does not change — Accepted (2026-12-24)
+**Context.** The second release of an application with fifteen containers replaced all of them, Kafka too, although one variable had changed. The new broker was empty, every service lost its connection, and two of them never found back until they were replaced as well.
+**Decision.** A container that runs exactly as wanted (same definition, enough copies, its last deployment complete) and reads no secrets is not touched. Whoever reads secrets starts again, because a new value may stand under the same name. What runs already is there for the others, so a repeated release waits only for jobs and for what does not run yet. Two copies of a container with folders of its own never run at a time.
+- A container of a *first* release that ends twice before it worked ends the release: what it needs was there, and ECS would go on trying for many minutes. The message quotes the last error of its own log.
+**Alternatives.** Replacing everything (simple, and wrong for anything that holds data or connections); asking for each container whether it may be replaced (one more question for every release).
+**Consequences.** "Deploy again" does not restart a container without secrets. A broker in a container still loses its topics when its own definition changes; for data that matters the design offers a managed one.
+
 ---
 
 ## Template

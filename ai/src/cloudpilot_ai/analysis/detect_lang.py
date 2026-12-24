@@ -627,12 +627,19 @@ PHP_STORES = {
     "php-amqplib/php-amqplib": "rabbitmq",
     "ext-rdkafka": "kafka",
 }
-LARAVEL_CONNECTIONS = {"mysql": "mysql", "mariadb": "mysql", "pgsql": "postgresql"}
+# Laravel's DB_CONNECTION, and the beginning of Symfony's DATABASE_URL
+PHP_ENGINES = {
+    "mysql": "mysql",
+    "mariadb": "mysql",
+    "pgsql": "postgresql",
+    "postgresql": "postgresql",
+    "postgres": "postgresql",
+    "sqlite": "sqlite",
+}
 RUST_STORES = {
     "tokio-postgres": "postgresql",
     "deadpool-postgres": "postgresql",
     "mysql_async": "mysql",
-    "redis": "redis",
     "fred": "redis",
     "mongodb": "mongodb",
     "rdkafka": "kafka",
@@ -666,13 +673,16 @@ def _php_stores(facts: Facts, path: str) -> None:
         if f'"{package}"' in text:
             ev = facts.evidence(path, "composer_manifest", line_of(text, text.find(package)))
             facts.data_store(engine, f"{package} in {path}", 0.85, ev)
-    root = directory_of(path)
-    example = ".env.example" if root == "." else f"{root}/.env.example"
-    said = re.search(r"^DB_CONNECTION=(\w+)", facts.snapshot.files.get(example, ""), re.M)
-    chosen = LARAVEL_CONNECTIONS.get(said.group(1)) if said else None
-    if chosen:
-        ev = facts.evidence(example, "env_example")
-        facts.data_store(chosen, f"DB_CONNECTION in {example}", 0.8, ev)
+    before = "" if directory_of(path) == "." else f"{directory_of(path)}/"
+    for name, pattern in (
+        (".env.example", r"^(DB_CONNECTION)=\"?(\w+)"),
+        (".env", r"^(DATABASE_URL)=[\"']?(\w+):"),
+    ):
+        said = re.search(pattern, facts.snapshot.files.get(before + name, ""), re.M)
+        chosen = PHP_ENGINES.get(said[2]) if said else None
+        if said and chosen:
+            ev = facts.evidence(before + name, "env_example")
+            facts.data_store(chosen, f"{said[1]} in {before}{name}", 0.8, ev)
 
 
 def _rust_stores(facts: Facts, path: str) -> None:
@@ -686,6 +696,8 @@ def _rust_stores(facts: Facts, path: str) -> None:
         if engine := RUST_STORES.get(crate):
             facts.data_store(engine, f"{crate} in {path}", 0.85, ev)
         features = said.get("features") if isinstance(said, dict) else None
+        if "redis" in crate or any("redis" in str(f) for f in features or []):
+            facts.data_store("redis", f"{crate} in {path}", 0.85, ev)
         if crate.startswith(SQL_CRATES) and isinstance(features, list):
             for feature in map(str, features):
                 name = feature.removeprefix("sqlx-").removesuffix("_backend")

@@ -82,7 +82,7 @@ class RustProvider:
                 env={"SQLX_OFFLINE": "true"} if ctx.sent.has_dir(".sqlx") else {},
             ),
         ]
-        assets = [d for d in ASSET_DIRS if self._has_data(repo, d)]
+        assets = [d for d in self._mentioned_dirs(repo) if self._has_data(repo, d)]
         if assets:
             ctx.fact(
                 "Files next to the program",
@@ -118,6 +118,15 @@ class RustProvider:
             port=port,
             ignore=["target", "**/target"],
         )
+
+    @staticmethod
+    def _mentioned_dirs(repo: RepoView) -> list[str]:
+        """Usual asset folders, plus folders whose name stands in a string of the code."""
+        names = set(ASSET_DIRS)
+        for path, text in repo.sources(".rs"):
+            if path.startswith("src/"):
+                names |= set(re.findall(r'"(?:\./)?([\w-]+)(?:/[^"\n]*)?"', text))
+        return sorted(n for n in names - {"src", "tests", "target"} if repo.has_dir(n))
 
     @staticmethod
     def _has_data(repo: RepoView, directory: str) -> bool:

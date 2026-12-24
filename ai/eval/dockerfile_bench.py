@@ -8,7 +8,9 @@ repositories below a folder CloudPilot would deploy by itself, and what stops th
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import os
 import subprocess
 import sys
 import time
@@ -128,6 +130,7 @@ def measure(item: GeneratedDockerfile, checkout: Path, entry: dict[str, Any]) ->
     image, container = f"bench-{item.provider}", f"app-{item.service.lower()}"[:60]
     result: dict[str, Any] = {"service": item.service, "provider": item.provider}
     hosts = {name: name for name in DATABASES}
+    hosts["random"] = base64.b64encode(os.urandom(32)).decode()
     environment = {k: str(v).format(**hosts) for k, v in (entry.get("env") or {}).items()}
     flags = [f for k, v in environment.items() for f in ("-e", f"{k}={v}")]
     # The same limits the platform sets: no extra rights and no way to gain them.
