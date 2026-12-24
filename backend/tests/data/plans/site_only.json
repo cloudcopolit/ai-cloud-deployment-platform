@@ -8,10 +8,10 @@
     ],
     "after": {
      "aliases": [],
-     "arn": "F3QJ0CI6ECyF",
+     "arn": "mocked-value",
      "caller_reference": "mocked-value",
      "comment": "CloudPilot cp-0b8f7f0e",
-     "continuous_deployment_policy_id": "g0oMsXwsvRHSm",
+     "continuous_deployment_policy_id": "mocked-value",
      "custom_error_response": [
       {
        "error_caching_min_ttl": 10,
@@ -66,12 +66,12 @@
      "domain_name": "d111111abcdef8.cloudfront.net",
      "enabled": true,
      "etag": "Q9er2OW",
-     "hosted_zone_id": "z17CsVMbVc",
+     "hosted_zone_id": "mocked-value",
      "http_version": "http2and3",
-     "id": "hwXKrvPnY",
+     "id": "mocked-value",
      "in_progress_validation_batches": 0,
      "is_ipv6_enabled": true,
-     "last_modified_time": "oyD2wakEz5",
+     "last_modified_time": "mocked-value",
      "logging_config": [],
      "ordered_cache_behavior": [],
      "origin": [
@@ -81,7 +81,7 @@
        "custom_header": [],
        "custom_origin_config": [],
        "domain_name": "cloudpilot-sites-111122223333-0b8f7f0e.s3.eu-west-1.amazonaws.com",
-       "origin_access_control_id": "IYmTDdCh1br",
+       "origin_access_control_id": "mocked-value",
        "origin_id": "site",
        "origin_path": "/0123456789abcdef",
        "origin_shield": [],
@@ -141,11 +141,11 @@
      "etag": "mocked-value",
      "id": "mocked-value",
      "key_value_store_associations": null,
-     "live_stage_etag": "pvnCa920eSWMq",
+     "live_stage_etag": "mocked-value",
      "name": "cp-0b8f7f0e-site",
      "publish": true,
      "runtime": "cloudfront-js-2.0",
-     "status": "TXNqkiLFFlWp"
+     "status": "mocked-value"
     },
     "before": null
    },
@@ -161,8 +161,8 @@
     "after": {
      "arn": "lGzM",
      "description": "Lets only this account's distributions read the files",
-     "etag": "vhkcDPevJpD1E",
-     "id": "IYmTDdCh1br",
+     "etag": "mocked-value",
+     "id": "mocked-value",
      "name": "cp-0b8f7f0e-site",
      "origin_access_control_origin_type": "s3",
      "signing_behavior": "always",
