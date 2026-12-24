@@ -67,14 +67,14 @@ const columns = (oneProject: boolean): Column<EnvironmentOverview>[] => [
           <Person actor={row.release.by} className="text-muted-foreground" />
         </span>
       ) : (
-        <span className="text-muted-foreground">Never released</span>
+        <span className="text-muted-foreground">{row.removed_at ? 'Removed' : 'Never released'}</span>
       )
   },
   {
     id: 'changed',
     header: 'Last change',
-    by: (row) => row.release?.at ?? '',
-    cell: (row) => <Time at={row.release?.at ?? null} />
+    by: (row) => row.release?.at ?? row.removed_at ?? '',
+    cell: (row) => <Time at={row.release?.at ?? row.removed_at} />
   },
   {
     id: 'open',

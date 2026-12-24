@@ -98,6 +98,7 @@
 | 089 | Hosting is a repository of its own; this one ends with images | Accepted |
 | 090 | The orchestrator is a function, not a graph of a library | Accepted |
 | 091 | A variable may name what only the stack knows, and people are asked only for what the code cannot do without | Accepted |
+| 092 | Environments of an account share a foundation unless they ask for their own | **Proposed** |
 
 ---
 
@@ -812,6 +813,12 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Decision.** (1) A name is required only when the code reads it without a value of its own; each language says that in its own way, and code that was not read counts as "required". (2) A plain value may contain `{{NAME}}` for a fact of the stack. OpenTofu puts it there, so it follows when a database is replaced. The two facts that are secret can only be a whole value: the container then reads the same key of the same secret, and the password is never in a task definition or in the state as a plain variable. (3) CloudPilot suggests values for names whose meaning is clear and makes up secrets that only the application needs to know. A person presses the button; nothing is filled in silently.
 **Alternatives.** Filling in by itself (fewer clicks, and surprises nobody finds); `${NAME}` as the sign (it already means something in shells, Compose and Spring); resolving in the backend (it would have to know the password, and the address before it exists).
 **Consequences.** Keys of other companies are never made up or guessed. A value with a name in it is not used while an image is built, because nothing is known then. A server of the customer does not understand names yet: the deployment says so instead of handing over the text.
+
+## ADR-092 · Environments of an account share a foundation unless they ask for their own — Proposed (2026-12-24)
+**Context.** Each environment has a network, a load balancer and a VPC origin of CloudFront (ADR-039; measured in [the first run on real AWS](batch-reports/real-aws-1.md)). AWS needs 13 of the 17 minutes of a first deployment for the last two, $19.27 of the $32.53 a month go to the balancer, and an account holds four environments before its limit of five networks.
+**Decision (proposed).** Once for each connected account and region, CloudPilot makes a foundation: one network, one internal Network Load Balancer, and VPC origins on ports of it that are made in advance ("doors"). An environment takes a free door, and brings its own target group, listener, distribution, security group, roles, log group, secrets, database and cache. Development environments and copies for pull requests use it; production chooses between it and a network of its own, and starts with its own.
+**Alternatives.** Staying as it is (nothing shared, and the slowest and dearest start of all we compared); one Application Load Balancer with rules by host (it rewrites `X-Forwarded-Proto`, the reason for the Network Load Balancer); ECS Express Mode (AWS shares one public balancer between 25 services; the balancer is on the internet and the way in is not ours).
+**Consequences.** The first application of an account still waits, unless the foundation is made while the person looks at the analysis, which costs $19.27 a month from then on and has to be agreed to. A second stack with its own state, version and removal; the last environment that leaves asks whether the foundation should go. 25 VPC origins for an account by default, more on request. Applications in one network are kept apart by security groups, which a test has to prove. Needs the owner's decision.
 
 ---
 

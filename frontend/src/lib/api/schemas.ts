@@ -982,6 +982,7 @@ export const EnvironmentOverviewSchema = z.object({
   url: z.string().nullable(),
   health: HealthSchema,
   release: z.object({ deployment_id: z.string(), commit_sha: z.string(), at: z.string(), by: ActorSchema }).nullable(),
+  removed_at: z.string().nullable(),
   monthly_usd: z.number().nullable(),
   open_alerts: z.number(),
   open_deployment_id: z.string().nullable(),
