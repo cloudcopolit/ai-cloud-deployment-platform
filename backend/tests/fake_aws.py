@@ -72,6 +72,7 @@ class FakeAWS:
         self.tagged: list[str] = []
         self.live: set[str] = set()
         self.builds: dict[str, dict[str, Any]] = {}
+        self.tags_in_archive: list[str] = []  # of an application of many containers
         # what goes wrong
         self.build_status = "SUCCEEDED"
         self.build_phase = "BUILD"
@@ -86,6 +87,7 @@ class FakeAWS:
         self.databases: dict[str, str] = {}  # name -> state
         self.suspended: dict[str, bool] = {}  # scalable target -> whether scaling sleeps
         self.networks, self.network_quota = 1, 5
+        self.vcpu_quota = 6
         self.said: list[tuple[float, str, str]] = []  # when, stream, text of a log line
         self.costs: dict[tuple[str, str], float] = {}  # (day, value of our tag) -> dollars
         self.numbers: dict[str, list[tuple[datetime, float]]] = {}  # metric -> its points
@@ -210,8 +212,11 @@ class FakeClient:
         return {"Vpcs": [{"VpcId": f"vpc-{n}"} for n in range(aws.networks)]}
 
     def _service_quotas__get_service_quota(self, aws: FakeAWS, **kw: str) -> dict[str, Any]:
-        assert kw == {"ServiceCode": "vpc", "QuotaCode": "L-F678F1CE"}
-        return {"Quota": {"Value": float(aws.network_quota)}}
+        quotas = {
+            ("vpc", "L-F678F1CE"): aws.network_quota,
+            ("fargate", "L-3032A538"): aws.vcpu_quota,
+        }
+        return {"Quota": {"Value": float(quotas[kw["ServiceCode"], kw["QuotaCode"]])}}
 
     # ───────────── sts
     def _sts__assume_role(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
@@ -352,6 +357,11 @@ class FakeClient:
         }
 
     def _store_result(self, aws: FakeAWS, values: dict[str, str]) -> None:
+        if "BUILD_SERVICES" in values:  # several images; the archive says their tags
+            repository = values["REPOSITORY"].split("/", 1)[1]
+            for tag in aws.tags_in_archive:
+                aws.images[repository].setdefault(tag, "sha256:" + f"{aws.next_id():064x}")
+            return
         repository, tag = values["IMAGE"].split("/", 1)[1].rsplit(":", 1)
         if values["OUTPUT"] == "image":
             aws.images[repository][tag] = "sha256:" + f"{aws.next_id():064x}"

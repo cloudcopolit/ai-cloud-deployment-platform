@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Deployment, TeamMember
 from app.modules.advice.rules import Advice, advise
+from app.modules.environments.schemas import ServiceEstimate
 from app.modules.environments.settings import EnvironmentSettings, merged
 from app.modules.observe.schemas import Metrics, Series
 from tests.deploy_world import World, build_world
@@ -34,15 +35,20 @@ def settings(size: str = "development", **changes: Any) -> EnvironmentSettings:
 
 
 def advice(*found: Series, of: EnvironmentSettings | None = None, **more: Any) -> list[Advice]:
+    now = of or settings()
+    workers = more.pop("services", {"api": False})
     given = {
-        "services": {"api": False},
+        "services": [
+            ServiceEstimate(name=n, worker=w, size=now.size_of(n, worker=w))
+            for n, w in workers.items()
+        ],
         "has_database": True,
         "production": False,
         "billed": True,
         "sleeps": False,
         **more,
     }
-    return advise(Metrics(step_s=3600, series=list(found)), of or settings(), **given)
+    return advise(Metrics(step_s=3600, series=list(found)), now, **given)
 
 
 def keys(found: list[Advice]) -> list[str]:

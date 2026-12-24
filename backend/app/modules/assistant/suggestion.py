@@ -20,7 +20,7 @@ from app.modules.deployments import service as deployments
 from app.modules.deployments.schemas import RollbackDeploymentRequest
 from app.modules.environments import service as environments
 from app.modules.environments.lookup import environment_for, in_progress
-from app.modules.environments.schemas import EnvironmentUpdateRequest
+from app.modules.environments.schemas import EnvironmentUpdateRequest, ServiceEstimate
 from app.modules.environments.settings import EnvironmentSettings, merged
 
 # setting -> its name in the settings, and for people
@@ -48,9 +48,9 @@ def _shown(setting: str, value: Any) -> str:
 
 
 def _apply(
-    settings: EnvironmentSettings, changes: list[Change], services: dict[str, bool]
+    settings: EnvironmentSettings, changes: list[Change], services: dict[str, ServiceEstimate]
 ) -> tuple[dict[str, Any], list[SuggestedChange]]:
-    """The change of the settings, and the same for people. ``services``: whether it is a worker."""
+    """The change of the settings, and the same for people. ``services``: with the size each has."""
     wanted: dict[str, Any] = {}
     shown = []
     for change in changes:
@@ -61,9 +61,9 @@ def _apply(
             after = _number(change)
             # one of several services gets a size of its own, and so does a worker
             name = change.service
-            if name and (len(services) > 1 or services[name]):
+            if name and (len(services) > 1 or services[name].worker):
                 own = wanted.setdefault("services", {}).setdefault(
-                    name, settings.size_of(name, worker=services[name]).model_dump()
+                    name, services[name].size.model_dump()
                 )
                 before, own[key] = own[key], after
             else:
@@ -101,7 +101,7 @@ def _settings_change(
 ) -> tuple[dict[str, Any], list[SuggestedChange], float, float]:
     """Raises when the settings would not accept it."""
     now = environments.estimate_settings(db, environment.id, user, {})
-    services = {one.name: one.worker for one in now.services}
+    services = {one.name: one for one in now.services}
     if any(c.service and c.service not in services for c in proposal.changes):
         raise BadRequest("It names a service that does not exist.")
     settings = merged(environment.size, environment.settings, {})  # type: ignore[arg-type]

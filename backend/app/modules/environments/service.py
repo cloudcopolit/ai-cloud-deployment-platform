@@ -37,6 +37,7 @@ from app.models import (
 from app.modules.environments import place
 from app.modules.environments.lookup import (
     account_of,
+    addresses_of,
     applied_deployment,
     domain_of,
     environment_for,
@@ -124,6 +125,7 @@ def _read(db: Session, environment: Environment, project: Project, user: User) -
         created_at=environment.created_at,
         updated_at=environment.updated_at,
         url=(live.outputs or {}).get("url") if live else None,
+        addresses=addresses_of(live),
         live_deployment_id=live.id if live else None,
         latest_deployment_id=latest.id if latest else None,
         latest_deployment_status=latest.status if latest else None,
@@ -195,9 +197,10 @@ def estimate_settings(
         ServiceEstimate(
             name=name,
             worker=name in shape.single,
-            size=settings.size_of(name, worker=name in shape.single),
+            size=settings.size_of(name, worker=name in shape.single, least=shape.least.get(name)),
         )
         for name in shape.containers
+        if name not in shape.done
     ]
     parts = {"database": shape.engine, "cache": shape.cache, "site": shape.site}
     if environment.server_id is not None:

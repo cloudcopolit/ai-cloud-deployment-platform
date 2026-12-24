@@ -108,9 +108,17 @@ def suggest(names: Iterable[str], report: dict[str, Any]) -> dict[str, KnownValu
     )
     services = report.get("services", [])
     java = any(s.get("language") in {"java", "kotlin"} for s in services)
+    # the configuration of the containers says which keys any long random text will do for
+    random = {
+        v["name"]
+        for v in (report.get("topology") or {}).get("variables", [])
+        if v.get("secret") and v.get("generate")
+    }
     found = {}
     for name in names:
-        if _BUILT_IN.match(name):
+        if name in random:
+            found[name] = KnownValue(kind="secret")
+        elif _BUILT_IN.match(name):
             # files for browsers are built before there is an address, and hold no secrets; the
             # API behind the same address needs none
             if len(services) > 1 and _OWN_API.search(name):

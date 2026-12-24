@@ -81,6 +81,20 @@ export function serversOf(step: {
   }))
 }
 
+/** The containers of a rollout and how far each is; nothing to list for an application of one. */
+export function containersOf(
+  step: Pick<DeployStep, 'step_type' | 'output_data'>
+): { name: string; status: string; note?: string }[] {
+  const { ready, starting, waiting } = step.output_data ?? {}
+  if (step.step_type !== 'ROLLOUT' || !Array.isArray(ready)) return []
+  const all = [
+    ...listOf(starting).map((name) => ({ name, status: 'RUNNING', note: 'starts' })),
+    ...listOf(waiting).map((name) => ({ name, status: 'QUEUED', note: 'waits for the others' })),
+    ...listOf(ready).map((name) => ({ name, status: 'SUCCESS' }))
+  ]
+  return all.length > 1 ? all : []
+}
+
 const DESTROY_STEPS = new Set(['DESTROY', 'VERIFY_CLEAN'])
 
 /** Destroy steps belong to a deployment only once somebody asked for them. */
@@ -123,6 +137,10 @@ export function stepSummary(step: Pick<DeployStep, 'step_type' | 'status' | 'out
       added: out.add
     })
   if (step.step_type === 'RELEASE' && typeof out.command === 'string') return out.command
+  if (step.step_type === 'ROLLOUT' && step.status === 'RUNNING' && Array.isArray(out.ready)) {
+    const all = out.ready.length + listOf(out.starting).length + listOf(out.waiting).length
+    return all > 1 ? `${out.ready.length} of ${all} ready` : null
+  }
   if (step.step_type === 'ROLLOUT' && typeof out.running === 'number') return `${out.running} running`
   if (typeof out.note === 'string') return out.note
   return step.status === 'SKIPPED' ? 'not needed' : null

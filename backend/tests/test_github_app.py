@@ -12,6 +12,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+from app.core.config import settings
 from app.core.errors import (
     BadRequest,
     HostRateLimited,
@@ -25,6 +26,7 @@ from app.integrations.github_app import (
     parse_repository_url,
     verify_webhook_signature,
 )
+from app.modules.webhooks import connect
 from tests.fakes import API, RAW, FakeGitHub
 
 SHA = "a" * 40
@@ -435,3 +437,53 @@ def test_a_list_of_addresses_is_explained() -> None:
     )
     with pytest.raises(HostUnauthorized, match="strict lets only listed addresses in"):
         client.get_repository("strict", "r")
+
+
+def test_the_app_connects_its_own_webhook(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The secret goes from our store to GitHub: no person types it, and no log shows it."""
+    pem, _ = _private_key_pem()
+    asked: list[tuple[str, str, dict[str, str]]] = []
+    answer = 200
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"].startswith("Bearer ey")  # signed by the App
+        body = json.loads(request.content) if request.content else {}
+        asked.append((request.method, request.url.path, body))
+        if request.method == "PATCH":
+            return httpx.Response(answer, json={})
+        return httpx.Response(200, json=[{"status_code": 202}, {"status_code": 401}])
+
+    client = GitHubClient(
+        api_url=API,
+        raw_url=RAW,
+        app_id="42",
+        app_private_key=pem,
+        transport=httpx.MockTransport(handler),
+    )
+    monkeypatch.setattr(connect, "get_github_client", lambda: client)
+    monkeypatch.setattr(settings, "github_webhook_secret", None)
+    assert connect.main() == 0
+    monkeypatch.setattr(settings, "github_webhook_secret", "a-long-secret")
+    monkeypatch.setattr(settings, "api_url", "http://localhost:8000")
+    assert connect.main() == 0
+    assert asked == []  # a developer's machine takes nobody's webhook
+
+    monkeypatch.setattr(settings, "api_url", "https://pilot.example/api")
+    assert connect.main() == 0
+    assert asked[0] == (
+        "PATCH",
+        "/app/hook/config",
+        {
+            "url": "https://pilot.example/api/webhooks/github",
+            "content_type": "json",
+            "insecure_ssl": "0",
+            "secret": "a-long-secret",
+        },
+    )
+    answer = 401
+    assert connect.main() == 1
+    said = capsys.readouterr().out
+    assert "1 of the last 2 deliveries arrived" in said
+    assert "a-long-secret" not in said

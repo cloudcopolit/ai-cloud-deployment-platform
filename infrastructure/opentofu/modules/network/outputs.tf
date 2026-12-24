@@ -3,9 +3,19 @@ output "vpc_id" {
   value       = aws_vpc.this.id
 }
 
-output "public_subnet_ids" {
+output "task_subnet_ids" {
   description = "Subnets of the tasks."
-  value       = aws_subnet.public[*].id
+  value       = var.one_way_out ? aws_subnet.tasks[*].id : aws_subnet.public[*].id
+}
+
+output "task_public_ip" {
+  description = "Whether each task needs a public address to reach the internet."
+  value       = !var.one_way_out
+}
+
+output "folders_security_group_id" {
+  description = "Security group of the shared file system, or null."
+  value       = one(aws_security_group.folders[*].id)
 }
 
 output "private_subnet_ids" {

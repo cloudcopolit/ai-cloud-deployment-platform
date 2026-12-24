@@ -44,6 +44,17 @@ variable "services" {
     min_tasks    = optional(number, 1)
     max_tasks    = optional(number, 1)
     environment  = optional(map(string), {})
+    # Of an application of many containers. "wired": its environment is complete, with gaps such as
+    # {{DB_HOST}}; nothing that others get is added.
+    wired          = optional(bool, false)
+    job            = optional(bool, false)     # runs once at each release
+    own_address    = optional(bool, false)     # answers visitors at an address of its own
+    seen_as        = optional(string)          # its name for the other containers
+    ports          = optional(map(number), {}) # port as the others know it: port of the container
+    entrypoint     = optional(list(string))
+    health_command = optional(list(string))
+    secrets        = optional(map(string), {}) # variable: name in the environment's own secret
+    folders        = optional(map(string), {}) # name of a shared folder: path in the container
   }))
   default     = {}
   description = "Containers of the environment, by name."
@@ -63,7 +74,7 @@ variable "services" {
     error_message = "Paths start with a slash and have no slash at the end."
   }
   validation {
-    condition     = length(distinct([for service in values(var.services) : service.path if service.path != null])) == length([for service in values(var.services) : service if service.path != null])
+    condition     = length(distinct([for service in values(var.services) : service.path if service.path != null && !service.own_address])) == length([for service in values(var.services) : service if service.path != null && !service.own_address])
     error_message = "Two services have the same path."
   }
   validation {
@@ -73,6 +84,14 @@ variable "services" {
   validation {
     condition     = alltrue([for service in values(var.services) : service.min_tasks >= 1 && service.max_tasks >= service.min_tasks])
     error_message = "At least one task must run, and max_tasks must not be smaller than min_tasks."
+  }
+  validation {
+    condition     = alltrue([for service in values(var.services) : !service.own_address || service.path == "/"])
+    error_message = "A service with an address of its own answers \"/\" there."
+  }
+  validation {
+    condition     = length(distinct(flatten([for service in values(var.services) : [for port in keys(service.ports) : "${service.seen_as}:${port}"] if service.seen_as != null]))) == length(flatten([for service in values(var.services) : keys(service.ports) if service.seen_as != null]))
+    error_message = "Two containers have the same name and port."
   }
 }
 
@@ -86,7 +105,7 @@ variable "site" {
   description = "Static files that answer every path no service claims."
 
   validation {
-    condition     = length([for service in values(var.services) : service if service.path == "/"]) + (var.site == null ? 0 : 1) == 1
+    condition     = length([for service in values(var.services) : service if service.path == "/" && !service.own_address]) + (var.site == null ? 0 : 1) == 1
     error_message = "Exactly one service, or the site, must answer \"/\"."
   }
 }
@@ -184,4 +203,33 @@ variable "alarms" {
   })
   default     = null
   description = "What to raise an alarm about, or null when the customer did not ask for alarms."
+}
+
+# ───────────── an application of many containers
+variable "random_secrets" {
+  type        = list(string)
+  default     = []
+  description = "Secrets that only the containers share. Each becomes a random text for {{RANDOM_<name>}}."
+}
+
+variable "buckets" {
+  type        = map(object({ public = bool }))
+  default     = {}
+  description = "Buckets for files that the application writes: {{BUCKET_<NAME>}} and {{BUCKET_<NAME>_URL}}."
+  validation {
+    condition     = alltrue([for name in keys(var.buckets) : can(regex("^[a-z][a-z0-9-]{0,19}$", name))])
+    error_message = "Bucket names are up to 20 lower-case letters, digits and dashes."
+  }
+}
+
+variable "one_way_out" {
+  type        = bool
+  default     = false
+  description = "One NAT gateway in place of a public address for each task."
+}
+
+variable "keep_folders" {
+  type        = bool
+  default     = false
+  description = "Daily backups of the shared folders."
 }

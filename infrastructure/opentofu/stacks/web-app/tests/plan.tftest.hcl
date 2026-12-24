@@ -376,3 +376,159 @@ run "one_topic_in_the_region_of_cloudfront" {
     error_message = "Two topics with one name cannot exist in one region."
   }
 }
+
+run "many_containers" {
+  command = apply
+
+  variables {
+    one_way_out    = true
+    random_secrets = ["QUEUE_PASSWORD"]
+    buckets        = { files = { public = true }, papers = { public = false } }
+    services = {
+      gateway = {
+        image       = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        wired       = true
+        port        = 3000
+        path        = "/"
+        health_path = "/health"
+        seen_as     = "api-gateway"
+        ports       = { "80" = 3000 }
+        environment = { ORDERS_URL = "http://orders:3006", CORS_ORIGINS = "{{APP_URL}}", CONSOLE = "{{URL_CONSOLE}}" }
+      }
+      console = {
+        image       = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        wired       = true
+        port        = 8080
+        path        = "/"
+        own_address = true
+        seen_as     = "console"
+        ports       = { "8080" = 8080 }
+      }
+      orders = {
+        image          = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        wired          = true
+        port           = 3006
+        seen_as        = "orders"
+        ports          = { "3006" = 3006 }
+        health_command = ["CMD", "wget", "-q", "http://localhost:3006/ready"]
+        environment = {
+          DATABASE_URL = "postgres://{{DB_USER}}:{{DB_PASSWORD}}@{{DB_HOST}}:{{DB_PORT}}/orders"
+          QUEUE_URL    = "amqp://app:{{RANDOM_QUEUE_PASSWORD}}@queue:5672"
+          CACHE_URL    = "redis://{{REDIS_HOST}}:{{REDIS_PORT}}"
+          BUCKET       = "{{BUCKET_FILES}}"
+          MEDIA        = "{{BUCKET_FILES_URL}}"
+          MODE         = "a {{gap}} that nobody knows"
+        }
+        secrets = { JWT_SECRET = "JWT_SECRET" }
+        folders = { uploads = "/data/uploads" }
+      }
+      queue = {
+        image       = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/queue@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        wired       = true
+        port        = 5672
+        seen_as     = "queue"
+        ports       = { "5672" = 5672 }
+        environment = { DEFAULT_PASS = "{{RANDOM_QUEUE_PASSWORD}}" }
+      }
+      migrate = {
+        image       = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        wired       = true
+        job         = true
+        entrypoint  = ["sh", "-c"]
+        command     = ["migrate"]
+        environment = { DATABASE_URL = "postgres://{{DB_USER}}:{{DB_PASSWORD}}@{{DB_HOST}}:{{DB_PORT}}/orders" }
+      }
+    }
+    app_secret = {
+      arn        = "arn:aws:secretsmanager:eu-west-1:111122223333:secret:cloudpilot/x/app-AbCdEf"
+      version_id = "11111111-1111-1111-1111-111111111111"
+      names      = ["JWT_SECRET"]
+    }
+    database = {
+      engine         = "postgres"
+      engine_version = "17"
+      instance_class = "db.t4g.micro"
+      storage_gb     = 20
+      max_storage_gb = 50
+      multi_az       = false
+      backup_days    = 0
+      final_snapshot = false
+      require_tls    = false
+    }
+    cache = { node_type = "cache.t4g.micro", standby = false }
+  }
+
+  assert {
+    condition = { for v in jsondecode(module.services[0].definitions["gateway"])[0].environment : v.name => v.value } == {
+      ORDERS_URL   = "http://orders:3006"
+      CORS_ORIGINS = "https://d111111abcdef8.cloudfront.net"
+      CONSOLE      = "https://d111111abcdef8.cloudfront.net"
+    }
+    error_message = "A container of a larger application is told what its authors wrote, and nothing else."
+  }
+  assert {
+    condition = alltrue([
+      for name in ["DATABASE_URL", "QUEUE_URL"] : !contains(jsondecode(module.services[0].definitions["orders"])[0].environment[*].name, name) &&
+      contains(jsondecode(module.services[0].definitions["orders"])[0].secrets[*].name, name)
+    ])
+    error_message = "A text with a password stands in no task definition; it comes from a secret."
+  }
+  assert {
+    condition     = jsondecode(nonsensitive(aws_secretsmanager_secret_version.wiring[0].secret_string))["orders__QUEUE_URL"] == "amqp://app:${nonsensitive(random_password.shared["QUEUE_PASSWORD"].result)}@queue:5672"
+    error_message = "Two containers share the random text."
+  }
+  assert {
+    condition     = jsondecode(nonsensitive(aws_secretsmanager_secret_version.wiring[0].secret_string))["queue__DEFAULT_PASS"] == nonsensitive(random_password.shared["QUEUE_PASSWORD"].result)
+    error_message = "The queue knows it too."
+  }
+  assert {
+    condition     = { for v in jsondecode(module.services[0].definitions["orders"])[0].environment : v.name => v.value }["MEDIA"] == "https://d111111abcdef8.cloudfront.net/_files/files"
+    error_message = "Visitors read public files at the application's own address."
+  }
+  assert {
+    condition     = { for v in jsondecode(module.services[0].definitions["orders"])[0].environment : v.name => v.value }["MODE"] == "a {{gap}} that nobody knows"
+    error_message = "What nothing is known about stays as it is."
+  }
+  assert {
+    condition     = [for s in jsondecode(module.services[0].definitions["orders"])[0].secrets : s.valueFrom if s.name == "JWT_SECRET"] == ["arn:aws:secretsmanager:eu-west-1:111122223333:secret:cloudpilot/x/app-AbCdEf:JWT_SECRET::11111111-1111-1111-1111-111111111111"]
+    error_message = "A secret of a person is pinned to its version."
+  }
+  assert {
+    condition     = toset(keys(output.services)) == toset(["gateway", "console", "orders", "queue"]) && toset(keys(output.jobs)) == toset(["migrate"])
+    error_message = "A job is a task that the runner starts, and no service."
+  }
+  assert {
+    condition     = toset(keys(module.balancer[0].target_group_arns)) == toset(["gateway", "console"])
+    error_message = "Only what visitors reach stands behind the load balancer."
+  }
+  assert {
+    condition     = toset(keys(output.addresses)) == toset(["console"]) && output.task_public_ip == false
+    error_message = "A second front has an address of its own; behind a NAT gateway no task has a public one."
+  }
+}
+
+run "two_containers_cannot_have_one_name" {
+  command = plan
+
+  variables {
+    services = {
+      one = {
+        image   = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        wired   = true
+        port    = 80
+        path    = "/"
+        seen_as = "api"
+        ports   = { "80" = 80 }
+      }
+      two = {
+        image   = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        wired   = true
+        port    = 80
+        seen_as = "api"
+        ports   = { "80" = 80 }
+      }
+    }
+  }
+
+  expect_failures = [var.services]
+}

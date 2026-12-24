@@ -99,6 +99,14 @@
       "description": "USD0.1 per GB-Mo for TimedStorage-ByteHrs in Middle East (UAE)",
       "published": "2026-12-10"
     },
+    "efs_gb_month": {
+      "usd": 0.36,
+      "unit": "GB-Mo",
+      "sku": "HWDZBHDDKXG7DHHR",
+      "offer": "AmazonEFS",
+      "description": "USD0.36 per GB-Mo for TimedStorage-ByteHrs in Middle East (UAE)",
+      "published": "2026-12-10"
+    },
     "elasticache_valkey_m7g_large_hour": {
       "usd": 0.153,
       "unit": "Hrs",
@@ -170,6 +178,22 @@
       "offer": "AmazonMSK",
       "description": "$0.055 per broker hour for Kafka.t3.small in Middle East (UAE)",
       "published": "2026-12-07"
+    },
+    "nat_gateway_gb": {
+      "usd": 0.0528,
+      "unit": "GB",
+      "sku": "THEZ6SPJPRP4HAM3",
+      "offer": "AmazonEC2",
+      "description": "USD0.0528 per GB for NatGateway-Bytes:NatGateway in Middle East (UAE)",
+      "published": "2026-12-24"
+    },
+    "nat_gateway_hour": {
+      "usd": 0.0528,
+      "unit": "Hrs",
+      "sku": "8TSW9TTTWBARJHVK",
+      "offer": "AmazonEC2",
+      "description": "USD0.0528 per Hrs for NatGateway-Hours:NatGateway in Middle East (UAE)",
+      "published": "2026-12-24"
     },
     "nlb_hour": {
       "usd": 0.028224,

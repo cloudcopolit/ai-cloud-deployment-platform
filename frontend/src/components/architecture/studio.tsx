@@ -10,7 +10,9 @@ import { AGENTS } from '@/lib/agents'
 import type { ArchitecturePlan } from '@/lib/api/schemas'
 import { cn } from '@/lib/utils'
 import { buildSteps, revealAfter, STEP_DELAY, type BuildContext, type BuildStep } from './build'
+import { hasManyContainers } from './catalog'
 import { ArchitectureDiagram } from './diagram'
+import { ServiceMap } from './service-map'
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -59,8 +61,10 @@ export function ArchitectureStudio({
   autoplay: boolean
 }) {
   const steps = useMemo(() => buildSteps(plan, context), [plan, context])
-  const [count, setCount] = useState(() => (autoplay ? 0 : steps.length))
-  const [open, setOpen] = useState(autoplay)
+  const many = hasManyContainers(plan.components)
+  // sixty parts one after the other is a film nobody waits for
+  const [count, setCount] = useState(() => (autoplay && !many ? 0 : steps.length))
+  const [open, setOpen] = useState(autoplay && !many)
   const listRef = useRef<HTMLOListElement>(null)
   const building = count < steps.length
 
@@ -90,7 +94,7 @@ export function ArchitectureStudio({
 
   return (
     <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', open && 'wide:grid-cols-[minmax(0,1fr)_22rem]')}>
-      <ArchitectureDiagram plan={plan} reveal={reveal} />
+      {many ? <ServiceMap plan={plan} /> : <ArchitectureDiagram plan={plan} reveal={reveal} />}
 
       <aside
         aria-label="How the Architect agent made it"

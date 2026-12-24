@@ -141,15 +141,21 @@ def test_monorepo_with_kafka_is_analyzed_honestly() -> None:
         "Next.js",
     )
     assert {d.engine for d in report.data_stores} == {"kafka", "postgresql", "redis"}
-    assert {"KAFKA_BROKERS", "REDIS_URL"} <= {e.name for e in report.env_vars}
+    assert report.env_vars == []  # Compose says everything the containers are told
+    assert report.topology is not None
+    api = next(w for w in report.topology.workloads if w.name == "api")
+    assert api.environment == {
+        "KAFKA_BROKERS": "kafka:9092",
+        "REDIS_URL": "redis://{{REDIS_HOST}}:{{REDIS_PORT}}",
+    }
     rec = report.recommendation
     assert rec is not None
     assert rec.method == "container"
-    assert rec.automated_by_cloudpilot is False
+    assert rec.automated_by_cloudpilot is True
     assert "Kafka" in rec.reasoning
     assert "Redis" in rec.reasoning
     assert report.is_deployable  # an honest plan, not a block
-    assert "Monorepo with 2 services" in report.summary
+    assert "Application of 2 containers" in report.summary
 
 
 def test_no_start_command_is_blocked() -> None:

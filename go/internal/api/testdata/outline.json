@@ -790,6 +790,7 @@
   },
   "DeploymentRead": {
    "access": false,
+   "addresses": false,
    "allowed_cidrs": false,
    "analysis_id": false,
    "approval": true,
@@ -950,6 +951,7 @@
    "url": true
   },
   "EnvironmentRead": {
+   "addresses": false,
    "assistant_logs": false,
    "aws_account_id": true,
    "bridge_port": true,

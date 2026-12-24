@@ -28,6 +28,8 @@ LOG_GB_PER_MONTH = 1.0
 ALARM_USD = 0.10
 IMAGE_GB = 1.0
 SITE_GB = 0.5
+BUCKET_GB = 5.0
+FOLDER_GB = 1.0
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,34 @@ class Shape:
     site: bool = False
     # one container runs once however large the environment is
     single: frozenset[str] = field(default_factory=frozenset)
+    # what a container needs at least, whatever the size: (cpu, memory)
+    least: Mapping[str, tuple[int, int]] = field(default_factory=dict)
+    done: frozenset[str] = field(default_factory=frozenset)  # it runs for minutes at a release
+    buckets: int = 0
+    files: bool = False  # a shared file system
+
+
+@dataclass(frozen=True)
+class Room:
+    """Processor and memory of one container."""
+
+    cpu: int
+    memory: int
+    min_tasks: int = 1
+
+
+def at_least(cpu: int, memory: int, least: tuple[int, int] | None) -> tuple[int, int]:
+    """The size, or the next one that Fargate has when the container needs more."""
+    if least is None or (cpu >= least[0] and memory >= least[1]):
+        return cpu, memory
+    cpu, memory = max(cpu, least[0]), max(memory, least[1])
+    return next(
+        (c, m) for c, sizes in FARGATE_SIZES.items() for m in sizes if c >= cpu and m >= memory
+    )
+
+
+# with more copies than this, one way out for all of them costs less than an address for each
+MOST_ADDRESSES = 10
 
 
 @dataclass(frozen=True)
@@ -143,8 +173,12 @@ def estimate(
     the containers that differ from the environment's own size."""
     p, lines, addresses = prices, [], 0
     for name in shape.containers:
+        if name in shape.done:
+            continue
         own = (sizes or {}).get(name)
-        size: ContainerSize = own or preset
+        size: ContainerSize = own or Room(
+            *at_least(preset.cpu, preset.memory, shape.least.get(name)), preset.min_tasks
+        )
         tasks = 1 if own is None and name in shape.single else size.min_tasks
         addresses += tasks
         vcpu, gb = size.cpu / 1024 * tasks, size.memory / 1024 * tasks
@@ -158,7 +192,18 @@ def estimate(
                 f"{gb:g} GB x ${p['fargate_gb_hour'].usd}/h, 730 h",
             )
         )
-    if addresses:
+    if addresses > MOST_ADDRESSES:
+        lines.append(
+            Line(
+                "network",
+                monthly(p["nat_gateway_hour"], 1, hourly=True)
+                + monthly(p["public_ipv4_hour"], 1, hourly=True),
+                f"1 NAT gateway x ${p['nat_gateway_hour'].usd}/h for {addresses} copies, and its "
+                f"address x ${p['public_ipv4_hour'].usd}/h; each GB through it "
+                f"${p['nat_gateway_gb'].usd}",
+            )
+        )
+    elif addresses:
         lines.append(
             Line(
                 "network",
@@ -215,6 +260,23 @@ def estimate(
                 "cache",
                 monthly(node, nodes, hourly=True),
                 f"{nodes} x {preset.cache_node} x ${node.usd}/h, 730 h",
+            )
+        )
+    if shape.buckets:
+        lines.append(
+            Line(
+                "files",
+                monthly(p["s3_standard_gb_month"], BUCKET_GB * shape.buckets, hourly=False),
+                f"{counted(shape.buckets, 'bucket')} with {BUCKET_GB:g} GB x "
+                f"${p['s3_standard_gb_month'].usd}/GB-month",
+            )
+        )
+    if shape.files:
+        lines.append(
+            Line(
+                "folders",
+                monthly(p["efs_gb_month"], FOLDER_GB, hourly=False),
+                f"{FOLDER_GB:g} GB of shared folders x ${p['efs_gb_month'].usd}/GB-month",
             )
         )
     if shape.containers:

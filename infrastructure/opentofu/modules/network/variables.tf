@@ -30,3 +30,21 @@ variable "egress_ports" {
   default     = []
   description = "Outbound TCP ports besides 443, for example 587 for mail."
 }
+
+variable "one_way_out" {
+  type        = bool
+  default     = false
+  description = "The tasks have no public addresses and leave through one NAT gateway. For many tasks that costs less."
+}
+
+variable "speak_to_each_other" {
+  type        = bool
+  default     = false
+  description = "The tasks call each other directly, by name, and not through the load balancer."
+}
+
+variable "folders" {
+  type        = bool
+  default     = false
+  description = "The tasks use folders on a shared file system."
+}

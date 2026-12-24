@@ -21,6 +21,7 @@ locals {
     var.site == null ? {} : { site = { kind = var.site.spa ? "app" : "pages", prefix = "" } },
     { for name, service in var.services : name => { kind = service.strip_path ? "strip" : "none", prefix = service.path }
     if local.private || service.strip_path },
+    { for name in keys(var.buckets) : "files-${name}" => { kind = "strip", prefix = "/_files/${name}" } },
   )
 }
 
@@ -42,7 +43,7 @@ resource "aws_cloudfront_vpc_origin" "this" {
 }
 
 resource "aws_cloudfront_origin_access_control" "site" {
-  count                             = var.site == null ? 0 : 1
+  count                             = var.site == null && length(var.buckets) == 0 ? 0 : 1
   name                              = "${var.name_prefix}-site"
   description                       = "Lets only this account's distributions read the files"
   origin_access_control_origin_type = "s3"
@@ -87,6 +88,15 @@ resource "aws_cloudfront_distribution" "this" { # nosemgrep: terraform.aws.secur
   }
 
   dynamic "origin" {
+    for_each = var.buckets
+    content {
+      origin_id                = "files-${origin.key}"
+      domain_name              = origin.value
+      origin_access_control_id = aws_cloudfront_origin_access_control.site[0].id
+    }
+  }
+
+  dynamic "origin" {
     for_each = var.services
     content {
       origin_id   = origin.key
@@ -119,6 +129,24 @@ resource "aws_cloudfront_distribution" "this" { # nosemgrep: terraform.aws.secur
       content {
         event_type   = "viewer-request"
         function_arn = aws_cloudfront_function.this[function_association.value].arn
+      }
+    }
+  }
+
+  dynamic "ordered_cache_behavior" {
+    for_each = var.buckets
+    content {
+      path_pattern           = "/_files/${ordered_cache_behavior.key}/*"
+      target_origin_id       = "files-${ordered_cache_behavior.key}"
+      viewer_protocol_policy = "redirect-to-https"
+      allowed_methods        = ["GET", "HEAD", "OPTIONS"]
+      cached_methods         = ["GET", "HEAD"]
+      compress               = true
+      cache_policy_id        = local.cache_files
+
+      function_association {
+        event_type   = "viewer-request"
+        function_arn = aws_cloudfront_function.this["files-${ordered_cache_behavior.key}"].arn
       }
     }
   }

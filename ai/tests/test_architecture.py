@@ -145,7 +145,6 @@ def test_the_same_report_always_gives_the_same_plan() -> None:
     ("files", "reason"),
     [
         (repos.EXPRESS_MONGO, "other data stores are not automated yet: mongodb"),
-        (repos.MONOREPO_KAFKA, "other data stores are not automated yet: kafka"),
     ],
 )
 def test_reports_outside_the_archetype_fall_back_and_say_why(

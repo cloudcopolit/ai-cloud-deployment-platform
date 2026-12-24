@@ -36,7 +36,7 @@ from app.modules.deployments.schemas import (
     KnownProblem,
     YourDecision,
 )
-from app.modules.environments.lookup import live_deployment
+from app.modules.environments.lookup import addresses_of, live_deployment
 
 # waiting for a person counts as finished for whoever polls
 MOVING = frozenset(IN_PROGRESS) - {"AWAITING_APPROVAL"}
@@ -237,6 +237,7 @@ def read(db: Session, deployment: Deployment, user: User) -> DeploymentRead:
         url=(deployment.outputs or {}).get("url")
         if live is not None and live.id == deployment.id
         else None,
+        addresses=addresses_of(live) if live is not None and live.id == deployment.id else {},
         steps=[DeploymentStepRead.model_validate(s) for s in steps],
         approval=approval_read(approval, actors) if approval else None,
         resources=[InfrastructureResourceRead.model_validate(r) for r in resources],

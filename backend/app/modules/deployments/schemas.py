@@ -224,6 +224,7 @@ class DeploymentRead(DeploymentSummary):
     sessions: list = []
     # address of the application while this release is the one that answers
     url: str | None = None
+    addresses: dict[str, str] = {}  # of the services that have one of their own
     steps: list[DeploymentStepRead] = []
     approval: ApprovalRead | None = None
     resources: list[InfrastructureResourceRead] = []

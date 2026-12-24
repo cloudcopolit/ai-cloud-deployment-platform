@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from cloudpilot_ai.architecture import many
 from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS, PRESETS, Shape, estimate, total
 from cloudpilot_ai.architecture.pricing import PriceTable
 from cloudpilot_ai.automation import MANAGED_CACHES, MANAGED_DATABASES, WEB_APP, not_automated
@@ -31,6 +32,8 @@ from cloudpilot_ai.contracts import (
     SecurityDesign,
     ServiceType,
     Severity,
+    Topology,
+    Workload,
     WorkloadProfile,
 )
 from cloudpilot_ai.words import counted
@@ -50,6 +53,18 @@ class Container:
     image_of: DetectedService  # itself, or the service in whose image this worker runs
     path: str | None = None  # what visitors ask for; None: a worker
     strip_path: bool = False  # the service does not know the path it is published under
+    workload: Workload | None = None  # of an application of many containers
+
+    @property
+    def runs_once(self) -> bool:
+        return self.workload is not None and self.workload.role == "job"
+
+    @property
+    def alone(self) -> bool:
+        """One copy, however large the environment is: a second one would do everything twice."""
+        if self.workload is not None:
+            return self.workload.role != "service" or self.workload.engine is not None
+        return self.path is None
 
     @property
     def command(self) -> str | None:
@@ -65,6 +80,7 @@ class Eligibility:
     engine: str | None = None
     cache: bool = False
     reasons: list[str] = field(default_factory=list)
+    topology: Topology | None = None
 
     @property
     def ok(self) -> bool:
@@ -84,7 +100,15 @@ class Eligibility:
             engine=self.engine,
             cache=self.cache,
             site=self.site is not None,
-            single=frozenset(c.name for c in self.containers if c.path is None),
+            single=frozenset(c.name for c in self.containers if c.alone),
+            least={
+                c.name: many.least_size(c.workload, c.service)
+                for c in self.containers
+                if c.workload is not None
+            },
+            done=frozenset(c.name for c in self.containers if c.runs_once),
+            buckets=len(self.topology.buckets) if self.topology else 0,
+            files=any(c.workload.volumes for c in self.containers if c.workload),
         )
 
 
@@ -144,11 +168,36 @@ def _paths(
     return paths
 
 
+def _many(report: AnalysisReport, topology: Topology, fit: Eligibility) -> Eligibility:
+    """An application of many containers, as its analysis describes it."""
+    if len(topology.workloads) > many.MAX_CONTAINERS:
+        fit.reasons.append(f"it has more than {many.MAX_CONTAINERS} containers")
+    fit.topology = topology
+    fit.engine = MANAGED_DATABASES[topology.database] if topology.database else None
+    fit.cache = topology.cache
+    front = many.front_of(topology)
+    if front is None:
+        fit.reasons.append("no container answers visitors")
+    places = many.placed(topology)
+    services = {p.name: many.service_of(report, p.workload) for p in places}
+    for place in places:
+        w = place.workload
+        if w.public and not w.ports:
+            fit.reasons.append(f"the port of {w.name} is unknown")
+        path = "/" if w is front else f"/{place.name}" if w.public else None
+        fit.containers.append(
+            Container(services[place.name], place.name, services[place.image_of], path, workload=w)
+        )
+    return fit
+
+
 def eligibility(report: AnalysisReport) -> Eligibility:
     """Why this report does (not) fit the archetype. Reasons are shown to the user."""
     fit = Eligibility()
     if report.blockers:
         fit.reasons.append(f"the analysis has {counted(len(report.blockers), 'blocker')}")
+    if report.topology is not None:
+        return _many(report, report.topology, fit)
     method = report.recommendation.method if report.recommendation else None
     if method not in (None, "container", "static_site"):
         fit.reasons.append(f"the recommended deployment is {method}")
@@ -263,6 +312,7 @@ def _data_components(fit: Eligibility) -> list[Component]:
                     "multi_az": size.multi_az,
                     "publicly_accessible": False,
                     "storage_encrypted": True,
+                    **({"databases": fit.topology.databases} if fit.topology else {}),
                 },
                 rationale=(
                     f"The analysis found {_ENGINE_LABEL[fit.engine]}, so CloudPilot creates a "
@@ -373,20 +423,35 @@ def _container_component(
     )
 
 
+def _alone(component: Component) -> bool:
+    role = component.config.get("role")
+    if role is None:  # plans from before several services had no path either
+        return component.config.get("path", "/") is None
+    return role != "service"
+
+
 def shape_of(components: Sequence[Component]) -> Shape:
     """What a design runs, after somebody may have edited it."""
     services = [c for c in components if c.type is ComponentType.ECS_SERVICE]
-    # plans from before several services had no path
-    background = frozenset(c.id for c in services if c.config.get("path", "/") is None)
+    background = frozenset(c.id for c in services if _alone(c))
+    listening = any(c.config.get("path", "/") is not None for c in services)
     database = next((c for c in components if c.type is ComponentType.RDS), None)
     kinds = {c.type for c in components}
     return Shape(
         containers=tuple(c.id for c in services),
-        listening=len(background) < len(services),
+        listening=listening,
         engine=str(database.config["engine"]) if database else None,
         cache=ComponentType.ELASTICACHE in kinds,
         site=ComponentType.S3 in kinds,
         single=background,
+        least={
+            c.id: (int(str(c.config["cpu"])), int(str(c.config["memory"])))
+            for c in services
+            if c.config.get("role")
+        },
+        done=frozenset(c.id for c in services if c.config.get("role") == "job"),
+        buckets=sum(c.type is ComponentType.BUCKET for c in components),
+        files=ComponentType.EFS in kinds,
     )
 
 
@@ -401,6 +466,8 @@ _PRICED_AT = {
     "database": ComponentType.RDS,
     "cache": ComponentType.ELASTICACHE,
     "secrets": ComponentType.SECRETS_MANAGER,
+    "files": ComponentType.BUCKET,
+    "folders": ComponentType.EFS,
 }
 
 
@@ -419,6 +486,25 @@ def cost_lines(components: Sequence[Component], prices: PriceTable) -> list[Cost
     ]
 
 
+def _containers(report: AnalysisReport, fit: Eligibility, env_names: list[str]) -> list[Component]:
+    if fit.topology is None:
+        return [_container_component(report, fit, c, env_names) for c in fit.containers]
+    front, names = many.front_of(fit.topology), many.names_of(fit.topology)
+    setup = many.database_setup(fit.topology, fit.engine) if fit.engine else None
+    found = [
+        many.container(
+            report,
+            fit.topology,
+            place,
+            names,
+            front.name if front else None,
+            _release_command(None, many.service_of(report, place.workload)),
+        )
+        for place in many.placed(fit.topology)
+    ]
+    return [setup, *found] if setup else found
+
+
 def design(
     report: AnalysisReport, fit: Eligibility, *, source_analysis_id: UUID, prices: PriceTable
 ) -> ArchitecturePlan:
@@ -428,6 +514,8 @@ def design(
     provided |= set(DATABASE_ENV if fit.engine else ()) | set(CACHE_ENV if fit.cache else ())
     env_names = sorted({e.name for e in report.env_vars if e.name not in provided and e.required})
     components = [*_network_components(fit), *_data_components(fit)]
+    if fit.topology is not None:
+        components += many.shared_parts(fit.topology)
     if fit.containers:
         components.append(
             Component(
@@ -437,6 +525,7 @@ def design(
                 config={
                     "holds": "the environment's secret variables",
                     "generated": bool(fit.engine),
+                    **({"random": fit.topology.generated} if fit.topology else {}),
                 },
                 rationale=(
                     "Secret variables stay in your account and reach the application as "
@@ -444,7 +533,7 @@ def design(
                 ),
             )
         )
-        own = all(c.image_of.has_dockerfile for c in fit.containers)
+        own = bool(fit.topology) or all(c.image_of.has_dockerfile for c in fit.containers)
         components.append(
             Component(
                 id="registry",
@@ -457,7 +546,7 @@ def design(
             )
         )
     components += _site_components(report, fit)
-    components += [_container_component(report, fit, c, env_names) for c in fit.containers]
+    components += _containers(report, fit, env_names)
     if fit.containers:
         days = PRESETS["development"].log_days
         components.append(
@@ -569,6 +658,8 @@ def _assumptions(fit: Eligibility, by_preset: str, env_names: list[str]) -> list
             impact=Impact.LOW,
         ),
     ]
+    if fit.topology is not None:
+        return [*items, *many.assumptions(fit.topology)]
     shared = len(fit.containers) + (fit.site is not None) > 1
     for container in fit.containers:
         service = container.service
@@ -674,6 +765,8 @@ def _risks(report: AnalysisReport, fit: Eligibility) -> list[Finding]:
                 suggested_action="Move to PostgreSQL before storing data you need.",
             )
         )
+    if fit.topology is not None:
+        risks += many.risks(fit.topology)
     for container in fit.containers:
         if container.path and container.service.health_endpoint is None:
             risks.append(

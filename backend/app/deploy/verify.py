@@ -103,6 +103,8 @@ _EC2_DESCRIBE = {
     ),
     "internet-gateway": ("describe_internet_gateways", "InternetGatewayIds", "InternetGateways"),
     "route-table": ("describe_route_tables", "RouteTableIds", "RouteTables"),
+    "vpc-endpoint": ("describe_vpc_endpoints", "VpcEndpointIds", "VpcEndpoints"),
+    "elastic-ip": ("describe_addresses", "AllocationIds", "Addresses"),
 }
 # ELBv2 ARN part -> (describe call, ARN parameter, result key)
 _ELB_DESCRIBE = {
@@ -159,6 +161,24 @@ def _live(arn: str, session: boto3.session.Session) -> bool:
                 call, param, key = _EC2_DESCRIBE[kind]
                 found = getattr(client(session, "ec2"), call)(**{param: [resource_id]})[key]
                 return bool(found)
+        if ":natgateway/" in arn:
+            gateways = client(session, "ec2").describe_nat_gateways(
+                NatGatewayIds=[arn.rsplit("/", 1)[1]]
+            )["NatGateways"]
+            return any(g["State"] != "deleted" for g in gateways)  # listed for an hour after that
+        if ":elasticfilesystem:" in arn:
+            files, name = client(session, "efs"), arn.rsplit("/", 1)[1]
+            if ":access-point/" in arn:
+                files.describe_access_points(AccessPointId=name)
+            else:
+                files.describe_file_systems(FileSystemId=name)
+            return True
+        if ":servicediscovery:" in arn:
+            client(session, "servicediscovery").get_namespace(Id=arn.rsplit("/", 1)[1])
+            return True
+        if arn.startswith("arn:aws:s3:::"):
+            client(session, "s3").get_bucket_location(Bucket=arn.removeprefix("arn:aws:s3:::"))
+            return True
         if ":elasticloadbalancing:" in arn:
             for part, (call, param, key) in _ELB_DESCRIBE.items():
                 if part in arn:

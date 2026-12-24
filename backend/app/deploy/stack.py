@@ -6,11 +6,20 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS
+from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS, MOST_ADDRESSES
 from cloudpilot_ai.contracts import ArchitecturePlan, ComponentType
-from cloudpilot_ai.deployment.stack_inputs import containers, image_owner, part, parts
+from cloudpilot_ai.deployment.stack_inputs import (
+    containers,
+    image_owner,
+    is_one_of_many,
+    part,
+    parts,
+    runs_alone,
+    words,
+)
 
 from app.core.config import settings as platform
+from app.deploy.wiring import wire
 from app.models import AWSAccount, Environment, EnvironmentDomain, EnvironmentVariable, Project
 from app.modules.environments.settings import EnvironmentSettings
 
@@ -25,6 +34,13 @@ RELEASE_FIELDS = (
     "health_path",
     "health_known",
     "command",
+    "entrypoint",
+    "health_command",
+    "environment",
+    "secrets",
+    "seen_as",
+    "ports",
+    "folders",
 )
 
 
@@ -42,17 +58,25 @@ def plain_values(variables: Sequence[EnvironmentVariable]) -> dict[str, str]:
 
 
 def _services(
-    plan: ArchitecturePlan, settings: EnvironmentSettings, images: Mapping[str, str]
+    plan: ArchitecturePlan,
+    settings: EnvironmentSettings,
+    images: Mapping[str, str],
+    variables: Sequence[EnvironmentVariable],
 ) -> dict[str, dict[str, Any]]:
-    owners = {c.id: image_owner(c) for c in parts(plan, ComponentType.ECS_SERVICE)}
-    return {
-        name: {
-            **inputs,
-            "image": images.get(owners[name]),
-            **settings.size_of(name, worker=inputs["path"] is None).model_dump(),
+    components = {c.id: c for c in parts(plan, ComponentType.ECS_SERVICE)}
+    inputs = wire(plan, containers(plan), variables)
+    found = {}
+    for name, component in components.items():
+        config, least = component.config, None
+        if is_one_of_many(component):
+            least = (int(str(config["cpu"])), int(str(config["memory"])))
+        size = settings.size_of(name, worker=runs_alone(component), least=least)
+        found[name] = {
+            **inputs[name],
+            "image": images.get(image_owner(component)),
+            **size.model_dump(),
         }
-        for name, inputs in containers(plan).items()
-    }
+    return found
 
 
 def _alarms(wanted: EnvironmentSettings) -> dict[str, Any] | None:
@@ -80,7 +104,8 @@ def stack_variables(
     ``site`` are filled in after the build when they are not known yet."""
     names = [v.name for v in variables if v.kind == "secret"]
     private = settings.access == "private"
-    services = _services(plan, settings, images)
+    services = _services(plan, settings, images, variables)
+    many = any(service.get("wired") for service in services.values())
     return {
         "environment_id": str(environment.id),
         "name_prefix": f"cp-{environment.id.hex[:8]}",
@@ -93,7 +118,8 @@ def stack_variables(
         },
         "services": services,
         "site": dict(site) if site else None,
-        "environment": plain_values(variables) if services else {},
+        # each container of many is told its own part of them
+        "environment": plain_values(variables) if services and not many else {},
         "app_secret": {
             "arn": secrets.secret_arn,
             "version_id": secrets.secret_version_id,
@@ -111,6 +137,24 @@ def stack_variables(
         "cache": settings.cache.model_dump() if part(plan, ComponentType.ELASTICACHE) else None,
         "log_retention_days": settings.log_days,
         "alarms": _alarms(settings),
+        **_shared(plan, settings, services),
+    }
+
+
+def _shared(
+    plan: ArchitecturePlan, settings: EnvironmentSettings, services: Mapping[str, Any]
+) -> dict[str, Any]:
+    """What all containers use together."""
+    secrets = part(plan, ComponentType.SECRETS_MANAGER)
+    copies = sum(s["min_tasks"] for s in services.values() if not s.get("job"))
+    return {
+        "random_secrets": words(secrets.config.get("random")) or [] if secrets else [],
+        "buckets": {
+            str(b.config["name"]): {"public": bool(b.config.get("public"))}
+            for b in parts(plan, ComponentType.BUCKET)
+        },
+        "one_way_out": copies > MOST_ADDRESSES,
+        "keep_folders": settings.database.backup_days > 0,
     }
 
 

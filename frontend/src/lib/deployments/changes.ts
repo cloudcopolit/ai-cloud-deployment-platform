@@ -151,6 +151,67 @@ const KINDS: Record<string, Kind> = {
     gone: routine('An old value; the current one stays.'),
     replaced: routine('The value is written again. It is never shown here.')
   },
+  aws_s3_bucket: {
+    title: 'Bucket for files',
+    icon: 's3',
+    gone: data('The bucket and every file in it are deleted.'),
+    replaced: data('The bucket is deleted and an empty one takes its place.')
+  },
+  aws_s3_bucket_policy: { title: 'Who may read the bucket', icon: 's3', gone: DOOR, replaced: DOOR },
+  aws_s3_bucket_public_access_block: {
+    title: 'Lock against public access',
+    icon: 's3',
+    gone: access('Nothing stops the files from being made public any more.'),
+    replaced: access('For a moment nothing stops the files from being made public.')
+  },
+  aws_s3_bucket_ownership_controls: { title: 'Owner of new files', icon: 's3', gone: DOOR, replaced: DOOR },
+  aws_s3_bucket_server_side_encryption_configuration: {
+    title: 'Encryption of the bucket',
+    icon: 's3',
+    gone: routine('New files are encrypted with the standard key of S3.'),
+    replaced: routine('Files that are there keep their encryption.')
+  },
+  aws_s3_bucket_cors_configuration: {
+    title: 'Pages that may use the bucket',
+    icon: 's3',
+    gone: outage('Browsers can no longer send files to the bucket directly.'),
+    replaced: outage('For a moment browsers cannot send files to the bucket directly.')
+  },
+  aws_efs_file_system: {
+    title: 'Shared folders',
+    gone: data('The folders and every file in them are deleted.'),
+    replaced: data('The folders are deleted and empty ones take their place.')
+  },
+  aws_efs_access_point: {
+    title: 'Folder of a service',
+    gone: outage('The service that uses this folder does not start without it.'),
+    replaced: outage('The service that uses this folder starts again. The files stay.')
+  },
+  aws_efs_mount_target: { title: 'Way to the shared folders', gone: NETWORK, replaced: NETWORK },
+  aws_efs_backup_policy: {
+    title: 'Backups of the shared folders',
+    gone: data('No new backups of the folders are made.'),
+    replaced: routine('The rule for backups is written again.')
+  },
+  aws_service_discovery_http_namespace: {
+    title: 'Private names of the services',
+    icon: 'ecs_service',
+    gone: outage('The services no longer find each other by name.'),
+    replaced: outage('The services do not find each other by name until they have started again.')
+  },
+  aws_nat_gateway: {
+    title: 'Way out to the internet',
+    icon: 'vpc',
+    gone: outage('The services no longer reach anything outside AWS.'),
+    replaced: outage('The services do not reach anything outside AWS until the new one is ready.')
+  },
+  aws_eip: {
+    title: 'Fixed address for the way out',
+    icon: 'vpc',
+    gone: access('Partners who let in only this address no longer let the application in.'),
+    replaced: access('The application calls others from a new address. Partners who let in only the old one have to change it.')
+  },
+  aws_vpc_endpoint: { title: 'Private way to S3', icon: 'vpc', gone: NETWORK, replaced: NETWORK },
   random_password: {
     title: 'Generated password',
     gone: routine('It is no longer used.'),

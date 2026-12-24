@@ -285,8 +285,22 @@ def statements() -> dict[str, dict[str, Any]]:
 
 def test_the_permissions_fit_in_one_managed_policy() -> None:
     policy = template()["Resources"]["DeployBoundary"]["Properties"]["PolicyDocument"]
-    text = json.dumps(policy, separators=(",", ":"))
-    assert len(text) < 5_500  # AWS allows 6,144 after the names are filled in
+
+    def filled(value: Any) -> Any:
+        """As AWS keeps it: with the names in place of the references."""
+        if isinstance(value, list):
+            return [filled(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        if value.keys() == {"Ref"}:
+            return "ap-southeast-1"
+        if value.keys() == {"Fn::Sub"}:
+            text = value["Fn::Sub"].replace("${AWS::AccountId}", "111122223333")
+            return text.replace("${AWS::Region}", "ap-southeast-1").replace("${Suffix}", "0b8f7f0e")
+        return {key: filled(item) for key, item in value.items()}
+
+    text = json.dumps(filled(policy), separators=(",", ":"))
+    assert len(text) < 5_900  # AWS allows 6,144
 
 
 def test_the_deploy_role_cannot_give_itself_more() -> None:

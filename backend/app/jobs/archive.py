@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.deploy import source
+from app.deploy import layers, source
 from app.integrations.github_app import GitHubClient
 from app.jobs import submodules
 from app.models import Repository
@@ -37,11 +37,11 @@ def build(
 ) -> Archive:
     """Raises CloudPilotError when the host does not give the source, UnsafeArchive when the
     archive must not be used."""
-    files = {path: text for recipe in recipes for path, text in recipe["files"].items()}
     fetched, packed = folder / "fetched.tar.gz", folder / "source.tar.gz"
     address, most = (repository.owner, repository.name), settings.source_archive_max_mb * 10**6
     client = client_for(db, github, repository)
     size = client.download_archive(*address, commit_sha, fetched, most)
     extra = submodules.fetch(client, github, repository, commit_sha, folder, most - size)
-    result = source.pack(fetched, packed, files, extra.archives)
+    added = layers.prepare(fetched, recipes)
+    result = source.pack(fetched, packed, added.files, extra.archives, added.copies)
     return Archive(packed, result, sorted(extra.archives), extra.missing)

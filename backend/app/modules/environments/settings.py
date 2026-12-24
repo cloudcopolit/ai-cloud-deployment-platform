@@ -16,6 +16,7 @@ from cloudpilot_ai.architecture.presets import (
     Line,
     Preset,
     Shape,
+    at_least,
     database_price_key,
     estimate,
 )
@@ -102,7 +103,7 @@ class ServiceSize(BaseModel):
 
 class EnvironmentSettings(ServiceSize):
     # services that differ from the size above, by the name they have in the design
-    services: dict[str, ServiceSize] = Field(default_factory=dict, max_length=10)
+    services: dict[str, ServiceSize] = Field(default_factory=dict, max_length=60)
     log_days: Literal[1, 3, 5, 7, 14, 30, 60, 90, 180, 365]
     monthly_budget_usd: float = Field(gt=0, le=10_000)
     # who can open the application; private needs at least one address before a deployment
@@ -135,12 +136,16 @@ class EnvironmentSettings(ServiceSize):
             raise ValueError("Ports are between 1 and 65535.")
         return sorted(set(values) - {443})
 
-    def size_of(self, service: str, *, worker: bool) -> ServiceSize:
-        """A worker runs once unless its own size says more: two schedulers do everything twice."""
+    def size_of(
+        self, service: str, *, worker: bool, least: tuple[int, int] | None = None
+    ) -> ServiceSize:
+        """A worker runs once unless its own size says more: two schedulers do everything twice.
+        ``least`` is what the container needs to run at all, where the design knows it."""
         if service in self.services:
             return self.services[service]
         tasks = (1, 1) if worker else (self.min_tasks, self.max_tasks)
-        return ServiceSize(cpu=self.cpu, memory=self.memory, min_tasks=tasks[0], max_tasks=tasks[1])
+        cpu, memory = at_least(self.cpu, self.memory, least)
+        return ServiceSize(cpu=cpu, memory=memory, min_tasks=tasks[0], max_tasks=tasks[1])
 
 
 def defaults(size: Size) -> EnvironmentSettings:

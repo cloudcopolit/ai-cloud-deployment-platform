@@ -62,7 +62,7 @@ def _advice(
     found = rules.advise(
         metrics,
         merged(environment.size, environment.settings, {}),  # type: ignore[arg-type]
-        {one.name: one.worker for one in now.services},
+        now.services,
         has_database=any(series.of == "database" for series in metrics.series),
         production=environment.size == "production",
         billed=billed,
