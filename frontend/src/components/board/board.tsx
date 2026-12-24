@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useText } from '#text'
 import { classes } from '@/lib/classes'
 import type { FlowProps } from './flow'
-import { mirrored } from './shape'
+import { EDGE, FOOT, mirrored } from './shape'
 import type { Shape } from './shape'
 import { Still } from './still'
 
@@ -16,8 +16,6 @@ const Flow = dynamic(() => import('./flow').then((file) => file.Flow), { ssr: fa
 
 /** Under this width of the board itself the tall drawing is shown. The class names below say the same. */
 const NARROW = 672
-/** Room around the drawing, as `FIT` in flow.tsx and `p-6.5` below have it. */
-const EDGE = 26
 
 /**
  * A drawing of parts and the links between them. It stands still at first, as the server sent it; when
@@ -69,7 +67,8 @@ export function Board<Data>({
     }
   }, [])
 
-  const ratio = (shape: Shape<Data>) => `${shape.width + 2 * EDGE} / ${shape.height + 2 * EDGE}`
+  const under = rest.play ? EDGE : FOOT
+  const ratio = (shape: Shape<Data>) => `${shape.width + 2 * EDGE} / ${shape.height + EDGE + under}`
   return (
     <div ref={box} className="@container" style={{ '--wide': ratio(wide), '--tall': ratio(tall ?? wide) } as React.CSSProperties}>
       <div
@@ -78,7 +77,11 @@ export function Board<Data>({
           className
         )}
       >
-        <div aria-hidden={ready || undefined} className={classes('absolute inset-0 grid p-6.5', ready && 'invisible')}>
+        <div
+          aria-hidden={ready || undefined}
+          className={classes('absolute inset-0 grid', ready && 'invisible')}
+          style={{ padding: EDGE, paddingBottom: under }}
+        >
           <Still
             shape={shapes.wide}
             look={rest.look}

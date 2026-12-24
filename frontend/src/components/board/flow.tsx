@@ -23,6 +23,8 @@ import { useText } from '#text'
 import { Frame } from './frame'
 import { Line } from './line'
 import {
+  EDGE,
+  FOOT,
   linkId,
   pathBetween,
   type Frame as FrameShape,
@@ -52,7 +54,9 @@ type HeadingNode = Node<{ heading: Heading }, 'heading'>
 type AnyNode = PartNode | FrameNode | HeadingNode
 type LinkEdge = Edge<{ link: Link }, 'link'>
 
-const FIT = { padding: '26px', maxZoom: 1 } as const
+/** Room around the drawing, and under it for the buttons, which never cover a part. `Board` has the same. */
+const fitOf = (play: boolean) =>
+  ({ padding: { x: `${EDGE}px`, top: `${EDGE}px`, bottom: `${play ? EDGE : FOOT}px` }, maxZoom: 1 }) as const
 const NO_HANDLE = 'pointer-events-none size-px! min-h-0! min-w-0! border-0! opacity-0'
 
 function PartOnBoard({ id, data }: NodeProps<PartNode>) {
@@ -156,19 +160,19 @@ function nodesOf(shape: Shape<never>): AnyNode[] {
   ]
 }
 
-function Buttons({ flow }: { flow: ReactFlowInstance<AnyNode, LinkEdge> | null }) {
+function Buttons({ flow, fit }: { flow: ReactFlowInstance<AnyNode, LinkEdge> | null; fit: ReturnType<typeof fitOf> }) {
   const t = useText()
   const still = useStill()
   const duration = still ? 0 : 150
   return (
-    <div className="absolute start-3 top-3 z-10 flex gap-0.5 rounded-lg border bg-popover p-1">
+    <div className="absolute start-3 bottom-3 z-10 flex gap-0.5 rounded-lg border bg-popover p-1">
       <Button variant="ghost" size="icon-sm" aria-label={t('Smaller')} onClick={() => flow?.zoomOut({ duration })}>
         <Minus aria-hidden />
       </Button>
       <Button variant="ghost" size="icon-sm" aria-label={t('Larger')} onClick={() => flow?.zoomIn({ duration })}>
         <Plus aria-hidden />
       </Button>
-      <Button variant="ghost" size="icon-sm" aria-label={t('Show all')} onClick={() => flow?.fitView({ ...FIT, duration })}>
+      <Button variant="ghost" size="icon-sm" aria-label={t('Show all')} onClick={() => flow?.fitView({ ...fit, duration })}>
         <Maximize aria-hidden />
       </Button>
     </div>
@@ -197,6 +201,7 @@ export function Flow<Data>({ shape: given, look, label, open = null, onOpen, pla
   const [active, setActive] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const moved = useRef(false)
+  const room = useMemo(() => fitOf(play), [play])
   const size = `${shape.width}x${shape.height}`
 
   // news about a part changes the part; it stays where somebody put it, unless all places are new
@@ -222,12 +227,12 @@ export function Flow<Data>({ shape: given, look, label, open = null, onOpen, pla
     if (!flow || !box.current) return
     moved.current = false
     const fit = () => {
-      if (!moved.current) void flow.fitView(FIT)
+      if (!moved.current) void flow.fitView(room)
     }
     const observer = new ResizeObserver(fit)
     observer.observe(box.current)
     return () => observer.disconnect()
-  }, [flow, size])
+  }, [flow, size, room])
 
   const edges = useMemo(() => {
     const names = new Map(shape.parts.map(({ id, label: name }) => [id, name]))
@@ -272,7 +277,7 @@ export function Flow<Data>({ shape: given, look, label, open = null, onOpen, pla
           onNodesChange={onNodesChange}
           onInit={(instance) => {
             setFlow(instance)
-            void instance.fitView(FIT)
+            void instance.fitView(room)
             onReady?.()
           }}
           onMoveStart={(event) => {
@@ -293,7 +298,7 @@ export function Flow<Data>({ shape: given, look, label, open = null, onOpen, pla
           onFocus={(event) => setActive(play ? null : ((event.target as HTMLElement).dataset.id ?? null))}
           onBlur={() => setActive(null)}
           fitView
-          fitViewOptions={FIT}
+          fitViewOptions={room}
           minZoom={0.15}
           maxZoom={2}
           nodesConnectable={false}
@@ -322,7 +327,7 @@ export function Flow<Data>({ shape: given, look, label, open = null, onOpen, pla
           <Background gap={24} size={1.5} color="var(--border-strong)" className="opacity-50" />
         </ReactFlow>
       </div>
-      {play ? null : <Buttons flow={flow} />}
+      {play ? null : <Buttons flow={flow} fit={room} />}
     </AroundParts>
   )
 }

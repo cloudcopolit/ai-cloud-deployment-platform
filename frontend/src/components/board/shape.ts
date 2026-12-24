@@ -1,6 +1,10 @@
 /** Where the parts of a drawing stand. Nothing here knows how it is drawn: the still picture and the
  *  one that can be moved take the same shape, so one can take the place of the other. */
 
+/** Room around a drawing in pixels, and under it where the buttons are. */
+export const EDGE = 26
+export const FOOT = 64
+
 export type Place = { x: number; y: number; width: number; height: number }
 
 export type Part<Data> = Place & { id: string; /** what it is, for people who hear the drawing */ label: string; data: Data }
