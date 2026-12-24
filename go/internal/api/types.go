@@ -120,9 +120,9 @@ type Variables struct {
 }
 
 type NewVariable struct {
-	Name  string `json:"name"`
-	Kind  string `json:"kind"`
-	Value string `json:"value"`
+	Name  string  `json:"name"`
+	Kind  string  `json:"kind"`
+	Value *string `json:"value"`
 }
 
 // LogLine is one line an application wrote.
