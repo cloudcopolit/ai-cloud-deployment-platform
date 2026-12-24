@@ -85,10 +85,11 @@ def run_command(
 
 
 def roll_out(
-    session: Any, outputs: dict[str, Any], *, timeout_s: int = 1200, poll_s: float = 10
+    session: Any, outputs: dict[str, Any], *, timeout_s: int = 1200, poll_s: float = 5
 ) -> RolloutResult:
-    """Replace the running tasks of every service by the new revision and wait for ECS's own
-    verdict. When one service fails, the others go back too: a release is all or nothing."""
+    """Replace the running tasks of every service by the new revision and wait until they serve, or
+    for ECS's own verdict. When one service fails, the others go back too: a release is all or
+    nothing."""
     ecs, cluster = client(session, "ecs"), outputs["cluster_name"]
     wanted: dict[str, dict[str, Any]] = outputs["services"]
     names = {service["service_name"]: name for name, service in wanted.items()}
@@ -107,7 +108,7 @@ def roll_out(
     deadline = time.monotonic() + timeout_s
     while True:
         states = _describe(ecs, cluster, list(names))
-        verdicts = {n: _verdict(states[n], ours[n]) for n in names}
+        verdicts = {n: _verdict(session, cluster, states[n], ours[n]) for n in names}
         running = sum(int(s.get("runningCount") or 0) for s in states.values())
         if all(v == "COMPLETED" for v in verdicts.values()):
             return RolloutResult(True, False, running, "", [])
@@ -151,10 +152,44 @@ def _describe(ecs: Any, cluster: str, services: list[str]) -> dict[str, dict[str
     return {str(s["serviceName"]): s for s in found}
 
 
-def _verdict(state: dict[str, Any], deployment_id: str) -> str:
+def _verdict(session: Any, cluster: str, state: dict[str, Any], deployment_id: str) -> str:
     """COMPLETED, IN_PROGRESS or FAILED. A deployment that is no longer listed was rolled back."""
     ours = next((d for d in state["deployments"] if d["id"] == deployment_id), None)
-    return str(ours.get("rolloutState") or "IN_PROGRESS") if ours else "FAILED"
+    if ours is None:
+        return "FAILED"
+    said = str(ours.get("rolloutState") or "IN_PROGRESS")
+    if said == "IN_PROGRESS" and _serves(session, cluster, state, ours):
+        return "COMPLETED"
+    return said
+
+
+def _serves(session: Any, cluster: str, state: dict[str, Any], ours: dict[str, Any]) -> bool:
+    """The load balancer sends visitors to every new task. ECS says "completed" a minute later, when
+    the old tasks are gone as well, and nobody has to wait for that."""
+    groups = [b["targetGroupArn"] for b in state.get("loadBalancers", []) if "targetGroupArn" in b]
+    wanted = int(ours.get("desiredCount") or 0)
+    if not groups or not wanted or int(ours.get("runningCount") or 0) < wanted:
+        return False
+    ecs = client(session, "ecs")
+    arns = ecs.list_tasks(cluster=cluster, startedBy=ours["id"], desiredStatus="RUNNING")
+    if len(arns["taskArns"]) < wanted:
+        return False
+    # at most a hundred in one question; with more of them ECS's own word is soon enough
+    tasks = ecs.describe_tasks(cluster=cluster, tasks=arns["taskArns"][:100])["tasks"]
+    addresses = {
+        network["privateIpv4Address"]
+        for task in tasks
+        for container in task.get("containers", [])
+        for network in container.get("networkInterfaces", [])
+        if "privateIpv4Address" in network
+    }
+    balancer = client(session, "elbv2")
+    for group in groups:
+        health = balancer.describe_target_health(TargetGroupArn=group)["TargetHealthDescriptions"]
+        good = {h["Target"]["Id"] for h in health if h["TargetHealth"]["State"] == "healthy"}
+        if len(addresses) < wanted or not addresses <= good:
+            return False
+    return True
 
 
 def _go_back(ecs: Any, cluster: str, before: dict[str, dict[str, Any]], *, except_for: str) -> None:

@@ -64,6 +64,7 @@ from app.modules.environments.lookup import (
     variables_in_use,
 )
 from app.modules.environments.settings import EnvironmentSettings, merged
+from app.modules.environments.suggestions import REFERENCE
 from app.modules.environments.variables import config_fingerprint, needed_variables
 from app.servers import fleet
 from app.servers.plan import RELEASE_VARIABLES as SERVER_RELEASE_VARIABLES
@@ -182,6 +183,9 @@ def _checked_target(
         *(preflight.check_server(server) if server else preflight.check_account(account)),
         *preflight.check_alarms(settings, account),
         *preflight.check_environment(settings, [] if allow_missing else missing),
+        *preflight.check_references(
+            plain_values(variables), version.plan, on_server=server is not None
+        ),
     ]
     if findings:
         raise BadRequest(
@@ -200,7 +204,12 @@ def _from_repository(target: Target, version: Version, deployment_id: uuid.UUID)
         version.report,
         version.plan,
         commit_sha=version.commit.sha,
-        variables=plain_values(target.variables),
+        # what a name in a value stands for is known when it runs, not while it is built
+        variables={
+            name: value
+            for name, value in plain_values(target.variables).items()
+            if not REFERENCE.search(value)
+        },
     )
     if target.server is not None:  # built there; what the server has already it uses again
         images = image_names(target.environment, recipes)

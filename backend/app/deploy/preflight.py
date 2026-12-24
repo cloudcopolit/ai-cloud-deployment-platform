@@ -3,18 +3,26 @@ is reported at once, with what to do about it."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
 from cloudpilot_ai.automation import WEB_APP, unsupported_parts
-from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan
+from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, ComponentType
+from cloudpilot_ai.deployment.stack_inputs import part
 
 from app.core.config import settings as platform
 from app.deploy.onboarding import ALARMS_SINCE
 from app.models import AWSAccount, Server
 from app.modules.environments.settings import EnvironmentSettings
+from app.modules.environments.suggestions import (
+    CACHE_FACTS,
+    DATABASE_FACTS,
+    DATABASE_SECRETS,
+    KNOWN_FACTS,
+    REFERENCE,
+)
 
 SILENT_AFTER = timedelta(minutes=5)
 
@@ -119,6 +127,34 @@ def check_fit(plan: ArchitecturePlan, report: AnalysisReport) -> list[Finding]:
             "architecture again from this commit.",
         )
     ]
+
+
+def check_references(
+    values: Mapping[str, str], plan: ArchitecturePlan, *, on_server: bool
+) -> list[Finding]:
+    """A value like {{DB_HOST}} needs a database of ours, or the application would get the text."""
+    findings = []
+    for name, value in values.items():
+        used = set(REFERENCE.findall(value)) & KNOWN_FACTS
+        absent: set[str] = set()
+        if not part(plan, ComponentType.RDS):
+            absent |= used & (DATABASE_FACTS | DATABASE_SECRETS)
+        if not part(plan, ComponentType.ELASTICACHE):
+            absent |= used & CACHE_FACTS
+        if used and on_server:
+            message = (
+                f"{name} names {{{{{min(used)}}}}}. On your own server a value cannot do that yet: "
+                "write the value itself."
+            )
+        elif absent:
+            message = (
+                f"{name} names {{{{{min(absent)}}}}}, and this design has nothing CloudPilot runs "
+                "for it. Write the value itself."
+            )
+        else:
+            continue
+        findings.append(Finding("UNKNOWN_REFERENCE", message))
+    return findings
 
 
 def check_environment(settings: EnvironmentSettings, missing: Sequence[str]) -> list[Finding]:

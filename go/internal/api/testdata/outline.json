@@ -1247,6 +1247,10 @@
    "scope": false,
    "token_type": false
   },
+  "KnownValue": {
+   "kind": false,
+   "value": true
+  },
   "LeftOut": {
    "name": false,
    "reason": false
@@ -1959,13 +1963,16 @@
    "updated_at": false
   },
   "VariableWrite": {
+   "generate": false,
    "kind": false,
    "name": false,
-   "value": false
+   "value": true
   },
   "VariablesRead": {
    "missing": false,
+   "optional": false,
    "pending": false,
+   "suggested": false,
    "variables": false
   },
   "VariablesUpdateRequest": {

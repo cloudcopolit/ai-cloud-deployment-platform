@@ -80,16 +80,6 @@ HEALTH_ROUTE = re.compile(
 )
 # the address a container's own health check asks, in Compose or in a Dockerfile
 PROBED = re.compile(r"https?://[\w.\-\[\]${}]+(?::[\w${}]+)?(/[\w./-]*)?(?=[\s\"'`,;|&?)\]]|$)")
-ENV_REFS = [
-    re.compile(r"""os\.(?:environ\.get|getenv)\(\s*["']([A-Z][A-Z0-9_]{1,127})["']"""),
-    re.compile(r"""os\.environ\[\s*["']([A-Z][A-Z0-9_]{1,127})["']\s*\]"""),
-    re.compile(r"""process\.env\.([A-Z][A-Z0-9_]{1,127})"""),
-    re.compile(r"""process\.env\[\s*["']([A-Z][A-Z0-9_]{1,127})["']\s*\]"""),
-    re.compile(r"""os\.Getenv\(\s*"([A-Z][A-Z0-9_]{1,127})"\s*\)"""),
-    re.compile(r"""System\.getenv\(\s*"([A-Z][A-Z0-9_]{1,127})"\s*\)"""),
-    re.compile(r"""\$\{([A-Z][A-Z0-9_]{1,127})(?::[^}]*)?\}"""),  # Spring / compose placeholders
-    re.compile(r"""import\.meta\.env\.([A-Z][A-Z0-9_]{1,127})"""),
-]
 DB_URL_SIGNALS = [
     (
         re.compile(r"sqlite(?:\+\w+)?:///|sqlite3\.connect\(|django\.db\.backends\.sqlite3"),
@@ -115,7 +105,7 @@ PORT_IN_CODE = [
 ]
 
 
-def _service_for(facts: Facts, path: str, *, create: bool = True):
+def service_for(facts: Facts, path: str, *, create: bool = True):
     """The service whose root contains `path` (deepest match), or a new one at its directory."""
     directory = directory_of(path)
     best = None
@@ -363,9 +353,10 @@ def detect_compose(facts: Facts) -> None:
                 continue
             line = line_of(text, text.find(f"{name}:"))
             ev = facts.evidence(path, "compose_service", line)
-            for key in _environment_keys(spec.get("environment")):
-                facts.env(key, path)
             build = spec.get("build")
+            if build:  # what a prebuilt database is told is nobody's question
+                for key in _environment_keys(spec.get("environment")):
+                    facts.env(key, path)
             image = str(spec.get("image") or "").lower()
             if build:
                 dockerfile_ref = build.get("dockerfile") if isinstance(build, dict) else None
@@ -456,36 +447,6 @@ def detect_k8s_images(facts: Facts) -> None:
                     break
 
 
-# ───────────────────────── environment variables ─────────────────────────
-def detect_env(facts: Facts) -> None:
-    snap = facts.snapshot
-    for path in snap.of_kind(Kind.ENV_EXAMPLE, Kind.ENV_FILE):
-        facts.config(path, "env_example", "env_file")
-        owner = _service_for(facts, path, create=False)
-        for number, raw in enumerate(snap.files[path].splitlines(), start=1):
-            line = raw.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, _, value = line.removeprefix("export ").partition("=")
-            key, value = key.strip(), value.strip().strip("\"'")
-            facts.env(key, path)
-            # PORT=3001 (or APP_PORT=…) in a service's own env example is a strong port signal
-            if (
-                key in APP_PORT_KEYS
-                and value.isdigit()
-                and owner is not None
-                and owner.root == directory_of(path)
-            ):
-                owner.set_port(int(value), 0.75, f"PORT in {path}")
-                owner.add_evidence(facts.evidence(path, "env_example_port", number))
-    scanned = snap.of_kind(Kind.SOURCE, Kind.ENTRY, Kind.APP_CONFIG, Kind.DOCKERFILE)
-    for path in scanned:
-        text = snap.files[path]
-        for pattern in ENV_REFS:
-            for name in pattern.findall(text):
-                facts.env(name, path)
-
-
 # ───────────────────────── ports, health routes, app config ─────────────────────────
 READS_ENVIRONMENT = re.compile(r"env|\$\{", re.I)
 
@@ -538,7 +499,7 @@ def detect_code_signals(facts: Facts) -> None:
             if m:
                 ev = facts.evidence(path, "database_url", line_of(text, m.start()))
                 facts.data_store(engine, f"database configuration in {path}", 0.85, ev)
-        svc = _service_for(facts, path, create=False)
+        svc = service_for(facts, path, create=False)
         if svc is None:
             continue
         if path.endswith("schema.prisma"):

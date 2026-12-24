@@ -132,6 +132,49 @@ run "postgres_with_every_production_choice" {
   }
 }
 
+run "a_value_may_name_what_only_the_stack_knows" {
+  command = apply
+
+  variables {
+    environment = {
+      SITE         = "{{APP_URL}}/start"
+      HOSTS        = "localhost,{{APP_HOST}}"
+      JDBC         = "jdbc:postgresql://{{DB_HOST}}:{{DB_PORT}}/{{DB_NAME}}"
+      PG_PASSWORD  = "{{DB_PASSWORD}}"
+      LITERAL      = "{{ name }} {{NOBODY_KNOWS}} $${x} %%{y} {{"
+      DATABASE_URL = "mine"
+    }
+    database = {
+      engine         = "postgres"
+      engine_version = "17"
+      instance_class = "db.t4g.micro"
+      storage_gb     = 20
+      max_storage_gb = 20
+      multi_az       = false
+      backup_days    = 0
+      final_snapshot = false
+      require_tls    = false
+    }
+  }
+
+  assert {
+    condition = (
+      local.shared.SITE == "https://d111111abcdef8.cloudfront.net/start" &&
+      local.shared.HOSTS == "localhost,d111111abcdef8.cloudfront.net" &&
+      local.shared.JDBC == "jdbc:postgresql://${module.database[0].environment.DB_HOST}:${module.database[0].environment.DB_PORT}/${module.database[0].environment.DB_NAME}"
+    )
+    error_message = "Names between braces become what they stand for."
+  }
+  assert {
+    condition     = local.shared.LITERAL == "{{ name }} {{NOBODY_KNOWS}} $${x} %%{y} {{"
+    error_message = "Everything else stays as the customer wrote it."
+  }
+  assert {
+    condition     = !contains(keys(local.shared), "PG_PASSWORD") && toset(module.services[0].secret_names) == toset(["DATABASE_URL", "DB_PASSWORD", "PG_PASSWORD"])
+    error_message = "The password goes from Secrets Manager to the container, never through a plain value."
+  }
+}
+
 run "a_guessed_home_page_may_be_missing" {
   command = plan
 

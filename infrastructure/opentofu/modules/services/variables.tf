@@ -56,6 +56,12 @@ variable "database_secret" {
   description = "Secret with DATABASE_URL and DB_PASSWORD, or null without a managed database."
 }
 
+variable "database_aliases" {
+  type        = map(string)
+  default     = {}
+  description = "Other names under which the application reads DATABASE_URL or DB_PASSWORD."
+}
+
 variable "app_secret" {
   type = object({
     arn        = string

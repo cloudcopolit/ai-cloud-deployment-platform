@@ -51,7 +51,7 @@ func (a *App) setVariables(ctx context.Context, args []string) error {
 		if !ok {
 			return misuse("Write NAME=value. For a secret use --secret NAME, so its value stays out of the shell's history.")
 		}
-		values = append(values, api.NewVariable{Name: name, Kind: "plain", Value: value})
+		values = append(values, api.NewVariable{Name: name, Kind: "plain", Value: &value})
 	}
 	if secret != "" {
 		if strings.Contains(secret, "=") {
@@ -64,7 +64,7 @@ func (a *App) setVariables(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		values = append(values, api.NewVariable{Name: secret, Kind: "secret", Value: value})
+		values = append(values, api.NewVariable{Name: secret, Kind: "secret", Value: &value})
 	}
 	if len(values) == 0 {
 		return misuse("Name at least one variable.")

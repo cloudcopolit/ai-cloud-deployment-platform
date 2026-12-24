@@ -766,9 +766,18 @@ export const VariableSchema = z.object({
 })
 export type Variable = z.infer<typeof VariableSchema>
 
+const KnownValueSchema = z.object({
+  kind: z.enum(['plain', 'secret']),
+  /** null: CloudPilot makes one up when it is saved */
+  value: z.string().nullable()
+})
+
 export const VariablesSchema = z.object({
   variables: z.array(VariableSchema),
   missing: z.array(z.string()),
+  /** read as well, with a value of their own in the code */
+  optional: z.array(z.string()).default([]),
+  suggested: z.record(z.string(), KnownValueSchema).default({}),
   pending: z.boolean()
 })
 export type Variables = z.infer<typeof VariablesSchema>

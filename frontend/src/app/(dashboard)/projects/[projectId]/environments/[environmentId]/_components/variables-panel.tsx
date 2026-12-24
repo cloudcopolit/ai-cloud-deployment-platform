@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { ClipboardPaste, KeyRound, Plus, Trash2 } from 'lucide-react'
+import { ClipboardPaste, Dices, KeyRound, Plus, Sparkles, Trash2 } from 'lucide-react'
 
 import { ConfirmAction } from '@/components/app/confirm-action'
 import { DataTable, type Column } from '@/components/app/data-table'
+import { Disclosure } from '@/components/app/disclosure'
 import { CheckboxField, Field, Option } from '@/components/app/field'
 import { ErrorState, Notice } from '@/components/app/states'
 import { Time } from '@/components/app/time'
@@ -15,9 +16,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { VariablesSchema, type Variable, type Variables } from '@/lib/api/schemas'
-import { looksSecret, parseDotEnv, type ParsedVariable } from '@/lib/deployments/helpers'
+import { knownValues, looksSecret, parseDotEnv, type NewValue, type ParsedVariable } from '@/lib/deployments/helpers'
 
-type Change = { set?: { name: string; kind: 'plain' | 'secret'; value: string }[]; remove?: string[] }
+type Change = { set?: NewValue[]; remove?: string[] }
 
 function useVariables(environmentId: string, initial: Variables) {
   const [data, setData] = useState(initial)
@@ -65,6 +66,10 @@ function VariableForm({
     if (!(await save({ set: [{ name, kind: secret ? 'secret' : 'plain', value }] }))) close()
   }
 
+  async function makeUp() {
+    if (!(await save({ set: [{ name, kind: 'secret', generate: true }] }))) close()
+  }
+
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-xl border border-border-strong p-4">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -86,11 +91,14 @@ function VariableForm({
             />
           )}
         </Field>
-        <Field label="Value">
+        <Field
+          label="Value"
+          hint={secret ? undefined : 'It may name what CloudPilot knows: {{APP_URL}}, {{DB_HOST}}, {{REDIS_URL}}.'}
+        >
           {(control) => (
             <Input
               {...control}
-              required
+              required={secret}
               type={secret ? 'password' : 'text'}
               autoComplete="off"
               className="font-mono"
@@ -113,6 +121,11 @@ function VariableForm({
         <Button type="submit" disabled={busy}>
           {busy ? 'Saving…' : 'Save'}
         </Button>
+        {secret && !value && name ? (
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void makeUp()}>
+            <Dices aria-hidden /> Make one up
+          </Button>
+        ) : null}
         <Button type="button" variant="ghost" onClick={close}>
           Cancel
         </Button>
@@ -222,6 +235,45 @@ const COLUMNS: Column<Variable>[] = [
   { id: 'changed', header: 'Changed', by: (v) => v.updated_at, cell: (v) => <Time at={v.updated_at} /> }
 ]
 
+/** Names without a value here, and what CloudPilot would put there. */
+function Wanted({
+  names,
+  suggested,
+  disabled,
+  choose
+}: {
+  names: string[]
+  suggested: Variables['suggested']
+  disabled: boolean
+  choose: (name: string) => void
+}) {
+  return (
+    <ul className="mt-2 divide-y rounded-lg border bg-background">
+      {names.map((name) => {
+        const suggestion = suggested[name]
+        return (
+          <li key={name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 text-sm">
+            <code className="font-mono text-[0.8125rem] break-all">{name}</code>
+            <span className="flex items-center gap-3 text-xs text-muted-foreground">
+              {suggestion ? (
+                suggestion.value === null ? (
+                  'a random secret'
+                ) : (
+                  <code className="font-mono break-all">{suggestion.value || 'empty: the same address'}</code>
+                )
+              ) : null}
+              <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => choose(name)}>
+                Set
+                <span className="sr-only"> {name}</span>
+              </Button>
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export function VariablesPanel({
   environmentId,
   initial,
@@ -234,6 +286,8 @@ export function VariablesPanel({
   const { data, failure, busy, save } = useVariables(environmentId, initial)
   const [open, setOpen] = useState<Open>(null)
   const close = () => setOpen(null)
+  const ask = (name: string) => setOpen({ kind: 'form', name, secret: looksSecret(name) })
+  const known = knownValues(data)
   const actions: Column<Variable> = {
     id: 'actions',
     header: 'Change it',
@@ -279,22 +333,15 @@ export function VariablesPanel({
       ) : null}
       {data.missing.length ? (
         <Notice tone="warning" title="The code reads variables that have no value here">
-          <ul className="mt-1 flex flex-wrap gap-2">
-            {data.missing.map((name) => (
-              <li key={name}>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="font-mono"
-                  disabled={!canAdmin}
-                  onClick={() => setOpen({ kind: 'form', name, secret: looksSecret(name) })}
-                >
-                  <Plus aria-hidden /> {name}
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <Wanted names={data.missing} suggested={data.suggested} disabled={!canAdmin || busy} choose={ask} />
+          {canAdmin && known.length ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Button type="button" size="sm" disabled={busy} onClick={() => void save({ set: known })}>
+                <Sparkles aria-hidden /> {known.length === 1 ? 'Fill in the one we know' : `Fill in the ${known.length} we know`}
+              </Button>
+              <span className="text-xs text-muted-foreground">You can change them afterwards.</span>
+            </div>
+          ) : null}
         </Notice>
       ) : null}
       <Panel
@@ -327,6 +374,11 @@ export function VariablesPanel({
           empty={<p className="text-sm text-muted-foreground">No variables yet.</p>}
         />
       </Panel>
+      {data.optional.length ? (
+        <Disclosure title={`${data.optional.length} more that have a value of their own in the code`}>
+          <Wanted names={data.optional} suggested={data.suggested} disabled={!canAdmin || busy} choose={ask} />
+        </Disclosure>
+      ) : null}
     </div>
   )
 }

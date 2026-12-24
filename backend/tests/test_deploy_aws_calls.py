@@ -254,6 +254,36 @@ def test_a_rollout_keeps_the_size_the_load_asked_for(aws: FakeAWS, session: Fake
     assert release.roll_out(session, outputs).running == 6
 
 
+def test_a_rollout_ends_when_the_new_tasks_serve(
+    aws: FakeAWS, session: FakeSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.fake_aws import FakeClient
+
+    looks: list[str] = []
+
+    def describe(self: Any, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        state = aws.service_named("cp-app")
+        ours = {**state["deployments"][0], "desiredCount": 1, "runningCount": 1}
+        target = {"loadBalancers": [{"targetGroupArn": "arn:tg"}], "runningCount": 2}
+        return {"services": [{**state, **target, "deployments": [ours]}]}
+
+    def tasks(self: Any, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        network = {"networkInterfaces": [{"privateIpv4Address": "10.42.0.9"}]}
+        return {"tasks": [{"containers": [network]}]}
+
+    def health(self: Any, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        looks.append("healthy" if len(looks) > 1 else "initial")
+        old = {"Target": {"Id": "10.42.0.4"}, "TargetHealth": {"State": "healthy"}}
+        new = {"Target": {"Id": "10.42.0.9"}, "TargetHealth": {"State": looks[-1]}}
+        return {"TargetHealthDescriptions": [old, new]}
+
+    monkeypatch.setattr(FakeClient, "_ecs__describe_services", describe)
+    monkeypatch.setattr(FakeClient, "_ecs__describe_tasks", tasks)
+    monkeypatch.setattr(FakeClient, "_elbv2__describe_target_health", health, raising=False)
+    result = release.roll_out(session, OUTPUTS)
+    assert (result.ok, looks) == (True, ["initial", "initial", "healthy"])
+
+
 def test_the_reason_of_a_failed_rollout_comes_from_the_task(
     aws: FakeAWS, session: FakeSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:

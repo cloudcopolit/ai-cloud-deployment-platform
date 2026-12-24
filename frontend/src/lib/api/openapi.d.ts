@@ -5598,6 +5598,16 @@ export interface components {
              */
             token_type: "Bearer";
         };
+        /** KnownValue */
+        KnownValue: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "plain" | "secret";
+            /** Value */
+            value?: string | null;
+        };
         /** LeftOut */
         LeftOut: {
             /** Name */
@@ -7449,24 +7459,32 @@ export interface components {
         /** VariableWrite */
         VariableWrite: {
             /**
+             * Generate
+             * @default false
+             */
+            generate: boolean;
+            /**
              * Kind
              * @enum {string}
              */
             kind: "plain" | "secret";
             /** Name */
             name: string;
-            /**
-             * Value
-             * Format: password
-             */
-            value: string;
+            /** Value */
+            value?: string | null;
         };
         /** VariablesRead */
         VariablesRead: {
             /** Missing */
             missing: string[];
+            /** Optional */
+            optional?: string[];
             /** Pending */
             pending: boolean;
+            /** Suggested */
+            suggested?: {
+                [key: string]: components["schemas"]["KnownValue"];
+            };
             /** Variables */
             variables: components["schemas"]["VariableRead"][];
         };

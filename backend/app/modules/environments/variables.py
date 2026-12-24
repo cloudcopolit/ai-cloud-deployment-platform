@@ -43,20 +43,20 @@ from app.modules.environments.schemas import (
     VariableRead,
     VariablesRead,
     VariablesUpdateRequest,
-    VariableWrite,
 )
+from app.modules.environments.suggestions import make_up, suggest
 from app.servers import sealing
 
 # Provided by the deployment when it creates a database.
 DATABASE_VARIABLES = frozenset(DATABASE_ENV)
 
 
-def needed_variables(report: dict[str, Any]) -> set[str]:
-    """Names the analyzed code needs and the deployment does not provide by itself."""
-    wanted = {v["name"] for v in report.get("env_vars", []) if v.get("required")} - {
-        "PORT",
-        "APP_URL",
-    }
+def needed_variables(report: dict[str, Any], *, required: bool = True) -> set[str]:
+    """Names the analyzed code needs and the deployment does not provide by itself; or those it
+    reads and can do without."""
+    wanted = {
+        v["name"] for v in report.get("env_vars", []) if bool(v.get("required")) is required
+    } - {"PORT", "APP_URL"}
     engines = {d.get("engine") for d in report.get("data_stores", [])}
     if engines & MANAGED_DATABASES.keys():
         wanted -= DATABASE_VARIABLES
@@ -87,11 +87,19 @@ def read_variables(db: Session, environment_id: uuid.UUID, user: User) -> Variab
     rows = variables_in_use(db, environment)
     live = live_deployment(db, environment.id)
     running = (live.config or {}).get("variables_fingerprint") if live else None
+    report, there = newest_report(db, environment.project_id), {row.name for row in rows}
+    missing = needed_variables(report) - there
+    optional = needed_variables(report, required=False) - there
     return VariablesRead(
         variables=[VariableRead.model_validate(row) for row in rows],
-        missing=sorted(
-            needed_variables(newest_report(db, environment.project_id)) - {row.name for row in rows}
-        ),
+        missing=sorted(missing),
+        optional=sorted(optional),
+        # the agent on a server puts no names into values yet
+        suggested={
+            name: one
+            for name, one in suggest(sorted(missing | optional), report).items()
+            if environment.server_id is None or one.is_made_up
+        },
         pending=running is not None
         and running != config_fingerprint(rows, base_of(db, environment).secret_version_id),
     )
@@ -110,10 +118,15 @@ def update_variables(
     rows = {row.name: row for row in variables_of(db, environment.id)}
     removed = [name for name in dict.fromkeys(data.remove) if name in rows]
 
+    values = {
+        i.name: i.value.get_secret_value() if i.value is not None else make_up(i.name)
+        for i in data.set
+    }
+
     changes: dict[str, str | None] = {name: None for name in removed if rows[name].kind == "secret"}
     for item in data.set:
         if item.kind == "secret":
-            changes[item.name] = item.value.get_secret_value()
+            changes[item.name] = values[item.name]
         elif item.name in rows and rows[item.name].kind == "secret":
             changes[item.name] = None  # the secret becomes a plain variable
     # AWS keeps the values, or they are sealed here for the one server that can read them
@@ -123,15 +136,18 @@ def update_variables(
 
     for name in removed:
         db.delete(rows.pop(name))
-    sealed = {i.name: _sealed(server, environment, i) for i in data.set if i.kind == "secret"}
+    sealed = {
+        i.name: _sealed(server, environment, i.name, values[i.name])
+        for i in data.set
+        if i.kind == "secret"
+    }
     for item in data.set:
         row = rows.get(item.name)
         if row is None:
             row = EnvironmentVariable(environment_id=environment.id, name=item.name)
             db.add(row)
         # both columns before the flush: the table refuses a secret with a value
-        value = item.value.get_secret_value()
-        row.plain_value = value if item.kind == "plain" else None
+        row.plain_value = values[item.name] if item.kind == "plain" else None
         row.sealed_value = sealed.get(item.name)
         row.kind = item.kind
         row.updated_by = user.id
@@ -149,13 +165,12 @@ def update_variables(
     return read_variables(db, environment.id, user)
 
 
-def _sealed(server: Server | None, environment: Environment, item: VariableWrite) -> str | None:
+def _sealed(server: Server | None, environment: Environment, name: str, value: str) -> str | None:
     if server is None:
         return None
     if server.status != "ACTIVE" or server.sealing_key is None:
         raise Conflict("Connect the server first: a secret is sealed with the server's own key.")
-    context = sealing.context_of(environment.id, item.name)
-    return sealing.seal(server.sealing_key, item.value.get_secret_value(), context)
+    return sealing.seal(server.sealing_key, value, sealing.context_of(environment.id, name))
 
 
 def _secrets_session(db: Session, environment: Environment, *actions: str) -> Any:

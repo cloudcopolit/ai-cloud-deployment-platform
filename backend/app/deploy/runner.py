@@ -617,6 +617,7 @@ def execute(db: Session, deployment_id: uuid.UUID, action: str) -> str:
             deployment.error_message = _explain(exc)
             deployment.locked_by = None
             deployment.completed_at = jobs.now()
+            jobs.end_running_steps(db, deployment)
             came_to_rest(db, deployment)
             db.commit()
     if deployment is None:
