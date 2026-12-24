@@ -118,6 +118,8 @@ REPOSITORIES: dict[str, dict[str, str]] = {
         "Cargo.lock": '[[package]]\nname = "axum"\n\n[[package]]\nname = "openssl-sys"\n',
         "src/main.rs": 'fn main() { let port = std::env::var("PORT"); }\n',
         ".sqlx/query-1.json": "{}",
+        ".cargo/config.toml": '[target.x86_64-unknown-linux-gnu]\nlinker = "clang"\n'
+        'rustflags = ["-C", "link-arg=-fuse-ld=lld"]\n',
         "migrations/1_links.sql": "CREATE TABLE links (id int);\n",
         "static/app.css": "body {}\n",
     },

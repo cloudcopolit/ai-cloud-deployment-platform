@@ -119,6 +119,8 @@ SetEnvIf X-Forwarded-Proto https HTTPS=on
 </VirtualHost>
 """
 SETTINGS = """expose_php = Off
+; variables of the environment reach $_ENV, where Symfony looks for them
+variables_order = EGPCS
 log_errors = On
 error_log = /dev/stderr
 opcache.enable = 1

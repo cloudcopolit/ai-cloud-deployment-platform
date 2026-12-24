@@ -146,10 +146,17 @@ def least_size(workload: Workload, service: DetectedService) -> tuple[int, int]:
 def front_of(topology: Topology) -> Workload | None:
     """The container behind the main address; every other public one has an address of its own."""
     public = [w for w in topology.workloads if w.public]
-    front = re.compile(
-        r"(^|[-_])(gateway|proxy|nginx|frontend|front|web|www|app|storefront|ui)([-_]|$)", re.I
+    # Immich publishes its server and its machine learning; the first is what people open
+    likely = (
+        r"(^|[-_])(gateway|proxy|nginx|frontend|front|web|www|app|storefront|ui)([-_]|$)",
+        r"(^|[-_])(server|api|backend|main)([-_]|$)",
     )
-    return min(public, key=lambda w: (front.search(w.name) is None, w.name), default=None)
+
+    def rank(workload: Workload) -> int:
+        fits = (re.search(pattern, workload.name, re.I) is not None for pattern in likely)
+        return next((n for n, fit in enumerate(fits) if fit), len(likely))
+
+    return min(public, key=lambda w: (rank(w), w.name), default=None)
 
 
 # Spring Cloud tells a registry "this is my address", and takes it from the first network card. In

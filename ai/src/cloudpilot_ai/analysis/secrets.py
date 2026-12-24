@@ -78,7 +78,7 @@ def detect_secrets(facts: Facts) -> None:
     snap = facts.snapshot
     for path, text in sorted(snap.files.items()):
         kind = snap.kinds.get(path)
-        if kind in {Kind.LOCKFILE, Kind.ENV_EXAMPLE}:
+        if kind in {Kind.LOCKFILE, Kind.ENV_EXAMPLE, Kind.INSTRUCTIONS}:
             continue
         # credentials.py is code about credentials
         is_kv = kind in {Kind.ENV_FILE, Kind.SECRET_CANDIDATE} and not path.endswith(_CODE)

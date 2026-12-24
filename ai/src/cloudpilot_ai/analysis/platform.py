@@ -7,7 +7,7 @@ import re
 
 from cloudpilot_ai.analysis.facts import Facts
 from cloudpilot_ai.analysis.files import Kind
-from cloudpilot_ai.analysis.migrations import MIGRATES, plan_migrations
+from cloudpilot_ai.analysis.migrations import MIGRATES, plan_for_images, plan_migrations
 from cloudpilot_ai.analysis.topology.build import LABELS
 from cloudpilot_ai.contracts import (
     DataStore,
@@ -92,20 +92,21 @@ def _migrations(facts: Facts, topology: Topology, answers: dict[str, str]) -> di
     if topology.database is None or any(w.role == "job" for w in topology.workloads):
         return {}
     wanted: dict[str, str] = {}
+    images = []
     for workload in topology.workloads:
         said = " ".join([*(workload.entrypoint or []), *(workload.command or [])])
         asks_data = any("{{DB_" in v for v in workload.environment.values())
-        if (
-            workload.service
-            and workload.role == "service"
-            and asks_data
-            and not MIGRATES.search(said)
-        ):
+        if workload.role != "service" or not asks_data or MIGRATES.search(said):
+            continue
+        if workload.service:
             wanted.setdefault(workload.service, workload.name)
+        elif workload.image:
+            images.append(workload.name)
     services = [s for s in facts.services.values() if s.name in wanted]
-    return {
-        wanted[name]: command for name, command in plan_migrations(facts, services, answers).items()
-    }
+    own = plan_migrations(facts, services, answers)
+    return {wanted[name]: command for name, command in own.items()} | plan_for_images(
+        facts, images, answers
+    )
 
 
 def _settle_stores(facts: Facts, topology: Topology) -> None:

@@ -27,6 +27,7 @@ SYSTEM_LIBRARIES = {
     "aws-lc-sys": (("cmake",), ()),
     "prost-build": (("protobuf-compiler",), ()),
 }
+LINKERS = ("clang", "lld", "mold")  # .cargo/config.toml may ask for one of them
 # a manifest that was changed without its lockfile: only what belongs to this repository is brought
 # up to date there, every other version stays
 BRING_UP_TO_DATE = (
@@ -63,6 +64,8 @@ class RustProvider:
         crates |= set(_table(manifest, "dependencies"))
         libraries = [SYSTEM_LIBRARIES[c] for c in sorted(crates & SYSTEM_LIBRARIES.keys())]
         to_build = {p for build, _ in libraries for p in build}
+        settings = ctx.sent.read(".cargo/config.toml") or ""
+        to_build |= {name for name in LINKERS if re.search(rf"\b{name}\b", settings)}
         to_run = {p for _, run in libraries for p in run}
         locked = " --locked" if ctx.sent.exists("Cargo.lock") else ""
         if not locked:

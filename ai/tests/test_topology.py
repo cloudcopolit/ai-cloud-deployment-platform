@@ -9,6 +9,7 @@ import pytest
 from cloudpilot_ai.analysis.topology.compose import parse_env
 from cloudpilot_ai.analysis.topology.raw import Gaps, is_secret
 from cloudpilot_ai.architecture import design_architecture
+from cloudpilot_ai.architecture.many import front_of
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, Topology, Workload
 from cloudpilot_ai.deployment.stack_inputs import containers, start_order
 
@@ -382,6 +383,17 @@ def test_a_circle_of_dependencies_is_cut() -> None:
         one.config["after"] = [other.id]
     order = start_order(plan)
     assert sum(bool(order.get(c.id)) for c in ids) == 1
+
+
+def test_the_main_address_goes_to_what_people_open() -> None:
+    compose = (
+        "services:\n  photos-machine-learning: {image: photos/ml, ports: ['3003:3003']}\n"
+        "  photos-server: {image: photos/server, ports: ['2283:2283']}\n"
+    )
+    topology = topology_of({"docker-compose.yml": compose})
+    front = front_of(topology)
+    assert front is not None
+    assert front.name == "photos-server"
 
 
 def test_images_that_are_the_same_are_made_once() -> None:
