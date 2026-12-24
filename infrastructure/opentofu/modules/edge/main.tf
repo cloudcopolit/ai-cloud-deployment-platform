@@ -72,6 +72,10 @@ resource "aws_cloudfront_distribution" "this" { # nosemgrep: terraform.aws.secur
   aliases         = var.domain == null ? [] : [var.domain.name]
   web_acl_id      = var.web_acl_arn
 
+  # Reaching every place of CloudFront takes minutes. The runner starts the services in that time
+  # and waits itself where it matters: when an address that is in use gets something new.
+  wait_for_deployment = false
+
   dynamic "origin" {
     for_each = var.site == null ? [] : [var.site]
     content {

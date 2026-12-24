@@ -147,6 +147,7 @@ class FakeWorkspace:
             "url": "https://d111.cloudfront.net",
             "health_url": "https://d111.cloudfront.net/health",
             "cloudfront_domain": "d111.cloudfront.net",
+            "distribution_id": "EDGE1",
             "cluster_name": "cp-x",
             "services": {
                 name: {

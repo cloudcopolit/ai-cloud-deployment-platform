@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import io
+import itertools
 import tarfile
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.deploy import release
 from tests.deploy_world import FakeWorkspace, World, build_world
 from tests.factories import make_environment
 from tests.fakes import FakeGitHub
@@ -147,6 +150,37 @@ def test_a_site_on_its_own_has_nothing_to_roll_out(
     world.post(f"/environments/{world.environment.id}/destroy", {"confirm": world.environment.name})
     assert world.run("destroy") == "DESTROYED"
     assert not any(key.endswith((".html", ".json")) for key in world.aws.objects)
+
+
+def test_new_files_are_live_when_every_place_has_them(
+    client: TestClient,
+    db_session: Session,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = build_world(client, db_session, fake_github, monkeypatch, SITE)
+    world.environment.settings = {"access": "public"}
+    FakeWorkspace.plan_name, FakeWorkspace.remembers = "site_only", True
+    world.release()
+    asked = ("cloudfront:GetDistribution", {"Id": "EDGE1"})
+    assert asked not in world.aws.calls  # nobody uses a new address yet
+
+    world.aws.objects = {k: v for k, v in world.aws.objects.items() if "manifests/" not in k}
+    again = world.release()
+    rollout = next(s for s in again["steps"] if s["step_type"] == "ROLLOUT")
+    assert (rollout["status"], world.aws.calls.count(asked)) == ("SUCCESS", 2)
+
+    world.aws.objects = {k: v for k, v in world.aws.objects.items() if "manifests/" not in k}
+    world.aws.edge = ["InProgress"]
+    clock = itertools.count(step=700)
+    later = SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda _: None)
+    monkeypatch.setattr(release, "time", later)
+    late = world.deploy()
+    for action, status in (("source", "QUEUED"), ("plan", "AWAITING_APPROVAL")):
+        assert world.run(action) == status
+    world.approve(late["id"])
+    assert world.run("apply") == "FAILED"
+    assert world.get(f"/deployments/{late['id']}")["error_code"] == "EDGE_TIMEOUT"
 
 
 def test_files_stay_while_another_environment_may_show_them(

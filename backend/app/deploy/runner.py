@@ -420,9 +420,13 @@ def _run_release_command(job: Job, session: Any) -> bool:
 
 def _roll_out(job: Job, session: Any) -> bool:
     outputs = job.deployment.outputs or {}
+    follows = _replaces_what_people_see(job.deployment.plan_summary)
     if not outputs.get("services"):  # files only: the new address of the bucket is the release
-        job.step("ROLLOUT", "SKIPPED")
-        return True
+        if not follows:
+            job.step("ROLLOUT", "SKIPPED")
+            return True
+        job.step("ROLLOUT", "RUNNING")
+        return _reach_every_place(job, session, {"note": "every visitor gets the new files"})
     job.step("ROLLOUT", "RUNNING")
     result = release.roll_out(session, outputs)
     output = {
@@ -443,8 +447,33 @@ def _roll_out(job: Job, session: Any) -> bool:
             output,
         )
         return False
+    if follows:
+        return _reach_every_place(job, session, output)
     job.step("ROLLOUT", "SUCCESS", output=output)
     return True
+
+
+def _replaces_what_people_see(plan: dict[str, Any] | None) -> bool:
+    """An address that is in use changed. A new one needs no waiting: the health check sees when it
+    answers, long before CloudFront has told its last place."""
+    return any(
+        r["type"] == "aws_cloudfront_distribution" and r["action"] not in ("create", "delete")
+        for r in (plan or {}).get("resources", [])
+    )
+
+
+def _reach_every_place(job: Job, session: Any, output: dict[str, Any]) -> bool:
+    if release.reach_every_place(session, str((job.deployment.outputs or {})["distribution_id"])):
+        job.step("ROLLOUT", "SUCCESS", output=output)
+        return True
+    job.fail(
+        "ROLLOUT",
+        "EDGE_TIMEOUT",
+        "The new release is ready, but CloudFront has not brought it to all its places after 20 "
+        "minutes. It goes on by itself; some visitors still see the release before.",
+        output,
+    )
+    return False
 
 
 # ───────────────────────── destroy ─────────────────────────
