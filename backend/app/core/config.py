@@ -96,6 +96,9 @@ class Settings(BaseSettings):
     deploy_approval_ttl_hours: int = Field(24, ge=1)
     deploy_runner_stale_after_s: int = Field(300, ge=60)
     deploy_job_timeout_s: int = Field(5400, ge=600)  # apply + RDS + health check
+    # For one runner of several: it takes plans and small releases only, so that these never wait
+    # behind first deployments and removals, which wait for AWS for a quarter of an hour
+    deploy_short_jobs_only: bool = False
 
     # Customers' own servers (ADR-055, ADR-079). The key that signs orders belongs to the deploy
     # runner alone: the ARN of a key in AWS KMS, or what `python -m app.servers.signing` prints.

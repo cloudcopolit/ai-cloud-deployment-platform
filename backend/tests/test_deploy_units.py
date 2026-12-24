@@ -247,6 +247,15 @@ def test_only_files_with_a_changing_name_are_kept_by_browsers(tmp_path: Path) ->
     assert manifest["spa"] is True
 
 
+def test_an_error_page_does_not_make_an_application_a_site_of_pages(tmp_path: Path) -> None:
+    """Otherwise /settings of an application asks for a file that is not there."""
+    files = dict.fromkeys(["index.html", "50x.html", "404.html", "google1a2b3c4d5e.html"], "")
+    manifest, release = arranged(tmp_path / "a", {**files, "silent-renew.html": ""})
+    assert manifest["spa"] is True
+    assert not (release / "named/50x").exists()
+    assert arranged(tmp_path / "b", {**files, "docs/index.html": ""})[0]["spa"] is False
+
+
 def test_what_is_hidden_is_not_published(tmp_path: Path) -> None:
     files = {"index.html": "", ".env": "KEY=1", ".git/config": "", ".well-known/security.txt": ""}
     manifest, release = arranged(tmp_path, files)

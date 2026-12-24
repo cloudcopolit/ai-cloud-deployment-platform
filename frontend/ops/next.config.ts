@@ -11,6 +11,8 @@ const SECURITY_HEADERS = [
 ]
 
 const nextConfig: NextConfig = {
+  // "standalone" while an image is built: only the files that the server really reads
+  output: process.env.NEXT_OUTPUT as NextConfig['output'],
   poweredByHeader: false,
   headers: async () => [{ source: '/:path*', headers: SECURITY_HEADERS }],
   turbopack: {

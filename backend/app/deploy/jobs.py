@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import ColumnElement, and_, or_, select, update
 from sqlalchemy.orm import Session, join
 
 from app.alerts.rest import came_to_rest
@@ -50,6 +50,7 @@ RUNNING = ("FETCHING_SOURCE", "BUILDING", "PLANNING", "APPLYING", "VERIFYING", "
 BEFORE_APPLY = frozenset({"FETCHING_SOURCE", "BUILDING", "PLANNING"})
 # nobody could have avoided these but us; an alarm tells us about each
 OUR_FAULT = frozenset({"RUNNER_ERROR", "WORKER_ERROR", "RESULT_MISSING", "PLAN_HASH_MISMATCH"})
+SMALL = 4  # things in AWS: a new version of a service replaces one or two
 # nobody works on these yet
 CANCELLABLE = frozenset(
     {"SOURCE_QUEUED", "QUEUED", "AWAITING_APPROVAL", "APPLY_QUEUED", "SERVER_QUEUED"}
@@ -74,19 +75,30 @@ def now() -> datetime:
 
 
 # ───────────────────────── queue ─────────────────────────
+def _short() -> ColumnElement[bool]:
+    """A plan with its build, and a release that makes and removes next to nothing."""
+    add, replace, destroy = (
+        Deployment.plan_summary[kind].as_integer() for kind in ("add", "replace", "destroy")
+    )
+    small = and_(Deployment.status == "APPLY_QUEUED", add + replace + destroy <= SMALL)
+    return or_(Deployment.status == "QUEUED", small)
+
+
 def claim(
-    db: Session, owner: str, jobs: Mapping[str, tuple[str, str]]
+    db: Session, owner: str, jobs: Mapping[str, tuple[str, str]], *, short_only: bool = False
 ) -> tuple[uuid.UUID, str] | None:
-    """Atomically take the waiting job of these kinds whose turn it is. Returns (id, action)."""
+    """Atomically take the waiting job of these kinds whose turn it is. Returns (id, action).
+    Whoever takes only short ones does so on top of what a team may have at once."""
     of_team = join(Deployment, Environment).join(Project, Project.id == Deployment.project_id)
+    open_ = select(Deployment).select_from(of_team).where(Deployment.status.in_(list(jobs)))
     waiting = in_turn(
         db,
-        select(Deployment).select_from(of_team).where(Deployment.status.in_(list(jobs))),
+        open_.where(_short()) if short_only else open_,
         work=of_team,
         team=Project.team_id,
         started=Deployment.started_at,
         running=Deployment.status.in_(RUNNING),
-        at_once=settings.team_deployments_at_once,
+        at_once=settings.team_deployments_at_once + short_only,
         # copies for pull requests wait until nothing else does
         first=(Environment.preview_of_id.is_not(None),),
         then=(Deployment.created_at, Deployment.id),

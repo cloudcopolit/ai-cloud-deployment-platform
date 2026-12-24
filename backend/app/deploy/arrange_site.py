@@ -22,7 +22,11 @@ NOT_FOUND = (
     '<meta name="viewport" content="width=device-width"><h1>Page not found</h1>'
     '<p><a href="/">Go to the home page</a></p></html>\n'
 )
-SPECIAL = {"index.html", "404.html", "200.html"}
+# Not a page that somebody visits: messages of errors, proofs for search engines, and what a library
+# opens in a hidden frame. The image of nginx has a 50x.html next to every application.
+SPECIAL = re.compile(
+    r"^(index|200|offline|[45]\d[\dx]|google[0-9a-f]{8,}|yandex_[0-9a-f]+|silent-[\w-]+)\.html$"
+)
 
 
 def _public(path: pathlib.Path, site: pathlib.Path) -> bool:
@@ -41,7 +45,7 @@ def arrange(site: pathlib.Path, release: pathlib.Path) -> dict:
         target = release / ("hashed" if HASHED.search(name) else "named") / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
-        if name.endswith(".html") and name not in SPECIAL:
+        if name.endswith(".html") and not SPECIAL.search(name):
             pages += 1
             folder_page = site / name[: -len(".html")] / "index.html"
             if path.name != "index.html" and not folder_page.exists():  # /about for about.html
