@@ -9,8 +9,8 @@ resource "aws_ecs_cluster" "this" {
 
 locals {
   secrets = concat(
-    [for name in var.database_secret_arn == null ? [] : ["DATABASE_URL", "DB_PASSWORD"] :
-      { name = name, valueFrom = "${var.database_secret_arn}:${name}::" }
+    [for name in var.database_secret == null ? [] : ["DATABASE_URL", "DB_PASSWORD"] :
+      { name = name, valueFrom = "${var.database_secret.arn}:${name}::" }
       if !contains(try(var.app_secret.names, []), name)
     ],
     # pinned to one version: a release and its rollback always see the values they were made with

@@ -39,6 +39,8 @@ variable "security_group_id" {
 
 variable "target_group_arns" {
   type        = map(string)
+  default     = {}
+  nullable    = false # null without a load balancer
   description = "Target group of each service that listens on a port."
 }
 
@@ -47,8 +49,9 @@ variable "environment" {
   description = "Plain variables every service gets, never secrets."
 }
 
-variable "database_secret_arn" {
-  type        = string
+variable "database_secret" {
+  # An object: that there is a database is known before the ARN is, and things are counted from it.
+  type        = object({ arn = string })
   default     = null
   description = "Secret with DATABASE_URL and DB_PASSWORD, or null without a managed database."
 }

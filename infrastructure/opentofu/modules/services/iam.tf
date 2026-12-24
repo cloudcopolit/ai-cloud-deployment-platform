@@ -7,7 +7,7 @@ locals {
       Action    = "sts:AssumeRole"
     }]
   })
-  secret_arns = compact([var.database_secret_arn, try(var.app_secret.arn, null)])
+  secret_arns = [for secret in [var.database_secret, var.app_secret] : secret.arn if secret != null]
 }
 
 # Used by ECS itself to pull the image, write logs and read this environment's secrets.
