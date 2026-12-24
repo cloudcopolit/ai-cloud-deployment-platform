@@ -285,6 +285,13 @@ export function countsText(counts: { removed: number; replaced: number; changed:
   return there.join(', ') || 'no change'
 }
 
+/** The name people get for an address of the infrastructure: "Service api" for aws_ecs_service.this["api"]. */
+export function resourceName(address: string): string {
+  const kind = KINDS[/\b(aws_\w+|random_\w+)\./.exec(address)?.[1] ?? ''] ?? UNKNOWN
+  const name = /\["([^"]+)"\]$/.exec(address)?.[1]
+  return name ? `${kind.title} ${name}` : kind.title
+}
+
 /** The message of a rule names resources by their address; people get the name the plan uses. */
 export function ruleText(message: string, resources: Resource[]): string {
   return resources

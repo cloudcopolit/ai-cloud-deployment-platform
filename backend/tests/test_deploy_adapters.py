@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.deploy import aws, jobs, runner, verify
 from app.deploy import tofu as tofu_mod
 from app.deploy.aws import TempCredentials
+from app.deploy.progress import Progress
 from tests.fake_aws import FakeAWS, FakeSession
 from tests.fakes import FakeGitHub
 
@@ -140,6 +141,55 @@ def test_failed_tofu_command_raises_with_a_sanitised_tail(
     (line,) = exc.value.tail
     assert line.startswith("Error: boom")
     assert repr(CREDS).count("secret-part") == 0
+
+
+def test_the_lines_of_an_apply_arrive_while_it_works(fake_tofu: Path) -> None:
+    said: list[str] = []
+    ws = workspace()
+    result = ws.apply(ws.workdir / "p", said.append)
+    assert (result.code, said, result.tail) == (0, ["apply ok"], ["apply ok"])
+
+
+def test_a_failed_apply_that_is_watched_says_why(
+    fake_tofu: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAIL_APPLY", "1")
+    monkeypatch.setattr(tofu_mod, "PASSTHROUGH", (*tofu_mod.PASSTHROUGH, "FAIL_APPLY"))
+    ws = workspace()
+    said: list[str] = []
+    with pytest.raises(tofu_mod.TofuError) as exc:
+        ws.apply(ws.workdir / "p", said.append)
+    assert len(said) == 200
+    assert "Error: boom" in exc.value.tail[0]
+
+
+def test_how_far_a_change_is() -> None:
+    now = [0.0]
+    shown: list[dict[str, Any]] = []
+    progress = Progress(shown.append, every_s=3, clock=lambda: now[0])
+    progress("Plan: 1 to add, 0 to change, 1 to destroy.")
+    now[0] = 4
+    progress("module.a.aws_vpc.this: Creating...")
+    progress('module.a.aws_lb.this["web"]: Destroying... [id=x]')
+    now[0] = 5
+    progress("module.a.aws_vpc.this: Creation complete after 2s [id=vpc-1]")
+    assert len(shown) == 2  # not for every line
+    now[0] = 9
+    progress('module.a.aws_lb.this["web"]: Still destroying... [id=x, 10s elapsed]')
+    last = shown[-1]
+    assert (last["done"], last["of"]) == (1, 2)
+    assert last["working_on"] == ['module.a.aws_lb.this["web"]']
+    assert not any("Still" in line for line in last["log_tail"])
+    now[0] = 30
+    progress('module.a.aws_lb.this["web"]: Still destroying... [id=x, 20s elapsed]')
+    assert len(shown) == 3  # nothing new to say
+
+
+def test_showing_never_stops_the_work() -> None:
+    def broken(_: dict[str, Any]) -> None:
+        raise RuntimeError("the database is away")
+
+    Progress(broken)("module.a.aws_vpc.this: Creating...")
 
 
 # ───────────────────────── identity ─────────────────────────

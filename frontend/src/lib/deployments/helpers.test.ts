@@ -173,6 +173,15 @@ describe('what a step produced', () => {
     expect(build('SUCCESS', { built: ['api'], reused: [] })).toBeNull()
   })
 
+  it('says how far a change is and what it waits for', () => {
+    const apply = (output_data: Record<string, unknown>) => stepSummary({ step_type: 'APPLY', status: 'RUNNING', output_data })
+    const working_on = ['module.edge.aws_cloudfront_vpc_origin.this["api"]', 'module.services[0].aws_iam_role.task']
+    expect(apply({ done: 12, of: 30, working_on })).toBe(
+      '12 of 30 done, working on: Way from CloudFront to the services api, Role'
+    )
+    expect(apply({ done: 0, of: null, working_on: [] })).toBe('0 done')
+  })
+
   it('says why a step has nothing to show', () => {
     expect(stepSummary({ step_type: 'ROLLOUT', status: 'SKIPPED', output_data: null })).toBe('not needed')
     expect(stepSummary({ step_type: 'ROLLOUT', status: 'SUCCESS', output_data: { running: 3 } })).toBe('3 running')
