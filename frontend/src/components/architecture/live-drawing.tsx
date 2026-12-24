@@ -15,9 +15,11 @@ import { classes } from '@/lib/classes'
 import { resourceName } from '@/lib/deployments/changes'
 import { isThere, partNews, type PartNews, type PartState } from '@/lib/deployments/parts'
 import { containersOf, STEP_COPY, stepSummary } from '@/lib/deployments/status'
+import { LANGUAGES } from '@/lib/text/language'
+import type { Plain, Say } from '@/lib/text/say'
+import { useText } from '#text'
 
-const WORDS: Record<PartState, string> = {
-  none: '',
+const WORDS: Record<Exclude<PartState, 'none'>, Plain> = {
   unchanged: 'Not changed',
   planned: 'Planned',
   making: 'Being made',
@@ -29,10 +31,11 @@ const WORDS: Record<PartState, string> = {
   stopped: 'Not reached'
 }
 
-function said({ state, note }: PartNews, part?: PlanComponent | null): string {
+function said(t: Say, { state, note }: PartNews, part?: PlanComponent | null): string {
+  if (state === 'none') return ''
   // a job runs once and ends
-  const word = state === 'runs' && part?.config.role === 'job' ? 'Done' : WORDS[state]
-  return note ? `${word}, ${note}` : word
+  const word = state === 'runs' && part?.config.role === 'job' ? t('Done') : t(WORDS[state])
+  return note ? t.list([word, note]) : word
 }
 
 type LiveData = PartData & { news?: PartNews }
@@ -58,9 +61,11 @@ const EDGE: Partial<Record<PartState, string>> = {
 
 /** A part of the design and how far it is. A word and a sign say it, the edge only repeats them. */
 function LivePart({ part: { data }, dimmed, chosen }: LookProps<LiveData>) {
+  const t = useText()
   const { component, icon, name, under, news } = data
   return (
     <div
+      dir={LANGUAGES[t.language].direction}
       className={classes(
         'flex size-full items-center gap-2.5 rounded-lg border bg-card px-2.5 text-start transition-[opacity,border-color] duration-200',
         component ? 'cursor-pointer' : 'border-dashed',
@@ -71,11 +76,16 @@ function LivePart({ part: { data }, dimmed, chosen }: LookProps<LiveData>) {
     >
       <Tile src={icon} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm leading-tight font-medium">{name}</span>
+        <span
+          dir="auto"
+          className={classes('block truncate text-sm leading-tight font-medium', t.language === 'ar' && 'text-right')}
+        >
+          {name}
+        </span>
         <span
           className={classes('block truncate text-xs', news?.state === 'failed' ? 'text-destructive' : 'text-muted-foreground')}
         >
-          {news && news.state !== 'none' ? said(news, component) : under}
+          {news && news.state !== 'none' ? said(t, news, component) : under}
         </span>
       </span>
       {news ? <Mark state={news.state} /> : null}
@@ -84,11 +94,12 @@ function LivePart({ part: { data }, dimmed, chosen }: LookProps<LiveData>) {
 }
 
 function PartNewsList({ news }: { news: PartNews | undefined }) {
+  const t = useText()
   if (!news) return null
   return (
     <>
       <p className={news.state === 'failed' ? 'text-destructive' : undefined}>
-        {news.state === 'none' ? 'This plan does not touch it.' : said(news)}
+        {news.state === 'none' ? t('This plan does not touch it.') : said(t, news)}
       </p>
       {news.resources.length ? (
         <ul className="space-y-1.5 border-t pt-3 text-xs">
@@ -96,14 +107,14 @@ function PartNewsList({ news }: { news: PartNews | undefined }) {
             <li key={address} className="flex items-start gap-2">
               <span className="mt-0.5 grid size-3.5 shrink-0 place-items-center">
                 {refused ? (
-                  <X className="size-3.5 text-destructive" aria-label="Failed" />
+                  <X className="size-3.5 text-destructive" aria-label={t('Failed')} />
                 ) : there ? (
-                  <Check className="size-3.5 text-success" aria-label="Made" />
+                  <Check className="size-3.5 text-success" aria-label={t('Made')} />
                 ) : (
-                  <span className="size-1.5 rounded-full bg-border-strong" role="img" aria-label="Not there yet" />
+                  <span className="size-1.5 rounded-full bg-border-strong" role="img" aria-label={t('Not there yet')} />
                 )}
               </span>
-              {resourceName(address)}
+              {resourceName(address, t)}
             </li>
           ))}
         </ul>
@@ -114,6 +125,7 @@ function PartNewsList({ news }: { news: PartNews | undefined }) {
 
 /** The newest lines of the step that runs, and what it counted itself. */
 function NewestLog({ step, beside }: { step: DeployStep | undefined; beside: boolean }) {
+  const t = useText()
   const log = Array.isArray(step?.output_data?.log_tail) ? (step.output_data.log_tail as string[]) : []
   const box = useRef<HTMLPreElement>(null)
   useEffect(() => {
@@ -123,14 +135,14 @@ function NewestLog({ step, beside }: { step: DeployStep | undefined; beside: boo
   return (
     <div className="flex min-h-0 flex-col rounded-xl border bg-card">
       <p className="border-b px-3 py-2.5 text-sm">
-        <span className="block font-medium">{STEP_COPY[step.step_type]?.title ?? step.step_type}</span>
-        <span className="block text-xs break-words text-muted-foreground">{stepSummary(step) ?? 'No lines yet.'}</span>
+        <span className="block font-medium">{t.known(STEP_COPY[step.step_type]?.title ?? step.step_type)}</span>
+        <span className="block text-xs break-words text-muted-foreground">{stepSummary(step, t) ?? t('No lines yet.')}</span>
       </p>
       {log.length ? (
         <pre
           ref={box}
           tabIndex={0}
-          aria-label="Newest lines"
+          aria-label={t('Newest lines')}
           dir="ltr"
           className={classes(
             'flex-1 overflow-auto p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere',
@@ -146,13 +158,13 @@ function NewestLog({ step, beside }: { step: DeployStep | undefined; beside: boo
             beside ? 'space-y-1.5' : 'grid gap-x-6 gap-y-1.5 sm:grid-cols-2 xl:grid-cols-3'
           )}
         >
-          {containersOf(step).map(({ name, status, note }) => (
+          {containersOf(step, t).map(({ name, status, note }) => (
             <li key={name} className="flex items-start gap-2">
               <span className="mt-0.5 grid size-4 shrink-0 place-items-center">
                 <Mark state={status === 'SUCCESS' ? 'runs' : status === 'RUNNING' ? 'starts' : 'waits'} />
               </span>
               <span className="min-w-0">
-                {name}
+                <bdi>{name}</bdi>
                 {note ? <span className="text-muted-foreground">: {note}</span> : null}
               </span>
             </li>
@@ -163,7 +175,7 @@ function NewestLog({ step, beside }: { step: DeployStep | undefined; beside: boo
   )
 }
 
-function withNews(shape: Shape<PartData>, news: Map<string, PartNews>): Shape<LiveData> {
+function withNews(shape: Shape<PartData>, news: Map<string, PartNews>, t: Say): Shape<LiveData> {
   const there = (id: string) => {
     const state = news.get(id)?.state
     return state === undefined || state === 'none' || isThere(state)
@@ -175,7 +187,7 @@ function withNews(shape: Shape<PartData>, news: Map<string, PartNews>): Shape<Li
       const now = news.get(part.id)
       return {
         ...part,
-        label: now ? `${part.data.name}: ${said(now, part.data.component)}` : part.label,
+        label: now && now.state !== 'none' ? `${part.data.name}: ${said(t, now, part.data.component)}` : part.label,
         data: { ...part.data, news: now }
       }
     }),
@@ -186,9 +198,10 @@ function withNews(shape: Shape<PartData>, news: Map<string, PartNews>): Shape<Li
 /** The parts of a design and how far each of them is. Every word comes from a step that reported it
  *  (`lib/deployments/parts.ts`). */
 export function LiveDrawing({ deployment, plan }: { deployment: Deployment; plan: ArchitecturePlan }) {
-  const shapes = useMemo(() => shapesOf(plan), [plan])
-  const news = useMemo(() => partNews(deployment, plan.components), [deployment, plan])
-  const live = useMemo(() => ({ wide: withNews(shapes.wide, news), tall: withNews(shapes.tall, news) }), [shapes, news])
+  const t = useText()
+  const shapes = useMemo(() => shapesOf(plan, t), [plan, t])
+  const news = useMemo(() => partNews(deployment, plan.components, t), [deployment, plan, t])
+  const live = useMemo(() => ({ wide: withNews(shapes.wide, news, t), tall: withNews(shapes.tall, news, t) }), [shapes, news, t])
   const running = deployment.steps.find((step) => step.status === 'RUNNING' || step.status === 'FAILED')
   const beside = running !== undefined && !hasManyContainers(plan.components)
   const parts = shapes.wide.parts.filter(({ id }) => news.get(id)?.state !== undefined && news.get(id)?.state !== 'none')
@@ -199,7 +212,7 @@ export function LiveDrawing({ deployment, plan }: { deployment: Deployment; plan
         <PartsBoard
           {...live}
           look={LivePart}
-          label="Drawing of the application and how far each part is. The list below says the same."
+          label={t('Drawing of the application and how far each part is. The list below says the same.')}
           details={(component) => <PartNewsList news={news.get(component.id)} />}
         />
         <div className={classes('min-h-0', beside && 'wide:relative')}>
@@ -208,7 +221,7 @@ export function LiveDrawing({ deployment, plan }: { deployment: Deployment; plan
           </div>
         </div>
       </div>
-      <Disclosure title="The same as a list" count={String(parts.length)}>
+      <Disclosure title={t('The same as a list')} count={String(parts.length)}>
         <ul className="grid gap-x-8 gap-y-1.5 pt-2 text-sm sm:grid-cols-2 xl:grid-cols-3">
           {parts.map(({ id, data }) => {
             const now = news.get(id)
@@ -218,7 +231,7 @@ export function LiveDrawing({ deployment, plan }: { deployment: Deployment; plan
                   <Mark state={now.state} />
                 </span>
                 <span className="min-w-0 truncate">{data.name}</span>
-                <span className="text-muted-foreground">{said(now, data.component)}</span>
+                <span className="text-muted-foreground">{said(t, now, data.component)}</span>
               </li>
             ) : null
           })}

@@ -1,7 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 import { pageOfOurs } from '@/lib/return-to'
-import { asLanguage, hasArabic, inLanguage, LANGUAGE_COOKIE, readAddress, type Language } from '@/lib/text/language'
+import {
+  asLanguage,
+  hasArabic,
+  inLanguage,
+  LANGUAGE_COOKIE,
+  opensAsLastRead,
+  readAddress,
+  type Language
+} from '@/lib/text/language'
 
 const PROTECTED = ['/dashboard', '/projects', '/agents', '/aws', '/servers', '/account', '/team']
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
@@ -30,9 +38,6 @@ function policy(nonce: string): string {
 
 const isUnder = (path: string, area: string) => path === area || path.startsWith(`${area}/`)
 
-/** Pages people are sent to without choosing a language: they open in the one they read last. */
-const SENT_TO = ['/login', '/invite']
-
 function remember(response: NextResponse, request: NextRequest, language: Language): NextResponse {
   if (asLanguage(request.cookies.get(LANGUAGE_COOKIE)?.value) !== language)
     response.cookies.set(LANGUAGE_COOKIE, language, { path: '/', maxAge: 31_536_000, sameSite: 'lax' })
@@ -44,6 +49,8 @@ export function proxy(request: NextRequest) {
   const { language, path } = readAddress(pathname)
   const last = asLanguage(request.cookies.get(LANGUAGE_COOKIE)?.value)
   const hasKey = request.cookies.has('access_token')
+  // a part of a page that is already open keeps the language of its frame
+  const opens = (request.headers.get('sec-fetch-mode') ?? 'navigate') === 'navigate'
 
   // a page without Arabic has one address
   if (language === 'ar' && !hasArabic(path)) return NextResponse.redirect(new URL(path + search, request.url))
@@ -55,7 +62,7 @@ export function proxy(request: NextRequest) {
   if (hasKey && path === '/login') {
     return NextResponse.redirect(new URL(pageOfOurs(searchParams.get('next')), request.url))
   }
-  if (language === 'en' && last === 'ar' && SENT_TO.includes(path) && searchParams.get('language') !== 'en') {
+  if (opens && language === 'en' && last === 'ar' && opensAsLastRead(path) && searchParams.get('language') !== 'en') {
     return NextResponse.redirect(new URL(inLanguage('ar', path + search), request.url))
   }
 
@@ -70,7 +77,7 @@ export function proxy(request: NextRequest) {
       ? NextResponse.rewrite(new URL(path + search, request.url), { request: { headers } })
       : NextResponse.next({ request: { headers } })
   response.headers.set('Content-Security-Policy', policy(nonce))
-  return hasArabic(path) ? remember(response, request, language) : response
+  return opens && hasArabic(path) ? remember(response, request, language) : response
 }
 
 export const config = {

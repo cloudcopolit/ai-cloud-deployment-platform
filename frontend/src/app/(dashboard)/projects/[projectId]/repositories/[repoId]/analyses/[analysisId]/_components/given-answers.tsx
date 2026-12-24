@@ -1,8 +1,8 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
+import { useGo } from '@/components/app/link'
 import { Section } from '@/components/app/section'
 import { ErrorState } from '@/components/app/states'
 import { Button } from '@/components/ui/button'
@@ -12,7 +12,7 @@ import { AnalysisJobSchema, type AnalysisJob } from '@/lib/api/schemas'
 
 /** Answers stay for later analyses of the repository, so there has to be a way to take them back. */
 export function GivenAnswers({ job, basePath }: { job: AnalysisJob; basePath: string }) {
-  const router = useRouter()
+  const go = useGo()
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const [busy, setBusy] = useState(false)
   const given = Object.entries(job.user_answers)
@@ -26,7 +26,7 @@ export function GivenAnswers({ job, basePath }: { job: AnalysisJob; basePath: st
     })
     setBusy(false)
     if (!res.ok) return setFailure(res)
-    router.push(`${basePath}/analyses/${res.data.id}`)
+    go(`${basePath}/analyses/${res.data.id}`)
   }
 
   return (

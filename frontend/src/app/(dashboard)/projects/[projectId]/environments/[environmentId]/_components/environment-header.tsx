@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link, { useGo } from '@/components/app/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { ExternalLink, Lock } from 'lucide-react'
@@ -26,7 +26,7 @@ import { may } from '@/lib/permissions'
 
 /** The way back, planned and approved like everything else. */
 function GoBack({ environment, candidates }: { environment: Environment; candidates: DeploymentSummary[] }) {
-  const router = useRouter()
+  const go = useGo()
   const [target, setTarget] = useState(candidates[0]?.id ?? '')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
@@ -42,7 +42,7 @@ function GoBack({ environment, candidates }: { environment: Environment; candida
       setBusy(false)
       return setFailure(result)
     }
-    router.push(`/projects/${environment.project_id}/deployments/${result.data.id}`)
+    go(`/projects/${environment.project_id}/deployments/${result.data.id}`)
   }
 
   return (

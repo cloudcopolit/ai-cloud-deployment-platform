@@ -69,7 +69,7 @@ export function makeSay(language: Language, dictionary?: Dictionary): Say {
     rich,
     known: find,
     and: (parts: string[]) => both.format(parts),
-    list: (parts: string[]) => parts.join(language === 'ar' ? '، ' : ', '),
+    list: (parts: string[]) => (language === 'ar' ? parts.map(asWritten).join('، ') : parts.join(', ')),
     to: (href: string) => inLanguage(language, href)
   }) as unknown as Say
 }

@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/app/link'
 import { z } from 'zod'
 
 import { ConfirmAction } from '@/components/app/confirm-action'

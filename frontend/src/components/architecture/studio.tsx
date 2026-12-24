@@ -15,6 +15,7 @@ import { PartDetails } from './part-details'
 import { PartLook } from './part-look'
 import { PartsBoard } from './parts-board'
 import { shapesOf } from './shape'
+import { useText } from '#text'
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -96,7 +97,8 @@ export function ArchitectureStudio({
     if (list && building) list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' })
   }, [count, building])
 
-  const shapes = useMemo(() => shapesOf(plan, building ? revealAfter(steps, count) : null), [plan, steps, count, building])
+  const t = useText()
+  const shapes = useMemo(() => shapesOf(plan, t, building ? revealAfter(steps, count) : null), [plan, t, steps, count, building])
   const shown = steps.slice(0, count)
   const current = shown.at(-1)
 

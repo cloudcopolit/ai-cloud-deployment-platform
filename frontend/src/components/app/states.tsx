@@ -60,7 +60,7 @@ export function Notice({
   children
 }: {
   tone?: keyof typeof NOTICE_STYLES
-  title: string
+  title: React.ReactNode
   children?: React.ReactNode
 }) {
   const Icon = tone === 'warning' ? AlertTriangle : Info

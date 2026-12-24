@@ -26,13 +26,14 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const nonce = (await headers()).get('x-nonce') ?? undefined
-  const { language } = await getText()
+  const t = await getText()
+  const { language } = t
   return (
     <html lang={language} dir={LANGUAGES[language].direction} suppressHydrationWarning className={FONTS}>
       <body className="min-h-screen bg-background antialiased">
         <ThemeProvider nonce={nonce}>
           {language === 'ar' ? <ArabicTexts>{children}</ArabicTexts> : children}
-          <Toaster />
+          <Toaster containerAriaLabel={t('Notifications')} />
         </ThemeProvider>
       </body>
     </html>

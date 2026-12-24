@@ -8,6 +8,7 @@ import { LiveDrawing } from '@/components/architecture/live-drawing'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ArchitecturePlanSchema, ArchitectureVersionSchema, type Deployment } from '@/lib/api/schemas'
 import { useLive } from '@/lib/query/use-live'
+import { useText } from '#text'
 
 /**
  * The design of this deployment while it is made. Each part says what the steps reported about it:
@@ -19,10 +20,11 @@ export function LiveBoard({ deployment }: { deployment: Deployment }) {
     schema: ArchitectureVersionSchema
   })
   const plan = useMemo(() => (data ? ArchitecturePlanSchema.safeParse(data.architecture_data).data : undefined), [data])
+  const t = useText()
   // a design saved in a form that this page does not know; the steps below say everything
   if (data && !plan) return null
   return (
-    <Section id="board" title={deployment.terminal ? 'What was made' : 'What is being made'}>
+    <Section id="board" title={deployment.terminal ? t('What was made') : t('What is being made')}>
       {plan ? (
         <LiveDrawing deployment={deployment} plan={plan} />
       ) : failure ? (

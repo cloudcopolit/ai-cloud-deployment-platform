@@ -1,10 +1,11 @@
 import type { DeployStep } from '@/lib/api/schemas'
+import { ENGLISH, type Plain, type Say } from '@/lib/text/say'
 import { countsText, resourceName } from './changes'
 
 export type Tone = 'info' | 'ok' | 'warn' | 'bad' | 'muted'
 
 /** What a deployment status means, in one sentence a customer understands. */
-export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string; tone: Tone }> = {
+export const DEPLOYMENT_STATUS: Record<string, { label: Plain; sentence: Plain; tone: Tone }> = {
   SOURCE_QUEUED: { label: 'Starting', sentence: 'Waiting to fetch the source.', tone: 'info' },
   FETCHING_SOURCE: { label: 'Fetching source', sentence: 'Fetching this commit from its repository.', tone: 'info' },
   QUEUED: { label: 'Queued', sentence: 'Waiting for the deploy runner.', tone: 'info' },
@@ -47,11 +48,12 @@ export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string
   }
 }
 
-export function deploymentStatus(status: string): { label: string; sentence: string; tone: Tone } {
-  return DEPLOYMENT_STATUS[status] ?? { label: status, sentence: '', tone: 'muted' }
+export function deploymentStatus(status: string): { label: Plain; sentence: Plain | null; tone: Tone } {
+  // a status this release does not know yet is shown as it came
+  return DEPLOYMENT_STATUS[status] ?? { label: status as Plain, sentence: null, tone: 'muted' }
 }
 
-type StepCopy = { title: string; icon: `ui-${string}` }
+type StepCopy = { title: Plain; icon: `ui-${string}` }
 
 export const STEP_COPY: Record<string, StepCopy> = {
   SOURCE: { title: 'Fetch the source', icon: 'ui-git-branch' },
@@ -81,10 +83,15 @@ export function serversOf(step: {
   }))
 }
 
+/** How often a container ended before it worked. */
+export const endedText = (count: number, t: Say = ENGLISH) =>
+  count === 1 ? t('ended once') : t('ended {count} times', { count })
+
 /** The containers of a rollout, or those that a release command waits for, and how far each is;
  *  nothing to list for an application of one. */
 export function containersOf(
-  step: Pick<DeployStep, 'step_type' | 'output_data'>
+  step: Pick<DeployStep, 'step_type' | 'output_data'>,
+  t: Say = ENGLISH
 ): { name: string; status: string; note?: string }[] {
   const { ready, starting, waiting, trying_again } = step.output_data ?? {}
   const again = (trying_again ?? {}) as Record<string, number>
@@ -94,11 +101,9 @@ export function containersOf(
     ...listOf(starting).map((name) => ({
       name,
       status: 'RUNNING',
-      note: again[name]
-        ? `ended ${again[name]} ${again[name] === 1 ? 'time' : 'times'}, starts again; its log says why`
-        : 'starts'
+      note: again[name] ? t.list([endedText(again[name], t), t('starts again; its log says why')]) : t('starts')
     })),
-    ...listOf(waiting).map((name) => ({ name, status: 'QUEUED', note: 'waits for the others' })),
+    ...listOf(waiting).map((name) => ({ name, status: 'QUEUED', note: t('waits for the others') })),
     ...listOf(ready).map((name) => ({ name, status: 'SUCCESS' }))
   ]
   return all.length > 1 || release ? all : []
@@ -114,43 +119,53 @@ export function visibleSteps<T extends { step_type: string; status: string }>(st
 
 const listOf = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
 
-const words = (phase: string): string => phase.toLowerCase().replaceAll('_', ' ')
+const words = (phase: string, t: Say): string => t.known(phase.toLowerCase().replaceAll('_', ' '))
 
 /** One short line about what a step produced, next to its title. */
-export function stepSummary(step: Pick<DeployStep, 'step_type' | 'status' | 'output_data'>): string | null {
+export function stepSummary(step: Pick<DeployStep, 'step_type' | 'status' | 'output_data'>, t: Say = ENGLISH): string | null {
   const out = step.output_data ?? {}
   if (step.step_type === 'BUILD') {
     const [built, reused] = [listOf(out.built), listOf(out.reused)]
-    if (reused.length && !built.length) return 'this version was built before'
-    if (built.length + reused.length > 1) return [...built, ...reused.map((name) => `${name} (built before)`)].join(', ')
+    if (reused.length && !built.length) return t('this version was built before')
+    if (built.length + reused.length > 1)
+      return t.list([...built, ...reused.map((name) => t('{service} (built before)', { service: name }))])
     if (step.status === 'RUNNING' && typeof out.phase === 'string') {
       const phases = Object.entries((out.services ?? {}) as Record<string, string>)
-      return phases.length > 1 ? phases.map(([name, phase]) => `${name}: ${words(phase)}`).join(', ') : words(out.phase)
+      return phases.length > 1 ? t.list(phases.map(([name, phase]) => `${name}: ${words(phase, t)}`)) : words(out.phase, t)
     }
   }
   if (step.step_type === 'SOURCE' && typeof out.files === 'number') {
     const missing = Object.entries((out.missing_submodules ?? {}) as Record<string, string>)
-    return [`${out.files} files`, ...missing.map(([path, why]) => `without the submodule ${path}: ${why}`)].join(', ')
+    return t.list([
+      out.files === 1 ? t('1 file') : t('{count} files', { count: out.files }),
+      ...missing.map(([path, why]) => t('without the submodule {path}: {why}', { path, why }))
+    ])
   }
   if (step.status === 'RUNNING' && typeof out.done === 'number') {
-    const far = typeof out.of === 'number' && out.of >= out.done ? `${out.done} of ${out.of} done` : `${out.done} done`
-    const names = [...new Set(listOf(out.working_on).map(resourceName))].slice(0, 2)
-    return names.length ? `${far}, working on: ${names.join(', ')}` : far
+    const far =
+      typeof out.of === 'number' && out.of >= out.done
+        ? t('{done} of {all} done', { done: out.done, all: out.of })
+        : t('{done} done', { done: out.done })
+    const names = [...new Set(listOf(out.working_on).map((address) => resourceName(address, t)))].slice(0, 2)
+    return names.length ? t('{far}, working on: {names}', { far, names: t.list(names) }) : far
   }
-  if (step.step_type === 'APPROVAL' && typeof out.in_advance === 'string') return out.in_advance
+  if (step.step_type === 'APPROVAL' && typeof out.in_advance === 'string') return t.known(out.in_advance)
   if (step.step_type === 'PLAN' && typeof out.add === 'number')
-    return countsText({
-      removed: Number(out.destroy ?? 0),
-      replaced: Number(out.replace ?? 0),
-      changed: Number(out.change ?? 0),
-      added: out.add
-    })
+    return countsText(
+      {
+        removed: Number(out.destroy ?? 0),
+        replaced: Number(out.replace ?? 0),
+        changed: Number(out.change ?? 0),
+        added: out.add
+      },
+      t
+    )
   if (step.step_type === 'RELEASE' && typeof out.command === 'string') return out.command
   if (step.step_type === 'ROLLOUT' && step.status === 'RUNNING' && Array.isArray(out.ready)) {
     const all = out.ready.length + listOf(out.starting).length + listOf(out.waiting).length
-    return all > 1 ? `${out.ready.length} of ${all} ready` : null
+    return all > 1 ? t('{done} of {all} ready', { done: out.ready.length, all }) : null
   }
-  if (step.step_type === 'ROLLOUT' && typeof out.running === 'number') return `${out.running} running`
-  if (typeof out.note === 'string') return out.note
-  return step.status === 'SKIPPED' ? 'not needed' : null
+  if (step.step_type === 'ROLLOUT' && typeof out.running === 'number') return t('{count} running', { count: out.running })
+  if (typeof out.note === 'string') return t.known(out.note)
+  return step.status === 'SKIPPED' ? t('not needed') : null
 }

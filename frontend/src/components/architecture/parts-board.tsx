@@ -11,6 +11,7 @@ import type { PlanComponent } from '@/lib/api/schemas'
 import { cn } from '@/lib/utils'
 import type { PartData } from './shape'
 import { Tile } from './tile'
+import { useText } from '#text'
 
 /**
  * The parts of an application on the board. A click or Enter opens one of them beside the drawing: a
@@ -33,6 +34,7 @@ export function PartsBoard<Data extends PartData>({
   className?: string
   children?: React.ReactNode
 }) {
+  const t = useText()
   const [open, setOpen] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -76,7 +78,7 @@ export function PartsBoard<Data extends PartData>({
           <div className="flex items-center gap-2.5">
             <Tile src={part.icon} className="size-9" />
             <p className="min-w-0 flex-1 font-semibold break-words">{part.name}</p>
-            <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={close}>
+            <Button variant="ghost" size="icon-sm" aria-label={t('Close')} onClick={close}>
               <X aria-hidden />
             </Button>
           </div>

@@ -1,6 +1,6 @@
-import { useRouter } from 'next/navigation'
 import { z } from 'zod'
 
+import { useGo } from '@/components/app/link'
 import { ConfirmAction } from '@/components/app/confirm-action'
 import { DataTable } from '@/components/app/data-table'
 import { Disclosure } from '@/components/app/disclosure'
@@ -24,7 +24,7 @@ export function MembersPanel({
   members: TeamMember[]
   clients: Client[]
 }) {
-  const router = useRouter()
+  const go = useGo()
   const { busy, failure, change } = useChange()
   const manages = may(team, 'members')
   const owns = may(team, 'own')
@@ -122,7 +122,7 @@ export function MembersPanel({
                   onConfirm={async () => {
                     const left = await change('DELETE', pathOf(m), z.unknown())
                     if (left === null) return 'It did not work. The page says why.'
-                    if (me) router.push('/dashboard')
+                    if (me) go('/dashboard')
                   }}
                 >
                   <Button variant="outline" size="sm" disabled={busy}>

@@ -210,8 +210,7 @@ export function SearchDemo() {
         <div className="space-y-3 rounded-xl border p-4">
           <p className="text-sm text-muted-foreground">Filter: narrows what is on the page, at once.</p>
           <SearchField
-            kind="filter"
-            noun="repositories"
+            label="Filter repositories"
             value={filter}
             onChange={setFilter}
             status={`${shown.length} of ${REPOSITORIES.length}`}
@@ -230,8 +229,7 @@ export function SearchDemo() {
             Search: asks the server after a pause; an older question is cancelled. Write “fail” to see it fail.
           </p>
           <SearchField
-            kind="search"
-            noun="the guide"
+            label="Search the guide"
             value={remote.query}
             onChange={remote.change}
             busy={remote.state === 'asking'}

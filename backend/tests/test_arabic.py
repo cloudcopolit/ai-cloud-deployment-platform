@@ -4,15 +4,19 @@ know the texts this API writes."""
 from __future__ import annotations
 
 import re
+import uuid
 from pathlib import Path
 
 import pytest
+from cloudpilot_ai.architecture.pricing import load_prices
 from fastapi.testclient import TestClient
 
 from app.core.switches import MEANINGS
+from app.deploy import policy
 from app.knowledge.pages import ARABIC, fingerprint, guide, guide_in, parse
 from app.modules.billing.public import _TOGETHER
 from app.modules.status.service import PARTS
+from tests.deploy_world import plan_for
 
 PAGES = sorted(file.stem for file in ARABIC.glob("*.md"))
 WEB = Path(__file__).resolve().parents[2] / "frontend/src/lib"
@@ -63,5 +67,31 @@ def test_the_site_knows_the_pages_and_the_texts_of_this_api() -> None:
     ]
     missing = [
         text for text in written if not re.search(rf"'?{re.escape(text)}'?:", known + prices)
+    ]
+    assert missing == []
+
+
+@pytest.mark.skipif(not WEB.exists(), reason="this image holds the backend alone")
+@pytest.mark.parametrize("private", [True, False])
+def test_the_rules_of_a_plan_are_read_in_arabic(private: bool) -> None:
+    """Somebody decides on them, on a page that is in Arabic."""
+    known = (WEB / "text/arabic/from-the-api-inside.ts").read_text(encoding="utf-8")
+    changes = (WEB / "deployments/changes.ts").read_text(encoding="utf-8")
+    with_values = re.findall(r"^\s+\[?/(\^.+\$)/,", changes, re.M)
+    assert len(with_values) == 4
+    plan = plan_for("private_postgres")
+    said = policy.check_plan(
+        plan,
+        region="eu-west-1",
+        environment_id=str(uuid.UUID(int=5)),
+        private=private,
+        cost=policy.plan_cost(plan, load_prices("eu-west-1")),
+        monthly_budget=1000,
+    )
+    missing = [
+        check.message
+        for check in said
+        if check.message.replace("'", "\\'") not in known
+        and not any(re.match(form, check.message) for form in with_values)
     ]
     assert missing == []

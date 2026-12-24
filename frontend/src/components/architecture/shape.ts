@@ -1,6 +1,7 @@
 import type { Frame, Heading, Link, Part, Shape } from '@/components/board/shape'
 import type { ArchitecturePlan, PlanComponent } from '@/lib/api/schemas'
 import { AWS_ICONS } from '@/lib/aws-icons/manifest'
+import { ENGLISH, type Plain, type Say } from '@/lib/text/say'
 import { linkKey, type Reveal } from './build'
 import { describe, edgesOf, hasManyContainers, type Edge } from './catalog'
 import { columnsOf, linksOf, type Column } from './service-map-layout'
@@ -25,23 +26,25 @@ const [SIDE, HEAD, HEADING] = [20, 44, 24]
 const WAY = 48
 
 /** Second line of a container among many: the port the others use, or what it is there for. */
-function underName(component: PlanComponent, label: string): string {
+function underName(component: PlanComponent, label: string, t: Say): string {
   const { role, container_port: port, databases } = component.config
-  if (role === 'service') return port ? `port ${port}` : label
-  if (Array.isArray(databases) && databases.length > 1) return `${label}, ${databases.length} databases`
+  if (role === 'service') return port ? t('port {port}', { port: String(port) }) : label
+  if (Array.isArray(databases) && databases.length > 1)
+    return t.list([label, t('{count} databases', { count: databases.length })])
   return label
 }
 
 type Item = { id: string; label: string; data: PartData }
 
-function itemOf(component: PlanComponent, many: boolean, reveal: Reveal | null): Item {
-  const { label, iconSrc, zone } = describe(component)
+function itemOf(component: PlanComponent, many: boolean, reveal: Reveal | null, t: Say): Item {
+  const { label: said, iconSrc, zone } = describe(component)
+  const label = t.known(said)
   // a container is known by its name, a service of AWS by what it is
   const named = zone === 'compute' || (many && zone === 'data')
-  const [name, under] = named ? [component.id, underName(component, label)] : [label, component.id]
+  const [name, under] = named ? [component.id, underName(component, label, t)] : [label, component.id]
   return {
     id: component.id,
-    label: `${name}, ${under}`,
+    label: t.list([name, under]),
     data: {
       component,
       icon: iconSrc,
@@ -161,24 +164,24 @@ function tall({ visitors, edge, columns, around, network }: Groups, frames: Para
 }
 
 /** A few containers in the order a request goes; many in the order they call each other. */
-function groupsOf(plan: ArchitecturePlan, many: boolean, reveal: Reveal | null): Groups {
+function groupsOf(plan: ArchitecturePlan, many: boolean, reveal: Reveal | null, t: Say): Groups {
   const inZone = (zone: string) => plan.components.filter((c) => describe(c).zone === zone)
-  const column = (title: string, items: PlanComponent[]): Column => ({ title, items })
+  const column = (title: Plain, items: PlanComponent[]): Column => ({ title, items })
   const columns = [
     column('Load balancing', inZone('ingress')),
     ...(many ? columnsOf(plan.components) : [column('Compute', inZone('compute')), column('Data', inZone('data'))])
   ]
-  const items = (of: PlanComponent[]) => of.map((component) => itemOf(component, many, reveal))
+  const items = (of: PlanComponent[]) => of.map((component) => itemOf(component, many, reveal, t))
   return {
     visitors: {
       id: VISITORS,
-      label: 'Visitors',
-      data: { component: null, icon: AWS_ICONS.users.src, name: 'Visitors', under: 'from the internet' }
+      label: t('Visitors'),
+      data: { component: null, icon: AWS_ICONS.users.src, name: t('Visitors'), under: t('from the internet') }
     },
     edge: items(inZone('edge')),
     columns: columns
       .filter((c) => c.items.length)
-      .map((c) => ({ title: many ? `${c.title} ${c.items.length}` : c.title, items: items(c.items) })),
+      .map((c) => ({ title: many ? `${t(c.title)} ${c.items.length}` : t(c.title), items: items(c.items) })),
     around: items(inZone('regional')),
     network: plan.components.some((c) => c.type === 'vpc')
   }
@@ -207,14 +210,18 @@ function linksIn(plan: ArchitecturePlan, many: boolean, reveal: Reveal | null): 
 }
 
 /** The drawing of a design, for a wide place and for a narrow one. `reveal`: what is on it so far. */
-export function shapesOf(plan: ArchitecturePlan, reveal: Reveal | null = null): { wide: Shape<PartData>; tall: Shape<PartData> } {
+export function shapesOf(
+  plan: ArchitecturePlan,
+  t: Say = ENGLISH,
+  reveal: Reveal | null = null
+): { wide: Shape<PartData>; tall: Shape<PartData> } {
   const many = hasManyContainers(plan.components)
-  const groups = groupsOf(plan, many, reveal)
+  const groups = groupsOf(plan, many, reveal, t)
   const frames = {
     cloud: { id: 'cloud', title: 'AWS', subtitle: plan.region, icon: AWS_ICONS.group_aws_cloud.src },
     network: {
       id: 'network',
-      title: 'Private network',
+      title: t('Private network'),
       icon: AWS_ICONS.group_vpc.src,
       tone: 'network' as const,
       faint: reveal !== null && !reveal.frame

@@ -1,7 +1,6 @@
 'use client'
 
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import Link, { useGo } from '@/components/app/link'
 import { useState } from 'react'
 
 import { AgentAvatar } from '@/components/agents/agent-avatar'
@@ -34,7 +33,7 @@ export function ArchitectHandoff({
   home: string
   allowBlocked?: boolean
 }) {
-  const router = useRouter()
+  const go = useGo()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const [users, setUsers] = useState(10_000)
@@ -65,7 +64,7 @@ export function ArchitectHandoff({
       setBusy(false)
       return setFailure(made)
     }
-    router.push(`/projects/${projectId}/architectures/${made.data.architecture_id}/versions/${made.data.version_number}?build=1`)
+    go(`/projects/${projectId}/architectures/${made.data.architecture_id}/versions/${made.data.version_number}?build=1`)
   }
 
   return (

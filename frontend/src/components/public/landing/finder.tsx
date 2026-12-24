@@ -45,7 +45,7 @@ export function Finder({ onClose }: { onClose: () => void }) {
         <DialogTitle className="sr-only">{t('Go to a part of the page, or look for your framework')}</DialogTitle>
         <Command label={t('Go to')}>
           <CommandInput placeholder={t('Go to a part of the page, or look for your framework')} />
-          <CommandList>
+          <CommandList label={t('Suggestions')}>
             <CommandEmpty>{t('Nothing by that name. With a Dockerfile it still runs.')}</CommandEmpty>
             <CommandGroup heading={t('Page')}>
               {PLACES_ON_PAGE.map(({ id, name }) => (

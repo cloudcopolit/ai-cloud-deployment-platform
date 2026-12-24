@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 
+import { useGo } from '@/components/app/link'
 import { Field } from '@/components/app/field'
 import { ErrorState } from '@/components/app/states'
 import { Time } from '@/components/app/time'
@@ -26,6 +27,7 @@ type Props = {
 
 export function SourcePicker({ host, repoId, projectId, branches: initialBranches, canAdmin }: Props) {
   const router = useRouter()
+  const go = useGo()
   const pathname = usePathname()
   const params = useSearchParams()
   const [branches, setBranches] = useState(initialBranches)
@@ -112,7 +114,7 @@ export function SourcePicker({ host, repoId, projectId, branches: initialBranche
       setStarting(false)
       return
     }
-    router.push(`/projects/${projectId}/repositories/${repoId}/analyses/${res.data.id}`)
+    go(`/projects/${projectId}/repositories/${repoId}/analyses/${res.data.id}`)
   }
 
   async function makeDeploymentBranch() {

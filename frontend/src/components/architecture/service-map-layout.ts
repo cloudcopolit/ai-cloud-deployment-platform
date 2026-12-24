@@ -1,7 +1,8 @@
 import type { PlanComponent } from '@/lib/api/schemas'
+import type { Plain } from '@/lib/text/say'
 import { describe, type Edge } from './catalog'
 
-export type Column = { title: string; items: PlanComponent[] }
+export type Column = { title: Plain; items: PlanComponent[] }
 
 const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
 
@@ -37,13 +38,14 @@ export function columnsOf(components: PlanComponent[]): Column[] {
   const alone = containers.filter((c) => !depth.has(c.id) && c.config.role !== 'store')
   const stores = containers.filter((c) => c.config.role === 'store')
   const data = components.filter((c) => describe(c).zone === 'data')
-  return [
+  const all: Column[] = [
     { title: 'Open to visitors', items: at(0) },
     { title: 'Called by them', items: at(1) },
     { title: 'Further inside', items: at(2) },
     { title: 'On their own', items: alone },
     { title: 'Data', items: [...stores, ...data] }
-  ].filter((column) => column.items.length)
+  ]
+  return all.filter((column) => column.items.length)
 }
 
 export function linksOf(components: PlanComponent[]): Edge[] {

@@ -297,6 +297,7 @@ export function Flow<Data>({ shape: given, look, label, open = null, onOpen, pla
           onNodeMouseLeave={play ? undefined : () => setActive(null)}
           onFocus={(event) => setActive(play ? null : ((event.target as HTMLElement).dataset.id ?? null))}
           onBlur={() => setActive(null)}
+          attributionPosition={t.language === 'ar' ? 'bottom-left' : 'bottom-right'}
           fitView
           fitViewOptions={room}
           minZoom={0.15}

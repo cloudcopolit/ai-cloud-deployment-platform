@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/app/link'
 
 import { Cell, Cells } from '@/components/app/cells'
 import { DataTable } from '@/components/app/data-table'

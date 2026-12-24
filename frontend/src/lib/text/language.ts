@@ -10,9 +10,15 @@ export const LANGUAGE_COOKIE = 'language'
 
 /** Pages that exist in both languages, each at an address of its own: /prices and /ar/prices. A page
  *  is here only when all of it speaks Arabic; half of one would be worse than none. */
-const IN_ARABIC = /^\/(?:prices|status|login|invite|guide(?:\/[\w-]+)?)?$/
+const IN_ARABIC =
+  /^\/(?:prices|status|login|invite|guide(?:\/[\w-]+)?|dashboard|projects\/[\da-f-]{36}\/deployments\/[\da-f-]{36})?$/
 
 export const hasArabic = (path: string): boolean => IN_ARABIC.test(path)
+
+/** Pages people are sent to without choosing a language: by a sign-in, an e-mail or an invitation.
+ *  They open in the one that was read last; the public pages open in that of their address. */
+export const opensAsLastRead = (path: string): boolean =>
+  /^\/(?:login|invite|dashboard|projects\/.+)$/.test(path) && hasArabic(path)
 
 export const asLanguage = (value: string | null | undefined): Language => (value === 'ar' ? 'ar' : 'en')
 

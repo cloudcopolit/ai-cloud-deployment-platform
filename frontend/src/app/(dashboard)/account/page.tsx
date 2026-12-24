@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/app/link'
 import { Suspense } from 'react'
 
 import { PageHeader } from '@/components/app/page-header'

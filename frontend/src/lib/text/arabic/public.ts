@@ -215,8 +215,7 @@ export const PUBLIC = {
   'All pages': 'كل الصفحات',
   'In English': 'بالإنجليزية',
   'This page is in English': 'هذه الصفحة بالإنجليزية',
-  'We have not translated it yet. The names on the buttons are the same in both languages.':
-    'لم نترجمها بعد. وأسماء الأزرار واحدة في اللغتين.',
+  'We have not translated it yet.': 'لم نترجمها بعد.',
   'Search the guide': 'ابحث في الدليل',
   'Ask a question, or paste an error code': 'اكتب سؤالًا، أو الصق رمز خطأ',
   Search: 'بحث',

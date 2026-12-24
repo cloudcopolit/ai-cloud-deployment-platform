@@ -1,4 +1,6 @@
 import type { Deployment, PlanComponent } from '@/lib/api/schemas'
+import { ENGLISH, type Say } from '@/lib/text/say'
+import { endedText } from './status'
 
 /**
  * How far a part of the application is, from what the steps of the deployment reported and from
@@ -47,7 +49,7 @@ export function belongsTo(address: string, part: PlanComponent): boolean {
 
 const ENTRANCE = new Set(['cloudfront', 'alb'])
 
-export function partNews(deployment: Told, parts: PlanComponent[]): Map<string, PartNews> {
+export function partNews(deployment: Told, parts: PlanComponent[], t: Say = ENGLISH): Map<string, PartNews> {
   const step = (type: string) => deployment.steps.find((one) => one.step_type === type)
   const [apply, release, rollout, visit] = ['APPLY', 'RELEASE', 'ROLLOUT', 'HEALTH_CHECK'].map(step)
   const said = apply?.output_data ?? {}
@@ -88,7 +90,7 @@ export function partNews(deployment: Told, parts: PlanComponent[]): Map<string, 
     const early = rollout.status !== 'RUNNING' && rollout.status !== 'SUCCESS' && rollout.status !== 'FAILED'
     const { ready, starting, waiting, trying_again, failed, rolled_back } = (early ? release : rollout)?.output_data ?? {}
     const again = Number((trying_again as Record<string, unknown> | undefined)?.[part.id] ?? 0)
-    const starts = () => as('starts', again ? `ended ${again} ${again === 1 ? 'time' : 'times'}` : undefined)
+    const starts = () => as('starts', again ? endedText(again, t) : undefined)
     if (early) {
       if (failed === part.id) return as('failed')
       if (list(ready).includes(part.id)) return as('runs')
@@ -99,7 +101,7 @@ export function partNews(deployment: Told, parts: PlanComponent[]): Map<string, 
     if (rollout.status === 'FAILED') {
       if (failed === part.id || containers === 1) return as('failed')
       // a release is all or nothing: the others went back to the one before
-      if (rolled_back === true) return as('unchanged', 'the release before runs')
+      if (rolled_back === true) return as('unchanged', t('the release before runs'))
       if (list(ready).includes(part.id)) return as('runs')
       return as(failed ? 'stopped' : 'none')
     }
@@ -115,7 +117,7 @@ export function partNews(deployment: Told, parts: PlanComponent[]): Map<string, 
       const news = made(part)
       if (part.type === 'ecs_service') return [part.id, runs(part, news)]
       if (ENTRANCE.has(part.type) && visit?.status === 'FAILED')
-        return [part.id, { ...news, state: 'failed', note: 'does not answer' }]
+        return [part.id, { ...news, state: 'failed', note: t('does not answer') }]
       return [part.id, news]
     })
   )

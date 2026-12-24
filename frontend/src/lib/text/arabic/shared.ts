@@ -39,6 +39,8 @@ export const SHARED = {
 
   ' (optional)': ' (اختياري)',
   'On this page': 'في هذه الصفحة',
+  Notifications: 'الإشعارات',
+  Suggestions: 'الاقتراحات',
 
   // moments
   '{day} {month} {year}, {time}': '{day} {month} {year}، {time}',

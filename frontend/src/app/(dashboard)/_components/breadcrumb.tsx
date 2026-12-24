@@ -1,18 +1,19 @@
 'use client'
 
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
+import Link, { usePage } from '@/components/app/link'
 import { placesOf } from '@/components/app/places'
 import type { Project } from '@/lib/api/schemas'
 import { cn } from '@/lib/utils'
+import { useText } from '#text'
 
 /** Stays on top of a long page, so nobody forgets in which environment they are. */
 export function Breadcrumb({ projects }: { projects: Project[] }) {
-  const places = placesOf(usePathname(), projects)
+  const t = useText()
+  const places = placesOf(usePage(), projects, t)
   return (
-    <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
+    <nav aria-label={t('Where you are')} className="min-w-0 flex-1">
       <ol className="flex items-center gap-1 text-sm">
         {places.map(({ label, href }, i) => {
           const last = i === places.length - 1

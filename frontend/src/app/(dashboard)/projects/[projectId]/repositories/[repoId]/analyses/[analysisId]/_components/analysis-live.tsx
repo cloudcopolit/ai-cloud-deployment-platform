@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
 
+import { useGo } from '@/components/app/link'
 import { ConfirmAction } from '@/components/app/confirm-action'
 import { Section } from '@/components/app/section'
 import { ErrorState, Notice } from '@/components/app/states'
@@ -45,7 +46,7 @@ const STATUS_SENTENCE: Record<string, string> = {
 }
 
 function AnswersForm({ job, basePath }: { job: AnalysisJob; basePath: string }) {
-  const router = useRouter()
+  const go = useGo()
   const formId = useId()
   const questions = job.report?.missing_info ?? []
   const [answers, setAnswers] = useState<Record<string, string>>({})
@@ -64,7 +65,7 @@ function AnswersForm({ job, basePath }: { job: AnalysisJob; basePath: string }) 
     })
     setBusy(false)
     if (!res.ok) return setFailure(res)
-    router.push(`${basePath}/analyses/${res.data.id}`)
+    go(`${basePath}/analyses/${res.data.id}`)
   }
 
   return (

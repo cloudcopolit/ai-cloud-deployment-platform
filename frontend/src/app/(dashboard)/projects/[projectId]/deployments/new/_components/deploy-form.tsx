@@ -1,7 +1,6 @@
 'use client'
 
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import Link, { useGo } from '@/components/app/link'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
@@ -72,7 +71,7 @@ export function DeployForm({
   /** the environment somebody came from */
   chosen?: string
 }) {
-  const router = useRouter()
+  const go = useGo()
   const [environments, setEnvironments] = useState(known)
   const form = useForm({
     resolver: zodResolver(Rules),
@@ -131,7 +130,7 @@ export function DeployForm({
       }
       return
     }
-    router.push(`/projects/${projectId}/deployments/${result.data.id}`)
+    go(`/projects/${projectId}/deployments/${result.data.id}`)
   })
 
   if (!environments.length || creating) {

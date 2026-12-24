@@ -5,43 +5,51 @@ import { Disclosure } from '@/components/app/disclosure'
 import { Money, MoneyChange } from '@/components/app/money'
 import { Person } from '@/components/app/person'
 import { Time } from '@/components/app/time'
+import { Written } from '@/components/app/written'
 import { ChangeList, DangerousChanges, RoutineChanges } from '@/components/deployments/plan-changes'
 import type { AuditEntry, Deployment } from '@/lib/api/schemas'
 import { actionText } from '@/lib/audit'
 import { ruleText, type Changes } from '@/lib/deployments/changes'
+import type { Say } from '@/lib/text/say'
+import { useText } from '#text'
 
 type Part = { id: string; title: string; body: React.ReactNode }
 
 function Exposed({ deployment: d }: { deployment: Deployment }) {
+  const t = useText()
   const open = d.services.filter((service) => service.path !== null)
   return (
     <div className="flex gap-3 rounded-xl border p-4">
       <Globe className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
       <div className="min-w-0 space-y-1.5">
         <p className="text-base">
-          Everybody can open{' '}
-          {d.domain ? (
-            <span dir="ltr" className="font-mono text-[0.9375rem] break-all">
-              https://{d.domain}
-            </span>
-          ) : (
-            'the address of this environment'
-          )}
-          .
+          {t.rich('Everybody can open {address}.', {
+            address: d.domain ? (
+              <span dir="ltr" className="font-mono text-[0.9375rem] break-all">
+                https://{d.domain}
+              </span>
+            ) : (
+              t('the address of this environment')
+            )
+          })}
         </p>
         <ul className="text-sm text-muted-foreground">
-          {d.site ? <li>The files of the site</li> : null}
+          {d.site ? <li>{t('The files of the site')}</li> : null}
           {open.map((service) => (
             <li key={service.name}>
-              <code dir="ltr" className="font-mono text-foreground">
-                {service.path}
-              </code>{' '}
-              leads to the service {service.name}
+              {t.rich('{path} leads to the service {service}', {
+                path: (
+                  <code dir="ltr" className="font-mono text-foreground">
+                    {service.path}
+                  </code>
+                ),
+                service: <bdi>{service.name}</bdi>
+              })}
             </li>
           ))}
         </ul>
         <p className="text-sm text-muted-foreground">
-          The database, the cache and services without a path accept no connection from the internet.
+          {t('The database, the cache and services without a path accept no connection from the internet.')}
         </p>
       </div>
     </div>
@@ -49,44 +57,37 @@ function Exposed({ deployment: d }: { deployment: Deployment }) {
 }
 
 function Price({ deployment: d }: { deployment: Deployment }) {
+  const t = useText()
   const cost = d.cost_estimate
   if (!cost) return null
   const everything = Math.abs(cost.monthly_change - cost.monthly_total) < 0.005
   return (
     <div className="space-y-3">
       <p className="text-base">
-        <Money usd={cost.monthly_total} className="font-semibold" /> a month, paid to AWS.{' '}
-        {everything ? (
-          'Everything in this environment is new.'
-        ) : (
-          <>
-            That is <MoneyChange usd={cost.monthly_change} /> compared with now.
-          </>
-        )}{' '}
-        {d.monthly_budget_usd ? (
-          <>
-            Your budget is <Money usd={d.monthly_budget_usd} />.
-          </>
-        ) : null}
+        {t.rich('{amount} a month, paid to AWS.', { amount: <Money usd={cost.monthly_total} className="font-semibold" /> })}{' '}
+        {everything
+          ? t('Everything in this environment is new.')
+          : t.rich('That is {change} compared with now.', { change: <MoneyChange usd={cost.monthly_change} /> })}{' '}
+        {d.monthly_budget_usd ? t.rich('Your budget is {amount}.', { amount: <Money usd={d.monthly_budget_usd} /> }) : null}
       </p>
-      <Disclosure title="How it adds up" count={`${cost.lines.length} parts`}>
+      <Disclosure title={t('How it adds up')} count={t('{count} parts', { count: cost.lines.length })}>
         <DataTable
-          caption="Parts of the price"
+          caption={t('Parts of the price')}
           rows={cost.lines}
           rowKey={(line) => line.item}
           empty={null}
           columns={[
-            { id: 'item', header: 'Part', lead: true, cell: (line) => <span className="font-medium">{line.item}</span> },
+            { id: 'item', header: t('Part'), lead: true, cell: (line) => <Written text={line.item} className="font-medium" /> },
             {
               id: 'basis',
-              header: 'Calculated from',
-              cell: (line) => <span className="text-muted-foreground">{line.basis}</span>
+              header: t('Calculated from'),
+              cell: (line) => <Written text={line.basis} className="text-muted-foreground" />
             },
-            { id: 'usd', header: 'A month', align: 'end', cell: (line) => <Money usd={line.monthly_usd} /> }
+            { id: 'usd', header: t('A month'), align: 'end', cell: (line) => <Money usd={line.monthly_usd} /> }
           ]}
         />
         <p className="pt-2 text-xs text-muted-foreground">
-          AWS price list as of {cost.pricing_as_of}, 730 hours a month. Traffic above the free tier is extra.
+          {t('AWS price list as of {day}, 730 hours a month. Traffic above the free tier is extra.', { day: cost.pricing_as_of })}
         </p>
       </Disclosure>
     </div>
@@ -94,6 +95,7 @@ function Price({ deployment: d }: { deployment: Deployment }) {
 }
 
 function Rules({ deployment: d }: { deployment: Deployment }) {
+  const t = useText()
   const rules = d.policy_results ?? []
   const broken = rules.filter((rule) => !rule.passed)
   const list = (shown: typeof rules) => (
@@ -107,8 +109,8 @@ function Rules({ deployment: d }: { deployment: Deployment }) {
               aria-hidden
             />
             <span>
-              <span className="sr-only">{rule.passed ? 'Kept: ' : 'Broken: '}</span>
-              {ruleText(rule.message, d.plan_summary?.resources ?? [])}
+              <span className="sr-only">{rule.passed ? t('Kept:') : t('Broken:')} </span>
+              <Written text={ruleText(rule.message, d.plan_summary?.resources ?? [], t)} />
             </span>
           </li>
         )
@@ -119,35 +121,36 @@ function Rules({ deployment: d }: { deployment: Deployment }) {
     <div className="space-y-2">
       <p className="text-base">
         {broken.length
-          ? `${broken.length} of ${rules.length} rules ${broken.length === 1 ? 'is' : 'are'} broken. The plan cannot be approved.`
-          : `All ${rules.length} rules are kept.`}
+          ? t('{broken} of {all} rules are broken. The plan cannot be approved.', { broken: broken.length, all: rules.length })
+          : t('All {count} rules are kept.', { count: rules.length })}
       </p>
       {broken.length ? list(broken) : null}
-      <Disclosure title="Every rule">{list(rules)}</Disclosure>
+      <Disclosure title={t('Every rule')}>{list(rules)}</Disclosure>
     </div>
   )
 }
 
 export function AuditTrail({ entries }: { entries: AuditEntry[] }) {
+  const t = useText()
   return (
     <div className="space-y-2">
       <DataTable
-        caption="Audit trail of this deployment"
+        caption={t('Audit trail of this deployment')}
         rows={entries}
         rowKey={(entry) => entry.id}
-        empty={<p className="text-sm text-muted-foreground">You may not see who did what here.</p>}
+        empty={<p className="text-sm text-muted-foreground">{t('You may not see who did what here.')}</p>}
         columns={[
           {
             id: 'action',
-            header: 'What',
+            header: t('What'),
             lead: true,
-            cell: (entry) => <span className="font-medium">{actionText(entry.action)}</span>
+            cell: (entry) => <span className="font-medium">{t.known(actionText(entry.action))}</span>
           },
-          { id: 'actor', header: 'Who', cell: (entry) => <Person actor={entry.actor} /> },
-          { id: 'at', header: 'When', cell: (entry) => <Time at={entry.created_at} show="exact" /> },
+          { id: 'actor', header: t('Who'), cell: (entry) => <Person actor={entry.actor} /> },
+          { id: 'at', header: t('When'), cell: (entry) => <Time at={entry.created_at} show="exact" /> },
           {
             id: 'plan',
-            header: 'Plan',
+            header: t('Plan'),
             cell: (entry) => (
               <code dir="ltr" className="font-mono text-xs text-muted-foreground">
                 {entry.plan_hash?.slice(0, 12) ?? '—'}
@@ -157,48 +160,48 @@ export function AuditTrail({ entries }: { entries: AuditEntry[] }) {
         ]}
       />
       <p className="text-xs text-muted-foreground">
-        Entries are chained by hash: none can be changed or removed later without breaking the chain.
+        {t('Entries are chained by hash: none can be changed or removed later without breaking the chain.')}
       </p>
     </div>
   )
 }
 
 /** What somebody has to have read before they decide. */
-export function dangerParts(d: Deployment, changes: Changes): Part[] {
+export function dangerParts(d: Deployment, changes: Changes, t: Say): Part[] {
   const parts: Part[] = []
   if (changes.dangerous.length || changes.routine.length)
     parts.push({
       id: 'danger',
-      title: 'Removed and replaced',
+      title: t('Removed and replaced'),
       body: (
         <div className="space-y-2">
           {changes.dangerous.length ? (
             <DangerousChanges changes={changes.dangerous} />
           ) : (
-            <p className="text-base">Nothing that people would notice.</p>
+            <p className="text-base">{t('Nothing that people would notice.')}</p>
           )}
           <RoutineChanges changes={changes.routine} />
         </div>
       )
     })
-  if (changes.exposed.length) parts.push({ id: 'exposed', title: 'Open to the internet', body: <Exposed deployment={d} /> })
+  if (changes.exposed.length) parts.push({ id: 'exposed', title: t('Open to the internet'), body: <Exposed deployment={d} /> })
   return parts
 }
 
 /** The rest of the plan, in the order of what people ask next. */
-export function detailParts(d: Deployment, changes: Changes): Part[] {
+export function detailParts(d: Deployment, changes: Changes, t: Say): Part[] {
   const others = [...changes.exposed, ...changes.changed, ...changes.added]
   return [
     {
       id: 'changed',
-      title: 'Changed and new',
+      title: t('Changed and new'),
       body: others.length ? (
-        <ChangeList changes={others} label="Changed and new resources" />
+        <ChangeList changes={others} label={t('Changed and new resources')} />
       ) : (
-        <p className="text-base">Only the version of the application changes.</p>
+        <p className="text-base">{t('Only the version of the application changes.')}</p>
       )
     },
-    ...(d.cost_estimate && !d.server_id ? [{ id: 'price', title: 'Price', body: <Price deployment={d} /> }] : []),
-    ...(d.policy_results ? [{ id: 'rules', title: 'Rules', body: <Rules deployment={d} /> }] : [])
+    ...(d.cost_estimate && !d.server_id ? [{ id: 'price', title: t('Price'), body: <Price deployment={d} /> }] : []),
+    ...(d.policy_results ? [{ id: 'rules', title: t('Rules'), body: <Rules deployment={d} /> }] : [])
   ]
 }

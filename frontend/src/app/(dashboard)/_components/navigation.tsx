@@ -1,10 +1,9 @@
 'use client'
 
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { Menu, ShieldAlert } from 'lucide-react'
 
+import Link, { usePage } from '@/components/app/link'
 import { ThemeToggle } from '@/components/app/theme'
 import { SpriteIcon, type IconName } from '@/components/brand/icons'
 import { Logo } from '@/components/brand/logo'
@@ -15,7 +14,9 @@ import type { Project, Team } from '@/lib/api/schemas'
 import { may, ROLE_TEXT } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import type { User } from '@/lib/validations/auth'
+import { useText } from '#text'
 import { LogoutButton } from './logout-button'
+import { OtherLanguage } from './other-language'
 import { CONNECTIONS, HELP } from './pages'
 
 export interface NavigationData {
@@ -58,7 +59,8 @@ function NavLink({
 
 /** A project, and under it its environments while somebody works in it. */
 function ProjectLinks({ project }: { project: Project }) {
-  const pathname = usePathname()
+  const t = useText()
+  const pathname = usePage()
   const home = `/projects/${project.id}`
   const inside = pathname === home || pathname.startsWith(`${home}/`)
   return (
@@ -75,13 +77,15 @@ function ProjectLinks({ project }: { project: Project }) {
               inset
             >
               <span className="truncate">{one.name}</span>
-              {one.size === 'production' ? <ShieldAlert className="ms-auto size-3.5 shrink-0" aria-label="production" /> : null}
+              {one.size === 'production' ? (
+                <ShieldAlert className="ms-auto size-3.5 shrink-0" aria-label={t('production')} />
+              ) : null}
             </NavLink>
           ))
         : null}
       {inside ? (
         <NavLink href={`${home}/deployments`} active={pathname.startsWith(`${home}/deployments`)} inset>
-          <span className="truncate">Deployments</span>
+          <span className="truncate">{t('Deployments')}</span>
         </NavLink>
       ) : null}
     </>
@@ -101,16 +105,17 @@ function Group({ label, detail, children }: { label: string; detail?: string; ch
 }
 
 function Pages({ teams, projects }: Pick<NavigationData, 'teams' | 'projects'>) {
-  const pathname = usePathname()
+  const t = useText()
+  const pathname = usePage()
   return (
-    <nav aria-label="Main" className="space-y-5">
+    <nav aria-label={t('Main')} className="space-y-5">
       <ul>
         <NavLink href="/dashboard" icon="ui-home" active={pathname === '/dashboard'}>
-          Overview
+          {t('Overview')}
         </NavLink>
       </ul>
       {teams.map((team) => (
-        <Group key={team.id} label={team.name} detail={ROLE_TEXT[team.role].label}>
+        <Group key={team.id} label={team.name} detail={t(ROLE_TEXT[team.role].label)}>
           {projects
             .filter((project) => project.team_id === team.id)
             .map((project) => (
@@ -122,27 +127,27 @@ function Pages({ teams, projects }: Pick<NavigationData, 'teams' | 'projects'>) 
               icon="ui-book-open"
               active={pathname === `/team/${team.id}/clients/${team.client.id}/report`}
             >
-              Monthly report
+              {t('Monthly report')}
             </NavLink>
           ) : null}
           <NavLink href={`/team/${team.id}`} icon="ui-user" active={pathname === `/team/${team.id}`}>
-            Members and access
+            {t('Members and access')}
           </NavLink>
         </Group>
       ))}
       {teams.length === 0 || teams.some((team) => may(team, 'team')) ? (
-        <Group label="Where applications run">
+        <Group label={t('Where applications run')}>
           {CONNECTIONS.map(({ href, icon, label }) => (
             <NavLink key={href} href={href} icon={icon} active={pathname === href}>
-              {label}
+              {t(label)}
             </NavLink>
           ))}
         </Group>
       ) : null}
-      <Group label="To read">
+      <Group label={t('To read')}>
         {HELP.map(({ href, icon, label }) => (
           <NavLink key={href} href={href} icon={icon} active={pathname === href}>
-            {label}
+            {t(label)}
           </NavLink>
         ))}
       </Group>
@@ -151,7 +156,8 @@ function Pages({ teams, projects }: Pick<NavigationData, 'teams' | 'projects'>) 
 }
 
 function Me({ user }: { user: User }) {
-  const display = user.name ?? user.email ?? 'Your account'
+  const t = useText()
+  const display = user.name ?? user.email ?? t('Your account')
   const initials = display
     .split(' ')
     .map((part) => part[0])
@@ -163,7 +169,7 @@ function Me({ user }: { user: User }) {
       <Link
         href="/account"
         className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 hover:bg-secondary"
-        title="Your account"
+        title={t('Your account')}
       >
         <Avatar className="size-7">
           {user.avatar_url ? <AvatarImage src={user.avatar_url} alt="" /> : null}
@@ -171,7 +177,7 @@ function Me({ user }: { user: User }) {
         </Avatar>
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium">{display}</span>
-          <span className="block truncate text-xs text-muted-foreground">{user.email ?? 'Your account'}</span>
+          <span className="block truncate text-xs text-muted-foreground">{user.email ?? t('Your account')}</span>
         </span>
       </Link>
       <LogoutButton />
@@ -180,13 +186,14 @@ function Me({ user }: { user: User }) {
 }
 
 export function Sidebar({ user, teams, projects }: NavigationData) {
+  const t = useText()
   return (
     <aside
-      aria-label="Sidebar"
+      aria-label={t('Sidebar')}
       className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-e bg-sidebar lg:flex print:hidden"
     >
       <div className="flex h-14 shrink-0 items-center px-5">
-        <Link href="/dashboard" aria-label="CloudPilot overview">
+        <Link href="/dashboard" aria-label={t('CloudPilot overview')}>
           <Logo className="h-6" priority />
         </Link>
       </div>
@@ -200,11 +207,12 @@ export function Sidebar({ user, teams, projects }: NavigationData) {
 
 /** The same on a small screen, behind a button. */
 export function MobileMenu({ user, teams, projects }: NavigationData) {
+  const t = useText()
   const [open, setOpen] = useState(false)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="-ms-2 lg:hidden" aria-label="Menu">
+        <Button variant="ghost" size="icon" className="-ms-2 lg:hidden" aria-label={t('Menu')}>
           <Menu className="size-5" aria-hidden />
         </Button>
       </DialogTrigger>
@@ -216,12 +224,12 @@ export function MobileMenu({ user, teams, projects }: NavigationData) {
           if ((event.target as HTMLElement).closest('a')) setOpen(false)
         }}
       >
-        <DialogTitle className="flex h-14 shrink-0 items-center px-5">Menu</DialogTitle>
+        <DialogTitle className="flex h-14 shrink-0 items-center px-5">{t('Menu')}</DialogTitle>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
           <Pages teams={teams} projects={projects} />
         </div>
-        <div className="flex justify-between gap-3 border-t px-5 py-3 text-sm sm:hidden">
-          <span className="self-center">Theme</span>
+        <div className="flex items-center justify-between gap-3 border-t px-5 py-3 text-sm sm:hidden">
+          <OtherLanguage />
           <ThemeToggle />
         </div>
         {user ? <Me user={user} /> : null}

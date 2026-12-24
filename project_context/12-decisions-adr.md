@@ -118,6 +118,7 @@
 | 109 | A start page that shows a real run | Accepted |
 | 110 | A deployment says which of its parts are there | Accepted |
 | 111 | Costs over time come from the days that are noted anyway | Accepted |
+| 112 | The signed-in product speaks Arabic page by page | Accepted |
 
 ---
 
@@ -992,6 +993,17 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Decision.** Nothing new is stored. `usage_days` has a row for each environment and day, because invoices are made of them. `GET /teams/{id}/costs` and `GET /clients/{id}/costs` add them up by month and project; the console gets the same by month, and the calls of the language models by day. The rights are those of the page around them. A stack has at most four parts with a colour and one grey part for the rest; the colours follow the names, and none is amber, red or green, which stay with states.
 **Alternatives.** Cost Explorer for the history (exact, but every question costs money, and it knows no projects from before the tags); a table of months (a second truth beside the days); AWS and our invoices in one picture with two scales (where the lines cross would mean nothing).
 **Consequences.** The history begins with the first day that was noted. Where a team lets CloudPilot read the real costs, the days have them, and the picture follows.
+
+## ADR-112 · The signed-in product speaks Arabic page by page — Accepted (2026-12-24)
+**Context.** ADR-086 left the product in English: 2,500 texts, and a page in two languages at once is worse than one in the wrong one. The owner decided to go on, whole pages only: the overview first, then the plan and its deployment, because that is where people decide.
+**Decision.** `/ar/dashboard` and `/ar/projects/…/deployments/…` exist, with the frame around them, the window "Go to" and the assistant. Everything else stays at its one address in English.
+- *These pages open in the language somebody read last*, like the sign-in: people come to them from an e-mail or after signing in, not from a search. The switch in the bar changes it. The public pages still follow their address.
+- *A link knows whether it changes the language* (`components/app/link.tsx`). Such a page is loaded and not changed in place, because the direction and the language stand on the document. Where a page is English only, the way back leads to the Arabic one.
+- *Two dictionaries.* The browser gets that of the public pages before the sign-in and the whole one inside. A test follows the imports of the public pages and fails when one of them says a text of the product.
+- *What the API writes* stays English in the API. The rules of a plan, the steps, the states and the names of resources are translated in the page, because somebody decides on them. Messages about a failure, alerts and the basis of a price are shown as they came, marked as English.
+- In a drawing, names of services keep their Latin direction and the order of the parts turns around.
+**Alternatives.** The cookie alone, without an address (a link would show each reader something else, and nobody could send the Arabic page); the API in two languages (every message of AWS and of an application goes through it, and those are English); waiting until all pages are done (the two pages where a customer decides would wait for the thirty where they do not).
+**Consequences.** Next in the same order: environment, project, the rest. Who changes a sentence of these pages changes its key, and the compiler asks for the Arabic.
 
 ---
 

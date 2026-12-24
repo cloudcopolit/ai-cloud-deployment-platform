@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 
+import { useGo } from '@/components/app/link'
 import { EnvironmentForm } from '@/components/deployments/environment-form'
 import { Panel } from '@/components/deployments/panel'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import type { Places } from '@/lib/places'
 /** Open from the start when there is none yet. */
 export function NewEnvironment({ projectId, places, taken }: { projectId: string; places: Places; taken: string[] }) {
   const router = useRouter()
+  const go = useGo()
   const [open, setOpen] = useState(taken.length === 0)
   if (!open)
     return (
@@ -29,7 +31,7 @@ export function NewEnvironment({ projectId, places, taken }: { projectId: string
         places={places}
         taken={taken}
         onCreated={(created) => {
-          router.push(`/projects/${projectId}/environments/${created.id}`)
+          go(`/projects/${projectId}/environments/${created.id}`)
           router.refresh()
         }}
       />

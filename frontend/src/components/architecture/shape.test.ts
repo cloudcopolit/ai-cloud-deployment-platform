@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ArchitecturePlan, PlanComponent } from '@/lib/api/schemas'
 import type { Part, Shape } from '@/components/board/shape'
+import { ENGLISH } from '@/lib/text/say'
 import { shapesOf, type PartData } from './shape'
 
 const part = (id: string, type: string, depends_on: string[] = [], config = {}) =>
@@ -64,7 +65,7 @@ describe('where the parts of a design stand', () => {
 
   it('shows only what is placed while it is put together', () => {
     const reveal = { nodes: new Set(['users', 'cdn']), links: new Set(['users->cdn']), frame: false, fresh: 'cdn' }
-    const { wide } = shapesOf(SMALL, reveal)
+    const { wide } = shapesOf(SMALL, ENGLISH, reveal)
     expect(wide.parts.filter(({ data }) => !data.hidden).map(({ id }) => id)).toEqual(['users', 'cdn'])
     expect(wide.links.filter(({ hidden }) => !hidden).map(({ to }) => to)).toEqual(['cdn'])
   })

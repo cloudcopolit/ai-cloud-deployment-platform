@@ -1,6 +1,7 @@
 import type { IconName } from '@/components/brand/icons'
+import type { Plain } from '@/lib/text/say'
 
-type Page = { href: string; icon: IconName; label: string }
+type Page = { href: string; icon: IconName; label: Plain }
 
 export const CONNECTIONS: Page[] = [
   { href: '/aws', icon: 'ui-cloud', label: 'AWS accounts' },

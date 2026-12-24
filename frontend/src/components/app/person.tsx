@@ -1,7 +1,9 @@
 import { Cloud, KeyRound, Workflow } from 'lucide-react'
 
 import type { Actor } from '@/lib/api/schemas'
+import { ENGLISH, type Say } from '@/lib/text/say'
 import { cn } from '@/lib/utils'
+import { useText } from '#text'
 
 function initials(name: string): string {
   return name
@@ -13,19 +15,23 @@ function initials(name: string): string {
 }
 
 /** A token acts for a person, and CloudPilot acts by a rule that a person set. */
-export function actorText(actor: Actor): string {
-  const name = actor.name ?? 'somebody whose account is closed'
+export function actorText(actor: Actor, t: Say = ENGLISH): string {
+  const name = actor.name ?? t('somebody whose account is closed')
   if (actor.kind === 'cloudpilot') return 'CloudPilot'
-  if (actor.kind === 'token') return actor.you ? `Your API token ${actor.token}` : `API token ${actor.token} of ${name}`
-  if (actor.kind === 'rule') return actor.you ? 'CloudPilot, by your rule' : `CloudPilot, by a rule of ${name}`
-  if (actor.name === null) return 'Somebody whose account is closed'
-  return actor.you ? `${name} (you)` : name
+  if (actor.kind === 'token') {
+    const token = actor.token ?? ''
+    return actor.you ? t('Your API token {token}', { token }) : t('API token {token} of {name}', { token, name })
+  }
+  if (actor.kind === 'rule') return actor.you ? t('CloudPilot, by your rule') : t('CloudPilot, by a rule of {name}', { name })
+  if (actor.name === null) return t('Somebody whose account is closed')
+  return actor.you ? t('{name} (you)', { name }) : name
 }
 
 const SIGN = { token: KeyRound, rule: Workflow, cloudpilot: Cloud }
 
 export function Person({ actor, className }: { actor: Actor | null; className?: string }) {
-  if (!actor) return <span className={cn('text-muted-foreground', className)}>Not recorded</span>
+  const t = useText()
+  if (!actor) return <span className={cn('text-muted-foreground', className)}>{t('Not recorded')}</span>
   const Sign = actor.kind === 'person' ? null : SIGN[actor.kind]
   return (
     <span className={cn('inline-flex min-w-0 items-start gap-1.5', className)}>
@@ -38,7 +44,7 @@ export function Person({ actor, className }: { actor: Actor | null; className?: 
       >
         {Sign ? <Sign className="size-3" /> : initials(actor.name ?? '?')}
       </span>
-      <span className="min-w-0 break-words">{actorText(actor)}</span>
+      <span className="min-w-0 break-words">{actorText(actor, t)}</span>
     </span>
   )
 }
