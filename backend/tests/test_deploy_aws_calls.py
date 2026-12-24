@@ -97,6 +97,26 @@ def test_the_stack_gets_the_variables_it_declares() -> None:
     assert values["allowed_cidrs"] == ["192.0.2.1/32"]
 
 
+def test_aws_takes_every_description_of_a_security_group() -> None:
+    """An apostrophe is refused, and only when the rule is made: a plan does not say so."""
+    folder = Path(__file__).parents[2] / "infrastructure/opentofu"
+    texts = [
+        text
+        for file in folder.rglob("*.tf")
+        for body in re.findall(
+            r'^resource "aws_(?:vpc_)?security_group\w*" "\w+" \{(.*?)^\}',
+            file.read_text(),
+            re.M | re.S,
+        )
+        for text in re.findall(r'description\s*=\s*"(.*)"$', body, re.M)
+    ]
+    assert len(texts) > 5
+    refused = [
+        t for t in texts if not re.fullmatch(r"[a-zA-Z0-9. _\-:/()#,@\[\]+=&;{}!$*]{1,255}", t)
+    ]
+    assert refused == []
+
+
 # ───────────────────────── build ─────────────────────────
 def run_builds(session: FakeSession, seen: list[dict[str, str]], *builds: build.Build) -> int:
     return build.run_builds(
