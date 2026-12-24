@@ -62,8 +62,8 @@ RUNTIME_IMAGES = {
     },
     "php": {"build": "public.ecr.aws/docker/library/php:{c}-apache-trixie"},
     "dotnet": {
-        "build": "mcr.microsoft.com/dotnet/sdk:{c}.0-noble",
-        "runtime": "mcr.microsoft.com/dotnet/aspnet:{c}.0-noble",
+        "build": "mcr.microsoft.com/dotnet/sdk:{c}.0",
+        "runtime": "mcr.microsoft.com/dotnet/aspnet:{c}.0",
     },
     "rust": {"build": "public.ecr.aws/docker/library/rust:{c}-trixie"},
 }
