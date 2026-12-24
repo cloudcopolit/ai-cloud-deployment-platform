@@ -26,7 +26,13 @@ from app.modules.environments import service as environments
 from app.modules.environments import variables
 from app.modules.guide import service as guide
 from app.modules.observe import service as observe
-from app.modules.observe.schemas import Logs, LogsRequest, Metrics, MetricsRequest, Reading
+from app.modules.observe.schemas import (
+    Logs,
+    LogsRequest,
+    Metrics,
+    MetricsRequest,
+    Reading,
+)
 from app.modules.overview import service as overview
 
 logger = logging.getLogger("cloudpilot.assistant")
@@ -228,6 +234,7 @@ def _logs(subject: Subject, look: Look) -> Found:
         until=now,
         search=look.text,
         limit=MOST_LINES,
+        health_checks=bool(look.text),  # they would push out what happened
     )
     reading = observe.read_logs(subject.db, subject.here().id, subject.user, ask, subject.request)
     about = f" for “{look.text}”" if look.text else ""

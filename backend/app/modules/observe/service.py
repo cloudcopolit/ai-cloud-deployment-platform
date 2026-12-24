@@ -80,7 +80,10 @@ def _ask_server(
     server = server_of(db, environment)
     if server is None or server.status != "ACTIVE":
         raise Conflict("The server of this environment is not connected any more.")
-    question = {"app": app_name(environment), **ask.model_dump(mode="json")}
+    question = {
+        "app": app_name(environment),
+        **ask.model_dump(mode="json", exclude={"health_checks"}),
+    }
     others = [s for s in fleet.others_of(db, environment.id) if s.status == "ACTIVE"]
     asked = questions.ask(db, [server, *others], environment.id, user.id, kind, question)
     return Reading(state="WAITING", id=asked)
@@ -113,8 +116,10 @@ def read_logs(
     assert account is not None  # noqa: S101 - an environment has an account or a server
     where = account.default_region, account.aws_account_id
     session = _session(db, environment, *cloudwatch.log_permissions(outputs, *where))
+    services = (deployment.config.get("variables") or {}).get("services") or {}
+    without = [] if ask.health_checks else cloudwatch.health_check_words(services)
     try:
-        return Reading(state="DONE", logs=cloudwatch.read_logs(session, outputs, ask))
+        return Reading(state="DONE", logs=cloudwatch.read_logs(session, outputs, ask, without))
     except (ClientError, BotoCoreError) as exc:
         raise _refused(exc) from exc
 

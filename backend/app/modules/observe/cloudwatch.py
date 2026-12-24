@@ -3,7 +3,7 @@ session can read this environment's log group and metrics, and nothing else."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -12,7 +12,7 @@ from app.modules.observe.schemas import (
     LONGEST_LINE,
     LogLine,
     Logs,
-    LogsRequest,
+    LogsQuestion,
     Metrics,
     MetricsRequest,
     Series,
@@ -31,7 +31,21 @@ def log_permissions(
     return ["logs:FilterLogEvents"], [group, f"{group}:*"]
 
 
-def read_logs(session: Any, outputs: Mapping[str, Any], ask: LogsRequest) -> Logs:
+def _quoted(words: str) -> str:
+    """In quotes it is words, not a pattern."""
+    return '"' + words.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def health_check_words(services: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    """What stands in the line that a health check leaves behind. At "/" it looks like a visitor's,
+    unless the application also writes down who asked."""
+    paths = {str(service.get("health_path") or "/") for service in services.values()} - {"/"}
+    return ["ELB-HealthChecker", *(f"GET {path} " for path in sorted(paths))]
+
+
+def read_logs(
+    session: Any, outputs: Mapping[str, Any], ask: LogsQuestion, without: Iterable[str] = ()
+) -> Logs:
     """The newest lines. CloudWatch only reads forward from the oldest, so this looks at the last
     minute first and then at longer and longer spans before it."""
     assert ask.since is not None  # noqa: S101 - filled by the validator
@@ -40,9 +54,10 @@ def read_logs(session: Any, outputs: Mapping[str, Any], ask: LogsRequest) -> Log
     kwargs: dict[str, Any] = {"logGroupName": outputs["log_group"], "limit": 1000}
     if ask.service:
         kwargs["logStreamNamePrefix"] = f"{ask.service}/"
-    if ask.search:
-        # in quotes it is words, not a pattern
-        kwargs["filterPattern"] = '"' + ask.search.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    pattern = [_quoted(ask.search)] if ask.search else []
+    pattern += [f"-{_quoted(words)}" for words in without]
+    if pattern:
+        kwargs["filterPattern"] = " ".join(pattern)
     first, end = int(ask.since.timestamp() * 1000), int(ask.until.timestamp() * 1000)
     lines: list[LogLine] = []
     span, calls, cut = 60_000, 0, False

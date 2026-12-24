@@ -89,6 +89,26 @@ def test_the_newest_lines_come_first_and_are_shown_in_order(world: World) -> Non
     assert [x["text"] for x in logs(world, until=before)["logs"]["lines"]] == ["started"]
 
 
+def test_the_health_checks_of_the_balancer_can_be_left_out(world: World) -> None:
+    deployment = world.release()
+    row = world.db.get_one(Deployment, uuid.UUID(deployment["id"]))
+    services = {"web": {"health_path": "/health"}, "site": {"health_path": "/"}, "worker": {}}
+    row.config = {**row.config, "variables": {**row.config["variables"], "services": services}}
+    world.db.commit()
+    now, stream = time.time(), "web/app/aaaabbbbcccc"
+    world.aws.said = [
+        (now - 40, stream, '10.0.1.7 - "GET /health HTTP/1.1" 200'),
+        (now - 30, stream, '10.0.1.7 - "GET / HTTP/1.1" 200 "ELB-HealthChecker/2.0"'),
+        (now - 20, stream, '10.0.1.7 - "GET / HTTP/1.1" 200 "Mozilla/5.0"'),
+        (now - 10, stream, '10.0.1.7 - "GET /healthy-food HTTP/1.1" 200 "Mozilla/5.0"'),
+    ]
+    assert len(logs(world)["logs"]["lines"]) == 4
+    seen = [line["text"] for line in logs(world, health_checks=False)["logs"]["lines"]]
+    assert [text.split(" ")[3] for text in seen] == ["/", "/healthy-food"]
+    [one] = logs(world, health_checks=False, search="food")["logs"]["lines"]
+    assert "healthy-food" in one["text"]
+
+
 def test_the_session_reads_one_log_and_nothing_else(world: World) -> None:
     world.release()
     world.aws.sessions.clear()

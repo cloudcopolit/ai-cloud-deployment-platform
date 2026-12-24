@@ -19,7 +19,7 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class LogsRequest(_Strict):
+class LogsQuestion(_Strict):
     """The newest lines of a time span, oldest first."""
 
     service: Service | None = None  # all of them
@@ -29,12 +29,17 @@ class LogsRequest(_Strict):
     limit: int = Field(200, ge=1, le=MOST_LINES)
 
     @model_validator(mode="after")
-    def _a_span(self) -> LogsRequest:
+    def _a_span(self) -> LogsQuestion:
         self.until = self.until or datetime.now(UTC)
         self.since = self.since or self.until - timedelta(hours=1)
         if self.since >= self.until:
             raise ValueError("since has to be before until")
         return self
+
+
+class LogsRequest(LogsQuestion):
+    # the balancer asks every service every few seconds, and most of them write that down
+    health_checks: bool = True
 
 
 class MetricsRequest(_Strict):

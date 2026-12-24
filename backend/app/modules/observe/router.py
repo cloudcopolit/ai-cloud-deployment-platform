@@ -12,7 +12,11 @@ router = APIRouter(tags=["observe"])
 
 @router.post("/environments/{environment_id}/logs", response_model=Reading)
 def read_logs(
-    environment_id: UUID, data: LogsRequest, db: DbSession, user: CurrentUser, request: Request
+    environment_id: UUID,
+    data: LogsRequest,
+    db: DbSession,
+    user: CurrentUser,
+    request: Request,
 ) -> Reading:
     """What the application said. A POST because a search term does not belong into an address."""
     return service.read_logs(db, environment_id, user, data, request)
