@@ -230,13 +230,14 @@ def container(
         "service_path": service.path,
         "release_command": release_command,
     }
+    told: Config = {"path": config["path"]}
+    told |= {k: v for k, v in config.items() if v not in (None, [], "")}
     return Component(
         id=place.name,
         type=ComponentType.ECS_SERVICE,
         serves_service=w.name,
         depends_on=list(dict.fromkeys(needs + after)),
-        config={k: v for k, v in config.items() if v not in (None, [], "")}
-        | {"path": config["path"]},
+        config=told,
         rationale=_why(w, service, main),
     )
 

@@ -10,7 +10,8 @@ import sys
 import tarfile
 import uuid
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -222,9 +223,8 @@ def test_the_inputs_of_a_small_application_do_not_change() -> None:
 
 # ───────────────────────── images ─────────────────────────
 def recipes(**changes: Any) -> dict[str, dict[str, Any]]:
-    made = recipes_for(
-        AnalysisReport.model_construct(services=[]), plan(**changes), commit_sha=SHA, variables={}
-    )
+    report = cast("AnalysisReport", SimpleNamespace(services=[]))
+    made = recipes_for(report, plan(**changes), commit_sha=SHA, variables={})
     return {r["service"]: r for r in made}
 
 
