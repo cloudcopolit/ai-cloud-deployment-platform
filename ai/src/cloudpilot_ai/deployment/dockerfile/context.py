@@ -24,6 +24,7 @@ from cloudpilot_ai.deployment.dockerfile.model import (
 from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
 from cloudpilot_ai.deployment.dockerfile.versions import UnreadableRange
 from cloudpilot_ai.deployment.dockerfile.wheels import PythonLimit
+from cloudpilot_ai.deployment.dockerfile.workspace import Workspace
 
 # Names that must never be stored in an image, whatever their value.
 SECRET_NAME = re.compile(r"SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_TOKEN|CREDENTIAL|AUTH_TOKEN")
@@ -55,6 +56,21 @@ class Context:
     answers: Mapping[str, str]
     facts: list[BuildFact] = field(default_factory=list)
     assumptions: list[str] = field(default_factory=list)
+    workspace: Workspace | None = None  # the monorepo it is built from, when it is a member of one
+
+    @property
+    def sent(self) -> RepoView:
+        """The folder that the build gets."""
+        return self.workspace.top if self.workspace else self.repo
+
+    @property
+    def app(self) -> str:
+        """Where the service lies in the image."""
+        return f"/app/{self.workspace.member}" if self.workspace else "/app"
+
+    def inside(self, commands: list[str]) -> list[str]:
+        """Commands that run in the folder of the service."""
+        return [f"cd {self.app}", *commands] if self.workspace else commands
 
     # ───────────── recording ─────────────
     def fact(

@@ -64,6 +64,8 @@ def _stage(stage: BuildStage) -> list[str]:
             lines.append(f"USER {stage.user}")
             switched = True
         lines += _step(step)
+    if stage.workdir:
+        lines.append(f"WORKDIR {stage.workdir}")
     if stage.user and not switched:
         lines.append(f"USER {stage.user}")
     return lines

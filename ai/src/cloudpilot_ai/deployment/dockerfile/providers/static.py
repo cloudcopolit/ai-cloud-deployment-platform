@@ -16,6 +16,7 @@ from cloudpilot_ai.deployment.dockerfile.model import (
 from cloudpilot_ai.deployment.dockerfile.providers.node import (
     IGNORE,
     install_and_copy,
+    join_workspace,
     node_constraint,
     package_manager,
     scripts,
@@ -76,7 +77,8 @@ class StaticProvider:
             )
         ]
         if built:
-            steps.append(Copy(sources=["/app/.site/"], destination=WEB_ROOT, from_stage="build"))
+            site = f"{ctx.app}/.site/"
+            steps.append(Copy(sources=[site], destination=WEB_ROOT, from_stage="build"))
         else:
             steps.append(Copy(sources=["."], destination=WEB_ROOT))
         stages.append(
@@ -97,7 +99,10 @@ class StaticProvider:
 
     def _build_stage(self, ctx: Context) -> BuildStage:
         repo = ctx.repo
+        join_workspace(ctx)
         constraint, source = node_constraint(repo)
+        if constraint is None and ctx.workspace:
+            constraint, source = node_constraint(ctx.sent)
         cycle = ctx.cycle("node", constraint, source)
         manager = package_manager(ctx)
         if "build" not in scripts(repo):
@@ -121,6 +126,7 @@ class StaticProvider:
                 + ", ".join(a.name for a in args[:6])
                 + ") are fixed when the image is built; changing them needs a rebuild."
             )
+        build = ["touch /tmp/before", f"{manager.run} build", *COLLECT_SITE]
         return BuildStage(
             name="build",
             image=ctx.image("node", cycle, "build"),
@@ -128,6 +134,6 @@ class StaticProvider:
             steps=[
                 *install_and_copy(ctx, manager),
                 *args,
-                Run(commands=["touch /tmp/before", f"{manager.run} build", *COLLECT_SITE]),
+                Run(commands=ctx.inside(build)),
             ],
         )

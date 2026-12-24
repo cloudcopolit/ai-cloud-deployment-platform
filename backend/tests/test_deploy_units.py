@@ -182,6 +182,18 @@ def test_the_repositorys_own_dockerfile_is_used_as_it_is() -> None:
     assert (recipe["context"], recipe["dockerfile"]) == (".", "Dockerfile")
 
 
+def test_a_member_of_a_monorepo_is_built_from_the_top() -> None:
+    whole = report()
+    whole.dockerfiles[0].context = "."
+    recipe = recipe_for(whole, "web", commit_sha=SHA, variables={})
+    assert (recipe["context"], recipe["dockerfile"]) == (".", "apps/web/Dockerfile")
+    # Docker reads this one for a Dockerfile that is not at the top of what it gets
+    assert set(recipe["files"]) == {"apps/web/Dockerfile", "apps/web/Dockerfile.dockerignore"}
+    said = {"dockerfile": "apps/web/Dockerfile", "build_context": "."}
+    own = report(has_dockerfile=True, metadata=said)
+    assert recipe_for(own, "web", commit_sha=SHA, variables={})["context"] == "."
+
+
 def test_a_recipe_needs_a_service_and_a_dockerfile() -> None:
     with pytest.raises(BadRequest, match="no service named"):
         recipe_for(report(), "api", commit_sha=SHA, variables={})

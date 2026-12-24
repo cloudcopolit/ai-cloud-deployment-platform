@@ -60,7 +60,7 @@ def generate(
             unsupported="A file name or command has characters that are not safe in a Dockerfile."
         )
     dockerfile, dockerignore = render(plan), render_dockerignore(plan)
-    issues = check_policy(dockerfile, dockerignore, repo, catalog, plan.port)
+    issues = check_policy(dockerfile, dockerignore, ctx.sent, catalog, plan.port)
     if issues:
         found = "; ".join(f"{i.code}: {i.message}" for i in issues[:3])
         return GenerationOutcome(unsupported=f"The Dockerfile failed its checks. {found}"[:500])
@@ -69,6 +69,7 @@ def generate(
         generated=GeneratedDockerfile(
             service=service.name,
             path=service.root,
+            context=ctx.sent.root if ctx.workspace else None,
             provider=plan.provider,
             dockerfile=dockerfile,
             dockerignore=dockerignore,

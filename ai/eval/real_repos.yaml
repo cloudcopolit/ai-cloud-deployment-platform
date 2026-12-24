@@ -76,3 +76,5 @@ repositories:
   - {name: voting-app-vote, repo: dockersamples/example-voting-app, sha: 63e9150ca17af4ed05880d4245e486481f73fcb4, own: true, services: [vote], needs: [redis]}
   - {name: fullstack-fastapi, repo: fastapi/full-stack-fastapi-template, sha: 7578e890e346fad139e34ce8900fd6b72ef7ccb1, own: true}
   - {name: do-monorepo, repo: digitalocean/sample-monorepo, sha: cdd4472ed4b4b1c037bb84c2a557f782d2567511, services: [api, webhook]}
+  # one lockfile above many packages: built from the top, after the packages they need
+  - {name: monorepo-pnpm, repo: NiGhTTraX/ts-monorepo, sha: 73a01a60e889eea2d033b372fdd012aeb155733d, services: [nestjs, nextjs-example, vite-example]}

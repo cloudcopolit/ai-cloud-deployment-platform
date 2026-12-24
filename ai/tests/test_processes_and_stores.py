@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from cloudpilot_ai.contracts import ServiceType
 
 from tests.test_analysis_golden import analyze as report
@@ -77,3 +78,24 @@ def test_an_address_that_exists_only_in_compose_is_named() -> None:
     assert "REDIS_URL" in (found.suggested_action or "")
     fine = report({**APP, **compose, "cache.py": flexible})
     assert "HARDCODED_HOST" not in {w.code for w in fine.warnings}
+
+
+OWN = "FROM python:3.14\nCOPY pyproject.toml uv.lock ./\nCOPY --from=x /a /b\nCOPY backend ./b\n"
+BUILD = "services:\n  api:\n    build: {context: ., dockerfile: api/Dockerfile}\n"
+
+
+@pytest.mark.parametrize(
+    ("more", "context"),
+    [
+        ({"compose.yml": BUILD}, "."),  # its author says so
+        ({}, "."),  # nobody says so, but what it copies is only there
+        ({"api/pyproject.toml": "", "api/uv.lock": "", "api/backend/x.py": ""}, None),
+    ],
+)
+def test_a_dockerfile_is_built_from_the_folder_it_was_written_for(
+    more: dict[str, str], context: str | None
+) -> None:
+    files = {"pyproject.toml": "", "uv.lock": "", "backend/main.py": "", "api/Dockerfile": OWN}
+    api = next(s for s in report({**files, **more}).services if s.path == "api")
+    assert api.metadata["dockerfile"] == "api/Dockerfile"
+    assert api.metadata["build_context"] == context

@@ -127,6 +127,28 @@ def _service_for(facts: Facts, path: str, *, create: bool = True):
 
 
 # ───────────────────────── Dockerfile ─────────────────────────
+def _built_from(facts: Facts, path: str, text: str) -> str | None:
+    """The repository's root, when the files it copies are there and not beside it."""
+    folder = directory_of(path)
+    if folder == ".":
+        return None
+    sources = {
+        part.removeprefix("./").strip("/")
+        for line in re.findall(r"^\s*COPY\s+(?!.*--from)(.+)$", text, re.M | re.I)
+        for part in re.sub(r"--\w+=\S+\s+", "", line).split()[:-1]
+        if not re.search(r"[*?\[\"$<]", part)
+    } - {"", "."}
+
+    def there(prefix: str) -> bool:
+        paths = facts.snapshot.kinds
+        return all(
+            f"{prefix}{s}" in paths or any(p.startswith(f"{prefix}{s}/") for p in paths)
+            for s in sources
+        )
+
+    return "." if sources and not there(f"{folder}/") and there("") else None
+
+
 def detect_dockerfiles(facts: Facts) -> None:
     for path in facts.snapshot.of_kind(Kind.DOCKERFILE):
         text = facts.snapshot.files[path]
@@ -152,7 +174,8 @@ def detect_dockerfiles(facts: Facts) -> None:
         if root in {"docker", "deploy", ".docker"}:
             root = "."  # Dockerfiles kept in a docker/ folder usually build the repository root
         svc = facts.service(root)
-        svc.dockerfile = svc.dockerfile or path
+        if svc.dockerfile is None:
+            svc.dockerfile, svc.build_context = path, _built_from(facts, path, text)
         svc.add_evidence(facts.evidence(path, "dockerfile"))
         svc.confidence = max(svc.confidence, 0.7)
         stages = re.findall(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", text, re.M | re.I)
@@ -358,6 +381,8 @@ def detect_compose(facts: Facts) -> None:
                 if facts.snapshot.exists(dockerfile) and root != ".":
                     target = facts.services[root]
                     target.dockerfile = target.dockerfile or dockerfile
+                    if target.dockerfile == dockerfile and directory_of(dockerfile) != context_dir:
+                        target.build_context = context_dir
                     if context_dir == ".":  # one root Dockerfile built once per service
                         facts.shared_dockerfiles.add(dockerfile)
                 svc = facts.service(root or ".", default_name=str(name))
