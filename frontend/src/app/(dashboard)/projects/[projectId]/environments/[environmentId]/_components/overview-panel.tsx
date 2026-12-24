@@ -27,7 +27,7 @@ import {
   type EnvironmentOverview,
   type WaitingPlan
 } from '@/lib/api/schemas'
-import { groupChanges, planSentence } from '@/lib/deployments/changes'
+import { PlanInWords } from '@/components/deployments/lazy-plans'
 import { settingName } from '@/lib/deployments/setting-names'
 import { shortSha } from '@/lib/format'
 import { may } from '@/lib/permissions'
@@ -271,7 +271,7 @@ export function OverviewPanel({
                 </Button>
               }
             >
-              {planSentence(groupChanges(waiting.plan_summary?.resources ?? [], waiting.access))}
+              <PlanInWords plan={waiting} />
             </Banner>
           ) : null}
           {attention.map((item) => (

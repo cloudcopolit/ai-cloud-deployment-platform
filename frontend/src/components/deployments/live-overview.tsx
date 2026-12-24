@@ -4,7 +4,8 @@ import { ErrorState } from '@/components/app/states'
 import { OverviewSchema, type Overview } from '@/lib/api/schemas'
 import { useLive } from '@/lib/query/use-live'
 import { EnvironmentsTable } from './environments-table'
-import { AttentionList, RecentChanges, WaitingPlans } from './overview-lists'
+import { WaitingPlans } from './lazy-plans'
+import { AttentionList, RecentChanges } from './overview-lists'
 
 const WHILE_WORK_GOES_ON = { every: 5_000, slowest: 15_000 }
 const QUIET = { every: 30_000, slowest: 60_000 }
@@ -28,7 +29,7 @@ export function WhatRuns({ initial, project }: { initial: Overview; project?: st
   return (
     <>
       {failure ? <ErrorState failure={failure} /> : null}
-      <WaitingPlans plans={overview.waiting} />
+      {overview.waiting.length ? <WaitingPlans plans={overview.waiting} /> : null}
       <AttentionList items={overview.attention} />
       <EnvironmentsTable rows={overview.environments} oneProject={project !== undefined} />
     </>

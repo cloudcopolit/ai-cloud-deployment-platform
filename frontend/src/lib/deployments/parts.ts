@@ -1,6 +1,6 @@
 import type { Deployment, PlanComponent } from '@/lib/api/schemas'
 import { ENGLISH, type Say } from '@/lib/text/say'
-import { endedText } from './status'
+import { endedText } from './steps'
 
 /**
  * How far a part of the application is, from what the steps of the deployment reported and from

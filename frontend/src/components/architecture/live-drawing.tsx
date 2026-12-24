@@ -14,7 +14,7 @@ import { type ArchitecturePlan, type Deployment, type DeployStep, type PlanCompo
 import { classes } from '@/lib/classes'
 import { resourceName } from '@/lib/deployments/changes'
 import { isThere, partNews, type PartNews, type PartState } from '@/lib/deployments/parts'
-import { containersOf, STEP_COPY, stepSummary } from '@/lib/deployments/status'
+import { containersOf, STEP_COPY, stepSummary } from '@/lib/deployments/steps'
 import { LANGUAGES } from '@/lib/text/language'
 import type { Plain, Say } from '@/lib/text/say'
 import { useText } from '#text'

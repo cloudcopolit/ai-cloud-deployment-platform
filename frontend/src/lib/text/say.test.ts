@@ -1,9 +1,10 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 
+import { followImports } from '@/lib/follow-imports'
 import { ARABIC } from './arabic'
 import { OUTSIDE } from './arabic/outside'
 import { hasArabic, inLanguage, opensAsLastRead, readAddress } from './language'
@@ -53,27 +54,21 @@ describe('a text in two languages', () => {
   it('gives the pages before the sign-in every sentence they say', () => {
     // the browser gets the small dictionary there; a text of the product would silently be English
     const inside = Object.keys(ARABIC).filter((text) => !Object.hasOwn(OUTSIDE, text))
-    const seen = new Set<string>()
-    const read = (file: string): void => {
-      if (seen.has(file)) return
-      seen.add(file)
-      const source = readFileSync(file, 'utf8')
-      for (const [, from] of source.matchAll(/(?:from|import\()\s*'([^']+)'/g)) {
-        const base = from.startsWith('@/') ? join('src', from.slice(2)) : from.startsWith('.') ? join(file, '..', from) : null
-        const found = base && [`${base}.tsx`, `${base}.ts`, `${base}/index.ts`].find((path) => existsSync(path))
-        if (found && !found.includes('lib/text')) read(found)
-      }
-    }
     const pages = readdirSync('src/app', { recursive: true, encoding: 'utf8' }).filter(
       (name) => /(?:page|layout)\.tsx$/.test(name) && !name.startsWith('(')
     )
-    pages.forEach((name) => read(join('src/app', name)))
-    const said = [...seen].flatMap((file) => {
-      const source = readFileSync(file, 'utf8').replaceAll("\\'", "'")
-      return inside
-        .filter((text) => source.includes(`t('${text}'`) || source.includes(`t.rich('${text}'`))
-        .map((text) => `${file}: ${text}`)
-    })
+    const files = followImports(
+      pages.map((name) => join('src/app', name)),
+      { later: true }
+    )
+    const said = [...files]
+      .filter((file) => !file.includes('lib/text'))
+      .flatMap((file) => {
+        const source = readFileSync(file, 'utf8').replaceAll("\\'", "'")
+        return inside
+          .filter((text) => source.includes(`t('${text}'`) || source.includes(`t.rich('${text}'`))
+          .map((text) => `${file}: ${text}`)
+      })
     expect(said).toEqual([])
   })
 

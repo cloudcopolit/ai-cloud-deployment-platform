@@ -1,6 +1,7 @@
 'use client'
 
 import Link, { useGo } from '@/components/app/link'
+import dynamic from 'next/dynamic'
 import { useState } from 'react'
 import { RotateCw } from 'lucide-react'
 
@@ -36,18 +37,21 @@ import {
 } from '@/lib/api/schemas'
 import { countChanges, countsText, groupChanges, planSentence, ruleText } from '@/lib/deployments/changes'
 import { hasReason, shortId } from '@/lib/deployments/helpers'
-import { deploymentStatus, visibleSteps } from '@/lib/deployments/status'
+import { deploymentStatus } from '@/lib/deployments/status'
+import { visibleSteps } from '@/lib/deployments/steps'
 import { formatDuration, shortSha } from '@/lib/format'
 import { may } from '@/lib/permissions'
 import { useLive } from '@/lib/query/use-live'
 import { useNow } from '@/lib/use-now'
 import { useTurned } from '@/lib/use-turned'
 import { AuditTrail, dangerParts, detailParts } from './plan-sections'
-import { LiveBoard } from './live-board'
 import { PromotePanel } from './promote-panel'
 import { DestroyProof, InYourAccount, Live } from './result'
 import { ToDecision } from './to-decision'
 import { useText } from '#text'
+
+/** Not there while a plan waits, so neither is its script. */
+const LiveBoard = dynamic(() => import('./live-board').then((file) => file.LiveBoard))
 
 /** Approved, and not at its end. */
 const MAKING = new Set(['APPLY_QUEUED', 'APPLYING', 'VERIFY_QUEUED', 'VERIFYING'])
