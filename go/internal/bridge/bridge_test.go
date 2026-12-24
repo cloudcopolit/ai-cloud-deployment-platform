@@ -130,9 +130,8 @@ func TestVisitorsReachTheCopiesOfAnotherServer(t *testing.T) {
 	p := newPair(t, Copy{"r1", "web", old})
 	client := &http.Client{Timeout: 20 * time.Second}
 	p.eventually("a way to the copy", func() bool { _, _, err := p.visit(client, 1, nil); return err == nil })
-	if p.main.folder.Waiting("two", "r1", "web") == 0 {
-		t.Error("the agent does not learn that somebody waits")
-	}
+	// the visit took the connection that waited; the next one is on its way
+	p.eventually("the agent learns that somebody waits", func() bool { return p.main.folder.Waiting("two", "r1", "web") > 0 })
 	if _, _, err := p.visit(client, 0, nil); err == nil {
 		t.Error("a port is open for a service that has no copy there")
 	}

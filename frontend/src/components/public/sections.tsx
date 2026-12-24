@@ -164,8 +164,8 @@ export function Control() {
 }
 
 const UNDERSTOOD: [Plain, Plain][] = [
-  ['Languages', 'Node.js, Python, Go, Java, Ruby, and anything with a Dockerfile'],
-  ['Kinds', 'Websites, APIs, background workers, static sites, and several of them in one repository'],
+  ['Languages', 'Node.js, Python, Go, Java, Ruby, PHP, .NET, Rust, and anything with a Dockerfile'],
+  ['Kinds', 'Websites, APIs, workers, static sites, and applications of many services from their Compose file'],
   ['Data', 'PostgreSQL, MySQL, and caches that speak the Redis protocol'],
   ['Ways to work', 'The browser, a command line, and new releases when you push']
 ]
