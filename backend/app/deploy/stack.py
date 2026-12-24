@@ -17,7 +17,15 @@ from app.modules.environments.settings import EnvironmentSettings
 # Values that belong to a release; a rollback brings them back together with its images. Sizes,
 # access, the domain and the data stores are the environment's own and stay as they are today.
 RELEASE_VARIABLES = ("environment", "app_secret", "site")
-RELEASE_FIELDS = ("image", "port", "path", "strip_path", "health_path", "command")
+RELEASE_FIELDS = (
+    "image",
+    "port",
+    "path",
+    "strip_path",
+    "health_path",
+    "health_known",
+    "command",
+)
 
 
 def _database(plan: ArchitecturePlan, settings: EnvironmentSettings) -> dict[str, Any] | None:
@@ -106,6 +114,11 @@ def stack_variables(
     }
 
 
+def _of_a_release(service: Mapping[str, Any]) -> dict[str, Any]:
+    fields = {field: service[field] for field in RELEASE_FIELDS if field in service}
+    return {"health_known": True, **fields}  # releases from before there was a difference
+
+
 def restored(
     today: dict[str, Any],
     earlier: Mapping[str, Any],
@@ -113,7 +126,7 @@ def restored(
 ) -> dict[str, Any]:
     """Today's input with what belongs to an earlier release put back."""
     services = {
-        name: {**service, **{f: earlier["services"][name][f] for f in RELEASE_FIELDS}}
+        name: {**service, **_of_a_release(earlier["services"][name])}
         if name in earlier["services"]
         else service
         for name, service in today["services"].items()

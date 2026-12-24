@@ -302,7 +302,7 @@ def test_nobody_is_woken_for_what_sleeps(world: World, monkeypatch: pytest.Monke
     assert world.db.scalar(select(Alert.status)) == "CLOSED"
     looked: list[str] = []
 
-    def look(url: str) -> HealthResult:
+    def look(url: str, _: bool) -> HealthResult:
         looked.append(url)
         return HealthResult(False, url, 1, 503, 1)
 

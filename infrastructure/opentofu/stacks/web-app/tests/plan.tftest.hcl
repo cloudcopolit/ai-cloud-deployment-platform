@@ -132,6 +132,26 @@ run "postgres_with_every_production_choice" {
   }
 }
 
+run "a_guessed_home_page_may_be_missing" {
+  command = plan
+
+  variables {
+    services = {
+      app = {
+        image        = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        port         = 3000
+        path         = "/"
+        health_known = false
+      }
+    }
+  }
+
+  assert {
+    condition     = output.health_known == false
+    error_message = "CloudPilot has to know that 404 is an answer there."
+  }
+}
+
 run "mysql" {
   command = plan
 

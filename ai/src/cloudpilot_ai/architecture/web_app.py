@@ -324,6 +324,8 @@ def _container_component(
         "max_tasks": size.max_tasks,
         "container_port": service.port if container.path else None,
         "health_path": (service.health_endpoint or "/") if container.path else None,
+        # an API without a home page says 404 there and works all the same
+        "health_known": service.health_endpoint is not None if container.path else None,
         "path": container.path,
         "strip_path": container.strip_path,
         "command": container.command,
@@ -571,12 +573,13 @@ def _assumptions(fit: Eligibility, by_preset: str, env_names: list[str]) -> list
                 )
             )
         if container.path:
-            health = service.health_endpoint or "/"
-            found = "" if service.health_endpoint else " (no health route was detected)"
             who = f"{service.name} is" if shared else "the service is"
             items.append(
                 Assumption(
-                    statement=f"{health} answers 2xx or 3xx when {who} healthy{found}.",
+                    statement=f"{service.health_endpoint} answers 2xx or 3xx when {who} healthy."
+                    if service.health_endpoint
+                    else f"No health route was detected: {who} healthy when / answers anything but "
+                    "an error of the server (5xx).",
                     impact=Impact.MEDIUM if service.health_endpoint else Impact.HIGH,
                 )
             )
@@ -667,8 +670,8 @@ def _risks(report: AnalysisReport, fit: Eligibility) -> list[Finding]:
                     code="NO_HEALTH_ENDPOINT",
                     severity=Severity.WARNING,
                     message=(
-                        f"No health route was found in {container.service.name}, so / decides "
-                        "whether a task works."
+                        f"No health route was found in {container.service.name}, so any answer of "
+                        "/ below 500 counts as working."
                     ),
                     suggested_action="Add a light GET /health route.",
                 )

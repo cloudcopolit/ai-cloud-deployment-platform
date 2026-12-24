@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.alerts import state
 from app.deploy import verify
-from app.models import Deployment, Environment, EnvironmentServer, Server, SiteCheck
+from app.models import Environment, EnvironmentServer, Server, SiteCheck
 from app.modules.environments.lookup import live_deployment
 from app.servers.names import PublicOnly
 
@@ -28,6 +28,7 @@ SILENT_AFTER = timedelta(minutes=5)
 class Due:
     environment_id: uuid.UUID
     url: str | None
+    known: bool = True  # False: the address is a guess, and 404 there says nothing
 
 
 def follow(db: Session, environment: Environment, on: bool) -> None:
@@ -57,26 +58,27 @@ def _due(db: Session) -> list[Due]:
         if db.get_one(Environment, row.environment_id).power != "ON":
             row.streak = 0  # it sleeps; whatever was counted before says nothing about tomorrow
             continue
-        found.append(Due(row.environment_id, _address(live_deployment(db, row.environment_id))))
+        live = live_deployment(db, row.environment_id)
+        outputs = (live.outputs if live else None) or {}
+        known = outputs.get("health_known") is not False
+        found.append(Due(row.environment_id, outputs.get("health_url") or None, known))
     db.commit()
     return found
 
 
-def _address(live: Deployment | None) -> str | None:
-    return ((live.outputs or {}).get("health_url") or None) if live else None
+def _look(url: str, known: bool = True) -> verify.HealthResult:
+    return verify.http_health(url, known=known, timeout_s=0, transport=PublicOnly())
 
 
-def _look(url: str) -> verify.HealthResult:
-    return verify.http_health(url, timeout_s=0, transport=PublicOnly())
-
-
-def check(db: Session, look: Callable[[str], verify.HealthResult] = _look) -> int:
+def check(db: Session, look: Callable[[str, bool], verify.HealthResult] = _look) -> int:
     """How many were looked at."""
     due = _due(db)
     reachable = [d for d in due if d.url]
     if reachable:
         with ThreadPoolExecutor(max_workers=8) as pool:
-            results = list(pool.map(look, [str(d.url) for d in reachable]))
+            results = list(
+                pool.map(look, [str(d.url) for d in reachable], [d.known for d in reachable])
+            )
     else:
         results = []
     for one, result in zip(reachable, results, strict=True):

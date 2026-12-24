@@ -34,7 +34,7 @@ resource "aws_lb_target_group" "this" {
   health_check {
     protocol            = each.value.health_path == null ? "TCP" : "HTTP"
     path                = each.value.health_path
-    matcher             = each.value.health_path == null ? null : "200-399"
+    matcher             = each.value.health_path == null ? null : each.value.health_known ? "200-399" : "200-499"
     interval            = 10
     timeout             = 5
     healthy_threshold   = 2

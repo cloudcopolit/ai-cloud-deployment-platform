@@ -14,6 +14,8 @@ class AnalysisCreate(BaseModel):
 
     branch: str | None = Field(default=None, min_length=1, max_length=255)
     commit_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
+    # what people answered for the last analysis of this repository counts here as well
+    keep_answers: bool = True
 
 
 class AnswersCreate(BaseModel):

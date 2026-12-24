@@ -32,17 +32,18 @@ variable "permissions_boundary_arn" {
 # ───────────── application
 variable "services" {
   type = map(object({
-    image       = string
-    port        = optional(number)      # none: a background worker
-    path        = optional(string)      # "/", "/api" …; none: only the other services reach it
-    strip_path  = optional(bool, false) # the service does not know the path it is published under
-    health_path = optional(string, "/")
-    command     = optional(list(string))
-    cpu         = optional(number, 256)
-    memory      = optional(number, 512)
-    min_tasks   = optional(number, 1)
-    max_tasks   = optional(number, 1)
-    environment = optional(map(string), {})
+    image        = string
+    port         = optional(number)      # none: a background worker
+    path         = optional(string)      # "/", "/api" …; none: only the other services reach it
+    strip_path   = optional(bool, false) # the service does not know the path it is published under
+    health_path  = optional(string, "/")
+    health_known = optional(bool, true) # false: "/" is a guess, so 404 there is an answer as well
+    command      = optional(list(string))
+    cpu          = optional(number, 256)
+    memory       = optional(number, 512)
+    min_tasks    = optional(number, 1)
+    max_tasks    = optional(number, 1)
+    environment  = optional(map(string), {})
   }))
   default     = {}
   description = "Containers of the environment, by name."

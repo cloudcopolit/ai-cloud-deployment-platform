@@ -78,6 +78,8 @@ NEST_HEALTH = re.compile(
 HEALTH_ROUTE = re.compile(
     r"""(?:["'`])(/(?:api/)?(?:v\d+/)?(?:health(?:z|check)?|healthy|ready|readyz|livez|ping|status|actuator/health))(?:["'`])"""
 )
+# the address a container's own health check asks, in Compose or in a Dockerfile
+PROBED = re.compile(r"https?://[\w.\-\[\]${}]+(?::[\w${}]+)?(/[\w./-]*)?(?=[\s\"'`,;|&?)\]]|$)")
 ENV_REFS = [
     re.compile(r"""os\.(?:environ\.get|getenv)\(\s*["']([A-Z][A-Z0-9_]{1,127})["']"""),
     re.compile(r"""os\.environ\[\s*["']([A-Z][A-Z0-9_]{1,127})["']\s*\]"""),
@@ -213,13 +215,20 @@ def detect_dockerfiles(facts: Facts) -> None:
             )
             if port:
                 svc.set_port(int(port.group(1)), 0.85, f"CMD in {path}")
-        if re.search(r"^\s*HEALTHCHECK\s", text, re.M | re.I):
+        check = re.search(r"^[ \t]*HEALTHCHECK\s(?:.*\\\r?\n)*.*", text, re.M | re.I)
+        if check:
+            said = _probed_path(check.group(0))
             route = HEALTH_ROUTE.search(text) or re.search(r"(/[\w/-]*health[\w/-]*)", text)
-            if route:
-                svc.health = svc.health or route.group(1)
+            svc.health = svc.health or said or (route.group(1) if route else None)
         if svc.service_type is None and exposed:
             svc.service_type = ServiceType.API
         # no EXPOSE and no known framework: server or worker is ambiguous -> asked in assemble
+
+
+def _probed_path(command: str) -> str | None:
+    """What a health check asks over HTTP, or None when it does something else."""
+    asked = PROBED.search(command[:2000])
+    return (asked.group(1) or "/")[:255] if asked else None
 
 
 # ───────────────────────── Compose ─────────────────────────
@@ -402,6 +411,13 @@ def detect_compose(facts: Facts) -> None:
                     if not builds_other:
                         svc.set_port(port, 0.8, f"ports in {path}")
                     break
+                probe = spec.get("healthcheck")
+                if isinstance(probe, dict) and not builds_other:
+                    test = probe.get("test")
+                    words = test if isinstance(test, list) else [test]
+                    if said := _probed_path(" ".join(str(word) for word in words)):
+                        svc.health = said
+                        svc.add_evidence(facts.evidence(path, "health_route", line))
                 if isinstance(build, dict) and build.get("dockerfile"):
                     svc.dockerfile = svc.dockerfile or posixpath.normpath(
                         posixpath.join(root, str(build["dockerfile"]))
