@@ -207,6 +207,9 @@ def test_a_restricted_environment_shows_only_that_it_exists(world: World) -> Non
     assert (hidden["resources"], hidden["outputs"]) == ([], None)
     assert not any(step["output_data"] for step in hidden["steps"])
     assert status(world, developer, "GET", f"{address}/audit") == 403
+    # which design it is made of is no detail: whoever sees the project sees its designs
+    design = f"/architectures/{hidden['architecture_id']}/versions/{hidden['architecture_version']}"
+    assert status(world, developer, "GET", design) == 200
 
     exception(world, developer, "DEVELOPER", here=True)
     shown = world.client.get(address, headers=headers_for(developer)).json()

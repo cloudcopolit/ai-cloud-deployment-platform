@@ -69,6 +69,8 @@ export function partNews(deployment: Told, parts: PlanComponent[]): Map<string, 
       if (!resources.length)
         return part.type in MODULE_OF || part.type in TYPE_OF || part.type === 'ecs_service' ? 'unchanged' : 'none'
       if (resources.some((one) => one.refused)) return 'failed'
+      // a deployment from before this was reported: some of it may be there, and nobody can say which
+      if (!applied && stopped && apply?.status === 'FAILED' && !Array.isArray(said.finished)) return 'none'
       if (resources.every((one) => one.there)) return 'made'
       if (apply?.status !== 'RUNNING') return stopped ? 'stopped' : 'planned'
       return resources.some((one) => one.there || working.has(one.address)) ? 'making' : 'planned'

@@ -32,7 +32,7 @@ export function StackedBars({
   const near = useSeen(box, '300px')
   const { bars, groups } = stack
   return (
-    <figure aria-label={label} className="space-y-3 rounded-xl border bg-card p-4">
+    <figure aria-label={label} className="flex flex-col gap-3 rounded-xl border bg-card p-4">
       {groups.length > 1 ? (
         <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs">
           {groups.map(({ id, name, color }) => (
@@ -43,7 +43,7 @@ export function StackedBars({
           ))}
         </ul>
       ) : null}
-      <div ref={box} dir="ltr" aria-hidden className={cn('h-56', className)}>
+      <div ref={box} dir="ltr" aria-hidden className={cn('mt-auto h-56', className)}>
         {near ? <Bars stack={stack} format={format} /> : null}
       </div>
       <Disclosure title="The numbers">

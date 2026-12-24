@@ -26,7 +26,7 @@ export function LogWindow({
   const rows = useVirtualizer({
     count: lines.length,
     getScrollElement: () => box.current,
-    estimateSize: () => 20,
+    estimateSize: () => 24,
     overscan: 30
   })
 

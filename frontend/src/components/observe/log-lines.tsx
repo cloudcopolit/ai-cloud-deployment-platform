@@ -123,7 +123,7 @@ export function LogLines({
       aria-busy={busy}
       tabIndex={0}
       className={cn(
-        'overflow-auto rounded-xl border bg-card py-2 font-mono text-xs leading-5 outline-none transition-opacity focus-visible:ring-3 focus-visible:ring-ring/50',
+        'overflow-auto rounded-xl border bg-card py-2 font-mono text-xs leading-6 outline-none transition-opacity focus-visible:ring-3 focus-visible:ring-ring/50',
         busy && 'opacity-60',
         className
       )}

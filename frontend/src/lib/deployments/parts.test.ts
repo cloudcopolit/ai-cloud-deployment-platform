@@ -89,6 +89,17 @@ describe('how far each part is', () => {
     })
   })
 
+  it('claims nothing about a deployment from before parts were reported', () => {
+    expect(news({ APPLY: ['FAILED', { log_tail: [], resources_created: 3 }] }, 'FAILED')).toEqual({
+      cdn: 'none',
+      web: 'none',
+      worker: 'none',
+      db: 'none',
+      registry: 'none'
+    })
+    expect(news({ APPLY: ['SUCCESS'], ROLLOUT: ['SUCCESS'] }, 'SUCCESS')).toMatchObject({ cdn: 'made', web: 'runs' })
+  })
+
   it('an application that does not answer is told at its entrance', () => {
     expect(news({ APPLY: ['SUCCESS'], ROLLOUT: ['SUCCESS'], HEALTH_CHECK: ['FAILED'] }, 'FAILED')).toMatchObject({
       cdn: 'failed: does not answer',

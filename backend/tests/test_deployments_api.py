@@ -526,7 +526,10 @@ def test_a_rollout_that_never_gets_healthy_goes_back(world: World) -> None:
     assert "previous release is serving again" in failed["error_message"]
     # whoever draws the application can say which container it was
     rollout = steps(failed)["ROLLOUT"]["output_data"]
+    names = {service["name"] for service in failed["services"]}
     assert (rollout["failed"], rollout["rolled_back"]) == (failed["services"][0]["name"], True)
+    # names of containers and nothing that AWS or the application said
+    assert {rollout["failed"], *rollout["ready"]} <= names
     # the first release still answers visitors
     assert world.get(f"/environments/{world.environment.id}")["url"] is not None
 
