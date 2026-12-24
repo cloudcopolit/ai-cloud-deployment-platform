@@ -137,7 +137,8 @@ def test_failed_tofu_command_raises_with_a_sanitised_tail(
         ws.apply(ws.workdir / "p")
     assert exc.value.step == "apply"
     assert "hunter2hunter2" not in " ".join(exc.value.tail)
-    assert len(exc.value.tail) == 1 and exc.value.tail[0].startswith("Error: boom")
+    (line,) = exc.value.tail
+    assert line.startswith("Error: boom")
     assert repr(CREDS).count("secret-part") == 0
 
 
