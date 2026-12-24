@@ -7,7 +7,7 @@
 #   runtime - the server and the files it reads, runs as `node` (default target)
 # Every stage that runs project code runs as the image's `node` user (uid 1000), never as root.
 
-FROM node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5 AS base
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS base
 
 ENV NEXT_TELEMETRY_DISABLED=1
 # Same pnpm version as `packageManager` in package.json.
@@ -55,7 +55,7 @@ RUN NEXT_OUTPUT=standalone pnpm build:ops
 
 # Next.js traces which files its server reads; everything else of node_modules stays behind. The
 # server needs no package manager and no compiler, so it starts from the plain image of Node.
-FROM node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5 AS server
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS server
 
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0
 WORKDIR /app
