@@ -135,6 +135,13 @@
 | PUT | `/teams/{team_id}/plan` | PlanChoice | From today on. It is refused while more runs than the plan holds: nothing that runs is ever stopped by a plan. |
 | POST | `/webhooks/payments/{name}` |  | What came of a payment. Only a message with the provider's signature counts. |
 
+## changes to the code
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/analyses/{analysis_id}/proposal` |  | What has to change in the code so that it runs in the cloud, and the Dockerfiles CloudPilot wrote for it. |
+| POST | `/analyses/{analysis_id}/pull-request` | PullRequestCreate | The chosen files on a new branch, as a pull request that a person merges. |
+
 ## clients
 
 | Method | Path | Body | What it does |

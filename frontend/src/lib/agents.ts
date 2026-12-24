@@ -2,6 +2,7 @@ export type AgentKey =
   | 'ORCHESTRATOR'
   | 'ANALYSIS'
   | 'DOCKERFILE'
+  | 'REPAIR'
   | 'ARCHITECTURE'
   | 'TERRAFORM'
   | 'REVIEW'
@@ -100,6 +101,20 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
     how: 'Templates that we build and start against real repositories. No language model writes the file.',
     isAi: false,
     counts: ['Dockerfile written', 'Dockerfiles written']
+  },
+  REPAIR: {
+    key: 'REPAIR',
+    name: 'Code fixer',
+    tagline: 'Changes what works only on a developer’s machine.',
+    does: [
+      'Finds addresses such as “localhost” or a name of Docker Compose in the code',
+      'Writes the change, and shows it line by line',
+      'Opens a pull request with it, or gives you a patch'
+    ],
+    never: ['Merges anything', 'Changes a file when no rule fits for sure'],
+    how: 'One rule for each language, and none of them is a language model. The code is read again for it and kept nowhere.',
+    isAi: false,
+    counts: ['pull request', 'pull requests']
   },
   TERRAFORM: {
     key: 'TERRAFORM',
@@ -203,7 +218,7 @@ export const AGENTS: Record<AgentKey, AgentProfile> = {
 
 /** By what somebody wants, not by how we built it. */
 export const STAGES: { id: string; title: string; agents: AgentKey[] }[] = [
-  { id: 'understand', title: 'Understand the code', agents: ['ORCHESTRATOR', 'ANALYSIS', 'DOCKERFILE'] },
+  { id: 'understand', title: 'Understand the code', agents: ['ORCHESTRATOR', 'ANALYSIS', 'DOCKERFILE', 'REPAIR'] },
   { id: 'design', title: 'Design and write the infrastructure', agents: ['ARCHITECTURE', 'TERRAFORM', 'REVIEW'] },
   { id: 'deliver', title: 'Build and deliver', agents: ['BUILD', 'DEPLOYMENT', 'SERVER', 'DELIVERY'] },
   { id: 'look-after', title: 'Look after what runs', agents: ['WATCH', 'ASSISTANT'] }

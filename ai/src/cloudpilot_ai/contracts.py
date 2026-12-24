@@ -282,6 +282,8 @@ class Finding(Strict):
     message: Annotated[str, StringConstraints(max_length=500)]
     evidence: Annotated[list[Evidence], Field(max_length=10)] = Field(default_factory=list)
     suggested_action: Annotated[str, StringConstraints(max_length=500)] | None = None
+    # for the rules that can change the code (analysis/repair.py)
+    about: ShortStr | None = None
 
 
 class AnswerOption(Strict):

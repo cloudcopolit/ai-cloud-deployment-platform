@@ -57,6 +57,9 @@ class FakeRepo:
     pulls: list[dict] = field(default_factory=list)  # open ones, the newest first
     deployments: list[dict] = field(default_factory=list)
     deployment_states: list[dict] = field(default_factory=list)
+    proposed: dict[str, dict] = field(
+        default_factory=dict
+    )  # what a pull request of ours is made of
 
     def open_pull(
         self, number: int, branch: str, *, into: str = "main", labels: tuple[str, ...] = (), **more
@@ -105,6 +108,7 @@ class FakeGitHub:
         self.repos: dict[str, FakeRepo] = {}
         self.requests: list[httpx.Request] = []
         self.rate_limited = False
+        self.may_propose = True  # the App's own rights, not those in one repository
         self.fail_with: int | None = None
         self.raw_delay = 0.0  # seconds per file read, to simulate a slow repository
 
@@ -142,6 +146,10 @@ class FakeGitHub:
         path = url.path
         if path == "/rate_limit":
             return httpx.Response(200, json={"resources": {"core": {"limit": 60, "remaining": 57}}})
+        if path == "/app":
+            write = {"contents": "write", "pull_requests": "write"}
+            read = {"contents": "read", "pull_requests": "read"}
+            return httpx.Response(200, json={"permissions": write if self.may_propose else read})
         if path == "/app/installations":
             return httpx.Response(200, json=[])
         if re.fullmatch(r"/app/installations/\d+/access_tokens", path):
@@ -167,6 +175,10 @@ class FakeGitHub:
         if rest == "/deployments":
             repo.deployments.append(body)
             return httpx.Response(201, json={"id": len(repo.deployments)})
+        if rest in {"/git/trees", "/git/commits", "/git/refs", "/pulls"}:
+            repo.proposed[rest] = body
+            made = {"sha": sha_of(rest), "html_url": f"https://github.com/{repo.name}/pull/1"}
+            return httpx.Response(201, json=made)
         assert re.fullmatch(r"/deployments/\d+/statuses", rest)
         repo.deployment_states.append(body)
         return httpx.Response(201, json={"id": 1})

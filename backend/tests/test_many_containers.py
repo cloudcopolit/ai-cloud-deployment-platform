@@ -429,6 +429,11 @@ def test_a_first_release_starts_what_is_needed_first(aws: FakeAWS, session: Fake
     network = task["networkConfiguration"]["awsvpcConfiguration"]
     assert network["assignPublicIp"] == "DISABLED"  # it leaves through the NAT gateway
     assert "overrides" not in task
+    # nothing of the empty version starts beside it, and from the next release on old copies stay
+    assert set(map(tuple, aws.keeps.values())) == {(0, 100)}
+    aws.keeps.clear()
+    assert release.roll_out(session, many_outputs(), after=ORDER).ok
+    assert aws.keeps == {}
 
 
 def test_a_job_that_was_done_before_is_left_out(aws: FakeAWS, session: FakeSession) -> None:

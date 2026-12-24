@@ -180,7 +180,8 @@ def test_the_release_command_runs_before_the_rollout(world: World) -> None:
     world.approve(created["id"])
     world.run("apply")
     order = [name for name, _ in world.aws.calls if name in {"ecs:RunTask", "ecs:UpdateService"}]
-    assert order == ["ecs:RunTask", "ecs:UpdateService"]
+    # the second one only says how the next release goes
+    assert order == ["ecs:RunTask", "ecs:UpdateService", "ecs:UpdateService"]
     release = steps(world.get(f"/deployments/{created['id']}"))["RELEASE"]
     assert release["output_data"]["command"] == "alembic upgrade head"
 

@@ -244,6 +244,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/analyses/{analysis_id}/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Proposal
+         * @description What has to change in the code so that it runs in the cloud, and the Dockerfiles CloudPilot
+         *     wrote for it.
+         */
+        get: operations["read_proposal_analyses__analysis_id__proposal_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses/{analysis_id}/pull-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Pull Request
+         * @description The chosen files on a new branch, as a pull request that a person merges.
+         */
+        post: operations["open_pull_request_analyses__analysis_id__pull_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/analyses/{analysis_id}/services": {
         parameters: {
             query?: never;
@@ -4303,7 +4344,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "ORCHESTRATOR" | "ANALYSIS" | "DOCKERFILE" | "ARCHITECTURE" | "TERRAFORM" | "REVIEW" | "BUILD" | "DEPLOYMENT" | "SERVER" | "DELIVERY" | "WATCH" | "ASSISTANT";
+            key: "ORCHESTRATOR" | "ANALYSIS" | "DOCKERFILE" | "REPAIR" | "ARCHITECTURE" | "TERRAFORM" | "REVIEW" | "BUILD" | "DEPLOYMENT" | "SERVER" | "DELIVERY" | "WATCH" | "ASSISTANT";
             /** Last At */
             last_at?: string | null;
             /**
@@ -4777,6 +4818,16 @@ export interface components {
             status: string;
             /** Terminal */
             terminal: boolean;
+        };
+        /** Design */
+        Design: {
+            /**
+             * Architecture Id
+             * Format: uuid
+             */
+            architecture_id: string;
+            /** Version Number */
+            version_number: number;
         };
         /** DesignReasons */
         DesignReasons: {
@@ -5771,6 +5822,17 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** LineChange */
+        LineChange: {
+            /** After */
+            after: string;
+            /** Before */
+            before: string;
+            /** Line */
+            line: number;
+            /** Reads */
+            reads?: string | null;
+        };
         /** LineRead */
         LineRead: {
             /** Amount */
@@ -6424,6 +6486,47 @@ export interface components {
              */
             environment_id: string;
         };
+        /** Proposal */
+        Proposal: {
+            /**
+             * Can Open
+             * @default false
+             */
+            can_open: boolean;
+            /** Files */
+            files: components["schemas"]["ProposedFile"][];
+            /** Into */
+            into?: string | null;
+            /**
+             * Left
+             * @default []
+             */
+            left: string[];
+            /** Why Not */
+            why_not?: string | null;
+        };
+        /**
+         * ProposedFile
+         * @description A file CloudPilot would change or add. ``patch`` is what `git apply` takes.
+         */
+        ProposedFile: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fix" | "dockerfile";
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["LineChange"][];
+            /** Patch */
+            patch: string;
+            /** Path */
+            path: string;
+            /** Why */
+            why: string;
+        };
         /**
          * PublicPlan
          * @description A plan as somebody without an account sees it.
@@ -6460,6 +6563,17 @@ export interface components {
             number: number;
             /** Title */
             title: string;
+        };
+        /** PullRequestCreate */
+        PullRequestCreate: {
+            infrastructure?: components["schemas"]["Design"] | null;
+            /** Paths */
+            paths?: string[];
+        };
+        /** PullRequestCreated */
+        PullRequestCreated: {
+            /** Url */
+            url: string;
         };
         /**
          * Question
@@ -8308,6 +8422,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalysisJobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_proposal_analyses__analysis_id__proposal_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analysis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Proposal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_pull_request_analyses__analysis_id__pull_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                analysis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PullRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullRequestCreated"];
                 };
             };
             /** @description Validation Error */

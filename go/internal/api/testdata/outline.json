@@ -21,6 +21,7 @@
   "GET /agent/v1/work/{work_id}/source",
   "GET /analyses/{analysis_id}",
   "GET /analyses/{analysis_id}/activity",
+  "GET /analyses/{analysis_id}/proposal",
   "GET /analyses/{analysis_id}/services",
   "GET /architectures/{architecture_id}/versions/{version_number}",
   "GET /architectures/{architecture_id}/versions/{version_number}/code",
@@ -121,6 +122,7 @@
   "POST /analyses/{analysis_id}/answers",
   "POST /analyses/{analysis_id}/architectures",
   "POST /analyses/{analysis_id}/cancel",
+  "POST /analyses/{analysis_id}/pull-request",
   "POST /architectures/clarify",
   "POST /architectures/{architecture_id}/versions/{version_number}/edit",
   "POST /assistant/questions",
@@ -883,6 +885,10 @@
    "status": false,
    "terminal": false
   },
+  "Design": {
+   "architecture_id": false,
+   "version_number": false
+  },
   "DesignReasons": {
    "criteria": false,
    "left_out": false,
@@ -1282,6 +1288,12 @@
    "name": false,
    "reason": false
   },
+  "LineChange": {
+   "after": false,
+   "before": false,
+   "line": false,
+   "reads": true
+  },
   "LineRead": {
    "amount": false,
    "how": false,
@@ -1551,6 +1563,20 @@
    "allow_missing_variables": false,
    "environment_id": false
   },
+  "Proposal": {
+   "can_open": false,
+   "files": false,
+   "into": true,
+   "left": false,
+   "why_not": true
+  },
+  "ProposedFile": {
+   "kind": false,
+   "lines": false,
+   "patch": false,
+   "path": false,
+   "why": false
+  },
   "PublicPlan": {
    "code": false,
    "currency": false,
@@ -1568,6 +1594,13 @@
    "head": false,
    "number": false,
    "title": false
+  },
+  "PullRequestCreate": {
+   "infrastructure": true,
+   "paths": false
+  },
+  "PullRequestCreated": {
+   "url": false
   },
   "Question": {
    "id": false,

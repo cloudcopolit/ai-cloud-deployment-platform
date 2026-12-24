@@ -158,11 +158,24 @@ class _Rollout:
                 taskDefinition=wanted["task_definition_arn"],
                 desiredCount=min(max(current, int(wanted["min_tasks"])), int(wanted["max_tasks"])),
                 forceNewDeployment=True,
+                **({"deploymentConfiguration": _keeping(0)} if self.is_first(name) else {}),
             )["service"]
             self.ours[name] = next(
                 d["id"] for d in updated["deployments"] if d["status"] == "PRIMARY"
             )
         return None
+
+    def is_first(self, name: str) -> bool:
+        return not int(self.before[name].get("runningCount") or 0)
+
+    def back_to_normal(self) -> None:
+        """From the next release on, the old copies stay until the new ones work."""
+        for name in filter(self.is_first, self.ours):
+            client(self.session, "ecs").update_service(
+                cluster=self.cluster,
+                service=self.services[name]["service_name"],
+                deploymentConfiguration=_keeping(100),
+            )
 
     def look(self) -> RolloutResult | None:
         """What became of everything that is on its way; a result when something failed."""
@@ -206,6 +219,16 @@ class _Rollout:
         return RolloutResult(False, serving, self.running, text, log)
 
 
+def _keeping(percent: int) -> dict[str, Any]:
+    """A service is made without copies. Its first release would start one of that empty version
+    as well, only to have something to keep: one that knows no names of the others and fails."""
+    return {
+        "minimumHealthyPercent": percent,
+        "maximumPercent": 200,
+        "deploymentCircuitBreaker": {"enable": True, "rollback": True},
+    }
+
+
 def roll_out(
     session: Any,
     outputs: dict[str, Any],
@@ -230,13 +253,27 @@ def roll_out(
     if all(int(s.get("runningCount") or 0) > 0 for s in before.values()):
         order = {name: needs & jobs for name, needs in order.items()}
     work = _Rollout(session, outputs, order, before, done=set(skip))
+    try:
+        return _until_it_runs(work, wanted.keys(), jobs, report, timeout_s, poll_s)
+    finally:
+        work.back_to_normal()
+
+
+def _until_it_runs(
+    work: _Rollout,
+    wanted: Collection[str],
+    jobs: Collection[str],
+    report: Callable[[dict[str, list[str]]], None],
+    timeout_s: int,
+    poll_s: float,
+) -> RolloutResult:
     started = time.monotonic()
     while True:
         # each container that starts gives the ones behind it their own time
         moved = len(work.done)
         if result := work.start_what_can() or work.look():
             return result
-        if not work.waiting() and work.done >= wanted.keys() | jobs:
+        if not work.waiting() and work.done >= {*wanted, *jobs}:
             return RolloutResult(True, False, work.running, "", work.log)
         if len(work.done) > moved:
             started = time.monotonic()
@@ -245,7 +282,7 @@ def roll_out(
         if time.monotonic() - started > timeout_s:
             late = next(iter(on_the_way), next(iter(work.waiting()), ""))
             if late in jobs:
-                _give_up(session, outputs, late, work.tasks[late], timeout_s)
+                _give_up(work.session, work.outputs, late, work.tasks[late], timeout_s)
             return work.failed(late, "it did not get ready in time", None if late in wanted else [])
         time.sleep(poll_s)
 

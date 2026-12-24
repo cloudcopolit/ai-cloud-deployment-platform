@@ -14,6 +14,7 @@ import {
   Server,
   ShieldCheck,
   Workflow,
+  Wrench,
   X,
   type LucideIcon
 } from 'lucide-react'
@@ -28,6 +29,7 @@ const ICONS: Record<AgentKey, LucideIcon> = {
   ORCHESTRATOR: Workflow,
   ANALYSIS: ScanSearch,
   DOCKERFILE: Container,
+  REPAIR: Wrench,
   ARCHITECTURE: DraftingCompass,
   TERRAFORM: FileCode2,
   REVIEW: ShieldCheck,

@@ -548,6 +548,25 @@ export const ArchitectureTemplateSchema = z.object({
 })
 export type ArchitectureTemplate = z.infer<typeof ArchitectureTemplateSchema>
 
+/** What has to change in the code so that it runs in the cloud. */
+export const CodeProposalSchema = z.object({
+  files: z.array(
+    z.object({
+      path: z.string(),
+      kind: z.enum(['fix', 'dockerfile']),
+      why: z.string(),
+      lines: z.array(z.object({ line: z.number(), before: z.string(), after: z.string(), reads: z.string().nullable() })),
+      patch: z.string()
+    })
+  ),
+  left: z.array(z.string()),
+  into: z.string().nullable(),
+  can_open: z.boolean(),
+  why_not: z.string().nullable()
+})
+export type CodeProposal = z.infer<typeof CodeProposalSchema>
+export const PullRequestCreatedSchema = z.object({ url: z.string() })
+
 /** A design or a deployment as a folder of OpenTofu code. */
 export const InfrastructureCodeSchema = z.object({
   name: z.string(),

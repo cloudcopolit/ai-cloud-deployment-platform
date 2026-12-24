@@ -82,6 +82,7 @@ CrewKey = Literal[
     "ORCHESTRATOR",
     "ANALYSIS",
     "DOCKERFILE",
+    "REPAIR",
     "ARCHITECTURE",
     "TERRAFORM",
     "REVIEW",

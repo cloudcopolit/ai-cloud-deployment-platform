@@ -12,6 +12,7 @@ import yaml
 
 from cloudpilot_ai.analysis.facts import ConfigKind, Facts, Process, directory_of, line_of
 from cloudpilot_ai.analysis.files import Kind, in_non_service_dir, is_tooling_dockerfile
+from cloudpilot_ai.analysis.repair import LOOPBACK, listens_to_itself
 from cloudpilot_ai.analysis.secrets import redact
 from cloudpilot_ai.contracts import Evidence, ServiceType, Severity
 
@@ -482,8 +483,26 @@ def detect_compose_hosts(facts: Facts) -> None:
                     evidence=[facts.evidence(path, "compose_host", number)],
                     action=f"Read the address from {variable} and keep "
                     f"'{found.group(1)}' as the default for development.",
+                    about=f"{found.group(1)}={facts.compose_stores[found.group(1)]}",
                 )
                 break
+
+
+def detect_loopback(facts: Facts) -> None:
+    """A server that listens to its own machine only: in a container nobody else reaches it."""
+    for path in facts.snapshot.of_kind(Kind.SOURCE, Kind.ENTRY):
+        if in_non_service_dir(path):
+            continue
+        if number := listens_to_itself(path, facts.snapshot.files[path]):
+            facts.finding(
+                "LISTENS_LOCALLY",
+                Severity.WARNING,
+                f"{path} accepts connections from its own machine only (127.0.0.1). In a container "
+                "nobody reaches it, and the release would never become healthy.",
+                evidence=[facts.evidence(path, "loopback", number)],
+                action="Listen on 0.0.0.0.",
+                about=LOOPBACK,
+            )
 
 
 # '/api/orders', "/api", 'api/' (Django) in the code of a server.

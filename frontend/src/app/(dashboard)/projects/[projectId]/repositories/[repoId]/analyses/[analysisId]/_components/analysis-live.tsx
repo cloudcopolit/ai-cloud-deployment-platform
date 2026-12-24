@@ -9,6 +9,7 @@ import { ErrorState, Notice } from '@/components/app/states'
 import { JobBadge } from '@/components/app/status-badge'
 import { Time } from '@/components/app/time'
 import { WhatToDo } from '@/components/guide/what-to-do'
+import { CodeProposalSection } from '@/components/infrastructure/code-proposal'
 import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
@@ -209,6 +210,7 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
         ))}
 
       {job.report ? <ReportView report={job.report} /> : null}
+      {job.report && job.terminal ? <CodeProposalSection analysisId={job.id} /> : null}
 
       {job.terminal ? activityPart : null}
     </div>

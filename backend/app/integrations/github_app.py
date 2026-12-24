@@ -685,6 +685,60 @@ class GitHubClient:
         made = self._write(owner, name, f"/deployments/{deployment_id}/statuses", body)
         return made is not None
 
+    # ───────────────────────── pull requests of ours ─────────────────────────
+    def may_propose(self) -> bool:
+        """Whether the App was given the rights a pull request needs. Its page at GitHub decides
+        that, not we."""
+        if not self.app_configured or self._may != "WRITE":
+            return False
+        answer = self._send("GET", "/app", headers={"Authorization": f"Bearer {self._app_jwt()}"})
+        rights = answer.json().get("permissions", {}) if answer.status_code == 200 else {}
+        return bool({rights.get("contents"), rights.get("pull_requests")} == {"write"})
+
+    def propose(
+        self,
+        owner: str,
+        name: str,
+        *,
+        sha: str,
+        into: str,
+        branch: str,
+        files: dict[str, str],
+        title: str,
+        body: str,
+    ) -> str | None:
+        """Files on a new branch and a pull request for them; nothing that exists is changed until
+        a person merges it. Its address, or None when GitHub does not let us."""
+        if mirror := self._route(owner):
+            return mirror.propose(
+                owner,
+                name,
+                sha=sha,
+                into=into,
+                branch=branch,
+                files=files,
+                title=title,
+                body=body,
+            )
+        blobs = [
+            {"path": path, "mode": "100644", "type": "blob", "content": content}
+            for path, content in files.items()
+        ]
+        tree = self._write(owner, name, "/git/trees", {"base_tree": sha, "tree": blobs})
+        commit = tree and self._write(
+            owner,
+            name,
+            "/git/commits",
+            {"message": title, "tree": tree["sha"], "parents": [sha]},
+        )
+        ref = commit and self._write(
+            owner, name, "/git/refs", {"ref": f"refs/heads/{branch}", "sha": commit["sha"]}
+        )
+        made = ref and self._write(
+            owner, name, "/pulls", {"title": title, "head": branch, "base": into, "body": body}
+        )
+        return str(made["html_url"]) if made else None
+
     # ───────────────────────── status ─────────────────────────
     def access_status(self) -> AccessStatus:
         installations: int | None = None

@@ -862,6 +862,16 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** Applying the generated code (every customer their own root module: more to go wrong in a run, for the same resources); a model that writes HCL (what most competitors do; it has to be checked by the same rules afterwards, and is different every time); no code, only the stack (honest, and useless for reading).
 **Consequences.** A new block or a new variable of the stack has to be taught to the writer as well: CI fails until it is. Sending the folder as a pull request needs the right to write to the repository, which our GitHub App does not ask for yet. HashiCorp's Terraform was not tried, only OpenTofu.
 
+## ADR-097 · Changes that make the code ready are written by rules, and sent as a pull request — Accepted (2026-12-24)
+**Context.** Of ten real repositories two started and did not work: they looked for their data at `db` and at `localhost`. The analysis named the file and the line, and left the work to a person who may not know the language.
+**Decision.** For each finding with a rule CloudPilot writes the change (`analysis/repair.py`): the address becomes a variable that keeps what stood there as the default, so nothing changes on the developer's machine; user, password and name of the database beside it as well; a server that listens on 127.0.0.1 listens on all addresses. JavaScript, Python, PHP, Ruby, Java, Kotlin, C# and the files of Spring have rules. The page of the analysis shows each change as a patch. A person chooses, and gets a pull request or the patch.
+- *Rules and no model.* The change is one line and always the same. Where no rule fits for sure, the finding stays and the assistant explains it.
+- *Nothing is kept.* The files are read again from the exact commit when somebody looks.
+- *A pull request is a new branch and nothing else.* CloudPilot never writes to a branch that exists, and never merges.
+- The Dockerfiles CloudPilot wrote, and the infrastructure as code (ADR-096), go the same way when somebody wants to keep them.
+**Alternatives.** A model that rewrites the file (more cases, and every change has to be read as if a stranger wrote it; worth another look where no rule fits); changing the code during the build (it works at once, and nobody knows why); asking for the right to write from everybody (more than most need).
+**Consequences.** Our GitHub App may only read today. Until its owner allows “Contents” and “Pull requests” to be written, everybody gets the patch, and the page says why. Whoever installed the App has to agree to the new rights once. At GitLab there is the patch only. Go has no rule: it needs more than one line.
+
 ---
 
 ## Template

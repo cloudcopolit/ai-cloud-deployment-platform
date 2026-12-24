@@ -204,6 +204,7 @@ class Facts:
         *,
         evidence: list[Evidence] | None = None,
         action: str | None = None,
+        about: str | None = None,
     ) -> None:
         bucket = self.blockers if severity is Severity.BLOCKER else self.warnings
         if any(f.code == code and f.message == message for f in bucket):
@@ -215,6 +216,7 @@ class Facts:
                 message=message[:500],
                 evidence=(evidence or [])[:MAX_EVIDENCE],
                 suggested_action=action[:500] if action else None,
+                about=about,
             )
         )
 
