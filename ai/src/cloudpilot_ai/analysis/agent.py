@@ -14,13 +14,13 @@ from cloudpilot_ai.analysis.ambiguity import (
     resolve_with_llm_detailed,
 )
 from cloudpilot_ai.analysis.assemble import assemble
+from cloudpilot_ai.analysis.detect_env import detect_env
 from cloudpilot_ai.analysis.detect_infra import (
     detect_code_signals,
     detect_compose,
     detect_compose_hosts,
     detect_config_files,
     detect_dockerfiles,
-    detect_env,
     detect_files_outside_the_commit,
     detect_k8s_images,
     detect_static,

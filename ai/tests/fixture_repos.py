@@ -9,7 +9,8 @@ FASTAPI_POSTGRES = {
     "requirements.txt": "fastapi==0.115.0\nuvicorn[standard]==0.32.0\nsqlalchemy==2.0.36\n"
     "psycopg[binary]==3.2.3\n",
     "app/main.py": "import os\nfrom fastapi import FastAPI\n\napp = FastAPI()\n"
-    'DATABASE_URL = os.environ["DATABASE_URL"]\n\n\n@app.get("/health")\ndef health():\n'
+    'DATABASE_URL = os.environ["DATABASE_URL"]\nJWT_SECRET = os.environ["JWT_SECRET"]\n\n\n'
+    '@app.get("/health")\ndef health():\n'
     '    return {"ok": True}\n',
     "Dockerfile": "FROM python:3.12-slim\nWORKDIR /app\nCOPY . .\nRUN pip install -r "
     'requirements.txt\nEXPOSE 8000\nCMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", '

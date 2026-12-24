@@ -5,6 +5,7 @@ import { DeploymentSummarySchema, type DeploymentSummary } from '@/lib/api/schem
 import {
   filterDeployments,
   hasReason,
+  knownValues,
   looksSecret,
   parseCidrs,
   parseDotEnv,
@@ -160,6 +161,18 @@ describe('services of one environment', () => {
     expect(serviceChanges({ api: small, worker: small }, { api: small })).toEqual({ api: small, worker: null })
     expect(serviceChanges({}, { api: small })).toEqual({ api: small })
   })
+})
+
+it('fills in what it knows, and makes up what nobody has to know', () => {
+  const suggested = {
+    DB: { kind: 'plain', value: '{{DB_HOST}}' },
+    KEY: { kind: 'secret', value: null },
+    LATER: { kind: 'plain', value: '{{APP_URL}}' }
+  } as const
+  expect(knownValues({ missing: ['DB', 'KEY', 'OTHER'], suggested })).toEqual([
+    { name: 'DB', kind: 'plain', value: '{{DB_HOST}}' },
+    { name: 'KEY', kind: 'secret', generate: true }
+  ])
 })
 
 describe('what a step produced', () => {

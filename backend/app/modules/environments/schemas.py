@@ -1,10 +1,11 @@
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 
 from app.modules.environments.settings import EnvironmentSettings, ServiceSize, Size
+from app.modules.environments.suggestions import KnownValue, problem_with
 from app.modules.previews.schemas import PullRequest
 
 ENVIRONMENT_NAME = r"^[a-z][a-z0-9-]{0,18}[a-z0-9]$"
@@ -155,7 +156,9 @@ class VariableWrite(BaseModel):
     name: str = Field(..., pattern=VARIABLE_NAME)
     kind: Literal["plain", "secret"]
     # SecretStr for both kinds: a value never shows up in logs or validation errors
-    value: SecretStr = Field(..., max_length=16_384)
+    value: SecretStr | None = Field(None, max_length=16_384)
+    # instead of a value: CloudPilot makes up a long random one, which nobody gets to see
+    generate: bool = False
 
     @field_validator("name")
     @classmethod
@@ -163,6 +166,17 @@ class VariableWrite(BaseModel):
         if value in RESERVED_VARIABLES:
             raise ValueError(f"{value} is set by CloudPilot.")
         return value
+
+    @model_validator(mode="after")
+    def _one_source(self) -> Self:
+        if self.generate == (self.value is not None):
+            raise ValueError("Give a value, or let CloudPilot make one up.")
+        if self.generate and self.kind != "secret":
+            raise ValueError("Only a secret can be made up.")
+        plain = self.value.get_secret_value() if self.kind == "plain" and self.value else ""
+        if problem := problem_with(plain):
+            raise ValueError(problem)
+        return self
 
 
 class VariablesUpdateRequest(BaseModel):
@@ -192,6 +206,10 @@ class VariablesRead(BaseModel):
     variables: list[VariableRead]
     # names the analyzed code reads that have no value here yet
     missing: list[str]
+    # names it reads as well, and has a value of its own for
+    optional: list[str] = Field(default_factory=list)
+    # what CloudPilot can fill in for names of both lists
+    suggested: dict[str, KnownValue] = Field(default_factory=dict)
     # the running release was made with older values: deploy to apply the change
     pending: bool
 

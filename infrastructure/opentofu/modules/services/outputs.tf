@@ -21,3 +21,8 @@ output "services" {
     }
   }
 }
+
+output "secret_names" {
+  description = "Variables whose values the containers get from Secrets Manager."
+  value       = local.secrets[*].name
+}

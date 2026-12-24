@@ -1,5 +1,5 @@
 import type { ApiFailure } from '@/lib/api/result'
-import type { DeploymentSummary, Environment } from '@/lib/api/schemas'
+import type { DeploymentSummary, Environment, Variables } from '@/lib/api/schemas'
 
 export function shortId(id: string): string {
   return id.slice(0, 8)
@@ -54,6 +54,18 @@ const PUBLIC_NAME = /^(NEXT_PUBLIC_|VITE_|REACT_APP_|NUXT_PUBLIC_|PUBLIC_|EXPO_P
 /** Whether a variable should start as a secret; the person can always change it. */
 export function looksSecret(name: string): boolean {
   return !PUBLIC_NAME.test(name) && SECRET_NAME.test(name)
+}
+
+export type NewValue = { name: string; kind: 'plain' | 'secret'; value?: string; generate?: boolean }
+
+/** What CloudPilot can fill in by itself for the names that have no value yet. */
+export function knownValues({ missing, suggested }: Pick<Variables, 'missing' | 'suggested'>): NewValue[] {
+  return missing.flatMap((name): NewValue[] => {
+    const suggestion = suggested[name]
+    if (!suggestion) return []
+    const { kind, value } = suggestion
+    return [value === null ? { name, kind, generate: true } : { name, kind, value }]
+  })
 }
 
 /** Reads a pasted .env file. Nothing leaves the browser until the person saves. */

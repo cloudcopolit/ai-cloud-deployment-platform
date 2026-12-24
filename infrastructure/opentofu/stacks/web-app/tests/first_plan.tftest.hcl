@@ -77,7 +77,7 @@ run "everything_there_is" {
       }
     }
     allowed_cidrs = ["203.0.113.7/32"]
-    environment   = { LOG_LEVEL = "info" }
+    environment   = { LOG_LEVEL = "info", HOSTS = "{{APP_HOST}}", PG_PASSWORD = "{{DB_PASSWORD}}" }
     app_secret = {
       arn        = "arn:aws:secretsmanager:eu-west-1:111122223333:secret:cloudpilot/x/app-AbCdEf"
       version_id = "11111111-1111-1111-1111-111111111111"

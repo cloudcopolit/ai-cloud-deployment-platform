@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
+import { Sparkles } from 'lucide-react'
 
 import { Disclosure } from '@/components/app/disclosure'
 import { CheckboxField, Field } from '@/components/app/field'
@@ -13,8 +14,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
-import { DeploymentSchema, type Environment } from '@/lib/api/schemas'
-import { hasReason } from '@/lib/deployments/helpers'
+import { DeploymentSchema, VariablesSchema, type Environment } from '@/lib/api/schemas'
+import { hasReason, knownValues, type NewValue } from '@/lib/deployments/helpers'
 import { cn } from '@/lib/utils'
 import type { Places } from '@/lib/places'
 
@@ -74,6 +75,8 @@ export function DeployForm({
   const [allowMissing, setAllowMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
+  // of the missing variables, those CloudPilot can fill in by itself
+  const [fillable, setFillable] = useState<NewValue[]>([])
 
   const onServer = Boolean(environments.find((e) => e.id === environmentId)?.server_id)
 
@@ -81,10 +84,22 @@ export function DeployForm({
     setEnvironmentId(environment)
     setAllowMissing(false)
     setFailure(null)
+    setFillable([])
   }
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault()
+  async function fillIn() {
+    setBusy(true)
+    const saved = await apiFetch(`/environments/${environmentId}/variables`, VariablesSchema, {
+      method: 'PUT',
+      body: { set: fillable }
+    })
+    setBusy(false)
+    if (!saved.ok) return setFailure(saved)
+    setFillable([])
+    await start()
+  }
+
+  async function start() {
     setBusy(true)
     setFailure(null)
     const result = await apiFetch(`/projects/${projectId}/deployments`, DeploymentSchema, {
@@ -98,7 +113,12 @@ export function DeployForm({
     })
     if (!result.ok) {
       setBusy(false)
-      return setFailure(result)
+      setFailure(result)
+      if (hasReason(result, 'MISSING_VARIABLES')) {
+        const known = await apiFetch(`/environments/${environmentId}/variables`, VariablesSchema)
+        setFillable(known.ok ? knownValues(known.data) : [])
+      }
+      return
     }
     router.push(`/projects/${projectId}/deployments/${result.data.id}`)
   }
@@ -127,7 +147,13 @@ export function DeployForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="space-y-5">
+    <form
+      onSubmit={(event) => {
+        event.preventDefault()
+        void start()
+      }}
+      className="space-y-5"
+    >
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Environment</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -184,6 +210,11 @@ export function DeployForm({
       )}
 
       {failure ? <Reasons failure={failure} environmentHref={`/projects/${projectId}/environments/${environmentId}`} /> : null}
+      {fillable.length ? (
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void fillIn()}>
+          <Sparkles aria-hidden /> Fill in {fillable.map((one) => one.name).join(', ')} and go on
+        </Button>
+      ) : null}
       {hasReason(failure, 'MISSING_VARIABLES') || allowMissing ? (
         <CheckboxField checked={allowMissing} onChange={(event) => setAllowMissing(event.target.checked)}>
           Deploy without these variables; the application does not need them.

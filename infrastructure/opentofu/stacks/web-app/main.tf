@@ -10,6 +10,22 @@ locals {
     for name, port in local.listeners :
     "${upper(replace(name, "-", "_"))}_URL" => "http://${one(module.balancer[*].dns_name)}:${port}"
   }
+  # What {{NAME}} in a variable of the customer stands for. Their values are data: nothing in them
+  # is ever read as code.
+  facts = merge(
+    { APP_URL = module.edge.url, APP_HOST = trimprefix(module.edge.url, "https://") },
+    one(module.database[*].environment),
+    one(module.cache[*].environment),
+  )
+  secret_facts = toset(["{{DB_PASSWORD}}", "{{DATABASE_URL}}"])
+  own = {
+    for name, value in var.environment : name => join("", [
+      for i, part in split("{{", value) : i == 0 ? part
+      : contains(keys(local.facts), split("}}", part)[0]) && strcontains(part, "}}")
+      ? "${local.facts[split("}}", part)[0]]}${join("}}", slice(split("}}", part), 1, length(split("}}", part))))}"
+      : "{{${part}"
+    ]) if !(var.database != null && contains(local.secret_facts, value))
+  }
   # No try() around what a module gives back: while any part of it is known only after the apply,
   # try() makes all of it unknown, and nothing can be counted from it any more.
   shared = merge(
@@ -17,7 +33,7 @@ locals {
     one(module.database[*].environment),
     one(module.cache[*].environment),
     length(local.listening) > 1 || (length(var.services) > 1 && length(local.listening) > 0) ? local.addresses : {},
-    var.environment,
+    local.own,
   )
 }
 
@@ -121,11 +137,15 @@ module "services" {
       environment = service.environment
     }
   }
-  subnet_ids               = module.network[0].public_subnet_ids
-  security_group_id        = module.network[0].task_security_group_id
-  target_group_arns        = one(module.balancer[*].target_group_arns)
-  environment              = local.shared
-  database_secret          = one([for database in module.database : { arn = database.secret_arn }])
+  subnet_ids        = module.network[0].public_subnet_ids
+  security_group_id = module.network[0].task_security_group_id
+  target_group_arns = one(module.balancer[*].target_group_arns)
+  environment       = local.shared
+  database_secret   = one([for database in module.database : { arn = database.secret_arn }])
+  database_aliases = {
+    for name, value in var.environment : name => trim(value, "{}")
+    if var.database != null && contains(local.secret_facts, value)
+  }
   app_secret               = var.app_secret
   log_retention_days       = var.log_retention_days
   permissions_boundary_arn = var.permissions_boundary_arn

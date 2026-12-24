@@ -13,6 +13,9 @@ locals {
       { name = name, valueFrom = "${var.database_secret.arn}:${name}::" }
       if !contains(try(var.app_secret.names, []), name)
     ],
+    [for name, key in var.database_aliases : { name = name, valueFrom = "${var.database_secret.arn}:${key}::" }
+      if !contains(concat(["DATABASE_URL", "DB_PASSWORD"], try(var.app_secret.names, [])), name)
+    ],
     # pinned to one version: a release and its rollback always see the values they were made with
     [for name in try(var.app_secret.names, []) :
       { name = name, valueFrom = "${var.app_secret.arn}:${name}::${var.app_secret.version_id}" }

@@ -97,6 +97,7 @@
 | 088 | A team keeps its clients apart, and somebody of one client learns nothing of the others | Accepted |
 | 089 | Hosting is a repository of its own; this one ends with images | Accepted |
 | 090 | The orchestrator is a function, not a graph of a library | Accepted |
+| 091 | A variable may name what only the stack knows, and people are asked only for what the code cannot do without | Accepted |
 
 ---
 
@@ -804,6 +805,12 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Decision.** Two plain functions take the place of the two graphs: `orchestrator/pipeline.py` for a job and `pipelines/diagnostic.py` for the comprehensive analysis. The steps, their order, what runs at the same time, what is saved after a failure and every contract stay as they were; the tests of the orchestrator did not change.
 **Alternatives.** An exception in the audit until a fix is published (one line, but it stays red for everybody who audits us, and a later advisory in the same package would be hidden by it); an older `orjson` (the advisories name no safe version); another graph library (the same dependence for ten steps in a row).
 **Consequences.** 20 packages fewer in the images of the API, the worker and the runner, LangChain and LangSmith among them. The brief of the project says to *consider* LangGraph: it was used through batch 4 and is easy to bring back, because steps know nothing about who calls them. Worth another look when agents hold long conversations that must survive a restart; those are rows in PostgreSQL today.
+
+## ADR-091 · A variable may name what only the stack knows — Accepted (2026-12-24)
+**Context.** Ten real repositories were deployed. The variables page asked for 24 names of the FastAPI full-stack template; five of them matter. The rest have a default in the code, or belong to the database's container, to tests or to the build. And applications read the address of their database under names of their own (`POSTGRES_SERVER`, `SPRING_DATASOURCE_URL`), which nobody could fill in: the address is known only after the first deployment.
+**Decision.** (1) A name is required only when the code reads it without a value of its own; each language says that in its own way, and code that was not read counts as "required". (2) A plain value may contain `{{NAME}}` for a fact of the stack. OpenTofu puts it there, so it follows when a database is replaced. The two facts that are secret can only be a whole value: the container then reads the same key of the same secret, and the password is never in a task definition or in the state as a plain variable. (3) CloudPilot suggests values for names whose meaning is clear and makes up secrets that only the application needs to know. A person presses the button; nothing is filled in silently.
+**Alternatives.** Filling in by itself (fewer clicks, and surprises nobody finds); `${NAME}` as the sign (it already means something in shells, Compose and Spring); resolving in the backend (it would have to know the password, and the address before it exists).
+**Consequences.** Keys of other companies are never made up or guessed. A value with a name in it is not used while an image is built, because nothing is known then. A server of the customer does not understand names yet: the deployment says so instead of handing over the text.
 
 ---
 
