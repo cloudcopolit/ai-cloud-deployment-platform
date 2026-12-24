@@ -16,6 +16,7 @@ import json
 import re
 import subprocess
 import sys
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -33,14 +34,20 @@ HERE = Path(__file__).with_name("plans")
 STACK = Path(__file__).parents[3] / "infrastructure/opentofu/stacks/web-app"
 
 
+def _is_mocked(text: str) -> bool:
+    """Mocked providers fill unknown texts with a few random letters and digits, which read like
+    secrets. Unlike words they change between small, large and digits all the time."""
+    kinds = ["0" if c.isdigit() else "A" if c.isupper() else "a" for c in text]
+    changes = sum(a != b for a, b in pairwise(kinds))
+    return re.fullmatch(r"[A-Za-z0-9]{8,15}", text) is not None and changes >= 4
+
+
 def _without_mocked_values(value: Any) -> Any:
-    """Mocked providers fill unknown strings with 15 random characters, which read like secrets."""
     if isinstance(value, dict):
         return {key: _without_mocked_values(item) for key, item in value.items()}
     if isinstance(value, list):
         return [_without_mocked_values(item) for item in value]
-    mocked = isinstance(value, str) and re.fullmatch(r"(?=.*\d)(?=.*[A-Z])[A-Za-z0-9]{15}", value)
-    return "mocked-value" if mocked else value
+    return "mocked-value" if isinstance(value, str) and _is_mocked(value) else value
 
 
 def trimmed(plan: dict) -> dict:
