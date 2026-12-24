@@ -128,13 +128,15 @@ class FakeWorkspace:
         for part, actions in self.also_changes.items():
             change(document, part)["actions"] = actions
 
-    def apply(self, plan: Path) -> RunResult:
+    def apply(self, plan: Path, report: Any = None) -> RunResult:
         if self.fail == "apply":
             raise TofuError("apply", 1, ["Error: creating RDS DB Instance: quota exceeded"])
+        if report:
+            report("module.network[0].aws_vpc.this: Creating...")
         type(self).applied = self.variables
         return RunResult(0, ["Apply complete! Resources: 44 added, 0 changed, 0 destroyed."])
 
-    def destroy(self) -> RunResult:
+    def destroy(self, report: Any = None) -> RunResult:
         if self.fail == "destroy":
             raise TofuError("destroy", 1, ["Error: deleting VPC: DependencyViolation"])
         self.destroyed = True

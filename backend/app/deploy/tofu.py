@@ -15,6 +15,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -51,6 +53,34 @@ class TofuError(RuntimeError):
         self.step = step
         self.code = code
         self.tail = tail
+
+
+Report = Callable[[str], None]
+
+
+def _followed(
+    command: list[str], cwd: Path, env: dict[str, str], *, timeout_s: int, report: Report
+) -> subprocess.CompletedProcess[str]:
+    """Like subprocess.run, and hands over every line as it is written. ``report`` must not raise:
+    a program that changes an account is never left in the middle."""
+    lines: list[str] = []
+    with (
+        tempfile.TemporaryFile("w+", encoding="utf-8") as errors,
+        subprocess.Popen(  # noqa: S603 - fixed binary, arguments built by the caller
+            command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=errors, text=True
+        ) as proc,
+    ):
+        too_long = threading.Timer(timeout_s, proc.kill)
+        too_long.start()
+        try:
+            for line in proc.stdout or ():
+                lines.append(line)
+                report(sanitize(line.rstrip()))
+            proc.wait()
+        finally:
+            too_long.cancel()
+        errors.seek(0)
+        return subprocess.CompletedProcess(command, proc.returncode, "".join(lines), errors.read())
 
 
 @dataclass
@@ -110,8 +140,14 @@ class Workspace:
     def _creds_file(self) -> Path:
         return self.library / "aws-credentials.json"
 
-    def _call(self, args: list[str], timeout_s: int) -> subprocess.CompletedProcess[str]:
+    def _call(
+        self, args: list[str], timeout_s: int, report: Report | None = None
+    ) -> subprocess.CompletedProcess[str]:
         with self.creds.kept_in(self._creds_file):
+            if report is not None:
+                return _followed(
+                    [TOFU, *args], self.workdir, self._env(), timeout_s=timeout_s, report=report
+                )
             return subprocess.run(  # noqa: S603 - fixed binary, arguments built here
                 [TOFU, *args],
                 cwd=self.workdir,
@@ -122,8 +158,16 @@ class Workspace:
                 check=False,
             )
 
-    def run(self, step: str, args: list[str], *, timeout_s: int, check: bool = True) -> RunResult:
-        proc = self._call([*args, "-no-color"], timeout_s)
+    def run(
+        self,
+        step: str,
+        args: list[str],
+        *,
+        timeout_s: int,
+        check: bool = True,
+        report: Report | None = None,
+    ) -> RunResult:
+        proc = self._call([*args, "-no-color"], timeout_s, report)
         lines = sanitize((proc.stdout or "") + (proc.stderr or "")).splitlines()
         result = RunResult(proc.returncode, lines[-OUTPUT_TAIL:])
         if check and proc.returncode != 0:
@@ -164,16 +208,20 @@ class Workspace:
             )
         return json.loads(proc.stdout or "{}")
 
-    def apply(self, plan: Path) -> RunResult:
+    def apply(self, plan: Path, report: Report | None = None) -> RunResult:
         return self.run(
-            "apply", ["apply", "-input=false", "-lock-timeout=120s", str(plan)], timeout_s=2700
+            "apply",
+            ["apply", "-input=false", "-lock-timeout=120s", str(plan)],
+            timeout_s=2700,
+            report=report,
         )
 
-    def destroy(self) -> RunResult:
+    def destroy(self, report: Report | None = None) -> RunResult:
         return self.run(
             "destroy",
             ["destroy", "-input=false", "-auto-approve", "-lock-timeout=120s"],
             timeout_s=2700,
+            report=report,
         )
 
     def outputs(self) -> dict[str, Any]:

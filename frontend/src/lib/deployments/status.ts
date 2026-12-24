@@ -1,5 +1,5 @@
 import type { DeployStep } from '@/lib/api/schemas'
-import { countsText } from './changes'
+import { countsText, resourceName } from './changes'
 
 export type Tone = 'info' | 'ok' | 'warn' | 'bad' | 'muted'
 
@@ -108,6 +108,11 @@ export function stepSummary(step: Pick<DeployStep, 'step_type' | 'status' | 'out
   if (step.step_type === 'SOURCE' && typeof out.files === 'number') {
     const missing = Object.entries((out.missing_submodules ?? {}) as Record<string, string>)
     return [`${out.files} files`, ...missing.map(([path, why]) => `without the submodule ${path}: ${why}`)].join(', ')
+  }
+  if (step.status === 'RUNNING' && typeof out.done === 'number') {
+    const far = typeof out.of === 'number' && out.of >= out.done ? `${out.done} of ${out.of} done` : `${out.done} done`
+    const names = [...new Set(listOf(out.working_on).map(resourceName))].slice(0, 2)
+    return names.length ? `${far}, working on: ${names.join(', ')}` : far
   }
   if (step.step_type === 'APPROVAL' && typeof out.in_advance === 'string') return out.in_advance
   if (step.step_type === 'PLAN' && typeof out.add === 'number')

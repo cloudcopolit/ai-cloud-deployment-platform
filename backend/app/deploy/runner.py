@@ -49,6 +49,7 @@ from app.deploy import (
     verify,
 )
 from app.deploy.onboarding import OnboardingNames, build_project
+from app.deploy.progress import Progress
 from app.deploy.protection import protected
 from app.deploy.tofu import TofuError, Workspace, file_sha256
 from app.models import (
@@ -126,6 +127,19 @@ class Job(jobs.DeploymentJob):
 
 def _tail(exc: TofuError) -> dict[str, Any]:
     return {"exit_code": exc.code, "log_tail": exc.tail}
+
+
+def _shown(job: Job, step: str, total: int | None = None) -> Progress:
+    return Progress(lambda state: job.step(step, "RUNNING", output=state), total=total)
+
+
+def _pieces(plan: dict[str, Any] | None) -> int | None:
+    """Pieces of work in a plan. Replacing is one change and two of them."""
+    said = plan or {}
+    return sum(
+        int(said.get(kind) or 0) * times
+        for kind, times in (("add", 1), ("change", 1), ("destroy", 1), ("replace", 2))
+    )
 
 
 def _record_resources(job: Job, ws: Workspace, status: str) -> list[dict[str, str]]:
@@ -354,7 +368,7 @@ def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
             )
             return False
         try:
-            result = ws.apply(local)
+            result = ws.apply(local, _shown(job, "APPLY", total=_pieces(d.plan_summary)))
         except TofuError as exc:
             found = _record_resources(job, ws, "FAILED")
             job.fail(
@@ -446,7 +460,7 @@ def run_destroy(job: Job) -> None:
     try:
         ws.init()
         try:
-            result = ws.destroy()
+            result = ws.destroy(_shown(job, "DESTROY"))
         except TofuError as exc:
             left = _record_resources(job, ws, "ACTIVE")
             message = (
