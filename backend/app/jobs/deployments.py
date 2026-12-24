@@ -5,6 +5,7 @@ uses one pre-signed address that accepts one file."""
 from __future__ import annotations
 
 import logging
+import re
 import tempfile
 import uuid
 from pathlib import Path
@@ -36,6 +37,14 @@ def _put(url: str, path: Path) -> None:
             headers={"Content-Length": str(path.stat().st_size)},
             timeout=httpx.Timeout(30, write=600, read=120),
         ).raise_for_status()
+
+
+def _refused(exc: httpx.HTTPError | OSError) -> str:
+    """What went wrong, without the message: that one holds the signed address."""
+    if not isinstance(exc, httpx.HTTPStatusError):
+        return type(exc).__name__
+    said = re.search(r"<Code>(\w{1,64})</Code>", exc.response.text[:2000])
+    return f"HTTP {exc.response.status_code}" + (f", {said[1]}" if said else "")
 
 
 def _take_upload_url(job: DeploymentJob) -> str:
@@ -75,8 +84,7 @@ def fetch_source(job: DeploymentJob, github: GitHubClient) -> None:
             job.fail("SOURCE", "SOURCE_REFUSED", str(exc))
             return
         except (httpx.HTTPError, OSError) as exc:
-            # the message of an HTTP error holds the signed address: never keep it
-            job.fail("SOURCE", "SOURCE_UPLOAD_FAILED", f"The upload failed ({type(exc).__name__}).")
+            job.fail("SOURCE", "SOURCE_UPLOAD_FAILED", f"The upload failed ({_refused(exc)}).")
             return
     if job.stopped():
         return

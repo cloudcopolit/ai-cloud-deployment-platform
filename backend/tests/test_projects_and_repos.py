@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import ACCESS_COOKIE
 from app.models import Plan, Repository, Subscription, Team, TeamMember, User
 from tests.factories import headers_for, make_project, make_team, make_user, session_key
@@ -151,8 +152,13 @@ def test_project_crud_and_permissions(
 
 
 def test_project_quota_exceeded(
-    client: TestClient, db_session: Session, owner_user: User, setup_team: Team
+    client: TestClient,
+    db_session: Session,
+    owner_user: User,
+    setup_team: Team,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "billing_enabled", True)
     auth_client(client, owner_user)
 
     # Create project 1 (limit is 2)
@@ -179,6 +185,15 @@ def test_project_quota_exceeded(
     )
     assert p3.status_code == 403
     assert p3.json()["error"]["code"] == "PLAN_LIMIT_REACHED"
+
+    # while nobody can choose a larger plan, the limit would be a dead end
+    monkeypatch.setattr(settings, "billing_enabled", False)
+    more = client.post(
+        f"/teams/{setup_team.id}/projects",
+        json={"name": "App Three"},
+        headers={"Origin": FRONTEND},
+    )
+    assert more.status_code == 201
 
 
 def test_team_details_update_and_members(

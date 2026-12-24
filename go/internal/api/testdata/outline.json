@@ -927,6 +927,7 @@
   "EnvironmentCreateRequest": {
    "aws_account_id": true,
    "name": false,
+   "only_from_here": false,
    "server_id": true,
    "settings": false,
    "size": false

@@ -122,12 +122,17 @@ def client(session: boto3.session.Session, service: str, region: str | None = No
 
 
 def upload_url(session: boto3.session.Session, bucket: str, key: str, expires_s: int) -> str:
-    """Address that accepts one file and nothing else, for a process without credentials."""
+    """Address that accepts one file and nothing else, for a process without credentials.
+
+    Signed for the bucket's own region. By default it names the host for all regions, which sends
+    everybody on for a bucket that is young, and the signature does not hold at the other host."""
+    endpoint = settings.cloudpilot_aws_endpoint_url or None
+    regional = Config(s3={"addressing_style": "virtual"}) if endpoint is None else Config()
     s3 = session.client(
         "s3",
         region_name=session.region_name,
-        endpoint_url=settings.cloudpilot_aws_endpoint_url or None,
-        config=_BOTO.merge(Config(signature_version="s3v4")),
+        endpoint_url=endpoint,
+        config=_BOTO.merge(Config(signature_version="s3v4")).merge(regional),
     )
     return str(
         s3.generate_presigned_url(

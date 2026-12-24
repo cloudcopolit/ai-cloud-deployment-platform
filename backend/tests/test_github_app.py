@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+from datetime import UTC, datetime
 
 import httpx
 import jwt
@@ -345,3 +346,45 @@ def test_dev_mirror_serves_only_its_owner() -> None:
     assert client.get_repository("CloudPilot-Examples", "reference-app").name == "reference-app"
     with pytest.raises(RepositoryNotFound):  # any other owner goes to GitHub (404 here)
         client.get_repository("someone", "else")
+
+
+def test_public_repositories_are_read_with_a_token_for_our_own_public_one() -> None:
+    pem, _ = _private_key_pem()
+    asked: list[dict[str, object]] = []
+    installed = [404, 200]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/repos/we/home/installation":
+            return httpx.Response(installed.pop(), json={"id": 7})
+        if path == "/app/installations/7/access_tokens":
+            asked.append(json.loads(request.content))
+            soon = "2026-01-01T01:00:00Z"
+            return httpx.Response(201, json={"token": f"ghs_{len(asked)}", "expires_at": soon})
+        if path == "/rate_limit":
+            return httpx.Response(200, json={"resources": {"core": {"limit": 5000}}})
+        return httpx.Response(200, json=[], headers={"seen": request.headers["authorization"]})
+
+    now = [datetime(2026, 1, 1, tzinfo=UTC).timestamp()]
+    client = GitHubClient(
+        api_url=API,
+        raw_url=RAW,
+        app_id="42",
+        app_private_key=pem,
+        home="we/home",
+        transport=httpx.MockTransport(handler),
+        clock=lambda: now[0],
+    )
+    seen = [client._get_json("o", "r", "/x")[1:] for _ in range(2)]
+    # a copy for a repository of somebody shares it; to the rest of the code it stays anonymous
+    copied = client.with_app(None)
+    seen.append(copied._get_json("o", "r", "/x")[1:])
+    assert {(mode, answer.headers["seen"]) for mode, answer in seen} == {
+        ("ANONYMOUS", "Bearer ghs_1")
+    }
+    # for that one repository, and to read: at home the App may see private ones too
+    assert asked == [
+        {"repositories": ["home"], "permissions": {"metadata": "read", "contents": "read"}}
+    ]
+    now[0] += 3600  # over, and the App is not there any more
+    assert client._home_token() is None

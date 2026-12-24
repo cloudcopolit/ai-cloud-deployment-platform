@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import AuditLog, EnvironmentVariable, TeamMember
+from app.modules.environments import service as environments
 from tests.deploy_world import World, build_world
 from tests.factories import headers_for, make_account, make_environment, make_user
 from tests.fakes import FakeGitHub
@@ -395,3 +396,19 @@ def test_a_change_is_priced_before_it_is_saved(world: World) -> None:
     assert larger["monthly_usd"] > now["monthly_usd"]
     assert world.get(path)["settings"]["min_tasks"] == 1
     world.post(f"{path}/estimate", {"settings": {"min_tasks": 9, "max_tasks": 2}}, 400)
+
+
+def test_an_environment_that_only_its_maker_can_open(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    where = ["203.0.113.7"]
+    monkeypatch.setattr(environments, "client_ip", lambda request: where[0])
+    mine = create(world, name="mine", only_from_here=True)
+    assert (mine["settings"]["access"], mine["settings"]["allowed_cidrs"]) == (
+        "private",
+        ["203.0.113.7/32"],
+    )
+    assert create(world, name="plain")["settings"]["allowed_cidrs"] == []
+    where[0] = "2001:db8::7"
+    said = create(world, 400, name="other", only_from_here=True)
+    assert "Only IPv4 addresses" in said["error"]["message"]

@@ -563,13 +563,15 @@ def test_a_failed_upload_does_not_show_its_address(
     from app.jobs import deployments
 
     def refuse(url: str, path: object) -> None:
-        raise httpx.HTTPStatusError(url, request=None, response=None)  # type: ignore[arg-type]
+        answer = httpx.Response(307, text="<Error><Code>TemporaryRedirect</Code></Error>")
+        raise httpx.HTTPStatusError(url, request=httpx.Request("PUT", url), response=answer)
 
     monkeypatch.setattr(deployments, "_put", refuse)
     created = world.deploy()
     assert world.run("source") == "FAILED"
     failed = world.get(f"/deployments/{created['id']}")
     assert failed["error_code"] == "SOURCE_UPLOAD_FAILED"
+    assert failed["error_message"] == "The upload failed (HTTP 307, TemporaryRedirect)."
     assert "signature" not in str(failed)
     again = world.deploy()
     step = world.db.scalar(

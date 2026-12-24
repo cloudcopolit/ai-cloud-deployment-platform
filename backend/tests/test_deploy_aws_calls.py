@@ -7,8 +7,11 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import boto3
 import pytest
 
+from app.core.config import settings
+from app.deploy import aws as aws_module
 from app.deploy import build, domains, release, secrets_store, stack
 from app.models import AWSAccount, Environment, Project
 from app.modules.environments.settings import merged
@@ -115,6 +118,16 @@ def test_aws_takes_every_description_of_a_security_group() -> None:
         t for t in texts if not re.fullmatch(r"[a-zA-Z0-9. _\-:/()#,@\[\]+=&;{}!$*]{1,255}", t)
     ]
     assert refused == []
+
+
+def test_the_upload_address_is_the_one_of_the_region(monkeypatch: pytest.MonkeyPatch) -> None:
+    """S3 sends young buckets on from the address for all regions, where the signature is void."""
+    monkeypatch.setattr(settings, "cloudpilot_aws_endpoint_url", None)
+    session = boto3.session.Session("AKIAIOSFODNN7EXAMPLE", "x" * 40, region_name="eu-west-1")
+    url = aws_module.upload_url(session, "cloudpilot-state-1", "source/a.tar.gz", 60)
+    assert url.startswith(
+        "https://cloudpilot-state-1.s3.eu-west-1.amazonaws.com/source/a.tar.gz?X-Amz-"
+    )
 
 
 # ───────────────────────── build ─────────────────────────

@@ -7,7 +7,10 @@ client. Credentials are resolved per repository, most privileged first:
    through ``with_app``: the App opens every repository that somebody installed it on, so whoever
    asks for one has to show first that they may read it (ADR-082).
 2. ``GITHUB_TOKEN``: a personal/fine-grained token, public repositories, 5000 requests/hour.
-3. Anonymous: public repositories only, 60 requests/hour.
+3. The App at home (``GITHUB_APP_HOME``): a token for one public repository of ours, which may
+   also read what is public anywhere, 5000 requests/hour. It sees nothing that anybody could not
+   see, so it counts as anonymous.
+4. Anonymous: public repositories only, 60 requests/hour.
 
 Tokens live in memory only, are never logged, and never leave this module. File contents of
 public repositories are read from the raw content host, which does not use the API quota.
@@ -64,6 +67,7 @@ _URL_PATTERNS = (
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 
 MAX_BRANCH_PAGES = 3  # 300 branches is plenty for a picker; more are reported as truncated
+HOME = "@home"  # no name of a repository looks like this
 NOT_INSTALLED_TTL = 300  # seconds before re-checking whether the App was installed on a repo
 DEFAULT_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 
@@ -119,6 +123,7 @@ class GitHubClient:
         token: str | None = None,
         app_id: str | None = None,
         app_private_key: str | None = None,
+        home: str | None = None,
         transport: httpx.BaseTransport | None = None,
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
@@ -133,6 +138,7 @@ class GitHubClient:
         self._token = token or None
         self._app_id = app_id or None
         self._app_key = app_private_key or None
+        self._home = home or None
         self._clock = clock
         self._sleep = sleep
         self._http = httpx.Client(
@@ -229,7 +235,40 @@ class GitHubClient:
             return "GITHUB_APP", {"Authorization": f"Bearer {installation}"}
         if self._token:
             return "TOKEN", {"Authorization": f"Bearer {self._token}"}
-        return "ANONYMOUS", {}
+        home = self._home_token()
+        return "ANONYMOUS", {"Authorization": f"Bearer {home}"} if home else {}
+
+    def _home_token(self) -> str | None:
+        """Without it public repositories can still be read, so no failure here is one there."""
+        if not (self.app_configured and self._home):
+            return None
+        with self._lock:
+            token, until = self._installation_tokens.get(HOME, ("", 0.0))
+        if until - 60 > self._clock():
+            return token or None
+        app_headers = {"Authorization": f"Bearer {self._app_jwt()}"}
+        token, until = "", self._clock() + NOT_INSTALLED_TTL
+        try:
+            found = self._send("GET", f"/repos/{self._home}/installation", headers=app_headers)
+            if found.status_code == 200:
+                made = self._send(
+                    "POST",
+                    f"/app/installations/{found.json()['id']}/access_tokens",
+                    headers=app_headers,
+                    # never what else the App may see at home: private repositories are there too
+                    json={
+                        "repositories": [self._home.partition("/")[2]],
+                        "permissions": {"metadata": "read", "contents": "read"},
+                    },
+                )
+                if made.status_code == 201:
+                    token = str(made.json()["token"])
+                    until = _parse_time(made.json()["expires_at"]).timestamp()
+        except UpstreamError:
+            pass
+        with self._lock:
+            self._installation_tokens[HOME] = (token, until)
+        return token or None
 
     # ───────────────────────── transport ─────────────────────────
     def _send(
@@ -608,7 +647,8 @@ class GitHubClient:
                 rows = response.json()
                 installations = len(rows)
                 usable = sum(1 for row in rows if row.get("permissions"))
-        auth = {"Authorization": f"Bearer {self._token}"} if self._token else {}
+        token = self._token or self._home_token()
+        auth = {"Authorization": f"Bearer {token}"} if token else {}
         rate = self._send("GET", "/rate_limit", headers=auth)
         core = rate.json().get("resources", {}).get("core", {}) if rate.status_code == 200 else {}
         return AccessStatus(
@@ -650,6 +690,7 @@ def get_github_client() -> GitHubClient:
                 app_id=settings.github_app_id,
                 app_private_key=settings.github_app_private_key
                 or _read_private_key(settings.github_app_private_key_path),
+                home=settings.github_app_home,
                 mirror=mirror,
                 mirror_owner=settings.github_dev_mirror_owner if mirror else None,
             )

@@ -6,6 +6,7 @@ import { Stepper } from '@/components/app/stepper'
 import { Skeleton } from '@/components/ui/skeleton'
 import { apiGet } from '@/lib/api/server'
 import { ActivitySchema, AnalysisJobSchema, ArchitectureSchema, RepositorySchema } from '@/lib/api/schemas'
+import { homeRegion } from '@/lib/team-places'
 import { AnalysisLive } from './_components/analysis-live'
 
 export const metadata = { title: 'Analysis' }
@@ -22,11 +23,12 @@ export default function AnalysisPage({ params }: { params: Params }) {
 
 async function AnalysisContent({ params }: { params: Params }) {
   const { projectId, repoId, analysisId } = await params
-  const [job, activity, repo, architectures] = await Promise.all([
+  const [job, activity, repo, architectures, home] = await Promise.all([
     apiGet(`/analyses/${analysisId}`, AnalysisJobSchema),
     apiGet(`/analyses/${analysisId}/activity`, ActivitySchema),
     apiGet(`/repositories/${repoId}`, RepositorySchema),
-    apiGet(`/projects/${projectId}/architectures`, ArchitectureSchema.array())
+    apiGet(`/projects/${projectId}/architectures`, ArchitectureSchema.array()),
+    homeRegion(projectId)
   ])
   if (!job.ok) return <ErrorState failure={job} />
   if (!activity.ok) return <ErrorState failure={activity} />
@@ -64,6 +66,7 @@ async function AnalysisContent({ params }: { params: Params }) {
         basePath={basePath}
         projectId={projectId}
         architectureHref={architectureHref}
+        home={home}
       />
     </>
   )

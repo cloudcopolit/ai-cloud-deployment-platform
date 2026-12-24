@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -26,6 +27,7 @@ from app.core.permissions import (
     get_project_for_user,
     needs_second_factor,
 )
+from app.core.ratelimit import client_ip
 from app.models import (
     Deployment,
     Environment,
@@ -268,6 +270,21 @@ def _validated(size: str, stored: dict[str, Any], change: dict[str, Any]) -> dic
         ) from None
 
 
+def _from_here(data: EnvironmentCreateRequest, request: Request | None) -> dict[str, Any]:
+    if not data.only_from_here or request is None:
+        return {}
+    address = client_ip(request)
+    try:
+        if ipaddress.ip_address(address).version != 4:
+            raise ValueError
+    except ValueError:
+        raise BadRequest(
+            "Only IPv4 addresses can be listed, and you came from another one. Open the "
+            "environment to everybody, or list an address in its settings."
+        ) from None
+    return {"access": "private", "allowed_cidrs": [f"{address}/32"]}
+
+
 def create_environment(
     db: Session,
     project_id: uuid.UUID,
@@ -282,7 +299,7 @@ def create_environment(
         project_id=project.id,
         name=data.name,
         size=data.size,
-        settings=_validated(data.size, {}, data.settings),
+        settings=_validated(data.size, {}, data.settings | _from_here(data, request)),
         protected=data.size == "production",
         created_by=user.id,
     )

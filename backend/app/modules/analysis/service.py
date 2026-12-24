@@ -141,8 +141,8 @@ def answer_and_rerun(
     db: Session, analysis_id: UUID, user: User, data: AnswersCreate
 ) -> AnalysisJobRead:
     parent, repo, project = _job_for_user(db, analysis_id, user, "develop")
-    if parent.status != "BLOCKED":
-        raise Conflict("Only a BLOCKED analysis can be answered.")
+    if parent.status not in ("BLOCKED", "SUCCESS"):
+        raise Conflict("Only an analysis that has finished can be answered.")
     asked = {m.get("key") for m in (parent.analysis_data or {}).get("missing_info", [])}
     unknown = sorted(set(data.answers) - asked)
     if unknown:

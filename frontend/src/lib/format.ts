@@ -19,7 +19,9 @@ const AGO: Record<Language, Intl.RelativeTimeFormat> = {
 export function formatRelative(iso: string, now: Date = new Date(), language: Language = 'en'): string {
   const then = new Date(iso)
   if (Number.isNaN(then.getTime())) return '—'
-  const seconds = Math.round((then.getTime() - now.getTime()) / 1000)
+  const ahead = Math.round((then.getTime() - now.getTime()) / 1000)
+  // what just happened is never "in 5 seconds": the clock of this computer is a little slow
+  const seconds = ahead > 0 && ahead < 60 ? 0 : ahead
   for (const [unit, size] of UNITS) {
     if (Math.abs(seconds) >= size || unit === 'second') {
       return AGO[language].format(Math.round(seconds / size), unit)
