@@ -608,7 +608,11 @@ def test_a_container_that_ends_twice_is_not_waited_for(
             "Caused by: java.lang.IllegalStateException: no key",
         ),
         (["panic: dial tcp: lookup db: no such host"], "panic: dial tcp: lookup db: no such host"),
-        (["listening on 8080", "errors: 0 so far, all is well"], ""),
+        (["listening on 8080", "errors: 0 so far, all is well", "ready", "bye"], ""),
+        (
+            ["sh: 1: ulimit: error setting limit (Operation not permitted)"],
+            "sh: 1: ulimit: error setting limit (Operation not permitted)",
+        ),
         ([], ""),
     ],
 )

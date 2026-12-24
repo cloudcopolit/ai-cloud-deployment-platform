@@ -87,6 +87,9 @@ resource "aws_ecs_task_definition" "this" {
       linuxParameters = {
         initProcessEnabled = true # forwards stop signals and reaps child processes
       }
+      # Fargate allows 65535 open files and not one more. Docker allows this many, and programs that
+      # ask for 65536 on their start end there
+      ulimits = [{ name = "nofile", softLimit = 65535, hardLimit = 1048576 }]
       logConfiguration = {
         logDriver = "awslogs"
         options = {

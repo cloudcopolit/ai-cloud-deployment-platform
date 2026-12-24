@@ -451,6 +451,8 @@ def own_words(log: Sequence[str]) -> str:
     first cause of Java and the last line of Python both come at the end."""
     said = [line.strip() for line in log if _COMPLAINT.match(line)]
     causes = [line for line in said if line.startswith("Caused by:")]
+    if not said and len(log) <= 3:  # it said hardly anything, so that is the reason
+        said = [line.strip() for line in log if line.strip()]
     return (causes or said or [""])[-1][:300]
 
 
