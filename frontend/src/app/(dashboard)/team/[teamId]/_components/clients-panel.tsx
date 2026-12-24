@@ -5,6 +5,7 @@ import { DataTable } from '@/components/app/data-table'
 import { Field } from '@/components/app/field'
 import { Section } from '@/components/app/section'
 import { EmptyState, ErrorState } from '@/components/app/states'
+import { CostsByMonth } from '@/components/charts/costs-by-month'
 import { Panel } from '@/components/deployments/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,6 +19,8 @@ import { useChange } from './use-change'
 /** For a team that works for others: each client with what belongs to it. */
 export function ClientsPanel({ team, clients }: { team: Team; clients: Client[] }) {
   const changes = may(team, 'environments')
+  // the same people who see what the team pays
+  const paid = may(team, 'billing') || may(team, 'connections') || team.role === 'ADMIN'
   return (
     <div className="space-y-6">
       <Section id="clients" title="Clients">
@@ -74,6 +77,7 @@ export function ClientsPanel({ team, clients }: { team: Team; clients: Client[] 
           ]}
         />
       </Section>
+      {clients.length && paid ? <CostsByMonth path={`/teams/${team.id}`} by="client" /> : null}
       {changes ? <AddClient team={team} /> : null}
     </div>
   )

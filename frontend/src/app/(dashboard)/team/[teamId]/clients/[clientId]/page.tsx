@@ -4,6 +4,7 @@ import { Suspense } from 'react'
 import { Cell, Cells } from '@/components/app/cells'
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
+import { CostsByMonth } from '@/components/charts/costs-by-month'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AwsAccountSchema, ClientSchema, ProjectSchema, ServerSchema, TeamMemberSchema, TeamSchema } from '@/lib/api/schemas'
@@ -58,6 +59,7 @@ async function ClientContent({ params }: { params: Params }) {
         <Cell label="Problems now">{c.open_alerts ? <span className="text-destructive">{c.open_alerts}</span> : 'None'}</Cell>
         <Cell label="AWS this month">{formatUsd(c.aws_usd)}</Cell>
       </Cells>
+      <CostsByMonth path={`/clients/${c.id}`} />
       <ClientThings
         client={c}
         changes={changes}

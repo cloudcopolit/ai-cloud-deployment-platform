@@ -1,5 +1,6 @@
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
+import { AiByDay } from '~/components/charts'
 import { formatDuration, formatUsd } from '@/lib/format'
 import { Cell, Figure, Figures, Section, Table } from '~/components/table'
 import { Time } from '~/components/time'
@@ -24,6 +25,9 @@ export default async function AiPage() {
         <Figure name="Tokens in" value={count.format(total.input_tokens)} />
         <Figure name="Tokens out" value={count.format(total.output_tokens)} />
       </Figures>
+      <Section title="Day by day">
+        <AiByDay days={found.data.days} rows={found.data.by_day} />
+      </Section>
       <UseTable title="By model" rows={by_model} />
       <UseTable title="By task" rows={by_task} />
       <UseTable title="By customer" rows={by_team} />

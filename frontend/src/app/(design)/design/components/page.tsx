@@ -1,7 +1,7 @@
 import { CodeBlock } from '@/components/app/code-block'
 import { DiffView } from '@/components/app/diff-view'
 import { Section } from '@/components/app/section'
-import { Boards, RollingNumbers } from './board-demos'
+import { Boards, Charts, RollingNumbers } from './board-demos'
 import {
   ButtonsAndConfirmations,
   Choices,
@@ -106,6 +106,7 @@ export default function ComponentsPage() {
       <DecisionStates />
       <Boards />
       <RollingNumbers />
+      <Charts />
 
       <Section id="code" title="Code and differences" aside="Read only; colored on the server">
         <div className="grid gap-4 xl:grid-cols-2">

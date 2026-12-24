@@ -99,6 +99,22 @@
 | 090 | The orchestrator is a function, not a graph of a library | Accepted |
 | 091 | A variable may name what only the stack knows, and people are asked only for what the code cannot do without | Accepted |
 | 092 | Environments of an account share a foundation unless they ask for their own | **Proposed** |
+| 093 | A large application is read from the file its author runs it with | Accepted |
+| 094 | Containers of one environment find each other by the names they already use | Accepted |
+| 095 | CloudPilot connects its own webhook | Accepted |
+| 096 | CloudPilot writes the infrastructure of each design as code, and applies its own stack | Accepted |
+| 097 | Changes that make the code ready are written by rules, and sent as a pull request | Accepted |
+| 098 | PHP, .NET and Rust get their Dockerfile from the same writer | Accepted |
+| 099 | A release leaves alone what it does not change | Accepted |
+| 103 | Black dark theme, the device decides at the first visit | Accepted |
+| 104 | Motion says that something changed, and is fetched after the page is there | Accepted |
+| 105 | Drawings are React Flow, with a still picture of the same in front | Accepted |
+| 106 | Live data goes through TanStack Query | Accepted |
+| 107 | Recharts for bars and stacks, our own chart for metrics | Accepted |
+| 108 | Numbers that a person changes roll, long logs are drawn in part | Accepted |
+| 109 | A start page that shows a real run | Accepted |
+| 110 | A deployment says which of its parts are there | Accepted |
+| 111 | Costs over time come from the days that are noted anyway | Accepted |
 
 ---
 
@@ -943,6 +959,12 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - The board is shown from the approval on. While a plan waits, the page stays as it was.
 **Alternatives.** Working it out in the backend (one more shape of the same facts to keep; nobody else asks for it yet); reading the log lines in the browser (only the newest twenty are there); a clock (what others do, and not true).
 **Consequences.** The answer of a running deployment grows by about 6 KB for fifty resources. A new block of the stack has to be named in `parts.ts`, or its part says nothing.
+
+## ADR-111 · Costs over time come from the days that are noted anyway — Accepted (2026-12-24)
+**Context.** The billing tab, the page of a client and the operations console showed one month and not where it was going. A chart needs a history, and time series do not belong into PostgreSQL (`AGENTS.md`).
+**Decision.** Nothing new is stored. `usage_days` has a row for each environment and day, because invoices are made of them. `GET /teams/{id}/costs` and `GET /clients/{id}/costs` add them up by month and project; the console gets the same by month, and the calls of the language models by day. The rights are those of the page around them. A stack has at most four parts with a colour and one grey part for the rest; the colours follow the names, and none is amber, red or green, which stay with states.
+**Alternatives.** Cost Explorer for the history (exact, but every question costs money, and it knows no projects from before the tags); a table of months (a second truth beside the days); AWS and our invoices in one picture with two scales (where the lines cross would mean nothing).
+**Consequences.** The history begins with the first day that was noted. Where a team lets CloudPilot read the real costs, the days have them, and the picture follows.
 
 ---
 

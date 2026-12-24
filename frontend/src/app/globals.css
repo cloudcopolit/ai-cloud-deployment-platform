@@ -107,6 +107,13 @@
   --chart-3: #8a5300;
   --chart-4: #6b46c1;
   --chart-5: #b42318;
+  /* parts of a stack, in this order and never cycled: told apart with colour blindness too, and
+     none of them is a state (project_context/34-frontend-design.md) */
+  --series-1: #1f5ae6;
+  --series-2: #0b9c8f;
+  --series-3: #6a3fd6;
+  --series-4: #d6569f;
+  --series-rest: #8a94a3;
 
   --sidebar: #f7f8fa;
   --sidebar-foreground: #11161d;
@@ -163,6 +170,11 @@
   --chart-3: #f5b84a;
   --chart-4: #b794f4;
   --chart-5: #ff8a80;
+  --series-1: #4f86f7;
+  --series-2: #12b3a2;
+  --series-3: #9a6cf0;
+  --series-4: #e86aa8;
+  --series-rest: #6f6f6f;
   --sidebar: #000000;
   --sidebar-foreground: #ededed;
   --sidebar-primary: #ededed;

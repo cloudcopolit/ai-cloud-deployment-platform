@@ -9,7 +9,10 @@ import { PartLook } from '@/components/architecture/part-look'
 import { PartsBoard } from '@/components/architecture/parts-board'
 import { shapesOf } from '@/components/architecture/shape'
 import { Rolling } from '@/components/app/rolling'
+import { StackedBars } from '@/components/charts/stacked-bars'
 import { Button } from '@/components/ui/button'
+import { formatMoney } from '@/lib/billing'
+import { stackOf } from '@/lib/charts/stack'
 import { design, made } from '../_data/design'
 
 /** The one drawing of the product: a design, and the same design while it is made. */
@@ -66,6 +69,46 @@ export function RollingNumbers() {
           </span>{' '}
           a month
         </p>
+      </div>
+    </Section>
+  )
+}
+
+const MONTHS = ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const PROJECTS: [string, number[]][] = [
+  ['Bookshop', [48, 48, 61, 61, 74, 52]],
+  ['Clinic', [0, 0, 22, 45, 45, 31]],
+  ['Delivery', [0, 0, 0, 96, 210, 148]],
+  ['Library', [12, 12, 12, 12, 12, 8]],
+  ['Museum', [0, 7, 7, 7, 7, 5]],
+  ['Tickets', [3, 3, 3, 3, 3, 2]]
+]
+const names = MONTHS.map((label, i) => ({ id: String(i), label }))
+const amounts = PROJECTS.flatMap(([name, values]) =>
+  values.flatMap((value, i) => (value ? [{ bar: String(i), id: name, name, value }] : []))
+)
+
+/** Money and use over time. A stack has at most four parts with a colour; the others are one part. */
+export function Charts() {
+  return (
+    <Section id="charts" title="Bars" aside="The numbers stand under each picture">
+      <div className="grid gap-4 xl:grid-cols-2">
+        <StackedBars
+          label="Costs of six projects"
+          of="Month"
+          format={(usd) => formatMoney(usd)}
+          stack={stackOf(names, amounts, 'Other projects')}
+        />
+        <StackedBars
+          label="Costs of one project"
+          of="Month"
+          format={(usd) => formatMoney(usd)}
+          stack={stackOf(
+            names,
+            amounts.filter(({ id }) => id === 'Bookshop'),
+            'Other projects'
+          )}
+        />
       </div>
     </Section>
   )
