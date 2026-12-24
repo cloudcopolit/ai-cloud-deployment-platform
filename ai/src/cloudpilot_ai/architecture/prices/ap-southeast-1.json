@@ -99,6 +99,14 @@
       "description": "$0.10 per GB-month of data storage",
       "published": "2026-12-10"
     },
+    "efs_gb_month": {
+      "usd": 0.36,
+      "unit": "GB-Mo",
+      "sku": "H4XHEKYDHARXUDS2",
+      "offer": "AmazonEFS",
+      "description": "USD $0.36 per GB-Mo for Standard storage (APS1)",
+      "published": "2026-12-10"
+    },
     "elasticache_redis_t4g_micro_hour": {
       "usd": 0.024,
       "unit": "Hrs",
@@ -202,6 +210,22 @@
       "offer": "AmazonMSK",
       "description": "$0.0578 per broker hour for Kafka.t3.small in Asia Pacific (Singapore)",
       "published": "2026-12-07"
+    },
+    "nat_gateway_gb": {
+      "usd": 0.059,
+      "unit": "GB",
+      "sku": "E9U985ZGMWKXKT47",
+      "offer": "AmazonEC2",
+      "description": "$0.059 per GB Data Processed by NAT Gateways",
+      "published": "2026-12-24"
+    },
+    "nat_gateway_hour": {
+      "usd": 0.059,
+      "unit": "Hrs",
+      "sku": "98TA3WPUP3A4AH4Y",
+      "offer": "AmazonEC2",
+      "description": "$0.059 per NAT Gateway Hour",
+      "published": "2026-12-24"
     },
     "nlb_hour": {
       "usd": 0.0252,

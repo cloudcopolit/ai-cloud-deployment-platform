@@ -22,3 +22,8 @@ output "paths" {
   description = "Patterns in the order CloudFront tries them, with the service that answers."
   value       = [for pattern in local.patterns : { pattern = pattern, service = local.owners[pattern] }]
 }
+
+output "distribution_arn" {
+  description = "Named in the policy of the buckets that CloudFront reads."
+  value       = aws_cloudfront_distribution.this.arn
+}

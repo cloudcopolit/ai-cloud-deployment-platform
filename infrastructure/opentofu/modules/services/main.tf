@@ -21,12 +21,27 @@ locals {
       { name = name, valueFrom = "${var.app_secret.arn}:${name}::${var.app_secret.version_id}" }
     ],
   )
+  # A container of a larger application gets what its authors gave it, and not everybody's.
+  secrets_of = {
+    for name, service in var.services : name => service.wired
+    ? [for key, from in service.secrets : { name = key, valueFrom = from }] : local.secrets
+  }
   environment = {
     for name, service in var.services : name => {
-      for key, value in merge(var.environment, service.environment, service.port == null ? {} : { PORT = tostring(service.port) }) :
-      key => value if !contains(local.secrets[*].name, key) # ECS refuses a name that is both
+      for key, value in service.wired ? service.environment
+      : merge(var.environment, service.environment, service.port == null ? {} : { PORT = tostring(service.port) }) :
+      key => value if !contains(local.secrets_of[name][*].name, key) # ECS refuses a name that is both
     }
   }
+  # every port once, however many names it has
+  ports   = { for name, service in var.services : name => sort(distinct([for port in concat(values(service.ports), service.port == null ? [] : [service.port]) : tostring(port)])) }
+  running = { for name, service in var.services : name => service if !service.job }
+}
+
+resource "aws_service_discovery_http_namespace" "this" {
+  count       = var.names ? 1 : 0
+  name        = var.name_prefix
+  description = "Names of the containers of a CloudPilot environment"
 }
 
 resource "aws_ecs_task_definition" "this" {
@@ -37,7 +52,7 @@ resource "aws_ecs_task_definition" "this" {
   cpu                      = each.value.cpu
   memory                   = each.value.memory
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = length(each.value.buckets) > 0 ? aws_iam_role.with_buckets[each.key].arn : aws_iam_role.task.arn
   skip_destroy             = true # the previous revision must stay usable for rollbacks
 
   runtime_platform {
@@ -45,14 +60,30 @@ resource "aws_ecs_task_definition" "this" {
     cpu_architecture        = "X86_64"
   }
 
+  dynamic "volume" {
+    for_each = each.value.folders
+    content {
+      name = volume.key
+
+      efs_volume_configuration {
+        file_system_id     = var.file_system.id
+        transit_encryption = "ENABLED"
+
+        authorization_config {
+          access_point_id = var.file_system.access_points[volume.key]
+        }
+      }
+    }
+  }
+
   container_definitions = jsonencode([merge(
     {
       name         = "app"
       image        = each.value.image
       essential    = true
-      portMappings = each.value.port == null ? [] : [{ containerPort = each.value.port, protocol = "tcp" }]
+      portMappings = [for port in local.ports[each.key] : { containerPort = tonumber(port), protocol = "tcp", name = "p${port}" }]
       environment  = [for name, value in local.environment[each.key] : { name = name, value = value }]
-      secrets      = local.secrets
+      secrets      = local.secrets_of[each.key]
       linuxParameters = {
         initProcessEnabled = true # forwards stop signals and reaps child processes
       }
@@ -66,6 +97,13 @@ resource "aws_ecs_task_definition" "this" {
       }
     },
     each.value.command == null ? {} : { command = each.value.command },
+    each.value.entrypoint == null ? {} : { entryPoint = each.value.entrypoint },
+    each.value.health_command == null ? {} : {
+      healthCheck = { command = each.value.health_command, interval = 15, timeout = 10, retries = 4, startPeriod = 240 }
+    },
+    length(each.value.folders) == 0 ? {} : {
+      mountPoints = [for name, path in each.value.folders : { sourceVolume = name, containerPath = path, readOnly = false }]
+    },
   )])
 }
 
@@ -73,7 +111,7 @@ resource "aws_ecs_task_definition" "this" {
 # release commands (migrations) as one-off tasks, then a rolling update. That is why the revision
 # and the task count are not managed here.
 resource "aws_ecs_service" "this" {
-  for_each        = var.services
+  for_each        = local.running
   name            = "${var.name_prefix}-${each.key}"
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.this[each.key].arn
@@ -81,7 +119,7 @@ resource "aws_ecs_service" "this" {
   launch_type     = "FARGATE"
   # Spring's example needs 85 seconds to start on a quarter of a processor. Whoever is ready sooner is
   # used sooner; this is only how long ECS waits before it takes silence for a failure
-  health_check_grace_period_seconds  = each.value.port == null ? null : 180
+  health_check_grace_period_seconds  = each.value.port == null || !each.value.balanced ? null : 180
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
   propagate_tags                     = "SERVICE"
@@ -96,11 +134,34 @@ resource "aws_ecs_service" "this" {
   network_configuration {
     subnets          = var.subnet_ids
     security_groups  = [var.security_group_id]
-    assign_public_ip = true # no NAT gateway (ADR-024); the security group admits only the edge
+    assign_public_ip = var.public_ip # no NAT gateway (ADR-024); the security group admits only the edge
+  }
+
+  # The others say "http://cart:3005" as they do in Compose. A small proxy beside each container
+  # answers for that name, finds a healthy copy and tries another when one is gone.
+  dynamic "service_connect_configuration" {
+    for_each = var.names ? [each.value] : []
+    content {
+      enabled   = true
+      namespace = aws_service_discovery_http_namespace.this[0].arn
+
+      dynamic "service" {
+        for_each = service_connect_configuration.value.seen_as == null ? {} : service_connect_configuration.value.ports
+        content {
+          port_name      = "p${service.value}"
+          discovery_name = "${each.key}-${service.key}"
+
+          client_alias {
+            dns_name = service_connect_configuration.value.seen_as
+            port     = tonumber(service.key)
+          }
+        }
+      }
+    }
   }
 
   dynamic "load_balancer" {
-    for_each = each.value.port == null ? [] : [each.value.port]
+    for_each = each.value.port == null || !each.value.balanced ? [] : [each.value.port]
     content {
       target_group_arn = var.target_group_arns[each.key]
       container_name   = "app"

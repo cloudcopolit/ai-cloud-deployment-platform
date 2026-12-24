@@ -22,7 +22,22 @@ output "services" {
   }
 }
 
+output "jobs" {
+  description = "Tasks that the runner starts before a release: a migration, a seed."
+  value = {
+    for name, service in var.services : name => {
+      task_definition_arn = aws_ecs_task_definition.this[name].arn
+      task_family         = aws_ecs_task_definition.this[name].family
+    } if service.job
+  }
+}
+
 output "secret_names" {
   description = "Variables whose values the containers get from Secrets Manager."
   value       = local.secrets[*].name
+}
+
+output "definitions" {
+  description = "Container definitions, for the tests of the stack."
+  value       = { for name, task in aws_ecs_task_definition.this : name => task.container_definitions }
 }

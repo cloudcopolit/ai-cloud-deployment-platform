@@ -135,3 +135,51 @@ resource "aws_vpc_security_group_ingress_rule" "cache_from_task" {
   to_port                      = var.cache_port
   description                  = "From the tasks"
 }
+
+# ───────────── an application of many containers: they call each other by name, and only each other
+resource "aws_vpc_security_group_ingress_rule" "task_from_task" {
+  count                        = var.speak_to_each_other ? 1 : 0
+  security_group_id            = aws_security_group.task.id
+  referenced_security_group_id = aws_security_group.task.id
+  ip_protocol                  = "tcp"
+  from_port                    = 0
+  to_port                      = 65535
+  description                  = "From the other containers of this environment"
+}
+
+resource "aws_vpc_security_group_egress_rule" "task_to_task" {
+  count                        = var.speak_to_each_other ? 1 : 0
+  security_group_id            = aws_security_group.task.id
+  referenced_security_group_id = aws_security_group.task.id
+  ip_protocol                  = "tcp"
+  from_port                    = 0
+  to_port                      = 65535
+  description                  = "To the other containers of this environment"
+}
+
+resource "aws_security_group" "folders" {
+  count       = var.folders ? 1 : 0
+  name        = "${var.name_prefix}-folders"
+  description = "Shared folders: traffic from the tasks only"
+  vpc_id      = aws_vpc.this.id
+}
+
+resource "aws_vpc_security_group_egress_rule" "task_to_folders" {
+  count                        = var.folders ? 1 : 0
+  security_group_id            = aws_security_group.task.id
+  referenced_security_group_id = aws_security_group.folders[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 2049
+  to_port                      = 2049
+  description                  = "To the shared folders"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "folders_from_task" {
+  count                        = var.folders ? 1 : 0
+  security_group_id            = aws_security_group.folders[0].id
+  referenced_security_group_id = aws_security_group.task.id
+  ip_protocol                  = "tcp"
+  from_port                    = 2049
+  to_port                      = 2049
+  description                  = "From the tasks"
+}

@@ -1,6 +1,6 @@
 # Between min_tasks and max_tasks by CPU and memory. The same number twice means a fixed size.
 locals {
-  scaled  = { for name, service in var.services : name => service if service.max_tasks > service.min_tasks }
+  scaled  = { for name, service in local.running : name => service if service.max_tasks > service.min_tasks }
   metrics = { cpu = "ECSServiceAverageCPUUtilization", memory = "ECSServiceAverageMemoryUtilization" }
   policies = merge([
     for name in keys(local.scaled) : { for metric in keys(local.metrics) : "${name}/${metric}" => { service = name, metric = metric } }

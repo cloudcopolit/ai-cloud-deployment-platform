@@ -18,3 +18,9 @@ output "secret_arn" {
   value       = aws_secretsmanager_secret.this.arn
   depends_on  = [aws_secretsmanager_secret_version.this]
 }
+
+output "password" {
+  description = "For texts that hold the whole address of a database."
+  value       = random_password.this.result
+  sensitive   = true
+}

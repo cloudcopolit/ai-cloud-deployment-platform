@@ -1,6 +1,9 @@
 locals {
-  running   = length(var.services) > 0
-  listening = { for name, service in var.services : name => service if service.port != null }
+  running = length(var.services) > 0
+  # In an application of many containers only those that visitors reach stand behind the balancer.
+  listening = { for name, service in var.services : name => service if service.port != null && !service.job && (!service.wired || service.path != null) }
+  wired     = { for name, service in var.services : name => service if service.wired }
+  folders   = distinct(flatten([for service in values(var.services) : keys(service.folders)]))
   # The same port as long as the name stays, whatever services are added or removed around it.
   first_port = 10000
   last_port  = 14095
@@ -13,19 +16,14 @@ locals {
   # What {{NAME}} in a variable of the customer stands for. Their values are data: nothing in them
   # is ever read as code.
   facts = merge(
-    { APP_URL = module.edge.url, APP_HOST = trimprefix(module.edge.url, "https://") },
+    { APP_URL = module.edge.url, APP_HOST = trimprefix(module.edge.url, "https://"), REGION = var.region },
     one(module.database[*].environment),
     one(module.cache[*].environment),
+    { for name, address in module.address : "URL_${upper(replace(name, "-", "_"))}" => address.url },
+    { for name in keys(var.buckets) : "BUCKET_${upper(replace(name, "-", "_"))}" => module.buckets[0].names[name] },
+    { for name in keys(var.buckets) : "BUCKET_${upper(replace(name, "-", "_"))}_URL" => "${module.edge.url}/_files/${name}" },
   )
   secret_facts = toset(["{{DB_PASSWORD}}", "{{DATABASE_URL}}"])
-  own = {
-    for name, value in var.environment : name => join("", [
-      for i, part in split("{{", value) : i == 0 ? part
-      : contains(keys(local.facts), split("}}", part)[0]) && strcontains(part, "}}")
-      ? "${local.facts[split("}}", part)[0]]}${join("}}", slice(split("}}", part), 1, length(split("}}", part))))}"
-      : "{{${part}"
-    ]) if !(var.database != null && contains(local.secret_facts, value))
-  }
   # No try() around what a module gives back: while any part of it is known only after the apply,
   # try() makes all of it unknown, and nothing can be counted from it any more.
   shared = merge(
@@ -33,8 +31,14 @@ locals {
     one(module.database[*].environment),
     one(module.cache[*].environment),
     length(local.listening) > 1 || (length(var.services) > 1 && length(local.listening) > 0) ? local.addresses : {},
-    local.own,
+    module.own.filled,
   )
+}
+
+module "own" {
+  source = "../../modules/texts"
+  texts  = { for name, value in var.environment : name => value if !(var.database != null && contains(local.secret_facts, value)) }
+  facts  = local.facts
 }
 
 module "network" {
@@ -47,6 +51,10 @@ module "network" {
   database_port  = var.database == null ? null : { postgres = 5432, mysql = 3306 }[var.database.engine]
   cache_port     = var.cache == null ? null : 6379
   egress_ports   = var.egress_ports
+
+  one_way_out         = var.one_way_out
+  speak_to_each_other = length(local.wired) > 0
+  folders             = length(local.folders) > 0
 }
 
 module "balancer" {
@@ -77,8 +85,9 @@ module "edge" {
       listener_port = local.listeners[name]
       path          = service.path
       strip_path    = service.strip_path
-    } if service.path != null
+    } if service.path != null && !service.own_address
   }
+  buckets = { for name, bucket in var.buckets : name => module.buckets[0].domains[name] if bucket.public }
   site = var.site == null ? null : {
     bucket_domain = "${var.site.bucket}.s3.${var.region}.amazonaws.com"
     release       = var.site.release
@@ -86,6 +95,52 @@ module "edge" {
   }
   allowed_cidrs = var.allowed_cidrs
   domain        = var.domain
+}
+
+# A second front has no path in front of it: many applications only work at the root of an address.
+module "address" {
+  source   = "../../modules/edge"
+  for_each = { for name, service in local.listening : name => service if service.own_address }
+
+  name_prefix   = var.name_prefix
+  load_balancer = one([for balancer in module.balancer : { arn = balancer.arn, dns_name = balancer.dns_name }])
+  services      = { (each.key) = { listener_port = local.listeners[each.key], path = "/", strip_path = false } }
+  allowed_cidrs = var.allowed_cidrs
+}
+
+module "buckets" {
+  source = "../../modules/buckets"
+  count  = length(var.buckets) > 0 ? 1 : 0
+
+  name_prefix     = var.name_prefix
+  buckets         = var.buckets
+  allowed_origins = ["*"] # a page may send files only to an address that the application signed for it
+}
+
+resource "aws_s3_bucket_policy" "read_by_cloudfront" {
+  for_each = { for name, bucket in var.buckets : name => bucket if bucket.public }
+  bucket   = module.buckets[0].names[each.key]
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "cloudfront.amazonaws.com" }
+      Action    = "s3:GetObject"
+      Resource  = "${module.buckets[0].arns[each.key]}/*"
+      Condition = { StringEquals = { "AWS:SourceArn" = module.edge.distribution_arn } }
+    }]
+  })
+}
+
+module "folders" {
+  source = "../../modules/folders"
+  count  = length(local.folders) > 0 ? 1 : 0
+
+  name_prefix       = var.name_prefix
+  folders           = local.folders
+  subnet_ids        = module.network[0].private_subnet_ids
+  security_group_id = module.network[0].folders_security_group_id
+  backups           = var.keep_folders
 }
 
 module "database" {
@@ -118,6 +173,55 @@ module "cache" {
   standby           = var.cache.standby
 }
 
+# ───────────── the environment of each container of a larger application
+locals {
+  texts = merge([
+    for name, service in local.wired : { for key, text in service.environment : "${name}/${key}" => text }
+  ]...)
+  # What nobody may read stands in no task definition: such a text goes to a secret as a whole, and
+  # the container gets it from there.
+  hidden_facts = merge(
+    var.database == null ? {} : { DB_PASSWORD = one(module.database[*].password) },
+    { for name in var.random_secrets : "RANDOM_${name}" => random_password.shared[name].result },
+  )
+  hidden_names = concat(var.database == null ? [] : ["DB_PASSWORD"], [for name in var.random_secrets : "RANDOM_${name}"])
+  hidden       = { for id, text in local.texts : id => text if anytrue([for name in local.hidden_names : strcontains(text, "{{${name}}}")]) }
+  open         = { for id, text in local.texts : id => text if !contains(keys(local.hidden), id) }
+  # a random text for a container alone is a whole secret as well
+  wiring = length(local.hidden) > 0
+}
+
+resource "random_password" "shared" {
+  for_each = toset(var.random_secrets)
+  length   = 40
+  special  = false # they go into addresses
+}
+
+module "open_texts" {
+  source = "../../modules/texts"
+  texts  = local.open
+  facts  = local.facts
+}
+
+module "hidden_texts" {
+  source = "../../modules/texts"
+  texts  = local.hidden
+  facts  = merge(local.facts, local.hidden_facts)
+}
+
+resource "aws_secretsmanager_secret" "wiring" {
+  count                   = local.wiring ? 1 : 0
+  name                    = "cloudpilot/${var.environment_id}/wiring"
+  description             = "Addresses with passwords that a CloudPilot environment put together"
+  recovery_window_in_days = 0 # made again with the environment
+}
+
+resource "aws_secretsmanager_secret_version" "wiring" {
+  count         = local.wiring ? 1 : 0
+  secret_id     = aws_secretsmanager_secret.wiring[0].id
+  secret_string = jsonencode({ for id, text in module.hidden_texts.filled : replace(id, "/", "__") => text })
+}
+
 module "services" {
   source = "../../modules/services"
   count  = local.running ? 1 : 0
@@ -134,10 +238,30 @@ module "services" {
       memory      = service.memory
       min_tasks   = service.min_tasks
       max_tasks   = service.max_tasks
-      environment = service.environment
+      environment = service.wired ? { for key in keys(service.environment) : key => module.open_texts.filled["${name}/${key}"] if contains(keys(local.open), "${name}/${key}") } : service.environment
+
+      wired          = service.wired
+      balanced       = contains(keys(local.listening), name)
+      job            = service.job
+      seen_as        = service.seen_as
+      ports          = service.ports
+      entrypoint     = service.entrypoint
+      health_command = service.health_command
+      folders        = service.folders
+      buckets        = [for bucket in keys(var.buckets) : module.buckets[0].arns[bucket] if anytrue([for text in values(service.environment) : strcontains(text, "{{BUCKET_${upper(replace(bucket, "-", "_"))}}}")])]
+      # pinned to a version, so that a release always starts with the values it was made with
+      secrets = merge(
+        { for key in keys(service.environment) : key => "${one(aws_secretsmanager_secret_version.wiring[*].arn)}:${name}__${key}::${one(aws_secretsmanager_secret_version.wiring[*].version_id)}" if contains(keys(local.hidden), "${name}/${key}") },
+        { for key, own in service.secrets : key => "${var.app_secret.arn}:${own}::${var.app_secret.version_id}" },
+      )
     }
   }
-  subnet_ids        = module.network[0].public_subnet_ids
+  subnet_ids        = module.network[0].task_subnet_ids
+  public_ip         = module.network[0].task_public_ip
+  names             = length(local.wired) > 0
+  file_system       = one([for folders in module.folders : { id = folders.file_system_id, access_points = folders.access_points }])
+  more_secrets      = local.wiring
+  wiring_secret_arn = one(aws_secretsmanager_secret.wiring[*].arn)
   security_group_id = module.network[0].task_security_group_id
   target_group_arns = one(module.balancer[*].target_group_arns)
   environment       = local.shared
@@ -155,7 +279,7 @@ module "services" {
 locals {
   limits = var.alarms == null ? { cpu_percent = 0, memory_percent = 0, errors_percent = 0 } : var.alarms
   watched = { for name, alarm in merge(concat(
-    [for name in keys(var.services) : {
+    [for name in [for name, service in var.services : name if !service.job] : {
       for kind, metric in { cpu = "CPUUtilization", memory = "MemoryUtilization" } : "${kind}-${name}" => {
         namespace               = "AWS/ECS"
         metric                  = metric

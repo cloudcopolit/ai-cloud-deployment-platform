@@ -24,6 +24,12 @@ variable "site" {
   description = "Folder with the static files that answer everything else."
 }
 
+variable "buckets" {
+  type        = map(string)
+  default     = {}
+  description = "Public buckets of the application: name and domain. Their files are below /_files/<name>/."
+}
+
 variable "allowed_cidrs" {
   type        = list(string)
   default     = []

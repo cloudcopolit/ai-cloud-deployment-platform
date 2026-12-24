@@ -23,6 +23,17 @@ variable "services" {
     min_tasks   = number
     max_tasks   = number
     environment = map(string)
+    # of an application of many containers
+    wired          = optional(bool, false)     # it gets its own environment and nothing else
+    balanced       = optional(bool, true)      # visitors or other services reach its port through the load balancer
+    job            = optional(bool, false)     # runs once at a release: a task, and no service
+    seen_as        = optional(string)          # its name for the other containers
+    ports          = optional(map(number), {}) # port as the others know it: port of the container
+    entrypoint     = optional(list(string))
+    health_command = optional(list(string))
+    secrets        = optional(map(string), {})  # variable: where its value comes from
+    folders        = optional(map(string), {})  # name of a shared folder: path in the container
+    buckets        = optional(list(string), []) # ARNs of the buckets it uses
   }))
   description = "Services by name. Without a port a service is a background worker."
 }
@@ -70,6 +81,36 @@ variable "app_secret" {
   })
   default     = null
   description = "The environment's own secret: one JSON object, one key per variable."
+}
+
+variable "public_ip" {
+  type        = bool
+  default     = true
+  description = "Give each task a public address, for a network without a NAT gateway."
+}
+
+variable "names" {
+  type        = bool
+  default     = false
+  description = "The containers find each other by name (ECS Service Connect)."
+}
+
+variable "file_system" {
+  type        = object({ id = string, access_points = map(string) })
+  default     = null
+  description = "File system with the shared folders, or null."
+}
+
+variable "wiring_secret_arn" {
+  type        = string
+  default     = null
+  description = "Secret with the texts that the deployment itself puts together, such as addresses with a password."
+}
+
+variable "more_secrets" {
+  type        = bool
+  default     = false
+  description = "Whether there is such a secret; known before its ARN is."
 }
 
 variable "log_retention_days" {

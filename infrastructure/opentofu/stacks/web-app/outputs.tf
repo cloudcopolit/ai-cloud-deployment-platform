@@ -5,12 +5,12 @@ output "url" {
 
 output "health_url" {
   description = "Checked after every release; works before the customer's DNS record exists."
-  value       = "https://${module.edge.cloudfront_domain}${coalesce(one([for service in values(var.services) : service.health_path if service.path == "/"]), "/")}"
+  value       = "https://${module.edge.cloudfront_domain}${coalesce(one([for service in values(var.services) : service.health_path if service.path == "/" && !service.own_address]), "/")}"
 }
 
 output "health_known" {
   description = "False when the address above is a guess: then any answer but an error of the server is good."
-  value       = alltrue([for service in values(var.services) : service.health_known if service.path == "/"])
+  value       = alltrue([for service in values(var.services) : service.health_known if service.path == "/" && !service.own_address])
 }
 
 output "cloudfront_domain" {
@@ -33,6 +33,27 @@ output "services" {
   value       = local.running ? module.services[0].services : {}
 }
 
+output "jobs" {
+  description = "Tasks that run once before the services of a release start."
+  value       = local.running ? module.services[0].jobs : {}
+}
+
+output "addresses" {
+  description = "Addresses of the services that have one of their own, and where each is asked whether it works."
+  value = {
+    for name, address in module.address : name => {
+      url          = address.url
+      health_url   = "${address.url}${coalesce(var.services[name].health_path, "/")}"
+      health_known = var.services[name].health_known
+    }
+  }
+}
+
+output "task_public_ip" {
+  description = "Whether a one-off task needs a public address."
+  value       = local.running ? module.network[0].task_public_ip : true
+}
+
 output "log_group" {
   description = "Log group of the services."
   value       = one(module.services[*].log_group)
@@ -40,7 +61,7 @@ output "log_group" {
 
 output "subnet_ids" {
   description = "Subnets for one-off tasks such as migrations."
-  value       = local.running ? module.network[0].public_subnet_ids : []
+  value       = local.running ? module.network[0].task_subnet_ids : []
 }
 
 output "task_security_group_id" {
