@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import CloudPilotError
-from app.deploy import source, verify
+from app.deploy import page, source, verify
 from app.deploy.jobs import DeploymentJob
 from app.integrations.github_app import GitHubClient
 from app.jobs import archive
@@ -119,7 +119,13 @@ def check_health(job: DeploymentJob) -> None:
     job.deployment.health = health.json()
     job.db.commit()
     if health.passed:
-        job.step("HEALTH_CHECK", "SUCCESS", output=health.json())
+        seen = (
+            page.look(str(place["url"]), transport=transport)
+            for place in [outputs, *(place for _, place in own)]
+            if place.get("url")
+        )
+        note = next(filter(None, seen), None)
+        job.step("HEALTH_CHECK", "SUCCESS", output=health.json() | ({"note": note} if note else {}))
         job.finish("SUCCESS")
         job.audit("DEPLOYMENT_SUCCEEDED", url=outputs.get("url"), attempts=health.attempts)
         return

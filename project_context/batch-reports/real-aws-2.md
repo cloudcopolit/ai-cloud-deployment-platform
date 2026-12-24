@@ -23,7 +23,7 @@ Before this run CloudPilot told an application of twelve services that it has to
 
 What the run is worth: ten faults that no test had shown, one of them on the live platform itself (section 4). Four of them were behind green checks: Petclinic without data, koel without a page, Kafka restarted for nothing, and every application told that its visitors use plain HTTP. Every application was removed afterwards, and AWS was asked whether anything was left. By our own table of prices all of it together cost about $3; the bill was not read.
 
-**What is live and what is not.** #127 to #132 are released. #133 (open files) and #134 (settings of PHP) passed every check and wait to be merged. ADR-100 and ADR-101 come with this version of the report; their parts ran on AWS, the platform with them did not.
+**What is live and what is not.** #127 to #132 are released. #133 (open files) and #134 (settings of PHP) passed every check and wait to be merged. ADR-100 to ADR-102 come with this version of the report. The parts of the first two ran on AWS, the platform with them did not; the third was only tested.
 
 ## 2. Before → after
 
@@ -75,6 +75,7 @@ A Java service needs one to two minutes to start on a quarter of a processor, an
 | koel, a Laravel application, was taken for a site of Vue; Laravel Sail for a second service; a pattern `postgres://(.*):(.*)@` and Symfony's `.env.test` for leaked passwords | All four are read right, each with a test |
 | **Every application was told `http`.** The stack asked CloudFront for `X-Forwarded-Proto: https`; AWS accepted it, shows it, and does not send it. koel showed an empty page behind green checks | An nginx beside each public container says it. Its exact text ran on AWS in front of a server that prints what arrives: scheme, host, a body of 30 MB, a stream, a WebSocket, 1 millisecond. koel showed its page with it |
 | Saleor's `migrate` ran before the job that makes its database, and the message was "Essential container in task exited" | The job runs first, and the message is what the application said |
+| koel was green with an empty page, and nothing said so | After a release the first page is looked at as a browser does |
 | Django refused the health check, which asks for the address of the container | It is asked under its public name |
 | Saleor's worker wrote an error for every task, because Jaeger is not deployed | Tracing is switched off where its collector is left out |
 | The user interface of `flagd` in the OpenTelemetry demo asks for 65,536 open files. Fargate allows 65,535, so the container never started. Docker on a laptop allows a million | Each container may ask for as many as Docker allows. In #133, not seen on AWS |
@@ -88,7 +89,7 @@ A Java service needs one to two minutes to start on a quarter of a processor, an
 - **Built, tested and seen on AWS:** a second public address for another front, folders shared by two containers, a network shared by two environments, PHP, ready images without code, reading Compose, Service Connect, several databases, Kafka in a container, NAT for many containers, order of the first release, quota check (`compute_room`), release that leaves things alone, webhook and delivery by a push.
 - **Built and tested, not seen on AWS:** buckets of a large application, Kubernetes manifests as the source, SQL Server in a container, moving into a network from the generated Terraform.
 - **Only as far as our rights go:** pull requests with changes. The GitHub App may read, not write.
-- **Numbers.** Backend 1,100 tests, AI 636, frontend 210, 22 runs of the stack's own tests, generated Terraform equal to the stack for six cases.
+- **Numbers.** Backend 1,110 tests, AI 636, frontend 210, 22 runs of the stack's own tests, generated Terraform equal to the stack for six cases.
 - **Bench of generated Dockerfiles:** 45 of 46 public repositories are built, started and answer, on GitHub Actions. New: WordPress, Laravel, Symfony, koel, two small PHP pages, two in ASP.NET Core, two in Rust. The one that fails needs code from a submodule elsewhere.
 
 ## 6. Decisions
@@ -141,12 +142,17 @@ Each is written with its context and alternatives in [12](../12-decisions-adr.md
 ### DL.13: What a command needs runs before it ([ADR-101](../12-decisions-adr.md))
 - **Alternatives:** commands as a part of the order of containers. Then a release that fails has already replaced something.
 
+### DL.14: Somebody looks at the page after a release ([ADR-102](../12-decisions-adr.md))
+- **Decision:** the worker reads the first page, asks for its scripts and styles, and says in one sentence what a browser would refuse. It never stops a release.
+- **Alternatives:** a real browser in the worker (heavy, and it runs code of strangers); failing the release (stops repairs for a broken style sheet).
+- **Strengths:** no setting, no cost. **Weaknesses:** sees files, not data. **Reversible:** yes. **[J]** Ahead of tools that stop at the health check.
+
 ## 7. Strengths and weaknesses
 
 **Better than what we compared with [J]:** one address of a repository gives a design with a price, the Terraform, the quota that would stop it, and a running copy in the customer's own account; what went wrong is said in the words of the application.
 
 **Weak:**
-1. **Green is not the same as working.** Petclinic passed every check of ours while no page had data, and koel while its page was empty. A check that opens the page, sees that its own files load over HTTPS, and reads the first minutes of the logs would have seen both. It is the most useful thing to build next.
+1. **Green is not the same as working.** Petclinic passed every check of ours while no page had data, and koel while its page was empty. The first page is now looked at as a browser does ([ADR-102](../12-decisions-adr.md)), which finds what koel had. What Petclinic had needs a page with data that a person names, or the first minutes of the logs. That is the most useful thing to build next.
 2. A first deployment still takes 17 to 25 minutes, thirteen of them AWS.
 3. A large application costs $130 to $230 a month in its smallest form, most of it the containers.
 4. Accounts begin with 6 processors on Fargate. The plan says so before anything is made, and AWS decides about more.
@@ -159,7 +165,7 @@ Each is written with its context and alternatives in [12](../12-decisions-adr.md
 | Question | Options | For | Against |
 |---|---|---|---|
 | A broker for production | Amazon MSK Serverless · MSK Express · Redpanda or Confluent by address · SQS where the code allows | Data that stays | Price from the first hour, or a change of the code |
-| Seeing that an application works, not only answers | A page with data that a person names · the page's own files asked for as a browser does · errors in the first logs | Finds what Petclinic and koel had | Noise |
+| Seeing that an application has its data | A page that a person names · errors in the first logs · a request the assistant proposes | Finds what Petclinic had | Noise |
 | Cheaper copies for development | Fargate Spot · ARM · sleeping at night (built, off) | Up to 70% | Interruptions; images for another processor |
 
 ## 9. What was not tried

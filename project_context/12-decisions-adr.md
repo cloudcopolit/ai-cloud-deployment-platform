@@ -903,6 +903,12 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** Commands as a part of the order of containers (then a release that fails halfway has already replaced something); making databases with OpenTofu (it has no way into the network).
 **Consequences.** A first release that fails at its command can leave a store running. The next one finds it and goes on.
 
+## ADR-102 · After a release somebody looks at the page — Accepted (2026-12-24)
+**Context.** Two applications were green on AWS and did not work: koel showed an empty page, Petclinic pages without data. A health check asks whether something answers.
+**Decision.** When every address has answered, the worker opens the first page as a browser does: it follows it on the same host, reads which scripts and styles it wants, and asks for the first eight of them. Files over `http://` on an `https://` page, files that are not there or are a page themselves, and a page that sends its visitors in a circle become one sentence at the step "Open the application". It is advice: the release stays, because an application may be right about itself.
+**Alternatives.** A real browser in the worker (hundreds of megabytes, and it runs code of strangers beside our own); failing the release (a page behind a sign-in or with a broken style sheet would stop a repair); asking for a page with data (needs a person who names one; the next step).
+**Consequences.** Would have found koel, not Petclinic. No other host is asked, nothing of the page is run, and the addresses of customers' servers go through the same door as the health check.
+
 ---
 
 ## Template
