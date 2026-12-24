@@ -207,6 +207,8 @@ describe('what a step produced', () => {
       ['api', 'QUEUED'],
       ['db-setup', 'SUCCESS']
     ])
+    const again = { ready: ['db'], starting: ['pay'], waiting: [], trying_again: { pay: 2 } }
+    expect(containersOf({ step_type: 'ROLLOUT', output_data: again })[0]?.note).toContain('ended 2 times')
     expect(containersOf({ step_type: 'ROLLOUT', output_data: { ready: [], starting: ['web'], waiting: [] } })).toEqual([])
     expect(stepSummary({ step_type: 'ROLLOUT', status: 'SKIPPED', output_data: null })).toBe('not needed')
     expect(stepSummary({ step_type: 'ROLLOUT', status: 'SUCCESS', output_data: { running: 3 } })).toBe('3 running')

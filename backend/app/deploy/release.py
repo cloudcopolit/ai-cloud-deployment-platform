@@ -108,6 +108,9 @@ def _give_up(
     return CommandResult(False, None, f"No result after {timeout_s // 60} minutes.", log)
 
 
+TRIES = 2  # of a container that never ran here
+
+
 @dataclass
 class _Rollout:
     """One release while it starts: what waits, what is on its way and what works."""
@@ -121,6 +124,7 @@ class _Rollout:
     done: set[str] = field(default_factory=set)
     log: list[str] = field(default_factory=list)
     running: int = 0
+    failed_before: dict[str, int] = field(default_factory=dict)  # copies that ended too soon
 
     @property
     def services(self) -> dict[str, dict[str, Any]]:
@@ -200,6 +204,12 @@ class _Rollout:
             verdict = _verdict(self.session, self.cluster, state, deployment)
             if verdict == "FAILED":
                 return self.failed(name, _reason_of(state, deployment), None)
+            if ended := _ended(state, deployment):
+                self.failed_before[name] = ended
+            # what it needs worked before it began, so the second end says as much as the fourth;
+            # ECS goes on trying for minutes. With an old version in place nobody waits for us
+            if ended >= TRIES and self.is_first(name) and verdict != "COMPLETED":
+                return self.failed(name, f"it ended {ended} times before it worked", None)
             if verdict == "COMPLETED":
                 self.done.add(name)
         return None
@@ -235,7 +245,7 @@ def roll_out(
     *,
     after: Mapping[str, Sequence[str]] | None = None,
     skip: Collection[str] = (),
-    report: Callable[[dict[str, list[str]]], None] = lambda _: None,
+    report: Callable[[dict[str, Any]], None] = lambda _: None,
     timeout_s: int = 1200,
     poll_s: float = 5,
 ) -> RolloutResult:
@@ -263,7 +273,7 @@ def _until_it_runs(
     work: _Rollout,
     wanted: Collection[str],
     jobs: Collection[str],
-    report: Callable[[dict[str, list[str]]], None],
+    report: Callable[[dict[str, Any]], None],
     timeout_s: int,
     poll_s: float,
 ) -> RolloutResult:
@@ -278,7 +288,16 @@ def _until_it_runs(
         if len(work.done) > moved:
             started = time.monotonic()
         on_the_way = sorted((work.ours.keys() | work.tasks.keys()) - work.done)
-        report({"ready": sorted(work.done), "starting": on_the_way, "waiting": work.waiting()})
+        report(
+            {
+                "ready": sorted(work.done),
+                "starting": on_the_way,
+                "waiting": work.waiting(),
+                "trying_again": {
+                    n: work.failed_before[n] for n in on_the_way if n in work.failed_before
+                },
+            }
+        )
         if time.monotonic() - started > timeout_s:
             late = next(iter(on_the_way), next(iter(work.waiting()), ""))
             if late in jobs:
@@ -325,6 +344,12 @@ def _verdict_said(state: dict[str, Any], deployment_id: str) -> str:
     """ECS's own word. A deployment that is no longer listed was rolled back."""
     ours = next((d for d in state["deployments"] if d["id"] == deployment_id), None)
     return "FAILED" if ours is None else str(ours.get("rolloutState") or "IN_PROGRESS")
+
+
+def _ended(state: dict[str, Any], deployment_id: str) -> int:
+    """How many copies of ours ended before they worked. ECS tries three times or more."""
+    mine = [d for d in state["deployments"] if d["id"] == deployment_id]
+    return int(mine[0].get("failedTasks") or 0) if mine else 0
 
 
 def _reason_of(state: dict[str, Any], deployment_id: str) -> str:

@@ -418,7 +418,7 @@ def started(aws: FakeAWS) -> list[str]:
 
 
 def test_a_first_release_starts_what_is_needed_first(aws: FakeAWS, session: FakeSession) -> None:
-    seen: list[dict[str, list[str]]] = []
+    seen: list[dict[str, Any]] = []
     result = release.roll_out(session, many_outputs(), after=ORDER, report=seen.append)
     assert result.ok
     order = started(aws)
@@ -523,3 +523,15 @@ def test_every_address_of_the_application_has_to_work(monkeypatch: pytest.Monkey
     assert len(asked) == 3
     job.finish.assert_called_once_with("SUCCESS")
     assert job.deployment.health["url"] == "https://app.x/"
+
+
+def test_a_container_that_ends_twice_is_not_waited_for(
+    aws: FakeAWS, session: FakeSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release.time, "sleep", lambda _: None)
+    aws.rollout, aws.ends = "IN_PROGRESS", {"cp-queue": 2}
+    seen: list[dict[str, Any]] = []
+    result = release.roll_out(session, many_outputs(), after=ORDER, report=seen.append)
+    assert not result.ok
+    assert result.reason.startswith("queue: The application stopped")  # its own words, not ours
+    assert "cp-orders" not in started(aws)
