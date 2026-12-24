@@ -10,10 +10,12 @@ locals {
     for name, port in local.listeners :
     "${upper(replace(name, "-", "_"))}_URL" => "http://${one(module.balancer[*].dns_name)}:${port}"
   }
+  # No try() around what a module gives back: while any part of it is known only after the apply,
+  # try() makes all of it unknown, and nothing can be counted from it any more.
   shared = merge(
     { APP_URL = module.edge.url },
-    try(module.database[0].environment, {}),
-    try(module.cache[0].environment, {}),
+    one(module.database[*].environment),
+    one(module.cache[*].environment),
     length(local.listening) > 1 || (length(var.services) > 1 && length(local.listening) > 0) ? local.addresses : {},
     var.environment,
   )
@@ -120,9 +122,9 @@ module "services" {
   }
   subnet_ids               = module.network[0].public_subnet_ids
   security_group_id        = module.network[0].task_security_group_id
-  target_group_arns        = try(module.balancer[0].target_group_arns, {})
+  target_group_arns        = one(module.balancer[*].target_group_arns)
   environment              = local.shared
-  database_secret_arn      = try(module.database[0].secret_arn, null)
+  database_secret          = one([for database in module.database : { arn = database.secret_arn }])
   app_secret               = var.app_secret
   log_retention_days       = var.log_retention_days
   permissions_boundary_arn = var.permissions_boundary_arn
@@ -132,11 +134,11 @@ module "services" {
 locals {
   limits = var.alarms == null ? { cpu_percent = 0, memory_percent = 0, errors_percent = 0 } : var.alarms
   watched = { for name, alarm in merge(concat(
-    [for name, service in try(module.services[0].services, {}) : {
+    [for name in keys(var.services) : {
       for kind, metric in { cpu = "CPUUtilization", memory = "MemoryUtilization" } : "${kind}-${name}" => {
         namespace               = "AWS/ECS"
         metric                  = metric
-        dimensions              = { ClusterName = module.services[0].cluster_name, ServiceName = service.service_name }
+        dimensions              = { ClusterName = module.services[0].cluster_name, ServiceName = module.services[0].services[name].service_name }
         threshold               = local.limits["${kind}_percent"]
         period                  = 60
         periods                 = 10

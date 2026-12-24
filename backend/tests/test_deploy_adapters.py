@@ -58,6 +58,7 @@ elif cmd == "output":
                "pw": {{"value": "s", "sensitive": True}}}}
     print(json.dumps(outputs))
 elif cmd == "apply" and os.environ.get("FAIL_APPLY"):
+    print("\n".join(["  + one of very many lines of the plan"] * 200))
     print("Error: boom password=hunter2hunter2", file=sys.stderr)
     sys.exit(1)
 else:
@@ -136,6 +137,7 @@ def test_failed_tofu_command_raises_with_a_sanitised_tail(
         ws.apply(ws.workdir / "p")
     assert exc.value.step == "apply"
     assert "hunter2hunter2" not in " ".join(exc.value.tail)
+    assert len(exc.value.tail) == 1 and exc.value.tail[0].startswith("Error: boom")
     assert repr(CREDS).count("secret-part") == 0
 
 

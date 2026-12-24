@@ -75,7 +75,8 @@ jobs:
             echo "::endgroup::"
           done < "$RUNNER_TEMP/terraform-dirs"
 
-      # Offline, with mocked providers: what each choice of the customer creates.
+      # Offline: what each choice of the customer creates (mocked providers), and that a first plan
+      # works while AWS has not told anything yet (the real provider, no account).
       - name: Test the stacks
         if: steps.detect.outputs.terraform-dirs != '0'
         run: |

@@ -25,7 +25,7 @@ output "cluster_name" {
 
 output "services" {
   description = "What the runner needs to roll out each service."
-  value       = try(module.services[0].services, {})
+  value       = local.running ? module.services[0].services : {}
 }
 
 output "log_group" {
@@ -35,7 +35,7 @@ output "log_group" {
 
 output "subnet_ids" {
   description = "Subnets for one-off tasks such as migrations."
-  value       = try(module.network[0].public_subnet_ids, [])
+  value       = local.running ? module.network[0].public_subnet_ids : []
 }
 
 output "task_security_group_id" {

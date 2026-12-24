@@ -127,7 +127,9 @@ class Workspace:
         lines = sanitize((proc.stdout or "") + (proc.stderr or "")).splitlines()
         result = RunResult(proc.returncode, lines[-OUTPUT_TAIL:])
         if check and proc.returncode != 0:
-            raise TofuError(step, proc.returncode, result.tail)
+            # the errors stand apart from the plan, which can be many times longer
+            said = sanitize(proc.stderr or "").strip().splitlines()
+            raise TofuError(step, proc.returncode, said[:OUTPUT_TAIL] or result.tail)
         return result
 
     def init(self) -> RunResult:
