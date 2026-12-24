@@ -61,7 +61,9 @@ def upgrade() -> None:
         postgresql_where=there,
     )
     # its rule, like that of every table of a team (ADR-081)
-    mine = "EXISTS (SELECT 1 FROM environments WHERE environments.id = network_guests.environment_id)"
+    mine = (
+        "EXISTS (SELECT 1 FROM environments WHERE environments.id = network_guests.environment_id)"
+    )
     op.execute("ALTER TABLE network_guests ENABLE ROW LEVEL SECURITY")
     op.execute("CREATE POLICY everybody ON network_guests USING (true) WITH CHECK (true)")
     op.execute(
