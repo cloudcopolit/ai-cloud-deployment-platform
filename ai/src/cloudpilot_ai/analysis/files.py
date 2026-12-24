@@ -322,6 +322,10 @@ ENTRY_NAMES = frozenset(
         "main.go",
     }
 )
+# Laravel's config/mail.php, Symfony's config/packages/mailer.yaml
+FRAMEWORK_SETTINGS = re.compile(
+    r"(^|/)config/([\w-]+\.php|services\.ya?ml|packages/[\w./-]+\.ya?ml)$"
+)
 APP_CONFIG_PREFIXES = (
     "application.properties",
     "application.yml",
@@ -416,7 +420,11 @@ def classify(path: str) -> Kind:
         return Kind.K8S
     if name in PLATFORM_FILES:
         return Kind.PLATFORM
-    if lower.startswith(APP_CONFIG_PREFIXES) or SPRING_PROFILE.match(lower):
+    if (
+        lower.startswith(APP_CONFIG_PREFIXES)
+        or SPRING_PROFILE.match(lower)
+        or FRAMEWORK_SETTINGS.search(path)
+    ):
         return Kind.APP_CONFIG
     if SECRET_NAME.search(lower):
         return Kind.SECRET_CANDIDATE
