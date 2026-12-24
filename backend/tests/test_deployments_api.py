@@ -897,6 +897,21 @@ def test_a_destroy_that_fails_can_be_retried(world: World) -> None:
     assert world.run("destroy") == "DESTROYED"
 
 
+def test_images_go_with_the_last_environment(world: World) -> None:
+    world.release()
+    other = make_environment(world.db, world.project, world.account, name="second")
+    assert len(world.aws.images) == 1
+    destroy(world)
+    assert world.run("destroy") == "DESTROYED"
+    assert len(world.aws.images) == 1  # the other one may start from them
+    other.archived_at = datetime.now(UTC)
+    world.db.commit()
+    world.release()
+    destroy(world)
+    assert world.run("destroy") == "DESTROYED"
+    assert world.aws.images == {}
+
+
 def test_cloudfront_lets_go_while_the_tasks_stop(world: World) -> None:
     world.release()
     FakeWorkspace.fail = "destroy"

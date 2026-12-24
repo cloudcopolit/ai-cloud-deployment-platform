@@ -12,6 +12,7 @@ from cloudpilot_ai.analysis.candidate_selection import reportable_service_candid
 from cloudpilot_ai.analysis.dockerfiles import plan_dockerfiles
 from cloudpilot_ai.analysis.facts import Facts, ServiceCandidate
 from cloudpilot_ai.analysis.files import LANGUAGE_BY_EXT
+from cloudpilot_ai.analysis.migrations import plan_migrations
 from cloudpilot_ai.automation import MANAGED_CACHES, MANAGED_DATABASES, not_automated
 from cloudpilot_ai.contracts import (
     AnalysisMeta,
@@ -502,6 +503,7 @@ def assemble(
         )
 
     dockerfiles = plan_dockerfiles(facts, services, answers)
+    migrations = plan_migrations(facts, services, answers)
 
     for svc in services:
         runnable_http = (
@@ -659,6 +661,7 @@ def assemble(
                 "compose_service": s.compose_name,
                 "start_command": s.entry_command,
                 "serves_api_path": s.serves_api_path,
+                "release_command": migrations.get(s.name),
             },
             confidence=round(min(1.0, s.confidence), 2),
             evidence=s.evidence[:10],

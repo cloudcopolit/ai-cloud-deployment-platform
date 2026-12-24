@@ -302,6 +302,12 @@ class FakeClient:
         aws.images[kw["repositoryName"]] = {}
         return {"repository": {"repositoryUri": self._uri(kw["repositoryName"])}}
 
+    def _ecr__delete_repository(self, aws: FakeAWS, repositoryName: str, force: bool) -> None:
+        if repositoryName not in aws.images:
+            raise aws_error("RepositoryNotFoundException")
+        assert force  # AWS refuses while there are images in it
+        del aws.images[repositoryName]
+
     def _ecr__put_lifecycle_policy(self, aws: FakeAWS, **kw: Any) -> None:
         json.loads(kw["lifecyclePolicyText"])
 

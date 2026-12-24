@@ -514,7 +514,7 @@ def run_destroy(job: Job) -> None:
     finally:
         ws.cleanup()
     _forget_secrets(job, session)
-    _forget_site(job, session)
+    _forget_builds(job, session)
     job.step(
         "DESTROY",
         "SUCCESS",
@@ -570,8 +570,9 @@ def _forget_secrets(job: Job, session: Any) -> None:
     job.db.commit()
 
 
-def _forget_site(job: Job, session: Any) -> None:
-    """The project's published files, unless another of its environments may still show them."""
+def _forget_builds(job: Job, session: Any) -> None:
+    """The project's images and published files, unless another of its environments may still use
+    them. Otherwise they would cost a few cents every month, for ever and for nothing."""
     elsewhere = job.db.scalar(
         select(Environment.id).where(
             Environment.project_id == job.project.id,
@@ -580,7 +581,11 @@ def _forget_site(job: Job, session: Any) -> None:
             Environment.archived_at.is_(None),
         )
     )
-    if elsewhere is None and job.variables.get("site"):
+    if elsewhere is not None:
+        return
+    if job.variables.get("services"):
+        build.delete_repository(session, build.repository_name(str(job.project.id)))
+    if job.variables.get("site"):
         build.delete_sites(session, job.sites_bucket, build.site_prefix(str(job.project.id)))
 
 

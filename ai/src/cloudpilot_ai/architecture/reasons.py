@@ -172,15 +172,20 @@ def _from_code(report: AnalysisReport, plan: ArchitecturePlan, parts: _Parts) ->
                 else "They are built into the files, so everybody can read them.",
             )
         )
-    for image in report.dockerfiles:
-        if image.release_command:
+    commands = {i.service: i.release_command for i in report.dockerfiles} | {
+        s.name: s.metadata["release_command"]
+        for s in report.services
+        if s.metadata.get("release_command")
+    }
+    for service, command in commands.items():
+        if command:
             found.append(
                 Requirement(
-                    id=f"release:{image.service}"[:255],
-                    statement=f"{image.service} runs `{image.release_command}` before a release.",
+                    id=f"release:{service}"[:255],
+                    statement=f"{service} runs `{command}` before a release.",
                     source="code",
                     where=[],
-                    met_by=parts.serving(image.service),
+                    met_by=parts.serving(service),
                 )
             )
     return found
