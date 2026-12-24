@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 import { usePoll } from '@/lib/use-poll'
 import { ActivityView } from './activity-view'
 import { ArchitectHandoff } from './architect-handoff'
+import { GivenAnswers } from './given-answers'
 import { QuestionCard } from './question-card'
 import { ReportView } from './report-view'
 
@@ -195,6 +196,8 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
 
       {/* these did not stop anything: we went on with an assumption that can be changed */}
       {job.status === 'SUCCESS' ? <AnswersForm job={job} basePath={basePath} /> : null}
+
+      {job.terminal ? <GivenAnswers job={job} basePath={basePath} /> : null}
 
       {/* the other warnings stand in the report, where they belong */}
       {job.warnings

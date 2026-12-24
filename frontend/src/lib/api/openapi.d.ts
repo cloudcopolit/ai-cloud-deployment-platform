@@ -3237,6 +3237,11 @@ export interface components {
             branch?: string | null;
             /** Commit Sha */
             commit_sha?: string | null;
+            /**
+             * Keep Answers
+             * @default true
+             */
+            keep_answers: boolean;
         };
         /** AnalysisJobRead */
         AnalysisJobRead: {

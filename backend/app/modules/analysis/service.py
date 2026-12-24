@@ -98,6 +98,20 @@ def _enforce_capacity(db: Session, team_id: UUID) -> None:
         )
 
 
+def _answers_so_far(db: Session, repo_id: UUID) -> dict[str, str]:
+    """Nobody should have to say the same thing again for every commit."""
+    latest = (
+        select(RepositoryAnalysis.user_answers)
+        .where(
+            RepositoryAnalysis.repository_id == repo_id,
+            RepositoryAnalysis.status.in_(["SUCCESS", "BLOCKED"]),
+        )
+        .order_by(RepositoryAnalysis.completed_at.desc().nulls_last())
+        .limit(1)
+    )
+    return db.scalar(latest) or {}
+
+
 def create_analysis_job(
     db: Session,
     github: GitHubClient,
@@ -129,7 +143,7 @@ def create_analysis_job(
         requested_by=user.id,
         branch_name=data.branch or None,
         idempotency_key=idempotency_key,
-        user_answers={},
+        user_answers=_answers_so_far(db, repo.id) if data.keep_answers else {},
     )
     db.add(job)
     db.commit()

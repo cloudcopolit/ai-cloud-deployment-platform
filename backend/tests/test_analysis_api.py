@@ -194,6 +194,13 @@ def test_blocked_analysis_answers_queue_a_rerun(
     )
     assert nothing_asked.status_code == 400
 
+    # the next analysis knows the answer as well, until somebody takes it back
+    again = f"/repositories/{repo.id}/analyses"
+    kept = client.post(again, json={}, headers=headers_for(owner)).json()
+    assert kept["user_answers"] == {"datastore:sqlite": "postgresql"}
+    fresh = client.post(again, json={"keep_answers": False}, headers=headers_for(owner)).json()
+    assert fresh["user_answers"] == {}
+
 
 def test_member_can_analyze_and_outsiders_see_nothing(
     client: TestClient, db_session: Session, fake_github
