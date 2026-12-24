@@ -14,7 +14,7 @@ import {
   shortId
 } from './helpers'
 import { memoryFor, serviceChanges, sizeText } from './sizes'
-import { DEPLOYMENT_STATUS, deploymentStatus, serversOf, stepSummary, visibleSteps } from './status'
+import { containersOf, DEPLOYMENT_STATUS, deploymentStatus, serversOf, stepSummary, visibleSteps } from './status'
 
 function deployment(overrides: Partial<DeploymentSummary> = {}): DeploymentSummary {
   return DeploymentSummarySchema.parse({
@@ -196,6 +196,18 @@ describe('what a step produced', () => {
   })
 
   it('says why a step has nothing to show', () => {
+    const many = {
+      step_type: 'ROLLOUT',
+      status: 'RUNNING',
+      output_data: { ready: ['db-setup'], starting: ['kafka'], waiting: ['api'] }
+    }
+    expect(stepSummary(many)).toBe('1 of 3 ready')
+    expect(containersOf(many).map((one) => [one.name, one.status])).toEqual([
+      ['kafka', 'RUNNING'],
+      ['api', 'QUEUED'],
+      ['db-setup', 'SUCCESS']
+    ])
+    expect(containersOf({ step_type: 'ROLLOUT', output_data: { ready: [], starting: ['web'], waiting: [] } })).toEqual([])
     expect(stepSummary({ step_type: 'ROLLOUT', status: 'SKIPPED', output_data: null })).toBe('not needed')
     expect(stepSummary({ step_type: 'ROLLOUT', status: 'SUCCESS', output_data: { running: 3 } })).toBe('3 running')
   })

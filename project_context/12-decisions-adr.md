@@ -820,6 +820,32 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** Staying as it is (nothing shared, and the slowest and dearest start of all we compared); one Application Load Balancer with rules by host (it rewrites `X-Forwarded-Proto`, the reason for the Network Load Balancer); ECS Express Mode (AWS shares one public balancer between 25 services; the balancer is on the internet and the way in is not ours).
 **Consequences.** The first application of an account still waits, unless the foundation is made while the person looks at the analysis, which costs $19.27 a month from then on and has to be agreed to. A second stack with its own state, version and removal; the last environment that leaves asks whether the foundation should go. 25 VPC origins for an account by default, more on request. Applications in one network are kept apart by security groups, which a test has to prove. Needs the owner's decision.
 
+## ADR-093 · A large application is read from the file its author runs it with — Accepted (2026-12-24)
+**Context.** Up to forty containers, a broker, ten databases, images of others, files that are mounted, keys that services share: none of it can be guessed from the code of each folder, and all of it is written down in the Compose file (or the manifests for Kubernetes) with which the authors run it themselves. The owner's own application has twelve services and Kafka; CloudPilot told it "too many services".
+**Decision.** The report has a `topology` (schema 1.3): which containers there are, what each is told, who calls whom, what has to be ready first, and which data stores Amazon can run instead. It is read from Compose (the set for production first, with the files it extends) or from Kubernetes manifests, by rules, without running anything and without a model. Values keep gaps: `${NAME}` for what a person says, `{{DB_HOST}}` for what only the stack knows, `{{RANDOM_X}}` for what nobody has to know.
+- *PostgreSQL and MySQL* of all services become one RDS instance with a database for each; Redis becomes ElastiCache; MinIO becomes S3. A job of ours makes the databases and runs the authors' first scripts once.
+- *Kafka and other stores* that Amazon would run for hundreds of dollars a month run as one container each, and the design says that their data is temporary. The answers offered are: like this, one you have, or not needed.
+- *What is not taken along is named* with the reason: containers that need the socket of Docker, tools for developers, a second reverse proxy.
+- *Keys in the repository stay there.* A password that only opens a container on the author's machine is a warning and not a reason to stop, because that value is never used: the stack makes its own, or asks.
+**Alternatives.** Asking a model to read it (it is a format, and a wrong port costs a deployment); running Compose on one virtual machine (cheap and quick, and one machine is what they want to leave behind); translating manifests one to one to EKS ($73 a month before the first container, and a cluster to look after).
+**Consequences.** An application whose authors have neither file is still read folder by folder, up to a few services. What the code knows by a name that is written nowhere else (a host called `redis` inside of a program) is recorded and not solved yet. Compose has corners we do not read: `extends` across repositories, `secrets` from files, `network_mode: host`.
+
+## ADR-094 · Containers of one environment find each other by the names they already use — Accepted (2026-12-24)
+**Context.** The services of such an application call `http://orders:3006` and `kafka:9092`. On AWS nothing has that name.
+**Decision.** ECS Service Connect, one namespace for each environment, with the name and port from the Compose file as the alias. It costs nothing, needs no change of the code, retries a copy that went away, and gives calls between services numbers in CloudWatch.
+- *One public address* for the front, as before (CloudFront, a balancer inside of the network). A second front that wants `/` for itself gets a distribution of its own.
+- *Order.* The first release starts a container when those it waits for in the Compose file work: databases, then the broker, then services. Later releases replace all at once, and all go back when one fails.
+- *More than ten copies share one NAT gateway* instead of a public address each ($3.65 a month for an address, $36 for the gateway), and reach S3 by an endpoint that is free.
+- *Named volumes* become folders on EFS, files that are mounted from the repository are laid into the image, and a service gets rights for exactly the buckets it uses.
+- *Several images are built together*, five services in one machine of CodeBuild.
+**Alternatives.** Private DNS (Cloud Map): no proxy beside each container, but a copy that died is called until its record runs out; kept for names that only the code knows. An internal balancer with rules: twelve listeners and no names. A sidecar that rewrites addresses: a thing of our own in every task.
+**Consequences.** Jobs that run once cannot use the names, only the databases. A proxy of AWS runs in every task and takes some of its memory. Fargate starts accounts at 6 vCPU: the plan says so before anything is made (`compute_quota`). An application of this size costs around $200 a month in the smallest form, most of it the containers.
+
+## ADR-095 · CloudPilot connects its own webhook — Accepted (2026-12-24)
+**Context.** Delivery on push needs the same secret at GitHub and in Secrets Manager. The owner asked for it to be done without him, and nobody should carry a secret from one page to another.
+**Decision.** After each release of the platform, a command inside the API's container (`python -m app.modules.webhooks.connect`) tells GitHub the address and the secret, signed in as the App (`PATCH /app/hook/config`). The API has both already. The command prints whether it worked, never a value.
+**Consequences.** Replacing the secret is one change in Secrets Manager and a release. What the App may read and which events it sends stay a matter of its page at GitHub: an App cannot change that itself.
+
 ---
 
 ## Template

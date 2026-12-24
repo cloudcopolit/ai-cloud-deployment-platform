@@ -101,12 +101,21 @@ def check_health(job: DeploymentJob) -> None:
     outputs = job.deployment.outputs or {}
     # the address of a server is the customer's word: never follow it into our own network
     transport = PublicOnly() if job.deployment.server_id is not None else None
-    health = verify.http_health(
-        str(outputs.get("health_url")),
-        known=outputs.get("health_known") is not False,
-        timeout_s=300,
-        transport=transport,
-    )
+    # the application first, then every service that has an address of its own
+    answers = []
+    own = sorted((outputs.get("addresses") or {}).items())
+    for place in [outputs, *(place for _, place in own)]:
+        answers.append(
+            verify.http_health(
+                str(place.get("health_url")),
+                known=place.get("health_known") is not False,
+                timeout_s=300,
+                transport=transport,
+            )
+        )
+        if not answers[-1].passed:
+            break
+    health = next((one for one in answers if not one.passed), answers[0])
     job.deployment.health = health.json()
     job.db.commit()
     if health.passed:

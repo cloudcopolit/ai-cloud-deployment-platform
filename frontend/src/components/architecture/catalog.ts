@@ -25,6 +25,10 @@ const CATALOG: Record<string, Entry> = {
   amazon_mq: { label: 'Amazon MQ', zone: 'data', icon: 'amazon_mq' },
   opensearch: { label: 'OpenSearch', zone: 'data', icon: 'opensearch' },
   s3: { label: 'S3', zone: 'regional', icon: 's3' },
+  bucket: { label: 'Bucket', zone: 'data', icon: 's3' },
+  efs: { label: 'Shared folders', zone: 'data' },
+  // names between containers are a part of ECS itself
+  service_connect: { label: 'Private names', zone: 'regional', icon: 'ecs_service' },
   sqs: { label: 'SQS', zone: 'regional', icon: 'sqs' },
   dynamodb: { label: 'DynamoDB', zone: 'regional', icon: 'dynamodb' },
   ecr: { label: 'ECR', zone: 'regional', icon: 'ecr' },
@@ -41,9 +45,20 @@ export type NodeInfo = {
   iconSrc: string | null
 }
 
+/** Of a container in an application of many. */
+const ROLES: Record<string, string> = {
+  worker: 'Background worker',
+  store: 'Data in a container',
+  job: 'Runs before a release'
+}
+
+/** An application of many containers says for each what it is there for. */
+export const hasManyContainers = (components: PlanComponent[]) =>
+  components.some((c) => c.type === 'ecs_service' && c.config.role !== undefined)
+
 /** What a component is for, where its type alone does not say it. */
 const LABEL_OF_ROLE: Record<string, (c: PlanComponent) => string | null> = {
-  ecs_service: (c) => (c.config.path === null ? 'Background worker' : null),
+  ecs_service: (c) => ROLES[String(c.config.role)] ?? (c.config.path === null && !c.config.role ? 'Background worker' : null),
   s3: (c) => (c.serves_service ? 'Static site' : null)
 }
 
@@ -76,9 +91,7 @@ export function edgesOf(components: PlanComponent[]): Edge[] {
       edges.push({ from: d.id, to: c.id, kind: ENTRY_TYPES.has(d.type) ? 'request' : 'dependency' })
     }
   }
-  const fedByEntry = new Set(
-    edges.filter((e) => ENTRY_TYPES.has(byId.get(e.from)?.type ?? '')).map((e) => e.to)
-  )
+  const fedByEntry = new Set(edges.filter((e) => ENTRY_TYPES.has(byId.get(e.from)?.type ?? '')).map((e) => e.to))
   for (const c of components) {
     if (ENTRY_TYPES.has(c.type) && !fedByEntry.has(c.id)) edges.push({ from: 'users', to: c.id, kind: 'request' })
   }

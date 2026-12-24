@@ -127,6 +127,8 @@ class EnvironmentRead(BaseModel):
     has_infrastructure: bool = False
     # what runs there now
     url: str | None = None
+    # services with an address of their own next to it
+    addresses: dict[str, str] = {}
     live_deployment_id: UUID | None = None
     latest_deployment_id: UUID | None = None
     latest_deployment_status: str | None = None

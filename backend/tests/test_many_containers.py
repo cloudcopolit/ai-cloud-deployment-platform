@@ -11,18 +11,31 @@ import tarfile
 import uuid
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 import yaml
 from cloudpilot_ai.contracts import AnalysisReport
 
 from app.core.errors import BadRequest
-from app.deploy import build, build_images, layers, preflight, release, source, stack
+from app.deploy import (
+    build,
+    build_images,
+    layers,
+    preflight,
+    quotas,
+    release,
+    source,
+    stack,
+    verify,
+)
 from app.deploy.onboarding import BUILDSPEC, MANY_SINCE
 from app.deploy.recipe import recipe_of, recipes_for
 from app.deploy.wiring import wire
+from app.jobs.deployments import check_health
 from app.models import AWSAccount, Environment, EnvironmentVariable, Project
 from app.modules.environments.settings import defaults
+from app.modules.environments.suggestions import suggest
 from tests.factories import plan_with
 from tests.fake_aws import REGION, FakeAWS, FakeSession, deploy_role_actions
 from tests.fakes import tar_gz
@@ -446,3 +459,62 @@ def test_a_container_that_never_gets_ready_is_named(
     result = release.roll_out(session, many_outputs(), after=ORDER, skip=["setup"], timeout_s=0)
     assert not result.ok
     assert result.reason.startswith("queue")
+
+
+# ───────────────────────── limits, keys and addresses ─────────────────────────
+def test_the_account_has_to_have_room_for_all_copies() -> None:
+    aws = FakeAWS()
+    session = FakeSession(aws, REGION, deploy_role_actions())
+    many = {f"s{n}": {"cpu": 512, "min_tasks": 1} for n in range(12)}
+    variables = {"services": {**many, "setup": {"cpu": 4096, "min_tasks": 1, "job": True}}}
+    fits = quotas.compute_room(session, variables, REGION)
+    assert fits is not None
+    assert fits.passed
+    assert "need 6 of the 6 vCPU" in fits.message
+    variables["services"]["one-more"] = {"cpu": 256, "min_tasks": 1}
+    too_many = quotas.compute_room(session, variables, REGION)
+    assert too_many is not None
+    assert not too_many.passed
+    assert "6.25 vCPU" in too_many.message
+    assert "Service Quotas" in too_many.message
+    aws.vcpu_quota = 64
+    assert quotas.compute_room(session, variables, REGION).passed  # type: ignore[union-attr]
+    small = {"services": {"web": {"cpu": 256, "min_tasks": 2}}}
+    assert quotas.compute_room(session, small, REGION) is None
+
+
+def test_keys_the_configuration_asks_for_can_be_made_up() -> None:
+    variables = [
+        {"name": "NATIONAL_ID_HMAC", "secret": True, "generate": True},
+        {"name": "PAYMENT_KEY", "secret": True, "generate": False},
+    ]
+    offered = suggest(["NATIONAL_ID_HMAC", "PAYMENT_KEY"], {"topology": {"variables": variables}})
+    assert list(offered) == ["NATIONAL_ID_HMAC"]
+    assert offered["NATIONAL_ID_HMAC"].is_made_up
+
+
+def test_every_address_of_the_application_has_to_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = []
+
+    def answer(url: str, **kw: Any) -> verify.HealthResult:
+        asked.append((url, kw["known"]))
+        return verify.HealthResult(passed="admin" not in url, url=url, attempts=1, status_code=502)
+
+    monkeypatch.setattr(verify, "http_health", answer)
+    places = {
+        "files": {"health_url": "https://files.x/", "health_known": False},
+        "admin": {"health_url": "https://admin.x/up", "health_known": True},
+        "zone": {"health_url": "https://zone.x/", "health_known": True},
+    }
+    outputs = {"health_url": "https://app.x/", "health_known": True, "addresses": places}
+    job = MagicMock()
+    job.deployment.outputs, job.deployment.server_id = outputs, None
+    check_health(job)
+    assert asked == [("https://app.x/", True), ("https://admin.x/up", True)]
+    assert "https://admin.x/up answered HTTP 502" in job.fail.call_args.args[2]
+    asked.clear()
+    del places["admin"]
+    check_health(job)
+    assert len(asked) == 3
+    job.finish.assert_called_once_with("SUCCESS")
+    assert job.deployment.health["url"] == "https://app.x/"

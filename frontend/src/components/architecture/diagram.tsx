@@ -35,8 +35,8 @@ function linkPath(a: DOMRect, b: DOMRect, origin: DOMRect): string {
   return `M ${ax} ${y1} C ${ax} ${mid}, ${bx} ${mid}, ${bx} ${y2}`
 }
 
-function NodeTile({ src, size = 'md', glow = false }: { src: string | null; size?: 'md' | 'sm'; glow?: boolean }) {
-  const box = size === 'md' ? 'size-14' : 'size-10'
+export function NodeTile({ src, size = 'md', glow = false }: { src: string | null; size?: 'md' | 'sm' | 'xs'; glow?: boolean }) {
+  const box = { md: 'size-14', sm: 'size-10', xs: 'size-7 rounded-md' }[size]
   return (
     <span
       className={cn(
@@ -48,21 +48,39 @@ function NodeTile({ src, size = 'md', glow = false }: { src: string | null; size
       {src ? (
         // official AWS icon, unmodified, on a light tile in both themes (icon terms)
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className={size === 'md' ? 'size-10' : 'size-7'} />
+        <img src={src} alt="" className={{ md: 'size-10', sm: 'size-7', xs: 'size-5' }[size]} />
       ) : (
-        <SpriteIcon name="ui-box" className="size-6 text-muted-foreground" />
+        <SpriteIcon name="ui-box" className={cn('text-muted-foreground', size === 'xs' ? 'size-4' : 'size-6')} />
       )}
     </span>
   )
 }
 
-function ComponentNode({
+/** Second line of a small box: the port the others use, or what it is there for. */
+function underName(component: PlanComponent, label: string): string {
+  const { role, container_port: port, databases } = component.config
+  if (role === 'service') return port ? `port ${port}` : label
+  if (Array.isArray(databases) && databases.length > 1) return `${label}, ${databases.length} databases`
+  return label
+}
+
+/** Settings that are long lists or texts for machines: what a container is told, how it is built. */
+const MACHINE = new Set(['environment', 'arguments', 'entrypoint', 'health_command', 'build_args', 'files', 'accepts'])
+
+function shown(value: unknown): string {
+  if (!Array.isArray(value)) return String(value)
+  // of a variable the name says enough here; the variables page has the values
+  return value.map((item) => String(item).split('=')[0]).join(', ')
+}
+
+export function ComponentNode({
   component,
   plan,
   active,
   onActive,
   hidden = false,
-  fresh = false
+  fresh = false,
+  small = false
 }: {
   component: PlanComponent
   plan: ArchitecturePlan
@@ -72,6 +90,8 @@ function ComponentNode({
   hidden?: boolean
   /** Just placed: glows for a moment. */
   fresh?: boolean
+  /** One of many: a line with its name. */
+  small?: boolean
 }) {
   const info = describe(component)
   const cost = plan.cost.lines.find((l) => l.component_id === component.id)
@@ -88,15 +108,31 @@ function ComponentNode({
         onFocus={() => onActive(component.id)}
         onBlur={() => onActive(null)}
         className={cn(
-          'flex w-36 flex-col items-center gap-1.5 rounded-xl p-2 text-center',
+          small
+            ? 'flex w-44 items-center gap-2 rounded-lg border bg-background px-2 py-1.5 text-start'
+            : 'flex w-36 flex-col items-center gap-1.5 rounded-xl p-2 text-center',
           'transition-[opacity,transform,filter] duration-500 ease-[cubic-bezier(.2,.8,.2,1)]',
           'hover:bg-background/80 focus-visible:bg-background/80',
           hidden ? 'pointer-events-none translate-y-2 scale-75 opacity-0 blur-[2px]' : dimmed && 'opacity-50'
         )}
       >
-        <NodeTile src={info.iconSrc} glow={fresh} />
-        <span className="text-xs font-medium leading-tight">{info.label}</span>
-        <span className="max-w-full truncate font-mono text-xs text-muted-foreground">{component.id}</span>
+        {small ? (
+          <>
+            <NodeTile src={info.iconSrc} size="xs" />
+            <span className="min-w-0">
+              <span className="block truncate text-xs font-medium leading-tight" title={component.id}>
+                {component.id}
+              </span>
+              <span className="block truncate text-[0.6875rem] text-muted-foreground">{underName(component, info.label)}</span>
+            </span>
+          </>
+        ) : (
+          <>
+            <NodeTile src={info.iconSrc} glow={fresh} />
+            <span className="text-xs font-medium leading-tight">{info.label}</span>
+            <span className="max-w-full truncate font-mono text-xs text-muted-foreground">{component.id}</span>
+          </>
+        )}
       </PopoverTrigger>
       <PopoverContent className="w-96 space-y-3 text-sm">
         <div className="flex items-start gap-3">
@@ -119,7 +155,9 @@ function ComponentNode({
             {config.map(([k, v]) => (
               <div key={k} className="contents">
                 <dt className="text-muted-foreground">{k.replaceAll('_', ' ')}</dt>
-                <dd className="font-mono">{Array.isArray(v) ? v.join(', ') : String(v)}</dd>
+                <dd className={cn('min-w-0 font-mono wrap-anywhere', MACHINE.has(k) && 'max-h-24 overflow-y-auto')}>
+                  {shown(v)}
+                </dd>
               </div>
             ))}
           </dl>
@@ -138,7 +176,7 @@ function ComponentNode({
   )
 }
 
-function Frame({
+export function Frame({
   icon,
   title,
   subtitle,

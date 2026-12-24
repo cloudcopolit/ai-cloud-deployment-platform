@@ -87,6 +87,7 @@ class FakeAWS:
         self.databases: dict[str, str] = {}  # name -> state
         self.suspended: dict[str, bool] = {}  # scalable target -> whether scaling sleeps
         self.networks, self.network_quota = 1, 5
+        self.vcpu_quota = 6
         self.said: list[tuple[float, str, str]] = []  # when, stream, text of a log line
         self.costs: dict[tuple[str, str], float] = {}  # (day, value of our tag) -> dollars
         self.numbers: dict[str, list[tuple[datetime, float]]] = {}  # metric -> its points
@@ -211,8 +212,11 @@ class FakeClient:
         return {"Vpcs": [{"VpcId": f"vpc-{n}"} for n in range(aws.networks)]}
 
     def _service_quotas__get_service_quota(self, aws: FakeAWS, **kw: str) -> dict[str, Any]:
-        assert kw == {"ServiceCode": "vpc", "QuotaCode": "L-F678F1CE"}
-        return {"Quota": {"Value": float(aws.network_quota)}}
+        quotas = {
+            ("vpc", "L-F678F1CE"): aws.network_quota,
+            ("fargate", "L-3032A538"): aws.vcpu_quota,
+        }
+        return {"Quota": {"Value": float(quotas[kw["ServiceCode"], kw["QuotaCode"]])}}
 
     # ───────────── sts
     def _sts__assume_role(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:

@@ -533,7 +533,7 @@ def design(
                 ),
             )
         )
-        own = all(c.image_of.has_dockerfile for c in fit.containers)
+        own = bool(fit.topology) or all(c.image_of.has_dockerfile for c in fit.containers)
         components.append(
             Component(
                 id="registry",

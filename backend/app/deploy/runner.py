@@ -305,6 +305,8 @@ def run_plan(job: Job) -> None:
     )
     if room := quotas.network_room(session, plan_json, job.region):
         checks.append(room)
+    if room := quotas.compute_room(session, job.variables, job.region):
+        checks.append(room)
     monthly = float(cost["monthly_total"])
     if said := budget.allows(job.db, job.project.team_id, job.environment.id, monthly):
         checks.append(policy.Check("team_budget", *said))

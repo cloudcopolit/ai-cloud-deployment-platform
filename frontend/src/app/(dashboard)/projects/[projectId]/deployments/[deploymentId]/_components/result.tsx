@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Check, ExternalLink, X } from 'lucide-react'
 
+import { OwnAddresses } from '@/components/deployments/own-addresses'
 import { Section } from '@/components/app/section'
 import { Time } from '@/components/app/time'
 import type { Deployment } from '@/lib/api/schemas'
@@ -21,6 +22,7 @@ export function Live({ deployment: d }: { deployment: Deployment }) {
       >
         {d.url} <ExternalLink className="size-3.5 shrink-0" aria-hidden />
       </a>
+      <OwnAddresses addresses={d.addresses} />
       <p className="text-sm text-muted-foreground">
         Its logs, size, variables and domain are on{' '}
         <Link href={`/projects/${d.project_id}/environments/${d.environment.id}`} className="underline underline-offset-4">

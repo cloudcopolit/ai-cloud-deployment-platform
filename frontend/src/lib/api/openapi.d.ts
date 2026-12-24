@@ -4432,6 +4432,13 @@ export interface components {
              */
             access: "private" | "public";
             /**
+             * Addresses
+             * @default {}
+             */
+            addresses: {
+                [key: string]: string;
+            };
+            /**
              * Allowed Cidrs
              * @default []
              */
@@ -4846,6 +4853,13 @@ export interface components {
         };
         /** EnvironmentRead */
         EnvironmentRead: {
+            /**
+             * Addresses
+             * @default {}
+             */
+            addresses: {
+                [key: string]: string;
+            };
             /** Assistant Logs */
             assistant_logs: boolean;
             /** Aws Account Id */

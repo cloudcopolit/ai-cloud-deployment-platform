@@ -4,7 +4,7 @@ its reason. Nothing here reads a database, a cloud or a clock."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Literal
@@ -12,6 +12,7 @@ from typing import Literal
 from cloudpilot_ai.architecture.presets import DATABASE_CLASSES, FARGATE_SIZES
 from cloudpilot_ai.assistant import Change
 
+from app.modules.environments.schemas import ServiceEstimate
 from app.modules.environments.settings import EnvironmentSettings, ServiceSize
 from app.modules.observe.schemas import Metrics
 
@@ -226,21 +227,19 @@ def _hours(metrics: Metrics) -> Iterator[Advice]:
 def advise(
     metrics: Metrics,
     settings: EnvironmentSettings,
-    services: dict[str, bool],
+    services: Iterable[ServiceEstimate],
     *,
     has_database: bool,
     production: bool,
     billed: bool,
     sleeps: bool,
 ) -> list[Advice]:
-    """What to change, the urgent first. ``services``: whether each is a worker. ``billed``: a
+    """What to change, the urgent first. ``services``: with the size each has. ``billed``: a
     size costs money, as on AWS. ``sleeps``: it has working hours already."""
     found = [
         advice
-        for name, worker in services.items()
-        for advice in _service(
-            name, settings.size_of(name, worker=worker), metrics, worker=worker, billed=billed
-        )
+        for one in services
+        for advice in _service(one.name, one.size, metrics, worker=one.worker, billed=billed)
     ]
     if has_database and billed:
         found += _database(settings, metrics, production=production)

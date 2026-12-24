@@ -104,6 +104,12 @@ def live_deployment(db: Session, environment_id: uuid.UUID) -> Deployment | None
     return last if last is not None and last.status == "SUCCESS" else None
 
 
+def addresses_of(live: Deployment | None) -> dict[str, str]:
+    """Services that have an address of their own, next to the one of the application."""
+    found = ((live.outputs if live else None) or {}).get("addresses") or {}
+    return {name: str(place["url"]) for name, place in sorted(found.items())}
+
+
 def design_source(db: Session, environment: Environment) -> Deployment | None:
     """The release whose design new code follows: the one that runs, or for the first release of a
     pull request's copy the one of the environment it was made from."""

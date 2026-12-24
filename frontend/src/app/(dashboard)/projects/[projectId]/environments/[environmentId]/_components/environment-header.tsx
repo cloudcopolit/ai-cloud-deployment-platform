@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
 import { Time } from '@/components/app/time'
 import { EnvironmentBadge } from '@/components/deployments/badges'
+import { OwnAddresses } from '@/components/deployments/own-addresses'
 import { PreviewActions } from '@/components/deployments/preview-list'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -119,7 +120,7 @@ export function EnvironmentHeader({
         }
         description={
           e.url ? (
-            <span className="flex items-center gap-1 text-sm">
+            <span className="flex flex-wrap items-center gap-x-1 text-sm">
               <a
                 href={e.url}
                 target="_blank"
@@ -130,6 +131,7 @@ export function EnvironmentHeader({
                 {e.url} <ExternalLink className="size-3.5 shrink-0" aria-hidden />
               </a>
               <CopyButton text={e.url} what="the address" />
+              <OwnAddresses addresses={e.addresses} />
             </span>
           ) : (
             'Nothing answers here yet.'

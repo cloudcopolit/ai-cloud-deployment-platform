@@ -726,6 +726,8 @@ export const EnvironmentSchema = z.object({
   pending_settings: z.array(z.string()),
   has_infrastructure: z.boolean(),
   url: z.string().nullable(),
+  // services with an address of their own
+  addresses: z.record(z.string(), z.string()).default({}),
   live_deployment_id: z.string().nullable(),
   latest_deployment_id: z.string().nullable(),
   latest_deployment_status: z.string().nullable(),
@@ -943,6 +945,8 @@ export const DeploymentSchema = DeploymentSummarySchema.extend({
     .nullable(),
   sessions: z.array(z.object({ action: z.string(), session_name: z.string(), at: z.string() })).default([]),
   url: z.string().nullable(),
+  // services with an address of their own
+  addresses: z.record(z.string(), z.string()).default({}),
   steps: z.array(DeployStepSchema).default([]),
   approval: ApprovalSchema.nullable(),
   resources: z
