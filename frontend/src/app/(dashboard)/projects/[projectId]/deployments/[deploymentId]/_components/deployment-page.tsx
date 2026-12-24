@@ -2,7 +2,7 @@
 
 import Link, { useGo } from '@/components/app/link'
 import { useState } from 'react'
-import { ArrowDown, RotateCw } from 'lucide-react'
+import { RotateCw } from 'lucide-react'
 
 import { Cell, Cells } from '@/components/app/cells'
 import { ConfirmAction } from '@/components/app/confirm-action'
@@ -46,6 +46,7 @@ import { AuditTrail, dangerParts, detailParts } from './plan-sections'
 import { LiveBoard } from './live-board'
 import { PromotePanel } from './promote-panel'
 import { DestroyProof, InYourAccount, Live } from './result'
+import { ToDecision } from './to-decision'
 import { useText } from '#text'
 
 /** Approved, and not at its end. */
@@ -373,17 +374,7 @@ export function DeploymentPageView({
         </>
       )}
 
-      {waits ? (
-        <a
-          href="#decision"
-          className="sticky bottom-0 z-20 -mx-4 flex min-h-12 items-center justify-between gap-3 border-t border-border-strong bg-popover px-4 text-sm font-medium sm:-mx-6 sm:px-6 wide:hidden print:hidden"
-        >
-          <span>{countsText(counts, t)}</span>
-          <span className="inline-flex items-center gap-1 whitespace-nowrap text-info">
-            {t('To the decision')} <ArrowDown className="size-4" aria-hidden />
-          </span>
-        </a>
-      ) : null}
+      {waits ? <ToDecision>{countsText(counts, t)}</ToDecision> : null}
     </article>
   )
 }

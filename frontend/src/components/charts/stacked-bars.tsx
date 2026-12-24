@@ -47,7 +47,7 @@ export function StackedBars({
         {near ? <Bars stack={stack} format={format} /> : null}
       </div>
       <Disclosure title="The numbers">
-        <div className="overflow-x-auto" tabIndex={0} role="group" aria-label={`${label}, as a table`}>
+        <div className="relative overflow-x-auto" tabIndex={0} role="group" aria-label={`${label}, as a table`}>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-xs text-muted-foreground">

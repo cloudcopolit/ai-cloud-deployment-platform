@@ -82,7 +82,9 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await expectAccessible(page, 'design')
   const desktop = page.viewportSize()
   await page.setViewportSize({ width: 390, height: 844 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  ).toBeLessThanOrEqual(0)
   if (desktop) await page.setViewportSize(desktop)
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectAccessible(page, 'design in the dark theme')
@@ -226,6 +228,6 @@ test('the UI says so when the API is unreachable', async ({ page }) => {
 test('mobile layout has no horizontal scroll @mobile', async ({ page }) => {
   await signIn(page, 'owner')
   await openDemoProject(page)
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 })

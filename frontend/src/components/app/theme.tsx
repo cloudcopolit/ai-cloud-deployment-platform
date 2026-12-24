@@ -8,21 +8,27 @@ import { useSyncExternalStore } from 'react'
 import type { Plain } from '@/lib/text/say'
 import { useText } from '#text'
 
-/** The landing page is black for everybody: it is one picture, and nobody works on it. */
-const ALWAYS_DARK = ['/', '/ar']
-
 /**
  * The product follows the device until somebody chooses; the choice stays in the browser.
- * `nonce` is for pages whose policy allows no other inline script.
+ * `nonce` is for pages whose policy allows no other inline script; `alwaysDark` names pages that are one
+ * picture, on which nobody works.
  */
-export function ThemeProvider({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
-  const landing = ALWAYS_DARK.includes(usePathname() ?? '')
+export function ThemeProvider({
+  children,
+  nonce,
+  alwaysDark = []
+}: {
+  children: React.ReactNode
+  nonce?: string
+  alwaysDark?: string[]
+}) {
+  const dark = alwaysDark.includes(usePathname() ?? '')
   return (
     <NextThemes
       attribute="class"
       defaultTheme="system"
       enableSystem
-      forcedTheme={landing ? 'dark' : undefined}
+      forcedTheme={dark ? 'dark' : undefined}
       disableTransitionOnChange
       nonce={nonce}
     >

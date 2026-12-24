@@ -31,7 +31,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={language} dir={LANGUAGES[language].direction} suppressHydrationWarning className={FONTS}>
       <body className="min-h-screen bg-background antialiased">
-        <ThemeProvider nonce={nonce}>
+        <ThemeProvider nonce={nonce} alwaysDark={['/', '/ar']}>
           {language === 'ar' ? <ArabicTexts>{children}</ArabicTexts> : children}
           <Toaster containerAriaLabel={t('Notifications')} />
         </ThemeProvider>

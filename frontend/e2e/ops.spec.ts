@@ -80,6 +80,19 @@ test('a switch stops new work, and the customer reads what staff wrote', async (
   await expect(page.getByRole('heading', { name: 'Analysis', level: 1 })).toBeVisible()
 })
 
+test('the console fits a phone, and its overview is light for whoever wants it so', async ({ browser }) => {
+  const staff = await staffPage(browser, 'mona')
+  await staff.getByRole('radio', { name: 'Light theme' }).click()
+  await staff.goto('/')
+  await expect(staff.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
+  await expect(staff.locator('html')).toHaveClass(/light/)
+  await staff.setViewportSize({ width: 390, height: 844 })
+  await staff.goto('/staff')
+  await expect(staff.getByRole('group', { name: 'Staff' })).toBeVisible()
+  const wider = await staff.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(wider).toBeLessThanOrEqual(0)
+})
+
 test('a new superadmin needs a second person, and all of it is in a log nobody can change', async ({ browser }) => {
   const first = await staffPage(browser, 'mona')
   await first.getByRole('link', { name: 'Staff' }).click()

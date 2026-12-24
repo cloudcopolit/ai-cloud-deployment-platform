@@ -22,7 +22,7 @@ export function Table({
     return <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{empty}</p>
   }
   return (
-    <div tabIndex={0} role="group" aria-label={label} className="overflow-x-auto rounded-xl border">
+    <div tabIndex={0} role="group" aria-label={label} className="relative overflow-x-auto rounded-xl border">
       <table className="w-full text-start text-sm">
         <thead className="bg-muted text-xs text-muted-foreground">
           <tr>

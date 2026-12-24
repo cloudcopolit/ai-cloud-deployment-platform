@@ -37,10 +37,18 @@ export function Stops() {
   const list = useRef<HTMLOListElement>(null)
   const [at, setAt] = useState(0)
   useEffect(() => {
-    // the stop that crosses the middle of the screen is the one that is read
+    // the last stop that reached the middle of the screen is the one that is read, also after a jump
+    const reached = new Set<number>()
     const sight = new IntersectionObserver(
-      (entries) => entries.forEach((entry) => entry.isIntersecting && setAt(Number((entry.target as HTMLElement).dataset.stop))),
-      { rootMargin: '-50% 0px -50% 0px' }
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          const stop = Number((target as HTMLElement).dataset.stop)
+          if (isIntersecting) reached.add(stop)
+          else reached.delete(stop)
+        }
+        setAt(Math.max(0, ...reached))
+      },
+      { rootMargin: '9999px 0px -50% 0px' }
     )
     list.current?.querySelectorAll('[data-stop]').forEach((stop) => sight.observe(stop))
     return () => sight.disconnect()

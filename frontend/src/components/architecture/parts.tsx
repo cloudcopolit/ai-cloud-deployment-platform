@@ -30,7 +30,9 @@ export function PartsTable({ parts }: { parts: PlanComponent[] }) {
           id: 'needs',
           header: 'Needs',
           cell: (part) => (
-            <span className="font-mono text-xs break-words text-muted-foreground">{part.depends_on.join(', ') || '—'}</span>
+            <span className="block font-mono text-xs break-words text-muted-foreground lg:max-w-72">
+              {part.depends_on.join(', ') || '—'}
+            </span>
           )
         }
       ]}

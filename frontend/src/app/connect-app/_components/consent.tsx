@@ -66,15 +66,24 @@ export function Consent({ person }: { person: string | null }) {
   if (state.step === 'reading') return <Skeleton className="h-96 w-full rounded-xl" />
   if (state.step === 'none')
     return (
-      <Notice tone="warning" title="No app asked for anything">
-        This page opens from the app you want to connect. The{' '}
-        <Link href="/guide/apps" className="text-foreground underline underline-offset-4">
-          guide
-        </Link>{' '}
-        says how to begin.
-      </Notice>
+      <>
+        <h1 className="font-brand text-3xl leading-none font-semibold">Connect an app</h1>
+        <Notice tone="warning" title="No app asked for anything">
+          This page opens from the app you want to connect. The{' '}
+          <Link href="/guide/apps" className="text-foreground underline underline-offset-4">
+            guide
+          </Link>{' '}
+          says how to begin.
+        </Notice>
+      </>
     )
-  if (state.step === 'failed') return <ErrorState failure={state.failure} />
+  if (state.step === 'failed')
+    return (
+      <>
+        <h1 className="font-brand text-3xl leading-none font-semibold">Connect an app</h1>
+        <ErrorState failure={state.failure} />
+      </>
+    )
   if (state.step === 'sign-in')
     return (
       <section className="space-y-4 rounded-xl border p-5 sm:p-6">

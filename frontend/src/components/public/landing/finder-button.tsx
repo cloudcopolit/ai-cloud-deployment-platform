@@ -22,7 +22,8 @@ export function FinderButton({ className, children }: { className: string; child
   }, [])
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={t('Go to')} className={className}>
+      <button type="button" onClick={() => setOpen(true)} className={className}>
+        <span className="sr-only">{t('Go to')}</span>
         {children}
       </button>
       {open ? <Finder onClose={() => setOpen(false)} /> : null}

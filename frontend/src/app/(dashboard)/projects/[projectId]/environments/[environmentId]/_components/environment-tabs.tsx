@@ -154,7 +154,7 @@ export function EnvironmentTabs({
               canDeploy={may(environment, 'deploy')}
             />
             {delivery.data.repository ? (
-              <div className="grid items-start gap-6 wide:grid-cols-2">
+              <div className="grid items-start gap-6 wide:grid-cols-[minmax(0,1fr)_28rem]">
                 <PreviewsPanel environment={environment} />
                 <PipelinesPanel environment={environment} />
               </div>
@@ -180,7 +180,7 @@ export function EnvironmentTabs({
           canAdmin={canAdmin}
           isOwner={may(environment, 'own')}
         />
-        <div className="mt-6 max-w-3xl">
+        <div className="mt-6 grid gap-x-10 wide:grid-cols-[minmax(0,1fr)_22rem]">
           <HoursPanel environment={environment} />
         </div>
       </TabsContent>

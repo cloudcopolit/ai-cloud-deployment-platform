@@ -17,7 +17,9 @@ test('everybody can read the guide, and an error code leads to its explanation',
   await page.getByRole('article').getByRole('link', { name: 'base images' }).click()
   await expect(page.getByRole('heading', { name: 'Base images from Docker Hub' })).toBeInViewport()
   await page.setViewportSize({ width: 375, height: 800 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  ).toBeLessThanOrEqual(0)
   expect((await page.goto('/guide/nothing'))?.status()).toBeGreaterThanOrEqual(200)
   await expect(page.getByRole('heading', { name: 'There is no such page', level: 1 })).toBeVisible()
 })

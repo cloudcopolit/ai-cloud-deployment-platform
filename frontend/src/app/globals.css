@@ -222,6 +222,10 @@
     @apply font-primary scroll-pt-16 scroll-smooth!;
     scrollbar-color: color-mix(in oklab, var(--foreground) 32%, transparent) transparent;
   }
+  /* the bar at the bottom that leads to a decision must not cover what the keyboard is on */
+  html:has(a[href='#decision']) {
+    @apply scroll-pb-16;
+  }
   * {
     scrollbar-width: thin;
   }
