@@ -101,7 +101,12 @@ def check_health(job: DeploymentJob) -> None:
     outputs = job.deployment.outputs or {}
     # the address of a server is the customer's word: never follow it into our own network
     transport = PublicOnly() if job.deployment.server_id is not None else None
-    health = verify.http_health(str(outputs.get("health_url")), timeout_s=300, transport=transport)
+    health = verify.http_health(
+        str(outputs.get("health_url")),
+        known=outputs.get("health_known") is not False,
+        timeout_s=300,
+        transport=transport,
+    )
     job.deployment.health = health.json()
     job.db.commit()
     if health.passed:

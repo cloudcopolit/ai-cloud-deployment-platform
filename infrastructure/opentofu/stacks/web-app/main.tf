@@ -46,6 +46,7 @@ module "balancer" {
       port          = service.port
       listener_port = local.listeners[name]
       health_path   = service.health_path
+      health_known  = service.health_known
     }
   }
 }

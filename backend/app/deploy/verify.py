@@ -39,13 +39,18 @@ class HealthResult:
 def http_health(
     url: str,
     *,
+    known: bool = True,
     timeout_s: int = 600,
     interval_s: float = 10,
     sleep: Callable[[float], None] = time.sleep,
     transport: httpx.BaseTransport | None = None,
 ) -> HealthResult:
     """GET the health URL until it answers 2xx or 3xx, like the load balancer does, or time runs
-    out. A new address needs a moment to work everywhere, so early errors are retried."""
+    out. A new address needs a moment to work everywhere, so early errors are retried.
+
+    ``known`` is False when nobody told us a health route: an API without a home page says 404 at
+    "/" and works all the same, so only errors of the server (5xx) are wrong."""
+    wrong_from = 400 if known else 500
     result = HealthResult(passed=False, url=url, attempts=0)
     deadline = time.monotonic() + timeout_s
     with httpx.Client(timeout=10, follow_redirects=False, transport=transport) as http:
@@ -61,7 +66,7 @@ def http_health(
                 result.log.append(
                     f"#{result.attempts} HTTP {response.status_code} in {result.latency_ms} ms"
                 )
-                if 200 <= response.status_code < 400:
+                if 200 <= response.status_code < wrong_from:
                     result.passed = True
                     return result
             except httpx.HTTPError as exc:

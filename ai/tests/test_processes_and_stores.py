@@ -99,3 +99,29 @@ def test_a_dockerfile_is_built_from_the_folder_it_was_written_for(
     api = next(s for s in report({**files, **more}).services if s.path == "api")
     assert api.metadata["dockerfile"] == "api/Dockerfile"
     assert api.metadata["build_context"] == context
+
+
+@pytest.mark.parametrize(
+    ("test", "route"),
+    [
+        (
+            "[CMD, curl, -f, 'http://localhost:8000/api/v1/utils/health-check/']",
+            "/api/v1/utils/health-check/",
+        ),
+        ("curl --fail http://127.0.0.1:${PORT}/up?full=1 || exit 1", "/up"),
+        ("[CMD-SHELL, 'wget -qO- http://localhost:8000 || exit 1']", "/"),
+        ("[CMD, pg_isready]", None),
+        ("[NONE]", None),
+    ],
+)
+def test_the_health_check_of_compose_says_what_to_ask(test: str, route: str | None) -> None:
+    compose = "services:\n  web:\n    build: .\n    healthcheck:\n      test: " + test + "\n"
+    [service] = report({**APP, "compose.yml": compose}).services
+    assert service.health_endpoint == route
+
+
+def test_the_health_check_of_a_dockerfile_says_what_to_ask() -> None:
+    ask = "curl -f http://localhost:8000/_internal/alive || exit 1"
+    check = f"HEALTHCHECK --interval=30s \\\n  CMD {ask}\n"
+    [service] = report({**APP, "Dockerfile": APP["Dockerfile"] + check}).services
+    assert service.health_endpoint == "/_internal/alive"

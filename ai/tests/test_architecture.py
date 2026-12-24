@@ -16,6 +16,7 @@ from cloudpilot_ai.contracts import (
     ComponentType,
     WorkloadProfile,
 )
+from cloudpilot_ai.deployment.stack_inputs import containers
 
 from tests import fixture_repos as repos
 from tests.test_analysis_golden import analyze
@@ -122,6 +123,15 @@ def test_different_repositories_get_different_plans() -> None:
     assert (a.config["container_port"], a.config["health_path"]) == (8000, "/health")
     assert (b.config["container_port"], b.config["health_path"]) == (3000, "/healthz")
     assert a.id != b.id
+
+
+def test_a_home_page_nobody_promised_may_be_missing() -> None:
+    api = {k: v.replace("/health", "/orders") for k, v in repos.FASTAPI_POSTGRES.items()}
+    _, guessed = plan_for(api)
+    _, known = plan_for(repos.FASTAPI_POSTGRES)
+    first, second = containers(guessed), containers(known)
+    assert [(c["health_path"], c["health_known"]) for c in first.values()] == [("/", False)]
+    assert [(c["health_path"], c["health_known"]) for c in second.values()] == [("/health", True)]
 
 
 def test_the_same_report_always_gives_the_same_plan() -> None:

@@ -37,6 +37,8 @@ def containers(plan: ArchitecturePlan) -> dict[str, dict[str, Any]]:
             "path": path,
             "strip_path": bool(config.get("strip_path")),
             "health_path": str(config.get("health_path") or "/"),
+            # a design from before this was asked counts as known, as it did then
+            "health_known": config.get("health_known") is not False,
             "command": command_list(str(command)) if command else None,
         }
     return found

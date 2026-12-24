@@ -105,7 +105,8 @@ def look(world: World, *results: HealthResult) -> None:
         assert site.check(world.db, partial(_same, result)) == 1
 
 
-def _same(result: HealthResult, _: str) -> HealthResult:
+def _same(result: HealthResult, _: str, known: bool) -> HealthResult:
+    assert known
     return result
 
 

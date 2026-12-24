@@ -363,6 +363,21 @@ def test_health_check_retries_until_the_application_answers() -> None:
     assert result.log[1] == "#2 ConnectError"
 
 
+@pytest.mark.parametrize(
+    ("status", "known", "passed"), [(404, False, True), (404, True, False), (500, False, False)]
+)
+def test_no_home_page_is_only_wrong_when_somebody_promised_one(
+    status: int, known: bool, passed: bool
+) -> None:
+    result = verify.http_health(
+        "https://x/",
+        known=known,
+        timeout_s=0,
+        transport=httpx.MockTransport(lambda r: httpx.Response(status)),
+    )
+    assert result.passed is passed
+
+
 def test_health_check_gives_up_honestly() -> None:
     result = verify.http_health(
         "https://x/health",

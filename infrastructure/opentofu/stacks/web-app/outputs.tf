@@ -8,6 +8,11 @@ output "health_url" {
   value       = "https://${module.edge.cloudfront_domain}${coalesce(one([for service in values(var.services) : service.health_path if service.path == "/"]), "/")}"
 }
 
+output "health_known" {
+  description = "False when the address above is a guess: then any answer but an error of the server is good."
+  value       = alltrue([for service in values(var.services) : service.health_known if service.path == "/"])
+}
+
 output "cloudfront_domain" {
   description = "Target of the customer's DNS record."
   value       = module.edge.cloudfront_domain
