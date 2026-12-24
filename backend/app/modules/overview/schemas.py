@@ -38,6 +38,8 @@ class EnvironmentOverview(BaseModel):
     url: str | None
     health: Health
     release: RunningRelease | None
+    # there was one, and all of it was removed
+    removed_at: datetime | None
     # of what runs now; nothing on a server, where nothing is paid to AWS
     monthly_usd: float | None
     open_alerts: int

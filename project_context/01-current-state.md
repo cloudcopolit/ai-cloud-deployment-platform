@@ -1,6 +1,6 @@
 # 01 · Current State
 
-> What the code does at the end of batch 4 (branch `feat/batch-4`). When this page and the code disagree, the code is right: fix this page in the same change.
+> What the code does after batch 4 and [the first run on a real AWS account](batch-reports/real-aws-1.md). When this page and the code disagree, the code is right: fix this page in the same change.
 > Lists that change with every commit are generated: [endpoints](generated/api-endpoints.md), [tables](generated/database-schema.md). Coverage of the whole product: [21](21-coverage-map.md).
 
 ## 1. The parts
@@ -28,7 +28,7 @@
 | Design: a site, several services, workers, PostgreSQL or MySQL, a cache; prices; what asked for each part; options compared with scores | Works | AI tests; run over 35 public repositories |
 | Dockerfile generation (Python, Node, Java, Go, Ruby, static) | Works | Bench that builds and starts the images on GitHub Actions |
 | Environments, sizes, variables, secrets, domains | Works | API tests on an in-memory AWS that enforces the real IAM policies |
-| Build, plan, policy, approval, apply, release, rollout, promote, rollback, destroy on AWS | Works against the in-memory AWS; the stack passes `tofu test` | **Not yet run on a real AWS account** since the rewrite |
+| Build, plan, policy, approval, apply, release, rollout, rollback, destroy on AWS | Works | **Ten public repositories on a real AWS account** ([report](batch-reports/real-aws-1.md)): nine work, one cannot by its own code. Promotion has only run against the in-memory AWS |
 | Delivery on push: rules, waiting for CI, approval in advance, going back, GitHub deployment states | Works | API tests against a fake GitHub |
 | GitLab: sign-in, connecting a project with a member's account, pushes, checks, merge requests, deployments on their page, GitLab CI without a key | Works against a stand-in | API and browser tests. **Never tried against the real GitLab** |
 | Customers' own servers: join, facts, plan, signed orders, releases, HTTPS, database, backups, restore | Works | Go tests with real Docker, a browser journey with a real agent, both on GitHub Actions. **Not yet installed on a real VPS with systemd** |
@@ -37,8 +37,8 @@
 | Guide with search | Works by words; by meaning with an embedding model, which is not chosen yet | 45 questions with known answers |
 | CloudPilot on one virtual machine, and on Fargate for later: both in `cloudpilot-infrastructure` | See there | |
 | One application on up to five servers, joined by the agent's bridge; copies that follow the load | Works | Go tests with two Docker daemons and with the race detector, API tests. **Never tried between two real servers** |
-| Logs and metrics read where they are; alerts by e-mail, Slack and signed webhooks | Works against stand-ins | API tests; a browser journey with a real agent for servers. **Never seen with real alarms of AWS, Slack or a mail server** |
-| Assistant: questions about an application, suggestions that become plans | Works with a scripted model | API and browser tests. **The quality of its answers with a real model is unknown** |
+| Logs and metrics read where they are; alerts by e-mail, Slack and signed webhooks | Works | Logs and metrics with real applications on AWS. **Alerts never seen with real alarms of AWS, Slack or a mail server** |
+| Assistant: questions about an application, suggestions that become plans | Works | API and browser tests; four questions with Claude about real applications, and the answers fit what we had measured; one found the cause of a failure that every check had missed |
 | Copies for pull requests, pipelines without a stored key, working hours | Works against stand-ins | API tests, `tofu test` |
 | Billing: versions of prices, use noted every day, invoices, Paymob, refunds, limits; detaching, the end of a team | Works; **off by default** (`BILLING_ENABLED`) | API tests with a clock that is moved, a paid invoice in a browser through a stand-in. **Never tried with Paymob or Cost Explorer** |
 | Seals of the activity logs, support with an owner's consent, status page, public prices, advice about sizes | Works | API and browser tests. The bucket of the seals was never made |
@@ -55,7 +55,9 @@ Bitbucket · a second copy of the database on another server · servers that com
 
 | Problem | Effect | Plan |
 |---|---|---|
-| Five VPCs per region by default, one per environment | The sixth environment in a region needs a larger quota | CloudPilot checks the quota before the plan and says so |
+| Five VPCs per region by default, one per environment, and one of them is AWS's own | The fifth environment in a region needs a larger quota | CloudPilot says so before the approval; [ADR-092](12-decisions-adr.md) would end it |
+| A first deployment takes 17 minutes, and removing 13 to 15 | Thirteen of the 17 are AWS making a load balancer and CloudFront's way into the network | [ADR-092](12-decisions-adr.md) |
+| Names of Docker Compose (`db`, `redis`) in the code of an application | It starts and cannot reach its data; the page of the plan says so | A pull request with the change, see the report |
 | The onboarding template needs a public HTTPS address to offer one-click connection | Without `ONBOARDING_TEMPLATE_URL` the customer runs one command | A bucket in CloudPilot's account |
 | Git LFS files are not part of a build | A warning names them | Building in the customer's CI is the way around |
 | What is left of the threat model | See [32](32-threat-model.md), section 6 | A restore, a passkey for approvals, a test by outsiders |

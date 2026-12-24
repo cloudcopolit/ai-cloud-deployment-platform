@@ -64,6 +64,16 @@ def test_an_environment_from_nothing_to_running(world: World) -> None:
     assert world.get("/overview")["recent"][0]["id"] == created["id"]
 
 
+def test_what_was_removed_is_not_called_never_released(world: World) -> None:
+    world.release()
+    name = {"confirm": world.environment.name}
+    world.post(f"/environments/{world.environment.id}/destroy", name)
+    assert world.run("destroy") == "DESTROYED"
+    row = only(world)
+    assert (row["release"], row["health"]["state"]) == (None, "nothing_runs")
+    assert row["removed_at"] is not None
+
+
 def test_health_is_what_somebody_saw(world: World) -> None:
     world.release()
     db, id_, now = world.db, world.environment.id, datetime.now(UTC)

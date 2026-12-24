@@ -945,6 +945,7 @@
    "project_id": false,
    "project_name": false,
    "release": true,
+   "removed_at": true,
    "team_id": false,
    "url": true
   },

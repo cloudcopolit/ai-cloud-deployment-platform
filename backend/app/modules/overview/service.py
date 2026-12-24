@@ -196,6 +196,7 @@ def _environment(
         by=queries.requested_by(live, actors),
     )
     unfinished = latest if latest is not None and latest.status in IN_PROGRESS else None
+    removed = live is None and latest is not None and latest.status == "DESTROYED"
     on_aws = "aws" if environment.aws_account_id else None
     return EnvironmentOverview(
         environment=_label(environment),
@@ -206,6 +207,7 @@ def _environment(
         url=(live.outputs or {}).get("url") if live else None,
         health=health_of(environment, live, alerts, check),
         release=release,
+        removed_at=latest.completed_at if removed and latest else None,
         monthly_usd=(live.cost_estimate or {}).get("monthly_total") if live else None,
         open_alerts=len(alerts),
         open_deployment_id=unfinished.id if unfinished else None,

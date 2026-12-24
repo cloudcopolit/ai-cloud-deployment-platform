@@ -4834,6 +4834,8 @@ export interface components {
             /** Project Name */
             project_name: string;
             release: components["schemas"]["RunningRelease"] | null;
+            /** Removed At */
+            removed_at: string | null;
             /**
              * Team Id
              * Format: uuid
