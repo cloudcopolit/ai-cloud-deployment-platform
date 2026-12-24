@@ -24,11 +24,14 @@ export function ArchitectHandoff({
   analysisId,
   projectId,
   existingHref,
+  home,
   allowBlocked = false
 }: {
   analysisId: string
   projectId: string
   existingHref: string | null
+  /** where the team's applications run already */
+  home: string
   allowBlocked?: boolean
 }) {
   const router = useRouter()
@@ -36,7 +39,7 @@ export function ArchitectHandoff({
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const [users, setUsers] = useState(10_000)
   const [peak, setPeak] = useState(3)
-  const [region, setRegion] = useState('us-east-1')
+  const [region, setRegion] = useState(home)
   const [availability, setAvailability] = useState(99.9)
   const [growth, setGrowth] = useState(20)
 

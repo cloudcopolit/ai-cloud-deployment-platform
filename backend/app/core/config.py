@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # the key itself, or a file with it
     github_app_private_key: str | None = None
     github_app_private_key_path: str | None = None
+    # owner/name of a public repository where the App is installed: with a token for it alone,
+    # public repositories of everybody are read 5000 times an hour instead of 60
+    github_app_home: str | None = Field(None, pattern=r"^[\w.-]+/[\w.-]+$")
     github_webhook_secret: str | None = None  # webhook endpoint answers 404 while unset
     github_api_url: str = "https://api.github.com"
     github_raw_url: str = "https://raw.githubusercontent.com"

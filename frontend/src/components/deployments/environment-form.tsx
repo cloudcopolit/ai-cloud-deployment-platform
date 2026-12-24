@@ -7,6 +7,7 @@ import { ErrorState, Notice } from '@/components/app/states'
 import { ConnectLinks, PlaceSelect } from '@/components/deployments/place-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { EnvironmentSchema, SizeSchema, type Environment, type EnvironmentSize, type Size } from '@/lib/api/schemas'
@@ -40,6 +41,7 @@ export function EnvironmentForm({
   const [size, setSize] = useState<EnvironmentSize>('development')
   const [name, setName] = useState('')
   const [place, setPlace] = useState(firstPlace(places))
+  const [chosen, setOpenTo] = useState<'me' | 'public' | null>(null)
   const [sizes, setSizes] = useState<Size[]>([])
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
@@ -47,6 +49,7 @@ export function EnvironmentForm({
   const region = account?.default_region ?? 'us-east-1'
   const nowhere = !places.accounts.length && !places.servers.length
   const suggested = SIZE_COPY[size].name
+  const openTo = chosen ?? (size === 'production' ? 'public' : 'me')
   const finalName = name || (taken.includes(suggested) ? '' : suggested)
 
   useEffect(() => {
@@ -65,7 +68,12 @@ export function EnvironmentForm({
     setFailure(null)
     const result = await apiFetch(`/projects/${projectId}/environments`, EnvironmentSchema, {
       method: 'POST',
-      body: { name: finalName, size, ...placeFields(place) }
+      body: {
+        name: finalName,
+        size,
+        ...placeFields(place),
+        ...(openTo === 'me' ? { only_from_here: true } : { settings: { access: 'public' } })
+      }
     })
     setBusy(false)
     if (!result.ok) return setFailure(result)
@@ -107,7 +115,7 @@ export function EnvironmentForm({
           })}
         </div>
       </fieldset>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Name">
           {(control) => (
             <Input
@@ -124,6 +132,14 @@ export function EnvironmentForm({
         </Field>
         <Field label="Runs on">
           {(control) => <PlaceSelect {...control} value={place} places={places} empty="Choose later" onChange={setPlace} />}
+        </Field>
+        <Field label="Who can open it">
+          {(control) => (
+            <Select {...control} value={openTo} onChange={(event) => setOpenTo(event.target.value === 'me' ? 'me' : 'public')}>
+              <option value="me">Only you, from where you are now</option>
+              <option value="public">Everyone on the internet</option>
+            </Select>
+          )}
         </Field>
       </div>
       {nowhere ? (

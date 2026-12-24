@@ -21,6 +21,8 @@ class EnvironmentCreateRequest(BaseModel):
     aws_account_id: UUID | None = None
     server_id: UUID | None = None
     settings: dict[str, Any] = Field(default_factory=dict)
+    # private, and open to the address this request comes from
+    only_from_here: bool = False
 
 
 class EnvironmentUpdateRequest(BaseModel):

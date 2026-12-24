@@ -14,6 +14,7 @@ import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { ActivitySchema, AnalysisJobSchema, type Activity, type AnalysisJob } from '@/lib/api/schemas'
 import { shortSha } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { usePoll } from '@/lib/use-poll'
 import { ActivityView } from './activity-view'
 import { ArchitectHandoff } from './architect-handoff'
@@ -26,6 +27,7 @@ type Props = {
   basePath: string
   projectId: string
   architectureHref: string | null
+  home: string
 }
 
 const STATUS_SENTENCE: Record<string, string> = {
@@ -46,6 +48,7 @@ function AnswersForm({ job, basePath }: { job: AnalysisJob; basePath: string }) 
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const [busy, setBusy] = useState(false)
   if (!questions.length) return null
+  const stopped = job.status === 'BLOCKED'
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -63,11 +66,11 @@ function AnswersForm({ job, basePath }: { job: AnalysisJob; basePath: string }) 
   return (
     <form
       onSubmit={submit}
-      className="space-y-4 rounded-xl border border-s-4 border-s-warning p-4 sm:p-5"
+      className={cn('space-y-4 rounded-xl border p-4 sm:p-5', stopped && 'border-s-4 border-s-warning')}
       aria-labelledby={`${formId}-t`}
     >
       <h2 id={`${formId}-t`} className="text-lg font-semibold">
-        Only you know this
+        {stopped ? 'Only you know this' : 'We assumed something here. Is it right?'}
       </h2>
       {questions.map((question) => (
         <QuestionCard
@@ -85,7 +88,7 @@ function AnswersForm({ job, basePath }: { job: AnalysisJob; basePath: string }) 
   )
 }
 
-export function AnalysisLive({ initialJob, initialActivity, basePath, projectId, architectureHref }: Props) {
+export function AnalysisLive({ initialJob, initialActivity, basePath, projectId, architectureHref, home }: Props) {
   const [job, setJob] = useState(initialJob)
   const [activity, setActivity] = useState(initialActivity)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
@@ -185,9 +188,13 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
           analysisId={job.id}
           projectId={projectId}
           existingHref={architectureHref}
+          home={home}
           allowBlocked={job.status === 'BLOCKED'}
         />
       ) : null}
+
+      {/* these did not stop anything: we went on with an assumption that can be changed */}
+      {job.status === 'SUCCESS' ? <AnswersForm job={job} basePath={basePath} /> : null}
 
       {/* the other warnings stand in the report, where they belong */}
       {job.warnings

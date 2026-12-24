@@ -187,12 +187,12 @@ def test_blocked_analysis_answers_queue_a_rerun(
     assert child["commit_sha"] == blocked["commit_sha"]
     assert run_queued_job_inline(db_session, fake_github, uuid.UUID(child["id"])) == "SUCCESS"
 
-    not_blocked = client.post(
+    nothing_asked = client.post(
         f"/analyses/{child['id']}/answers",
         json={"answers": {"x": "y"}},
         headers=headers_for(owner),
     )
-    assert not_blocked.status_code == 409
+    assert nothing_asked.status_code == 400
 
 
 def test_member_can_analyze_and_outsiders_see_nothing(

@@ -17,7 +17,7 @@ class AnalysisCreate(BaseModel):
 
 
 class AnswersCreate(BaseModel):
-    """Answers to a BLOCKED analysis's missing_info questions; starts a new analysis."""
+    """Answers to the missing_info questions of a finished analysis; starts a new one."""
 
     model_config = ConfigDict(extra="forbid")
 

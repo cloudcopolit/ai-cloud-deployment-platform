@@ -38,7 +38,10 @@ def override_of(db: Session, team_id: UUID, limit: str) -> int | None:
 
 
 def check_limit(db: Session, team_id: UUID, limit: str, current: int, noun: str) -> None:
-    """Room for one more, or an answer that names the limit."""
+    """Room for one more, or an answer that names the limit. No limit while billing is off, because
+    nobody could choose a plan with more."""
+    if not settings.billing_enabled:
+        return
     plan = plan_of(db, team_id)
     most = (plan.limits or {}).get(limit) if plan else None
     if plan is None or most is None:
@@ -53,10 +56,8 @@ def check_limit(db: Session, team_id: UUID, limit: str, current: int, noun: str)
 
 
 def check_environment(db: Session, team_id: UUID, project_id: UUID, size: str) -> None:
-    """One more environment, unless nobody can choose a plan with more yet."""
-    if not settings.billing_enabled:
-        return
-    plan = plan_of(db, team_id)
+    """One more environment of this size."""
+    plan = plan_of(db, team_id) if settings.billing_enabled else None
     if plan is not None and size == "production" and plan.limits.get("production") is False:
         raise QuotaExceeded(
             f"The plan {plan.name} has no production environment. Make it a staging environment, "

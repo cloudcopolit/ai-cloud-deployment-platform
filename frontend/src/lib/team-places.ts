@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { AwsAccountSchema, ServerSchema } from '@/lib/api/schemas'
+import { AwsAccountSchema, ProjectSchema, ServerSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import type { Places } from './places'
 
@@ -16,4 +16,11 @@ export async function teamPlaces(teamId: string, clientId: string | null): Promi
     accounts: accounts.ok ? accounts.data.filter((a) => a.status === 'ACTIVE' && fits(a)) : [],
     servers: servers.ok ? servers.data.filter((s) => s.status === 'ACTIVE' && fits(s)) : []
   }
+}
+
+/** Where the applications of this project's team run already, so that a design has the prices of there. */
+export async function homeRegion(projectId: string): Promise<string> {
+  const project = await apiGet(`/projects/${projectId}`, ProjectSchema)
+  const places = project.ok ? await teamPlaces(project.data.team_id, project.data.client_id) : null
+  return places?.accounts[0]?.default_region ?? 'us-east-1'
 }

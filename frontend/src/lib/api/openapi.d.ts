@@ -3373,7 +3373,7 @@ export interface components {
         };
         /**
          * AnswersCreate
-         * @description Answers to a BLOCKED analysis's missing_info questions; starts a new analysis.
+         * @description Answers to the missing_info questions of a finished analysis; starts a new one.
          */
         AnswersCreate: {
             /** Answers */
@@ -4781,6 +4781,11 @@ export interface components {
             aws_account_id?: string | null;
             /** Name */
             name: string;
+            /**
+             * Only From Here
+             * @default false
+             */
+            only_from_here: boolean;
             /** Server Id */
             server_id?: string | null;
             /** Settings */

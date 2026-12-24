@@ -6,6 +6,8 @@ describe('formatRelative', () => {
   it('formats past and future times', () => {
     expect(formatRelative('2026-10-25T11:57:00Z', now)).toBe('3 minutes ago')
     expect(formatRelative('2026-10-25T14:00:00Z', now)).toBe('in 2 hours')
+    // the server's clock is a little ahead of this one
+    expect(formatRelative('2026-10-25T12:00:07Z', now)).toBe('now')
     expect(formatRelative('2026-10-24T12:00:00Z', now)).toBe('yesterday')
   })
   it('never guesses on invalid input', () => {

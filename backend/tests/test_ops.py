@@ -18,6 +18,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.deploy import delivery as runner_side
 from app.deploy import jobs
 from app.models import (
@@ -429,7 +430,10 @@ def test_a_change_can_be_refused_or_come_too_late(hire: Hire, db_session: Sessio
     second.ask("POST", f"/changes/{uuid.uuid4()}/decision", 404, agree=True)
 
 
-def test_another_limit_for_a_while(hire: Hire, client: TestClient, db_session: Session) -> None:
+def test_another_limit_for_a_while(
+    hire: Hire, client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "billing_enabled", True)
     owner = make_user(db_session, "Owner")
     team = make_team(db_session, {owner: "OWNER"}, max_projects=1)
     make_project(db_session, team)
