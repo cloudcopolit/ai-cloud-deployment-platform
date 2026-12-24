@@ -14,7 +14,14 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 from cloudpilot_ai.architecture import many
-from cloudpilot_ai.architecture.presets import ENGINE_VERSIONS, PRESETS, Shape, estimate, total
+from cloudpilot_ai.architecture.presets import (
+    ENGINE_VERSIONS,
+    MOST_ADDRESSES,
+    PRESETS,
+    Shape,
+    estimate,
+    total,
+)
 from cloudpilot_ai.architecture.pricing import PriceTable
 from cloudpilot_ai.automation import MANAGED_CACHES, MANAGED_DATABASES, WEB_APP, not_automated
 from cloudpilot_ai.contracts import (
@@ -257,6 +264,7 @@ def _network_components(fit: Eligibility) -> list[Component]:
     ]
     if not fit.containers:
         return parts
+    many = sum(not c.runs_once for c in fit.containers) > MOST_ADDRESSES
     parts.insert(
         0,
         Component(
@@ -267,12 +275,17 @@ def _network_components(fit: Eligibility) -> list[Component]:
                 "availability_zones": 2,
                 "public_subnets": 2,
                 "private_subnets": 2,
-                "nat_gateway": False,
+                "nat_gateway": many,
             },
             rationale=(
                 "A private network across two Availability Zones. Nothing in it accepts "
-                "connections from the internet; no NAT gateway, which would cost more than the "
-                "application."
+                "connections from the internet; "
+                + (
+                    "so many containers leave through one NAT gateway, which costs less than an "
+                    "address for each."
+                    if many
+                    else "no NAT gateway, which would cost more than the application."
+                )
             ),
         ),
     )

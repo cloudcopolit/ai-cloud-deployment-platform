@@ -19,7 +19,7 @@ from cloudpilot_ai.deployment import (
     build_terraform_artifact,
 )
 from cloudpilot_ai.prototype.architect import run_architecture_agent
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -29,6 +29,8 @@ from app.integrations.llm import gateway_for
 from app.models import (
     Architecture,
     ArchitectureVersion,
+    AWSAccount,
+    Project,
     Repository,
     RepositoryAnalysis,
     User,
@@ -94,6 +96,18 @@ def add_version(
     return version
 
 
+def _home_of(db: Session, project: Project) -> str:
+    """The region of the AWS account that this project may use, the working one first."""
+    accounts = select(AWSAccount.default_region).where(
+        AWSAccount.team_id == project.team_id,
+        AWSAccount.status != "DISCONNECTED",
+        or_(AWSAccount.client_id.is_(None), AWSAccount.client_id == project.client_id),
+    )
+    working_first = (AWSAccount.status == "ACTIVE").desc()
+    home = db.scalar(accounts.order_by(working_first, AWSAccount.connected_at.desc()).limit(1))
+    return home or "us-east-1"
+
+
 def generate_architecture_proposal(
     db: Session,
     analysis_id: UUID,
@@ -117,25 +131,21 @@ def generate_architecture_proposal(
     # Validate and reconstruct the AnalysisReport
     report = AnalysisReport.model_validate(analysis.analysis_data, strict=False)
 
+    said = request.workload_profile
+    region = (said and said.region) or request.region or _home_of(db, project)
     # The Architect: workload-parameterized recommendation when enabled or WorkloadProfile given.
-    wp = (
-        WorkloadProfile.model_validate(request.workload_profile.model_dump())
-        if request.workload_profile is not None
-        else None
-    )
+    wp = WorkloadProfile.model_validate({**said.model_dump(), "region": region}) if said else None
     if settings.architect_automated_archetypes or wp is not None:
         gw = gateway_for(db, project.team_id)
         plan = propose_architecture(
             report,
             source_analysis_id=analysis.id,
-            region=wp.region if wp is not None else request.region,
+            region=region,
             workload_profile=wp,
             llm=gw if gw.available else None,
         )
     else:
-        plan = run_architecture_agent(
-            report=report, source_analysis_id=analysis.id, region=request.region
-        )
+        plan = run_architecture_agent(report=report, source_analysis_id=analysis.id, region=region)
 
     # Look for existing active architecture for this project
     arch_name = request.name or f"{project.name} AWS Architecture"

@@ -535,3 +535,42 @@ def test_a_container_that_ends_twice_is_not_waited_for(
     assert not result.ok
     assert result.reason.startswith("queue: The application stopped")  # its own words, not ours
     assert "cp-orders" not in started(aws)
+
+
+@pytest.mark.parametrize(
+    ("log", "said"),
+    [
+        (
+            [
+                "            throw new Error('refuses to start')",
+                "            ^",
+                "Error: refuses to start. Set DEMO=true only for a closed demo",
+                "    at loadConfig (/app/dist/config.js:25:19)",
+                "Node.js v24.1.0",
+            ],
+            "Error: refuses to start. Set DEMO=true only for a closed demo",
+        ),
+        (
+            [
+                "Traceback (most recent call last):",
+                "KeyError: 'A'",
+                "app.Missing: x",
+                "ValueError: B",
+            ],
+            "ValueError: B",
+        ),
+        (
+            [
+                "org.springframework.beans.factory.BeanCreationException: could not",
+                "Caused by: java.lang.IllegalStateException: no key",
+                "java.lang.RuntimeException: closing",
+            ],
+            "Caused by: java.lang.IllegalStateException: no key",
+        ),
+        (["panic: dial tcp: lookup db: no such host"], "panic: dial tcp: lookup db: no such host"),
+        (["listening on 8080", "errors: 0 so far, all is well"], ""),
+        ([], ""),
+    ],
+)
+def test_the_application_says_itself_why_it_ended(log: list[str], said: str) -> None:
+    assert release.own_words(log) == said

@@ -3,6 +3,7 @@ rolling update that ECS undoes by itself when the new tasks never become healthy
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -225,6 +226,8 @@ class _Rollout:
         if log is None:
             reason = _explain(self.session, self.outputs, self.services[name], reason)
             log = _stopped_task_log(self.session, self.outputs, name)
+        if said := own_words(log):
+            reason = f"{reason.rstrip('. ')}. It said: {said}"
         text = f"{name}: {reason}" if len(self.services) > 1 and name in self.services else reason
         return RolloutResult(False, serving, self.running, text, log)
 
@@ -407,6 +410,22 @@ def _go_back(ecs: Any, cluster: str, before: dict[str, dict[str, Any]]) -> None:
             taskDefinition=service["taskDefinition"],
             desiredCount=int(service.get("desiredCount") or 0),
         )
+
+
+# "ValueError: …", "java.lang.IllegalStateException: …", "panic: …", "FATAL: …"
+_COMPLAINT = re.compile(
+    r"^\W*(?:Caused by:\s*)?(?:Uncaught\s+)?(?:(?:[\w$]+\.)*[A-Za-z]*(?:Error|Exception)\b|panic\b|"
+    r"fatal\b(?: error)?|error\b)[^:]{0,60}:\s*\S",
+    re.I,
+)
+
+
+def own_words(log: Sequence[str]) -> str:
+    """What the application itself gave as the reason: the last such line of its log, because the
+    first cause of Java and the last line of Python both come at the end."""
+    said = [line.strip() for line in log if _COMPLAINT.match(line)]
+    causes = [line for line in said if line.startswith("Caused by:")]
+    return (causes or said or [""])[-1][:300]
 
 
 def _explain(session: Any, outputs: dict[str, Any], service: dict[str, Any], reason: str) -> str:

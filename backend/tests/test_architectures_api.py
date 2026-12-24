@@ -22,6 +22,7 @@ from tests.factories import (
     FASTAPI_FILES,
     connected_repository,
     headers_for,
+    make_account,
     make_user,
     run_queued_job_inline,
 )
@@ -406,3 +407,24 @@ def test_a_design_says_what_asked_for_each_part_and_how_the_ways_to_run_it_compa
     job.analysis_data = None
     db_session.commit()
     assert client.get(path, headers=h).status_code == 404
+
+
+def test_a_design_is_made_for_the_place_of_the_aws_account(
+    client: TestClient, db_session: Session, fake_github: FakeGitHub
+) -> None:
+    """us-east-1 was assumed when nobody said a region, and a plan for it can never be applied
+    by a team whose account is somewhere else."""
+    _, team, _, _, token, analysis_id = _setup_analyzed_repo(client, db_session, fake_github)
+    headers = {"Authorization": f"Bearer {token}", "Origin": "http://localhost:3000"}
+
+    def region(**said: Any) -> str:
+        made = client.post(f"/analyses/{analysis_id}/architectures", json=said, headers=headers)
+        assert made.status_code == 201
+        return str(made.json()["architecture_data"]["region"])
+
+    assert region() == "us-east-1"  # no account yet
+    make_account(db_session, team, "PENDING_VERIFICATION").default_region = "eu-central-1"
+    make_account(db_session, team)
+    assert region() == "eu-west-1"
+    assert region(workload_profile={"expected_users": 500}) == "eu-west-1"
+    assert region(region="eu-central-1") == "eu-central-1"
