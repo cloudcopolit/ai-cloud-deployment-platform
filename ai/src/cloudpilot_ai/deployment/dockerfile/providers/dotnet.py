@@ -36,6 +36,7 @@ SHARED_FILES = (
     "nuget.config",
     "NuGet.Config",
     "global.json",
+    ".config/dotnet-tools.json",
 )
 RUNS = re.compile(r'Sdk="Microsoft\.NET\.Sdk\.(Web|Worker)"|<OutputType>\s*Exe\s*<', re.I)
 MOST_PROJECTS = 200
@@ -109,7 +110,16 @@ class DotnetProvider:
         if pinned.pop("sdk", None):
             ctx.assume("global.json asks for one release of the SDK; the newest one builds it.")
             steps.append(WriteFile(destination="global.json", content=json.dumps(pinned)[:4000]))
-        steps.append(Run(commands=[publish], cache=["/root/.nuget/packages"]))
+        commands = [publish]
+        if ctx.sent.exists(".config/dotnet-tools.json"):  # a build may call them
+            commands.insert(0, "dotnet tool restore")
+        steps.append(
+            Run(
+                commands=commands,
+                cache=["/root/.nuget/packages"],
+                env=ctx.build_placeholders(),  # a project may make its migrations into a program
+            )
+        )
         env = {
             **RUNTIME_HOME,
             "DOTNET_EnableDiagnostics": "0",

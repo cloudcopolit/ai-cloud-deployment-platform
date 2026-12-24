@@ -393,7 +393,13 @@ class PhpProvider:
         if framework == "Laravel":
             return {"APP_KEY": EMPTY_KEY, "DB_CONNECTION": "sqlite", "CACHE_STORE": "array"}
         if framework == "Symfony":
-            return {"APP_ENV": "prod", "APP_SECRET": "build-only-placeholder"}
+            # Doctrine reads the release of the database from its address
+            address = "postgresql://build:build@localhost:5432/build?serverVersion=17"
+            return {
+                "APP_ENV": "prod",
+                "APP_SECRET": "build-only-placeholder",
+                "DATABASE_URL": address,
+            }
         return {}
 
     @staticmethod

@@ -27,6 +27,11 @@ SYSTEM_LIBRARIES = {
     "aws-lc-sys": (("cmake",), ()),
     "prost-build": (("protobuf-compiler",), ()),
 }
+# a manifest that was changed without its lockfile: only what belongs to this repository is brought
+# up to date there, every other version stays
+BRING_UP_TO_DATE = (
+    "(cargo metadata --locked --format-version 1 > /dev/null 2>&1 || cargo update --workspace)"
+)
 NAME = re.compile(r"[A-Za-z0-9_-]+")
 
 
@@ -68,6 +73,7 @@ class RustProvider:
             Copy(sources=["."], destination="."),
             Run(
                 commands=[
+                    *([BRING_UP_TO_DATE] if locked else []),
                     f"cargo build --release{locked}{of} --bin {program}",
                     "mkdir -p /out",
                     f"cp target/release/{program} /out/server",
