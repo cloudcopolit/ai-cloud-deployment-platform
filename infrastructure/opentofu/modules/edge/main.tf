@@ -25,8 +25,9 @@ locals {
   )
 }
 
+# Making one takes minutes. An environment in the network of another one gets a door that is there.
 resource "aws_cloudfront_vpc_origin" "this" {
-  for_each = var.services
+  for_each = { for name, service in var.services : name => service if !contains(keys(var.doors), name) }
 
   vpc_origin_endpoint_config {
     name                   = "${var.name_prefix}-${each.key}"
@@ -103,7 +104,7 @@ resource "aws_cloudfront_distribution" "this" { # nosemgrep: terraform.aws.secur
       domain_name = var.load_balancer.dns_name
 
       vpc_origin_config {
-        vpc_origin_id            = aws_cloudfront_vpc_origin.this[origin.key].id
+        vpc_origin_id            = contains(keys(var.doors), origin.key) ? var.doors[origin.key] : aws_cloudfront_vpc_origin.this[origin.key].id
         origin_read_timeout      = 60
         origin_keepalive_timeout = 5
       }

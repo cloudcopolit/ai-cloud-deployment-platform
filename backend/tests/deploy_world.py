@@ -161,8 +161,24 @@ class FakeWorkspace:
                 for name, service in self.variables["services"].items()
             },
             "log_group": "/cloudpilot/x",
+            "for_guests": self._for_guests(),
             "subnet_ids": ["subnet-1"],
             "task_security_group_id": "sg-1",
+        }
+
+    def _for_guests(self) -> dict[str, Any] | None:
+        doors = self.variables.get("doors")
+        if not doors:
+            return None
+        return {
+            "vpc_id": "vpc-1",
+            "private_subnet_ids": ["subnet-3"],
+            "task_subnet_ids": ["subnet-1"],
+            "task_public_ip": True,
+            "balancer": {"arn": "lb", "dns_name": "lb.aws", "security_group_id": "sg-guests"},
+            "doors": {
+                str(n): {"port": 14100 + n, "vpc_origin_id": f"vo_{n}"} for n in range(doors)
+            },
         }
 
     def state_resources(self) -> list[dict[str, str]]:

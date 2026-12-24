@@ -72,6 +72,7 @@ class EstimateRead(BaseModel):
     site: bool
     services: list[ServiceEstimate]
     monthly_usd: float
+    shares_with: str | None = None  # whose network it lives in, or would
     lines: list[EstimateLine]
     pricing_as_of: str | None
 
@@ -129,6 +130,9 @@ class EnvironmentRead(BaseModel):
     url: str | None = None
     # services with an address of their own next to it
     addresses: dict[str, str] = {}
+    # environments that share a network: whose it lives in, and who lives in its own
+    lives_with: str | None = None
+    guests: list[str] = []
     live_deployment_id: UUID | None = None
     latest_deployment_id: UUID | None = None
     latest_deployment_status: str | None = None

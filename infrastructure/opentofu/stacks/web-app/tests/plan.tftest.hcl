@@ -532,3 +532,90 @@ run "two_containers_cannot_have_one_name" {
 
   expect_failures = [var.services]
 }
+
+# ───────────── environments that share a network
+run "one_that_lets_others_in" {
+  command = plan
+
+  variables {
+    doors = 6
+  }
+
+  assert {
+    condition     = length(output.for_guests.doors) == 6 && output.for_guests.doors["0"].port == 14100
+    error_message = "Doors are numbered, so whoever got one keeps it."
+  }
+  assert {
+    condition     = module.network[0].guests_security_group_id != null
+    error_message = "The rules of guests stand apart: the list of CloudFront's addresses fills a group."
+  }
+}
+
+run "one_that_lives_with_another" {
+  command = plan
+
+  variables {
+    services = {
+      web = {
+        image = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/web@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        port  = 3000
+        path  = "/"
+      }
+      api = {
+        image = "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/api@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        port  = 8000
+        path  = "/api"
+      }
+    }
+    database = {
+      engine         = "postgres"
+      engine_version = "17"
+      instance_class = "db.t4g.micro"
+      storage_gb     = 20
+      max_storage_gb = 50
+      multi_az       = false
+      backup_days    = 0
+      final_snapshot = false
+      require_tls    = false
+    }
+    inside = {
+      vpc_id             = "vpc-1"
+      private_subnet_ids = ["subnet-1", "subnet-2"]
+      task_subnet_ids    = ["subnet-3", "subnet-4"]
+      task_public_ip     = true
+      balancer           = { arn = "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/net/other/0", dns_name = "other.elb.aws", security_group_id = "sg-guests" }
+      doors              = { web = { port = 14100, vpc_origin_id = "vo_1" }, api = { port = 14103, vpc_origin_id = "vo_2" } }
+    }
+  }
+
+  assert {
+    condition     = module.network[0].vpc_id == "vpc-1" && module.network[0].edge_security_group_id == null && module.network[0].guests_security_group_id == null
+    error_message = "It makes no network, no load balancer and nothing for guests."
+  }
+  assert {
+    condition     = module.balancer[0].arn == var.inside.balancer.arn && local.listeners == { web = 14100, api = 14103 }
+    error_message = "Each service listens where its door leads to."
+  }
+  assert {
+    condition     = output.for_guests == null
+    error_message = "A guest lets nobody else in."
+  }
+}
+
+run "a_guest_with_a_way_out_of_its_own" {
+  command = plan
+
+  variables {
+    one_way_out = true
+    inside = {
+      vpc_id             = "vpc-1"
+      private_subnet_ids = []
+      task_subnet_ids    = []
+      task_public_ip     = true
+      balancer           = { arn = "a", dns_name = "b", security_group_id = "c" }
+      doors              = { app = { port = 14100, vpc_origin_id = "vo_1" } }
+    }
+  }
+
+  expect_failures = [var.inside]
+}

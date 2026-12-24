@@ -138,6 +138,9 @@ def stack_variables(
         "log_retention_days": settings.log_days,
         "alarms": _alarms(settings),
         **_shared(plan, settings, services),
+        # a network of its own that nobody else gets into, unless a place is found (sharing.py)
+        "inside": None,
+        "doors": 0,
     }
 
 

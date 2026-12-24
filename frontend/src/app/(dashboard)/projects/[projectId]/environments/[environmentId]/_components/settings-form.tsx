@@ -21,6 +21,7 @@ import { LOG_DAYS, serviceChanges } from '@/lib/deployments/sizes'
 import { formatMemory, formatUsd } from '@/lib/format'
 import { placeFields, placeOf, type Places } from '@/lib/places'
 import { CachePanel, DatabasePanel, ServerDatabasePanel } from './data-panels'
+import { NetworkPanel } from './network-panel'
 import { ServersPanel } from './servers-panel'
 import { ServicesPanel } from './services-panel'
 import { useEstimate } from './use-estimate'
@@ -231,6 +232,16 @@ export function SettingsForm({
             servers={places.servers}
             disabled={disabled}
             onChange={(other_server_ids) => void patch({ other_server_ids })}
+          />
+        ) : null}
+
+        {runsCode && !onServer ? (
+          <NetworkPanel
+            environment={e}
+            value={s.network}
+            sharesWith={estimate?.shares_with ?? null}
+            disabled={disabled}
+            onChange={(network) => set({ network })}
           />
         ) : null}
 

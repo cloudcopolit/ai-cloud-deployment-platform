@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import BadRequest, Conflict, NotFound
 from app.core.permissions import get_project_for_user, require
+from app.deploy import sharing
 from app.models import AWSAccount, Environment, Project, Server, User
 from app.modules.delivery import service as deliveries
 from app.modules.environments.lookup import (
@@ -84,6 +85,7 @@ def detach(
             "It sleeps now, and nobody would wake it any more. Turn its working hours off and wait "
             "until it runs."
         )
+    sharing.nobody_else_there(db, environment)
     copies = select(Environment.id).where(
         Environment.preview_of_id == environment.id, Environment.archived_at.is_(None)
     )

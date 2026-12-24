@@ -73,3 +73,19 @@ output "database_identifier" {
   description = "RDS instance, or null."
   value       = one(module.database[*].identifier)
 }
+
+output "for_guests" {
+  description = "What an environment has to know to live in this network, or null when none may."
+  value = length(local.doors) == 0 ? null : {
+    vpc_id             = module.network[0].vpc_id
+    private_subnet_ids = module.network[0].private_subnet_ids
+    task_subnet_ids    = module.network[0].task_subnet_ids
+    task_public_ip     = module.network[0].task_public_ip
+    balancer = {
+      arn               = module.balancer[0].arn
+      dns_name          = module.balancer[0].dns_name
+      security_group_id = module.network[0].guests_security_group_id
+    }
+    doors = { for number, port in local.doors : number => { port = port, vpc_origin_id = aws_cloudfront_vpc_origin.door[number].id } }
+  }
+}

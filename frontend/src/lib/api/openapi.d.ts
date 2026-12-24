@@ -4987,6 +4987,11 @@ export interface components {
             /** Four Eyes */
             four_eyes: boolean;
             /**
+             * Guests
+             * @default []
+             */
+            guests: string[];
+            /**
              * Has Infrastructure
              * @default false
              */
@@ -5002,6 +5007,8 @@ export interface components {
             latest_deployment_status?: string | null;
             /** Live Deployment Id */
             live_deployment_id?: string | null;
+            /** Lives With */
+            lives_with?: string | null;
             /** Name */
             name: string;
             /**
@@ -5094,6 +5101,12 @@ export interface components {
             min_tasks: number;
             /** Monthly Budget Usd */
             monthly_budget_usd: number;
+            /**
+             * Network
+             * @default own
+             * @enum {string}
+             */
+            network: "own" | "shared";
             /** Services */
             services?: {
                 [key: string]: components["schemas"]["ServiceSize"];
@@ -5153,6 +5166,8 @@ export interface components {
             region: string | null;
             /** Services */
             services: components["schemas"]["ServiceEstimate"][];
+            /** Shares With */
+            shares_with?: string | null;
             /** Site */
             site: boolean;
         };

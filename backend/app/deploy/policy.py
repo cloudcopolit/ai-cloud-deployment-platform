@@ -7,6 +7,7 @@ OpenTofu produced, not our own intentions, so a mistake in a module is caught as
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass
@@ -361,6 +362,30 @@ def check_plan(
 
 
 # ───────────────────────── cost ─────────────────────────
+# what the environments in a shared network stand on
+_FOUNDATION = re.compile(
+    r"^(?:module\.network\[0\]\.aws_(?:vpc|subnet|internet_gateway|route_table)\."
+    r"|module\.network\[0\]\.aws_security_group\.guests"
+    r"|module\.balancer\[0\]\.aws_lb\.|aws_cloudfront_vpc_origin\.door)"
+)
+
+
+def network_stays(plan: dict[str, Any], guests: list[str]) -> Check:
+    lost = [
+        rc["address"]
+        for rc in _changes(plan)
+        if "delete" in rc["change"]["actions"] and _FOUNDATION.match(rc["address"])
+    ]
+    who = _listed(guests)
+    return Check(
+        "network_is_shared",
+        not lost,
+        f"The network stays for the others in it: {who}."
+        if not lost
+        else f"{who} live in this network, and the plan would take from it: {_listed(lost)}",
+    )
+
+
 def _instance(address: str) -> str:
     """app for ``module.services[0].aws_ecs_service.this["app"]``."""
     return address.rpartition('["')[2].removesuffix('"]')

@@ -23,7 +23,7 @@ from app.core.errors import BadRequest, Conflict, NotFound, UpstreamError
 from app.core.permissions import get_project_for_user
 from app.core.ratelimit import limit_team
 from app.core.switches import require_on
-from app.deploy import aws, build, preflight
+from app.deploy import aws, build, preflight, sharing
 from app.deploy.jobs import SERVER_STEPS, STEPS, close
 from app.deploy.network import platform_cidrs
 from app.deploy.onboarding import OnboardingNames
@@ -315,13 +315,24 @@ def _variables(
         site=release.site,
     )
     if release.earlier is None:
-        return today
+        return today | _place(db, target, today["services"])
     variables = restored(today, release.earlier)
+    variables |= _place(db, target, variables["services"])
     live = newest.config["variables"].get("database") if newest else None
     if live is not None:  # a database never goes back to an older engine version
         engine = {name: live[name] for name in ("engine", "engine_version")}
         variables["database"] = {**target.settings.database.model_dump(), **engine}
     return variables
+
+
+def _place(db: Session, target: Target, services: dict[str, Any]) -> dict[str, Any]:
+    """Its own network, or a place in somebody else's: the doors are taken with this plan."""
+    assert target.account is not None  # noqa: S101 - checked with the target
+    place = sharing.find(
+        db, target.environment, target.project, target.account, target.settings, services
+    )
+    sharing.take(db, target.environment, place)
+    return place.variables()
 
 
 def _queue(

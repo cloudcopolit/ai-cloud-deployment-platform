@@ -13,9 +13,16 @@ variable "subnet_ids" {
   description = "Private subnets of the load balancer."
 }
 
-variable "security_group_id" {
-  type        = string
-  description = "Security group of the load balancer."
+variable "security_group_ids" {
+  type        = list(string)
+  default     = []
+  description = "Security groups of the load balancer."
+}
+
+variable "shared" {
+  type        = object({ arn = string, dns_name = string })
+  default     = null
+  description = "Load balancer of another environment to use, or null for one of its own."
 }
 
 variable "services" {

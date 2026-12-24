@@ -169,6 +169,8 @@ def test_a_pull_request_gets_a_copy_and_loses_it_with_its_end(world: World) -> N
     assert made.environment_id == copy.id
     assert made.config["variables"]["environment_id"] == str(copy.id)
     assert made.config["settings"]["monthly_budget_usd"] == 80
+    # it moves in with the one it copies, so it is there in minutes and pays for no balancer
+    assert made.config["variables"]["inside"]["vpc_id"] == "vpc-1"
     approval = world.db.scalar(select(Approval).where(Approval.deployment_id == made.id))
     assert approval is not None
     assert (approval.approved_by, approval.in_advance) == (world.owner.id, True)

@@ -972,11 +972,13 @@
    "created_at": false,
    "expires_at": true,
    "four_eyes": false,
+   "guests": false,
    "has_infrastructure": false,
    "id": false,
    "latest_deployment_id": true,
    "latest_deployment_status": true,
    "live_deployment_id": true,
+   "lives_with": true,
    "name": false,
    "open_alerts": false,
    "other_servers": false,
@@ -1010,6 +1012,7 @@
    "memory": false,
    "min_tasks": false,
    "monthly_budget_usd": false,
+   "network": false,
    "services": false
   },
   "EnvironmentUpdateRequest": {
@@ -1037,6 +1040,7 @@
    "pricing_as_of": true,
    "region": true,
    "services": false,
+   "shares_with": true,
    "site": false
   },
   "EstimateRequest": {

@@ -28,7 +28,9 @@ from app.core.permissions import (
     needs_second_factor,
 )
 from app.core.ratelimit import client_ip
+from app.deploy import sharing
 from app.models import (
+    AWSAccount,
     Deployment,
     Environment,
     Project,
@@ -126,6 +128,8 @@ def _read(db: Session, environment: Environment, project: Project, user: User) -
         updated_at=environment.updated_at,
         url=(live.outputs or {}).get("url") if live else None,
         addresses=addresses_of(live),
+        lives_with=_name_of(db, sharing.host_of(db, environment.id)),
+        guests=[f"{p.name} / {e.name}" for e, p in sharing.guests_of(db, environment.id)],
         live_deployment_id=live.id if live else None,
         latest_deployment_id=latest.id if latest else None,
         latest_deployment_status=latest.status if latest else None,
@@ -219,17 +223,47 @@ def estimate_settings(
     account = account_of(db, environment)
     prices = _prices(account.default_region if account else "us-east-1")
     lines = monthly_lines(settings, shape, prices)
+    host = _shares_with(db, environment, account, settings, shape) if account else None
+    if host is not None:  # its load balancer is paid for already
+        lines = [line for line in lines if line.part != "balancer"]
     return EstimateRead(
         region=prices.region,
         services=services,
         **parts,
         monthly_usd=total(lines),
+        shares_with=_name_of(db, host),
         lines=[
             EstimateLine(part=line.part, monthly_usd=line.monthly_usd, basis=line.basis)
             for line in lines
         ],
         pricing_as_of=prices.pricing_as_of,
     )
+
+
+def _name_of(db: Session, environment: Environment | None) -> str | None:
+    if environment is None:
+        return None
+    return f"{db.get_one(Project, environment.project_id).name} / {environment.name}"
+
+
+def _shares_with(
+    db: Session,
+    environment: Environment,
+    account: AWSAccount,
+    settings: EnvironmentSettings,
+    shape: Shape,
+) -> Environment | None:
+    """In whose network it lives, or would with these settings."""
+    listening = {
+        name: {"port": 0, "path": "/", "wired": bool(shape.least)}
+        for name in shape.containers
+        if name not in shape.single | shape.done
+    }
+    project = db.get_one(Project, environment.project_id)
+    try:
+        return sharing.find(db, environment, project, account, settings, listening).host
+    except Conflict:  # said when somebody deploys
+        return None
 
 
 def stoppable(db: Session, environment: Environment, *, with_database: bool) -> float:
@@ -387,6 +421,7 @@ def archive_environment(
     if environment.secret_arn:
         delete_secrets(db, environment)
     record(db, project, environment, user, request, "ENVIRONMENT_ARCHIVED", {})
+    sharing.leave(db, environment.id)
     put_away(db, environment)
     db.commit()
 

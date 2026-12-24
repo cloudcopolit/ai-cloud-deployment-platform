@@ -46,6 +46,7 @@ from app.deploy import (
     review,
     sealing,
     secrets_store,
+    sharing,
     verify,
 )
 from app.deploy.onboarding import OnboardingNames, build_project
@@ -307,6 +308,9 @@ def run_plan(job: Job) -> None:
         checks.append(room)
     if room := quotas.compute_room(session, job.variables, job.region):
         checks.append(room)
+    if guests := sharing.guests_of(job.db, job.environment.id):
+        names = [f"{project.name} / {guest.name}" for guest, project in guests]
+        checks.append(policy.network_stays(plan_json, names))
     monthly = float(cost["monthly_total"])
     if said := budget.allows(job.db, job.project.team_id, job.environment.id, monthly):
         checks.append(policy.Check("team_budget", *said))
@@ -559,6 +563,7 @@ def run_destroy(job: Job) -> None:
             row.status = "DESTROYED"
     job.db.commit()
     if clean:
+        sharing.leave(job.db, job.environment.id)
         job.step("VERIFY_CLEAN", "SUCCESS", output=d.destroy_check)
         job.finish("DESTROYED")
         job.audit("DESTROYED", kept=check.kept, indexed_but_gone=len(check.indexed_but_gone))

@@ -233,3 +233,31 @@ variable "keep_folders" {
   default     = false
   description = "Daily backups of the shared folders."
 }
+
+# ───────────── environments that share a network (ADR-092)
+variable "doors" {
+  type        = number
+  default     = 0
+  description = "Ways in from CloudFront made in advance for environments that may live in this network."
+  validation {
+    condition     = var.doors >= 0 && var.doors <= 20
+    error_message = "An AWS account may have 25 VPC origins: up to 20 of them for others."
+  }
+}
+
+variable "inside" {
+  type = object({
+    vpc_id             = string
+    private_subnet_ids = list(string)
+    task_subnet_ids    = list(string)
+    task_public_ip     = bool
+    balancer           = object({ arn = string, dns_name = string, security_group_id = string })
+    doors              = map(object({ port = number, vpc_origin_id = string })) # one for each service that listens
+  })
+  default     = null
+  description = "Network and load balancer of another environment to live in, or null for its own."
+  validation {
+    condition     = var.inside == null || (!var.one_way_out && var.doors == 0)
+    error_message = "An environment in the network of another one has no way out and no doors of its own."
+  }
+}

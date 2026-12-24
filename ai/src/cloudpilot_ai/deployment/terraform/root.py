@@ -14,6 +14,7 @@ from typing import Any
 from cloudpilot_ai.deployment.terraform.hcl import Block, Call, Ref, Text, Value, text, write
 
 FIRST_PORT, LAST_PORT = 10000, 14095
+FIRST_DOOR = 14100
 DATABASE_PORTS = {"postgres": 5432, "mysql": 3306}
 SECRET_FACTS = {"{{DB_PASSWORD}}", "{{DATABASE_URL}}"}
 DATABASE_FACTS = ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER")
@@ -54,6 +55,8 @@ class Environment:
             and (not service.get("wired") or service.get("path") is not None)
         }
         self.own = [name for name, s in self.listening.items() if s.get("own_address")]
+        self.inside: dict[str, Any] | None = given.get("inside")
+        self.doors = int(given.get("doors") or 0) if self.listening else 0
         self.folders = sorted({f for s in self.services.values() for f in s.get("folders") or {}})
         self.secret_names: list[str] = sorted((given.get("app_secret") or {}).get("names") or [])
 
@@ -215,6 +218,8 @@ class Environment:
 
     def _port(self, name: str) -> int:
         """Stays the same whatever services come and go around it."""
+        if self.inside:
+            return int(self.inside["doors"][name]["port"])
         digest = hashlib.md5(name.encode(), usedforsecurity=False).hexdigest()
         return FIRST_PORT + int(digest[:3], 16)
 
@@ -234,6 +239,14 @@ class Environment:
         }.items():
             if wanted:
                 optional[name] = True
+        if self.doors:
+            optional["door_ports"] = {"from": FIRST_DOOR, "to": FIRST_DOOR + 99}
+        if self.inside:
+            optional["inside"] = {
+                key: self.inside[key]
+                for key in ("vpc_id", "private_subnet_ids", "task_subnet_ids", "task_public_ip")
+            } | {"balancer_security_group_id": self.inside["balancer"]["security_group_id"]}
+            optional["guest_ports"] = [self._port(name) for name in self.listening]
         found = [
             self._module(
                 "network",
@@ -253,17 +266,30 @@ class Environment:
                 }
                 for name, service in self.listening.items()
             }
+            whose: dict[str, Value] = {}
+            if self.inside:
+                shared = self.inside["balancer"]
+                whose["shared"] = {"arn": shared["arn"], "dns_name": shared["dns_name"]}
+            else:
+                groups = ["edge", *(["guests"] if self.doors else [])]
+                whose["security_group_ids"] = [
+                    Ref(f"module.network.{group}_security_group_id") for group in groups
+                ]
             found.append(
                 self._module(
                     "balancer",
                     "balancer",
                     vpc_id=Ref("module.network.vpc_id"),
                     subnet_ids=Ref("module.network.private_subnet_ids"),
-                    security_group_id=Ref("module.network.edge_security_group_id"),
+                    **whose,
                     services=behind,
                 )
             )
-            found[-1].remark = "Inside of the network; the only way in is CloudFront."
+            found[-1].remark = (
+                "The network and the load balancer belong to another environment."
+                if self.inside
+                else "Inside of the network; the only way in is CloudFront."
+            )
         return found
 
     def _front(self, services: Mapping[str, Value], **more: Value) -> dict[str, Value]:
@@ -276,6 +302,9 @@ class Environment:
         values |= {"services": services, **more}
         if self.given.get("allowed_cidrs"):
             values["allowed_cidrs"] = list(self.given["allowed_cidrs"])
+        if self.inside:
+            doors = self.inside["doors"]
+            values["doors"] = {name: doors[name]["vpc_origin_id"] for name in services}
         return values
 
     def _edge(self) -> list[Block]:
@@ -312,7 +341,33 @@ class Environment:
             )
             for name in self.own
         ]
+        if self.doors:
+            found.append(self._spare_doors())
         return found
+
+    def _spare_doors(self) -> Block:
+        endpoint: dict[str, Value] = {
+            "name": text(Ref("local.name"), "-door-", Ref("each.key")),
+            "arn": Ref("module.balancer.arn"),
+            "http_port": Ref("each.value"),
+            "https_port": 443,
+            "origin_protocol_policy": "http-only",
+        }
+        return Block(
+            "resource",
+            ("aws_cloudfront_vpc_origin", "door"),
+            {"for_each": {str(n): FIRST_DOOR + n for n in range(self.doors)}},
+            [
+                Block(
+                    "vpc_origin_endpoint_config",
+                    values=endpoint,
+                    blocks=[
+                        Block("origin_ssl_protocols", values={"items": ["TLSv1.2"], "quantity": 1})
+                    ],
+                )
+            ],
+            remark="Ways in for other environments that may live in this network.",
+        )
 
     def _data(self) -> list[Block]:
         inside: dict[str, Value] = {"subnet_ids": Ref("module.network.private_subnet_ids")}

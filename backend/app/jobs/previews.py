@@ -16,6 +16,7 @@ from app.core import audit
 from app.core.config import settings
 from app.core.errors import CloudPilotError
 from app.core.switches import is_on, is_paused
+from app.deploy import sharing
 from app.deploy.jobs import CANCELLABLE, close
 from app.integrations.github_app import GitHubClient, PullRequestInfo
 from app.models import Branch, Delivery, Deployment, Environment, Project, Repository
@@ -263,6 +264,7 @@ def _remove(db: Session, github: GitHubClient, project: Project, environment: En
     newest = applied_deployment(db, environment.id)
     if newest is None:
         _say_goodbye(db, github, environment)
+        sharing.leave(db, environment.id)
         put_away(db, environment)
         environment.server_port = None  # for the next one
         _note(db, project, environment, "ENVIRONMENT_ARCHIVED", {})
