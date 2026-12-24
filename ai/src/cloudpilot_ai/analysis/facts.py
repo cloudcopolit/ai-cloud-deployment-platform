@@ -48,6 +48,7 @@ class ServiceCandidate:
     port_confidence: float = 0.0
     port_source: str | None = None
     dockerfile: str | None = None
+    build_context: str | None = None  # what that Dockerfile is built from, if not its own folder
     entry_command: str | None = None
     health: str | None = None
     serves_api_path: bool = False  # its own routes start with /api

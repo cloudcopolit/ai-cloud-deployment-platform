@@ -58,6 +58,7 @@ Step = Annotated[Copy | Run | WriteFile | BuildArg, Field(discriminator="kind")]
 class BuildStage(Strict):
     name: StageName
     image: Annotated[str, StringConstraints(pattern=r"^[a-z0-9./_:-]+@sha256:[0-9a-f]{64}$")]
+    workdir: SafePath | None = None  # where the last stage starts, when that is not /app
     env: dict[EnvName, OneLine] = Field(default_factory=dict)
     steps: list[Step] = Field(default_factory=list)
     user: str | None = None
@@ -75,7 +76,12 @@ class BuildPlan(Strict):
     release_command: OneLine | None = None  # e.g. database migrations; run by the deployment
 
     def digest(self) -> str:
-        canonical = json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+        # what is not said does not change the fingerprint of plans from before it could be said
+        said = self.model_dump(mode="json")
+        for stage in said["stages"]:
+            if stage["workdir"] is None:
+                del stage["workdir"]
+        canonical = json.dumps(said, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canonical.encode()).hexdigest()
 
 

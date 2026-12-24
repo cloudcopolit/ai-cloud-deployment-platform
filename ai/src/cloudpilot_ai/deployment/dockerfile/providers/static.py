@@ -16,6 +16,7 @@ from cloudpilot_ai.deployment.dockerfile.model import (
 from cloudpilot_ai.deployment.dockerfile.providers.node import (
     IGNORE,
     install_and_copy,
+    join_workspace,
     node_constraint,
     package_manager,
     scripts,
@@ -24,11 +25,21 @@ from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
 
 PORT = 8080
 WEB_ROOT = "/usr/share/nginx/html"
-# Copies the new folder closest to the root that holds a page; index.csr.html is Angular's name.
+
+
+def _newest_page(folder: str, skip: str) -> str:
+    """The new page closest to the top of a folder; index.csr.html is Angular's name."""
+    return (
+        f"$(find {folder} {skip} -prune -o -newer /tmp/before -type f "
+        "\\( -name index.html -o -name index.csr.html \\) -print "
+        "| awk -F/ '{print NF, $0}' | sort -n | head -n 1 | cut -d ' ' -f 2-)"
+    )
+
+
+FIND_PAGE = f"page={_newest_page('.', '-path ./node_modules')}"
+# A member of a monorepo may write its site beside itself, for example where a server serves it.
+FIND_BESIDE = f"page=${{page:-{_newest_page('/app', '-name node_modules')}}}"
 COLLECT_SITE = (
-    "page=$(find . -path ./node_modules -prune -o -newer /tmp/before -type f "
-    "\\( -name index.html -o -name index.csr.html \\) -print "
-    "| awk -F/ '{print NF, $0}' | sort -n | head -n 1 | cut -d ' ' -f 2-)",
     'test -n "$page"',
     'cp -r "$(dirname "$page")" .site',
     "if [ ! -f .site/index.html ]; then cp .site/index.csr.html .site/index.html; fi",
@@ -76,7 +87,8 @@ class StaticProvider:
             )
         ]
         if built:
-            steps.append(Copy(sources=["/app/.site/"], destination=WEB_ROOT, from_stage="build"))
+            site = f"{ctx.app}/.site/"
+            steps.append(Copy(sources=[site], destination=WEB_ROOT, from_stage="build"))
         else:
             steps.append(Copy(sources=["."], destination=WEB_ROOT))
         stages.append(
@@ -97,7 +109,10 @@ class StaticProvider:
 
     def _build_stage(self, ctx: Context) -> BuildStage:
         repo = ctx.repo
+        join_workspace(ctx)
         constraint, source = node_constraint(repo)
+        if constraint is None and ctx.workspace:
+            constraint, source = node_constraint(ctx.sent)
         cycle = ctx.cycle("node", constraint, source)
         manager = package_manager(ctx)
         if "build" not in scripts(repo):
@@ -121,6 +136,8 @@ class StaticProvider:
                 + ", ".join(a.name for a in args[:6])
                 + ") are fixed when the image is built; changing them needs a rebuild."
             )
+        find = [FIND_PAGE, FIND_BESIDE] if ctx.workspace else [FIND_PAGE]
+        build = ["touch /tmp/before", f"{manager.run} build", *find, *COLLECT_SITE]
         return BuildStage(
             name="build",
             image=ctx.image("node", cycle, "build"),
@@ -128,6 +145,6 @@ class StaticProvider:
             steps=[
                 *install_and_copy(ctx, manager),
                 *args,
-                Run(commands=["touch /tmp/before", f"{manager.run} build", *COLLECT_SITE]),
+                Run(commands=ctx.inside(build)),
             ],
         )

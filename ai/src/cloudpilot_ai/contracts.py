@@ -326,7 +326,9 @@ class GeneratedDockerfile(Strict):
     """A Dockerfile CloudPilot wrote for one service. Shown to the user before anything is built."""
 
     service: ShortStr
-    path: Annotated[str, StringConstraints(max_length=1024)] = "."  # the build context
+    path: Annotated[str, StringConstraints(max_length=1024)] = "."  # the folder of the service
+    # what the build gets, when that is another folder: the top of a monorepo
+    context: Annotated[str, StringConstraints(max_length=1024)] | None = None
     provider: ShortStr
     dockerfile: Annotated[str, StringConstraints(max_length=20_000, strip_whitespace=False)]
     dockerignore: Annotated[str, StringConstraints(max_length=5_000, strip_whitespace=False)]

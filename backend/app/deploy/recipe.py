@@ -33,16 +33,15 @@ def recipe_for(
     arguments: dict[str, str] = {}
     if service.has_dockerfile:
         dockerfile = str(service.metadata.get("dockerfile") or "Dockerfile")
-        # one Dockerfile shared by several services is built from the folder it lives in
-        shared = dockerfile.rsplit("/", 1)[0] if "/" in dockerfile else "."
-        context = shared if shared != root else root
+        # built from what its author says, or from the folder it lives in
+        folder = dockerfile.rsplit("/", 1)[0] if "/" in dockerfile else "."
+        context = str(service.metadata.get("build_context") or folder)
     elif generated is not None:
         prefix = "" if root == "." else f"{root}/"
-        dockerfile, context = f"{prefix}Dockerfile", root
-        files = {
-            dockerfile: generated.dockerfile,
-            f"{prefix}.dockerignore": generated.dockerignore,
-        }
+        dockerfile, context = f"{prefix}Dockerfile", generated.context or root
+        # what a build from another folder leaves out stands in a file named after the Dockerfile
+        ignore = f"{prefix}.dockerignore" if context == root else f"{dockerfile}.dockerignore"
+        files = {dockerfile: generated.dockerfile, ignore: generated.dockerignore}
         arguments = {n: variables[n] for n in generated.build_args if n in variables}
     else:
         raise BadRequest(f"Service {service_name} has no Dockerfile to build.")

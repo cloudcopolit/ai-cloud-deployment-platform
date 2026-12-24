@@ -4,6 +4,7 @@ questions, refusals and the policy checks."""
 from __future__ import annotations
 
 import ast
+import json
 import os
 import random
 from pathlib import Path
@@ -119,6 +120,7 @@ def test_the_package_has_no_clock_network_randomness_or_model() -> None:
     allowed = {
         "__future__", "collections", "cloudpilot_ai", "dataclasses", "fnmatch", "functools",
         "hashlib", "importlib", "json", "pydantic", "re", "shlex", "tomllib", "typing",
+        "yaml",
     }  # fmt: skip
     for path in PACKAGE.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -271,16 +273,60 @@ def test_unsupported_stacks_say_why(files: dict[str, str], reason: str) -> None:
     assert reason.lower() in (warning.suggested_action or "").lower()
 
 
-def test_monorepo_member_without_its_own_lockfile_is_not_guessed() -> None:
+def test_a_member_of_a_monorepo_is_built_from_the_top() -> None:
+    [web] = [d for d in analyze(REPOSITORIES["monorepo-pnpm-next"]).dockerfiles if d.path != "."]
+    assert (web.path, web.context) == ("apps/web", ".")
+    said = {f.name: f.value for f in web.facts}
+    assert said["Node.js version"] == "22"  # from the top as well
+    # only what it needs, and first what is needed first
+    assert said["Monorepo"].endswith("after packages/tokens, packages/ui")
+    order = [web.dockerfile.index(f"cd /app/{f}") for f in ("packages/tokens", "packages/ui")]
+    assert [*order, web.dockerfile.index("cd /app/apps/web")] == sorted(
+        [*order, web.dockerfile.index("cd /app/apps/web")]
+    )
+    assert "unused" not in web.dockerfile
+    assert "WORKDIR /app/apps/web" in web.dockerfile
+    assert "NO_LOCKFILE" not in {
+        w.code for w in analyze(REPOSITORIES["monorepo-bun-site"]).warnings
+    }
+    # a member of nothing keeps its own folder
+    [alone] = analyze(REPOSITORIES["express-npm-nvmrc"]).dockerfiles
+    assert alone.context is None
+
+
+@pytest.mark.parametrize("workspaces", [["apps/*", "!apps/api"], ["libs/*"], None])
+def test_a_folder_that_the_monorepo_does_not_name_is_not_guessed(
+    workspaces: list[str] | None,
+) -> None:
     files = {
-        "package.json": package("root", workspaces=["apps/*"]),
+        "package.json": package("root", **({"workspaces": workspaces} if workspaces else {})),
         "package-lock.json": "{}",
         "apps/api/package.json": package("api", **EXPRESS),
         "apps/api/server.js": SERVER,
     }
     report = analyze(files)
-    assert report.dockerfiles == []
-    assert any("monorepo" in (w.suggested_action or "") for w in report.warnings)
+    assert [d for d in report.dockerfiles if d.path == "apps/api"] == []
+    assert any("workspaces" in (w.suggested_action or "") for w in report.warnings)
+
+
+def test_next_starts_without_a_script_for_it() -> None:
+    files = {**REPOSITORIES["nextjs-pnpm"]}
+    manifest = json.loads(files["package.json"])
+    manifest["scripts"] = {"dev": "next dev", "build": "next build"}
+    made = only(analyze({**files, "package.json": json.dumps(manifest)}))
+    assert 'CMD ["next", "start"]' in made.dockerfile
+    assert "No script starts it, so it starts with next start." in made.assumptions
+
+
+def test_workspaces_written_in_the_longer_ways() -> None:
+    files = {
+        "package.json": package("root", workspaces={"packages": ["./services/**"]}),
+        "yarn.lock": "# yarn lockfile v1\n",
+        "services/shop/api/package.json": package("api", **EXPRESS),
+        "services/shop/api/server.js": SERVER,
+    }
+    [api] = [d for d in analyze(files).dockerfiles if d.path != "."]
+    assert (api.path, api.context) == ("services/shop/api", ".")
 
 
 def test_a_dockerfile_in_the_repository_is_left_alone() -> None:

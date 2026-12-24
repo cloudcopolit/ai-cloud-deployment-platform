@@ -24,6 +24,37 @@ DJANGO_SETTINGS = (
 )
 
 REPOSITORIES: dict[str, dict[str, str]] = {
+    "monorepo-pnpm-next": {
+        "package.json": package("top", private=True, packageManager="pnpm@10.4.1"),
+        "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n  - '!packages/old'\n",
+        "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+        ".nvmrc": "22\n",
+        "apps/web/package.json": package(
+            "web",
+            scripts={"build": "next build", "start": "next start"},
+            dependencies={"next": "16.0.0", "react": "19.0.0", "@top/ui": "workspace:*"},
+        ),
+        "apps/web/app/page.tsx": "export default function Page() { return null }\n",
+        "packages/ui/package.json": package(
+            "@top/ui", scripts={"build": "tsc"}, dependencies={"@top/tokens": "workspace:*"}
+        ),
+        "packages/tokens/package.json": package("@top/tokens", scripts={"build": "node make.js"}),
+        "packages/unused/package.json": package("@top/unused", scripts={"build": "exit 1"}),
+        "packages/old/package.json": package("@top/old"),
+    },
+    "monorepo-bun-site": {
+        "package.json": package("top", private=True, workspaces=["frontend", "packages/*"]),
+        "bun.lock": '{"lockfileVersion": 1}\n',
+        "frontend/package.json": package(
+            "frontend",
+            scripts={"build": "vite build"},
+            dependencies={"react": "19.0.0"},
+            devDependencies={"vite": "8.0.0"},
+        ),
+        "frontend/index.html": "<div id=root></div>\n",
+        "frontend/src/main.tsx": "console.log(import.meta.env.VITE_API_URL)\n",
+        "packages/emails/package.json": package("emails"),
+    },
     "express-npm-nvmrc": {
         "package.json": package(**EXPRESS),
         "package-lock.json": "{}",

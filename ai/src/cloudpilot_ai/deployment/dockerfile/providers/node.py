@@ -23,6 +23,7 @@ from cloudpilot_ai.deployment.dockerfile.model import (
     Unsupported,
 )
 from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
+from cloudpilot_ai.deployment.dockerfile.workspace import safe_folder, workspace_of
 
 NODE_LANGUAGES = {"javascript", "typescript"}
 IGNORE = ["**/node_modules", "**/.next", "**/.nuxt", "**/dist", "**/.turbo", "**/coverage"]
@@ -38,6 +39,8 @@ LOCKFILES = (
     "bun.lock",
     "bun.lockb",
 )
+# How a framework serves what it built, for repositories that only have "dev" and "build".
+SERVES_WITH = {"Next.js": "next start"}
 # Packages whose install scripts generate code from files in the repository.
 GENERATOR_INPUTS = ("prisma", "patches", "schema.prisma", "prisma.config.ts")
 
@@ -56,7 +59,7 @@ class Manager:
 
 def _pinned(ctx: Context, name: str) -> str | None:
     match = re.match(
-        rf"{name}@(\d+\.\d+\.\d+)", str(ctx.repo.json("package.json").get("packageManager") or "")
+        rf"{name}@(\d+\.\d+\.\d+)", str(ctx.sent.json("package.json").get("packageManager") or "")
     )
     return match.group(1) if match else None
 
@@ -66,13 +69,29 @@ def _mapping(manifest: dict[str, Any], section: str) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def package_manager(ctx: Context) -> Manager:
-    repo = ctx.repo
-    if not any(map(repo.exists, LOCKFILES)) and repo.parent_with(*LOCKFILES) is not None:
-        raise Unsupported(
-            "This service is a member of a JavaScript monorepo: its dependencies are locked in "
-            "another folder. Building such members is planned; add a Dockerfile for now."
+def join_workspace(ctx: Context) -> None:
+    """A service without a lockfile of its own may be a member of a monorepo."""
+    if not any(map(ctx.repo.exists, LOCKFILES)) and ctx.repo.parent_with(*LOCKFILES) is not None:
+        ctx.workspace = workspace_of(ctx.repo, LOCKFILES)
+        if ctx.workspace is None:
+            raise Unsupported(
+                "The dependencies of this service are locked in a folder above it that does not "
+                "name it as one of its workspaces. Name it there, or add a Dockerfile."
+            )
+        folders = [ctx.workspace.member, *ctx.workspace.first]
+        if odd := next((f for f in folders if not safe_folder(f)), None):
+            raise Unsupported(f"The folder {odd[:100]!r} has a name that is not safe in a build.")
+        ctx.fact(
+            "Monorepo",
+            "built from the folder of the lockfile"
+            + (f", after {', '.join(ctx.workspace.first)}" if ctx.workspace.first else ""),
+            "detected",
+            evidence=ctx.sent.evidence("package.json", "workspaces", '"workspaces"'),
         )
+
+
+def package_manager(ctx: Context) -> Manager:
+    repo = ctx.sent
     manifests = ["package.json"] + [f for f in (".npmrc",) if repo.exists(f)]
 
     def found(lockfile: str, name: str) -> list[str]:
@@ -197,9 +216,11 @@ def install_and_copy(ctx: Context, manager: Manager) -> list[Step]:
     steps: list[Step] = []
     if manager.setup:
         steps.append(Run(commands=manager.setup))
-    if installs_from_source(ctx.repo):
+    if ctx.workspace or installs_from_source(ctx.repo):
         steps.append(Copy(sources=["."], destination="."))
         steps.append(Run(commands=[manager.install], cache=[manager.cache]))
+        for package in ctx.workspace.first if ctx.workspace else ():
+            steps.append(Run(commands=[f"cd /app/{package}", f"{manager.run} build"]))
         return steps
     if manager.files[-1] == ".yarn":  # directories keep their name only when copied on their own
         steps.append(Copy(sources=manager.files[:-1], destination="./"))
@@ -228,7 +249,10 @@ class NodeProvider:
 
     def plan(self, ctx: Context) -> BuildPlan:
         repo = ctx.repo
+        join_workspace(ctx)
         constraint, source = node_constraint(repo)
+        if constraint is None and ctx.workspace:
+            constraint, source = node_constraint(ctx.sent)
         cycle = ctx.cycle("node", constraint, source)
         manager = package_manager(ctx)
         commands = scripts(repo)
@@ -251,12 +275,18 @@ class NodeProvider:
                     "database while building."
                 )
             clean = ["rm -rf .next/cache"] if nextjs else []
-            build_steps.append(Run(commands=[f"{manager.run} build", *clean], env=placeholders))
-        if manager.prune and not keep_dev:
+            commands_ = ctx.inside([f"{manager.run} build", *clean])
+            build_steps.append(Run(commands=commands_, env=placeholders))
+        if ctx.workspace:
+            ctx.assume(
+                "The image keeps development dependencies: they are shared by the whole monorepo."
+            )
+        elif manager.prune and not keep_dev:
             build_steps.append(Run(commands=[manager.prune], cache=[manager.cache]))
-        if keep_dev:
+        if keep_dev and not ctx.workspace:
             ctx.assume("The start command uses a development dependency, so none are removed.")
 
+        own = f"{ctx.app}/node_modules/.bin:" if ctx.workspace else ""
         telemetry = {"NEXT_TELEMETRY_DISABLED": "1"} if nextjs else {}
         runtime_env = {"NODE_ENV": "production", **RUNTIME_HOME, **telemetry}
         if port:
@@ -273,7 +303,8 @@ class NodeProvider:
                 BuildStage(
                     name="runtime",
                     image=ctx.image("node", cycle, "runtime"),
-                    env={**runtime_env, "PATH": "/app/node_modules/.bin:$PATH"},
+                    env={**runtime_env, "PATH": f"{own}/app/node_modules/.bin:$PATH"},
+                    workdir=ctx.app if ctx.workspace else None,
                     steps=[
                         writable_workdir(),
                         Copy(sources=["/app"], destination="/app", from_stage="build", owned=True),
@@ -310,6 +341,10 @@ class NodeProvider:
                     (f for f in (main, "server.js", "index.js", "app.js") if f and repo.exists(f)),
                     None,
                 )
+                known = SERVES_WITH.get(ctx.service.framework or "")
+                if known and not ctx.is_worker:
+                    ctx.assume(f"No script starts it, so it starts with {known}.")
+                    return known.split(), False
                 if entry is None or ctx.is_worker:
                     raise ctx.ask(
                         "start", f"Which command starts '{ctx.service.name}' in production?"

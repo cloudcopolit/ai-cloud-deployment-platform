@@ -120,9 +120,11 @@ def logs(container: str) -> str:
 
 
 def measure(item: GeneratedDockerfile, checkout: Path, entry: dict[str, Any]) -> dict[str, Any]:
-    context = checkout / item.path
-    (context / "Dockerfile").write_text(item.dockerfile, encoding="utf-8")
-    (context / ".dockerignore").write_text(item.dockerignore, encoding="utf-8")
+    context = checkout / (item.context or item.path)
+    recipe = checkout / item.path / "Dockerfile"
+    ignore = "Dockerfile.dockerignore" if item.context else ".dockerignore"
+    recipe.write_text(item.dockerfile, encoding="utf-8")
+    recipe.with_name(ignore).write_text(item.dockerignore, encoding="utf-8")
     image, container = f"bench-{item.provider}", f"app-{item.service.lower()}"[:60]
     result: dict[str, Any] = {"service": item.service, "provider": item.provider}
     hosts = {name: name for name in DATABASES}
@@ -132,8 +134,8 @@ def measure(item: GeneratedDockerfile, checkout: Path, entry: dict[str, Any]) ->
     hardened = ["--network", NETWORK, "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
     try:
         started = time.monotonic()
-        docker("build", "--progress", "plain", "-t", image, str(context), stage="build",
-               timeout=BUILD_SECONDS)  # fmt: skip
+        docker("build", "--progress", "plain", "-t", image, "-f", str(recipe), str(context),
+               stage="build", timeout=BUILD_SECONDS)  # fmt: skip
         result["build_seconds"] = round(time.monotonic() - started)
         size = int(docker("image", "inspect", "-f", "{{.Size}}", image, stage="build"))
         result["image_mb"] = round(size / 1_000_000)

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+from pathlib import PurePosixPath
 from typing import Any, Literal
 
 from cloudpilot_ai.analysis.facts import Facts, directory_of, line_of
@@ -434,10 +435,11 @@ def detect_node(facts: Facts) -> None:
             port_flag = re.search(r"(?:-p|--port)[ =](\d{2,5})", start)
             if port_flag:
                 svc.set_port(int(port_flag.group(1)), 0.85, "start script")
-        lock = any(snap.exists(f"{'' if root == '.' else root + '/'}{n}") for n in NODE_LOCKFILES)
-        if not lock and not any(
-            snap.exists(f"{r}/{n}" if r != "." else n)
-            for r in facts.workspace_roots
+        # a member of a monorepo is locked at its top
+        above = [root, *(str(p) for p in PurePosixPath(root).parents)]
+        if not any(
+            snap.exists(n if folder == "." else f"{folder}/{n}")
+            for folder in above
             for n in NODE_LOCKFILES
         ):
             facts.finding(

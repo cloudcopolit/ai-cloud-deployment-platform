@@ -653,6 +653,7 @@ def assemble(
                 # FIX: classify the source of the detected port.
                 "port_kind": (classify_port_source(s.port_source).value if s.port_source else None),
                 "dockerfile": s.dockerfile,
+                "build_context": s.build_context,
                 "static_site": s.static_site,
                 "needs_build": s.needs_build,
                 "compose_service": s.compose_name,
