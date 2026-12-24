@@ -46,13 +46,14 @@
 | Billing: versions of prices, use noted every day, invoices, Paymob, refunds, limits; detaching, the end of a team | Works; **off by default** (`BILLING_ENABLED`) | API tests with a clock that is moved, a paid invoice in a browser through a stand-in. **Never tried with Paymob or Cost Explorer** |
 | Seals of the activity logs, support with an owner's consent, status page, public prices, advice about sizes | Works | API and browser tests. The bucket of the seals was never made |
 | MCP server: assistants of other makers look and suggest plans, with sign-in by OAuth | Works; **off by default** for each team | API tests, the official clients in TypeScript (browser suite) and Python. Not yet tried from Claude or Cursor on a public address |
-| Arabic, right to left: public pages, status, sign-in, invitations, nine pages of the guide | Works | Unit tests of the texts and addresses, a browser walk that looks for English left over, accessibility. Not yet read by a second person who speaks Arabic |
+| Arabic, right to left: public pages, status, sign-in, invitations, nine pages of the guide; signed in the overview and a deployment with its plan ([ADR-112](12-decisions-adr.md)) | Works | Unit tests of the texts and addresses, a browser walk that looks for English left over, accessibility. Not yet read by a second person who speaks Arabic |
+| Drawing of a design and of a deployment while it goes on; costs by month; pages that look again by themselves | Works | Unit tests, browser tests, visits of every page in both themes at three widths. **The live drawing has only seen recorded and invented deployments, none on AWS yet** |
 | Clients of an agency: projects, places and people kept apart, a report for each month in English or Arabic, a handover sheet | Works | API tests, among them a walk through every route with the ids of another client; a browser walk |
 | Closing an account, retention, threat model, drafts of terms and privacy policy | Works; the texts wait for a lawyer | API tests, browser tests |
 
 ## 3. Not built
 
-Bitbucket · a second copy of the database on another server · servers that come and go with the load · schedules and managed queues for customers' applications · the signed-in product in Arabic · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas · moving a project to another team · SSO and SCIM. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
+Bitbucket · a second copy of the database on another server · servers that come and go with the load · schedules and managed queues for customers' applications · the rest of the signed-in product in Arabic · stored cards · taxes on invoices · a status page outside of our own platform · scaling a database by replicas · moving a project to another team · SSO and SCIM. The order is in [27](27-implementation-roadmap-2027.md), the whole list in [21](21-coverage-map.md).
 
 ## 4. Known problems
 
