@@ -18,10 +18,10 @@ import { look } from '@/lib/observe/read'
 import { cn } from '@/lib/utils'
 
 const FOLLOW_MS = 5000
-type Filter = { service: string; minutes: number; search: string }
+type Filter = { service: string; minutes: number; search: string; healthChecks: boolean }
 
 export function LogsPanel({ environment }: { environment: Environment }) {
-  const [filter, setFilter] = useState<Filter>({ service: '', minutes: 60, search: '' })
+  const [filter, setFilter] = useState<Filter>({ service: '', minutes: 60, search: '', healthChecks: false })
   const [words, setWords] = useState('')
   const [logs, setLogs] = useState<Logs | null>(null)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
@@ -38,6 +38,7 @@ export function LogsPanel({ environment }: { environment: Environment }) {
         ...(filter.service ? { service: filter.service } : {}),
         ...(filter.search ? { search: filter.search } : {}),
         ...(before ? { until: before } : {}),
+        health_checks: filter.healthChecks,
         since: new Date(Date.now() - filter.minutes * 60_000).toISOString()
       }
       try {
@@ -139,15 +140,22 @@ export function LogsPanel({ environment }: { environment: Environment }) {
         </Button>
       </form>
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <CheckboxField
-          checked={follow}
-          onChange={(event) => {
-            atEnd.current = true
-            setFollow(event.target.checked)
-          }}
-        >
-          Follow new lines
-        </CheckboxField>
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <CheckboxField
+            checked={follow}
+            onChange={(event) => {
+              atEnd.current = true
+              setFollow(event.target.checked)
+            }}
+          >
+            Follow new lines
+          </CheckboxField>
+          {environment.server_id ? null : (
+            <CheckboxField checked={filter.healthChecks} onChange={(event) => change({ healthChecks: event.target.checked })}>
+              Show health checks
+            </CheckboxField>
+          )}
+        </div>
         <span className="flex items-center gap-3 text-muted-foreground">
           <span role="status">
             {busy ? (environment.server_id ? 'Asking the server…' : 'Reading…') : `${lines.length} lines`}

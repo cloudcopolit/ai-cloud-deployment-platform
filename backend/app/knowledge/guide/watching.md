@@ -7,6 +7,8 @@ summary: What the application says and how it is doing, read from where it runs.
 
 Open the environment and choose **Logs**. The page shows what the services write to their standard output and standard error. Choose a time, one service or a text that a line has to contain; capital letters do not matter on a server and do matter on AWS. **Follow new lines** asks again every few seconds. Lines with words such as error or exception are marked.
 
+On AWS the load balancer asks every service every few seconds whether it is well, and most applications write a line about each time. The page leaves these lines out; **Show health checks** brings them back. When the health check asks for `/`, its lines look like those of a visitor and stay, unless the application also writes down who asked.
+
 An application that writes to a file instead shows nothing here. Let it write to standard output: every framework has a setting for that.
 
 ## Logs in a terminal

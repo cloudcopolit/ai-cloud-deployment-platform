@@ -5678,11 +5678,13 @@ export interface components {
              */
             more: boolean;
         };
-        /**
-         * LogsRequest
-         * @description The newest lines of a time span, oldest first.
-         */
+        /** LogsRequest */
         LogsRequest: {
+            /**
+             * Health Checks
+             * @default true
+             */
+            health_checks: boolean;
             /**
              * Limit
              * @default 200

@@ -1284,6 +1284,7 @@
    "more": false
   },
   "LogsRequest": {
+   "health_checks": false,
    "limit": false,
    "search": true,
    "service": true,

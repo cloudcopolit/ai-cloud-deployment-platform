@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from app.core.config import settings
 from app.modules.agent.schemas import Answer, Outcome, Question, Report, StepReport
-from app.modules.observe.schemas import LogsRequest
+from app.modules.observe.schemas import LogsQuestion
 from app.servers import plan, sealing, signing
 from app.servers.facts import Facts
 from tests.server_world import check_signature
@@ -125,7 +125,7 @@ def written(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             kind="LOGS",
             question={
                 "app": "cp-0b8f7f0e",
-                **LogsRequest(
+                **LogsQuestion(
                     service="web",
                     since=datetime(2026, 1, 1, tzinfo=UTC),
                     until=datetime(2026, 1, 1, 1, tzinfo=UTC),

@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import itertools
 import json
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from fnmatch import fnmatchcase
@@ -352,13 +353,13 @@ class FakeClient:
 
     def _logs__filter_log_events(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
         """Oldest first and two lines a page, which is how the real one is awkward."""
-        words = json.loads(kw.get("filterPattern", '""'))
+        pattern = re.findall(r'(-?)("(?:[^"\\]|\\.)*")', kw.get("filterPattern", ""))
         found = [
             {"timestamp": int(at * 1000), "logStreamName": stream, "message": text}
             for at, stream, text in sorted(aws.said)
             if kw["startTime"] <= int(at * 1000) <= kw["endTime"]
             and stream.startswith(kw.get("logStreamNamePrefix", ""))
-            and words in text
+            and all((json.loads(words) in text) == (not minus) for minus, words in pattern)
         ]
         start = int(kw.get("nextToken", 0))
         more = {"nextToken": str(start + 2)} if len(found) > start + 2 else {}
