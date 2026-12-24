@@ -209,6 +209,15 @@
 | GET | `/guide/{slug}` |  | Read Page |
 | GET | `/knowledge/search` |  | Passages of the guide that answer a question. No model writes anything here. |
 
+## infrastructure as code
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/architectures/{architecture_id}/versions/{version_number}/code` |  | The design as OpenTofu code, in the smallest size. |
+| GET | `/architectures/{architecture_id}/versions/{version_number}/code.zip` |  | Download Code Of Design |
+| GET | `/deployments/{deployment_id}/code` |  | What this deployment applied, as OpenTofu code with its sizes, values and images. |
+| GET | `/deployments/{deployment_id}/code.zip` |  | Download Code Of Deployment |
+
 ## observe
 
 | Method | Path | Body | What it does |
@@ -229,6 +238,7 @@
 | Method | Path | Body | What it does |
 |---|---|---|---|
 | GET | `/overview` |  | What waits for a decision, what needs a look, and how every environment is doing. |
+| GET | `/overview/crew` |  | What the agents and engines did in the last 30 days in the projects you see. |
 
 ## pipelines
 

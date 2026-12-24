@@ -1,0 +1,130 @@
+{
+  "environment_id": "0b8f7f0e-0000-4000-8000-000000000001",
+  "name_prefix": "cp-0b8f7f0e",
+  "region": "eu-west-1",
+  "permissions_boundary_arn": "arn:aws:iam::111122223333:policy/cloudpilot/boundary",
+  "tags": {
+    "cloudpilot:environment": "dev"
+  },
+  "one_way_out": true,
+  "keep_folders": true,
+  "random_secrets": [
+    "QUEUE_PASSWORD"
+  ],
+  "buckets": {
+    "files": {
+      "public": true
+    },
+    "driver-papers": {
+      "public": false
+    }
+  },
+  "services": {
+    "gateway": {
+      "wired": true,
+      "image": "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "port": 3000,
+      "path": "/",
+      "health_path": "/health",
+      "seen_as": "api-gateway",
+      "ports": {
+        "80": 3000
+      },
+      "environment": {
+        "ORDERS_URL": "http://orders:3006",
+        "CORS_ORIGINS": "{{APP_URL}},{{URL_ADMIN_CONSOLE}}",
+        "REGION": "{{REGION}}"
+      }
+    },
+    "admin-console": {
+      "wired": true,
+      "image": "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "port": 8080,
+      "path": "/",
+      "own_address": true,
+      "seen_as": "admin-console",
+      "ports": {
+        "8080": 8080
+      }
+    },
+    "orders": {
+      "wired": true,
+      "image": "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "port": 3006,
+      "seen_as": "orders",
+      "ports": {
+        "3006": 3006
+      },
+      "health_command": [
+        "CMD",
+        "wget",
+        "-q",
+        "http://localhost:3006/ready"
+      ],
+      "environment": {
+        "DATABASE_URL": "postgres://{{DB_USER}}:{{DB_PASSWORD}}@{{DB_HOST}}:{{DB_PORT}}/orders",
+        "QUEUE_URL": "amqp://app:{{RANDOM_QUEUE_PASSWORD}}@queue:5672",
+        "CACHE_URL": "redis://{{REDIS_HOST}}:{{REDIS_PORT}}",
+        "BUCKET": "{{BUCKET_FILES}}",
+        "PAPERS": "{{BUCKET_DRIVER_PAPERS}}",
+        "MEDIA": "{{BUCKET_FILES_URL}}",
+        "MODE": "a {{gap}} that nobody knows"
+      },
+      "secrets": {
+        "JWT_SECRET": "JWT_SECRET"
+      },
+      "folders": {
+        "uploads": "/data/uploads"
+      }
+    },
+    "queue": {
+      "wired": true,
+      "image": "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/queue@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "port": 5672,
+      "seen_as": "queue",
+      "ports": {
+        "5672": 5672
+      },
+      "environment": {
+        "DEFAULT_PASS": "{{RANDOM_QUEUE_PASSWORD}}"
+      }
+    },
+    "migrate": {
+      "wired": true,
+      "image": "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "job": true,
+      "entrypoint": [
+        "sh",
+        "-c"
+      ],
+      "command": [
+        "migrate"
+      ],
+      "environment": {
+        "DATABASE_URL": "postgres://{{DB_USER}}:{{DB_PASSWORD}}@{{DB_HOST}}:{{DB_PORT}}/orders"
+      }
+    }
+  },
+  "app_secret": {
+    "arn": "arn:aws:secretsmanager:eu-west-1:111122223333:secret:cloudpilot/x/app-AbCdEf",
+    "version_id": "11111111-1111-1111-1111-111111111111",
+    "names": [
+      "JWT_SECRET"
+    ]
+  },
+  "database": {
+    "engine": "postgres",
+    "engine_version": "17",
+    "instance_class": "db.t4g.micro",
+    "storage_gb": 20,
+    "max_storage_gb": 50,
+    "multi_az": false,
+    "backup_days": 1,
+    "final_snapshot": false,
+    "require_tls": false
+  },
+  "cache": {
+    "node_type": "cache.t4g.micro",
+    "standby": false
+  }
+}

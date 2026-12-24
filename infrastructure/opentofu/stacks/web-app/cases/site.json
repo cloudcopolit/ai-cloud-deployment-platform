@@ -1,0 +1,19 @@
+{
+  "environment_id": "0b8f7f0e-0000-4000-8000-000000000001",
+  "name_prefix": "cp-0b8f7f0e",
+  "region": "eu-west-1",
+  "permissions_boundary_arn": "arn:aws:iam::111122223333:policy/cloudpilot/boundary",
+  "tags": {
+    "cloudpilot:environment": "dev"
+  },
+  "services": {},
+  "site": {
+    "bucket": "cloudpilot-sites-111122223333",
+    "release": "dev/abc123",
+    "spa": true
+  },
+  "domain": {
+    "name": "www.example.com",
+    "certificate_arn": "arn:aws:acm:us-east-1:111122223333:certificate/11111111-1111-1111-1111-111111111111"
+  }
+}

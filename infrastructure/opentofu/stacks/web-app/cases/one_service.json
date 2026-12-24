@@ -1,0 +1,27 @@
+{
+  "environment_id": "0b8f7f0e-0000-4000-8000-000000000001",
+  "name_prefix": "cp-0b8f7f0e",
+  "region": "eu-west-1",
+  "permissions_boundary_arn": "arn:aws:iam::111122223333:policy/cloudpilot/boundary",
+  "tags": {
+    "cloudpilot:environment": "dev"
+  },
+  "services": {
+    "app": {
+      "image": "111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "port": 3000,
+      "path": "/",
+      "health_path": "/",
+      "health_known": false,
+      "command": [
+        "sh",
+        "-c",
+        "exec node \"server.js\" --name '${HOSTNAME}' %{x}"
+      ]
+    }
+  },
+  "environment": {
+    "GREETING": "Hallo ${name}, \"quoted\"\nand a second line\\ with %{ if } \u2713",
+    "APP": "{{APP_URL}}/login"
+  }
+}

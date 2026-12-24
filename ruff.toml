@@ -46,6 +46,7 @@ select = [
 "**/alembic/versions/**" = ["E501"]
 # CI helper scripts run `git` from PATH with fixed arguments by design.
 ".github/scripts/**" = ["S603", "S607"]
+"scripts/ci/**" = ["S603", "S607"]
 # Offline research/evaluation scripts invoke local git SHA checks and asserts.
 "ai/eval/**" = ["S101", "S311", "S603", "S607"]
 "ai/tools/**" = ["S101", "S603", "S607"]

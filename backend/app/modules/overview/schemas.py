@@ -76,3 +76,28 @@ class OverviewRead(BaseModel):
     attention: list[Attention]
     environments: list[EnvironmentOverview]
     recent: list[RecentDeployment]
+
+
+CrewKey = Literal[
+    "ORCHESTRATOR",
+    "ANALYSIS",
+    "DOCKERFILE",
+    "ARCHITECTURE",
+    "TERRAFORM",
+    "REVIEW",
+    "BUILD",
+    "DEPLOYMENT",
+    "SERVER",
+    "DELIVERY",
+    "WATCH",
+    "ASSISTANT",
+]
+
+
+class CrewMember(BaseModel):
+    """What a part of CloudPilot did in the last 30 days."""
+
+    key: CrewKey
+    done: int
+    last_at: datetime | None = None
+    working: bool = False

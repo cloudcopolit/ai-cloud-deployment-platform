@@ -846,6 +846,16 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Decision.** After each release of the platform, a command inside the API's container (`python -m app.modules.webhooks.connect`) tells GitHub the address and the secret, signed in as the App (`PATCH /app/hook/config`). The API has both already. The command prints whether it worked, never a value.
 **Consequences.** Replacing the secret is one change in Secrets Manager and a release. What the App may read and which events it sends stay a matter of its page at GitHub: an App cannot change that itself.
 
+## ADR-096 · CloudPilot writes the infrastructure of each design as code, and applies its own stack — Accepted (2026-12-24)
+**Context.** Whoever wanted to see the Terraform of a design got the address of our repository and a file with values. That is the truth, and nobody can read it: one stack for every application, full of conditions. The owner asked for a generator, and a customer who leaves needs code that is theirs.
+**Decision.** `cloudpilot_ai/deployment/terraform` writes a folder for each design and for each deployment: `network.tf`, `services.tf`, `edge.tf`, `data.tf`, `secrets.tf`, with plain values, references between them and no condition; the blocks that are used, copied beside it; the values of a release; and how to run it. It can be read and downloaded on the page of the design and of the deployment.
+- *Typed values, one place that spells them.* Nothing is glued together from strings: a text of a customer cannot become code. No language model writes any of it.
+- *The stack stays what CloudPilot applies.* One root module for everybody means one thing to test and one lock file in the runner. So that the two never drift apart, CI plans both with the real provider for four applications and compares every resource and value, and compares the texts that are put together during an apply (`scripts/ci/check_generated_code.py`).
+- *Two lines differ on purpose*: without our runner, `apply` has to start the containers and roll out a new image.
+- *Taking over is possible*: `moved` blocks say which address in the stack is which in the code, so the state of an environment that runs fits.
+**Alternatives.** Applying the generated code (every customer their own root module: more to go wrong in a run, for the same resources); a model that writes HCL (what most competitors do; it has to be checked by the same rules afterwards, and is different every time); no code, only the stack (honest, and useless for reading).
+**Consequences.** A new block or a new variable of the stack has to be taught to the writer as well: CI fails until it is. Sending the folder as a pull request needs the right to write to the repository, which our GitHub App does not ask for yet. HashiCorp's Terraform was not tried, only OpenTofu.
+
 ---
 
 ## Template

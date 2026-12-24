@@ -29,6 +29,7 @@ from app.modules.servers.router import router as servers_router
 from app.modules.status.router import router as status_router
 from app.modules.support.router import router as support_router
 from app.modules.teams.router import router as teams_router
+from app.modules.terraform.router import router as terraform_router
 from app.modules.tokens.router import router as tokens_router
 from app.modules.webhooks.router import router as webhooks_router
 
@@ -44,6 +45,7 @@ api_router.include_router(repositories_router)
 api_router.include_router(code_router)
 api_router.include_router(analysis_router)
 api_router.include_router(architectures_router)
+api_router.include_router(terraform_router)
 api_router.include_router(aws_accounts_router)
 api_router.include_router(servers_router)
 api_router.include_router(agent_router)

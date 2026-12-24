@@ -19,14 +19,12 @@ const FORMATS = [
   { id: 'ansible', label: 'Ansible' }
 ]
 
-/** Leaving never means building it again: the stack we use is public. */
-export function TakeItWithYou({ architectureId, versionNumber }: { architectureId: string; versionNumber: number }) {
+/** A design CloudPilot only draws: a template to start from. */
+export function TemplateToStartFrom({ architectureId, versionNumber }: { architectureId: string; versionNumber: number }) {
   const [format, setFormat] = useState('cloudformation')
   const [network, setNetwork] = useState('managed')
   const [template, setTemplate] = useState<ArchitectureTemplate | null>(null)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
-  // a design we can deploy has one form: the stack that deploys it
-  const own = template?.format === 'opentofu'
 
   useEffect(() => {
     const controller = new AbortController()
@@ -46,11 +44,9 @@ export function TakeItWithYou({ architectureId, versionNumber }: { architectureI
   return (
     <div className="space-y-4">
       <p className="max-w-prose text-sm text-muted-foreground">
-        {own
-          ? 'CloudPilot deploys this design with a public OpenTofu stack. With these values and commands you can run the same stack yourself.'
-          : 'This design as a template you can run yourself.'}
+        CloudPilot does not deploy this design. Here it is as a template to start from.
       </p>
-      {template && !own ? (
+      {template ? (
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           <Field label="Format">
             {(control) => (
@@ -76,13 +72,13 @@ export function TakeItWithYou({ architectureId, versionNumber }: { architectureI
       {failure ? <ErrorState failure={failure} /> : null}
       {template ? (
         <Disclosure
-          title={own ? 'Values and commands' : 'Template and commands'}
+          title="Template and commands"
           count={template.validation.valid ? undefined : 'with mistakes: check it before you use it'}
         >
           <div className="space-y-3 pt-2">
             <figure className="overflow-hidden rounded-xl border">
               <figcaption className="flex items-center justify-between border-b bg-muted ps-3.5 pe-1.5 text-xs text-muted-foreground">
-                <span>{own ? 'Values' : 'Template'}</span>
+                <span>Template</span>
                 <CopyButton text={template.template_yaml} what="this text" />
               </figcaption>
               <pre

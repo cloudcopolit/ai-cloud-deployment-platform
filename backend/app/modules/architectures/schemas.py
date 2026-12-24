@@ -35,9 +35,6 @@ class ArchitectureClarifyResponse(BaseModel):
 class ArchitectureEditRequest(BaseModel):
     chat_message: str | None = None
     canvas_events: list[dict[str, Any]] = Field(default_factory=list)
-    use_sam: bool = False
-    format: Literal["cloudformation", "sam", "terraform", "ansible"] = "cloudformation"
-    network_mode: Literal["managed", "external"] = "managed"
 
 
 class ArchitectureVersionRead(BaseModel):
@@ -59,9 +56,6 @@ class ArchitectureEditResponse(BaseModel):
     applied_ops: list[dict[str, Any]] = Field(default_factory=list)
     conflicts: list[str] = Field(default_factory=list)
     diff_summary: list[str] = Field(default_factory=list)
-    template_yaml: str
-    validation: dict[str, Any]
-    deploy_commands: list[str] = Field(default_factory=list)
 
 
 class ArchitectureTemplateResponse(BaseModel):

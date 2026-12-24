@@ -16,7 +16,6 @@ from cloudpilot_ai.deployment import (
     DeploymentArtifact,
     build_ansible_artifact,
     build_deployment_artifact,
-    build_stack_artifact,
     build_terraform_artifact,
 )
 from cloudpilot_ai.prototype.architect import run_architecture_agent
@@ -163,7 +162,7 @@ def generate_architecture_proposal(
     return _to_version_read(version)
 
 
-def _version_for(
+def version_for(
     db: Session, architecture_id: UUID, version_number: int, user: User
 ) -> ArchitectureVersion:
     arch = db.get(Architecture, architecture_id)
@@ -189,7 +188,7 @@ def get_architecture_version(
     version_number: int,
     user: User,
 ) -> ArchitectureVersionRead:
-    return _to_version_read(_version_for(db, architecture_id, version_number, user))
+    return _to_version_read(version_for(db, architecture_id, version_number, user))
 
 
 def explain_version(
@@ -197,7 +196,7 @@ def explain_version(
 ) -> DesignReasons:
     """What the design has to do and where that comes from, and how the ways to run it compare.
     Worked out from the stored report and design, so it fits one that was edited too."""
-    version = _version_for(db, architecture_id, version_number, user)
+    version = version_for(db, architecture_id, version_number, user)
     analysis = db.get(RepositoryAnalysis, version.source_analysis_id)
     if analysis is None or not analysis.analysis_data:
         raise NotFound("The analysis of this design is not there any more.")
@@ -288,7 +287,7 @@ def edit_architecture_version(
     user: User,
     request: ArchitectureEditRequest,
 ) -> ArchitectureEditResponse:
-    """Phase 3: Apply chat + drag-and-drop canvas edits, save a new version, and emit YAML."""
+    """Apply what somebody wrote or drew, as a new version."""
     arch = db.get(Architecture, architecture_id)
     if not arch:
         raise NotFound("Architecture not found.")
@@ -311,10 +310,6 @@ def edit_architecture_version(
         chat_message=request.chat_message,
         canvas_events=events,
         llm=gw if gw.available else None,
-        use_sam=request.use_sam,
-    )
-    artifact = _artifact(
-        turn.plan, "sam" if request.use_sam else request.format, request.network_mode
     )
 
     new_version = add_version(
@@ -328,19 +323,18 @@ def edit_architecture_version(
         applied_ops=[op.model_dump(mode="json") for op in turn.applied_ops],
         conflicts=turn.conflicts,
         diff_summary=turn.diff_summary,
-        template_yaml=artifact.template_yaml,
-        validation=artifact.validation.model_dump(mode="json"),
-        deploy_commands=artifact.deploy_commands,
     )
 
 
 def _artifact(
     plan: ArchitecturePlan, format: str, network_mode: Literal["managed", "external"]
 ) -> DeploymentArtifact:
-    """The infrastructure as code of a plan. What CloudPilot deploys itself is always exported as
-    the stack it really runs, whatever format was asked for; the answer names its format."""
+    """A template to start from. What CloudPilot deploys itself has real code (`/code`)."""
     if plan.archetype == WEB_APP and plan.automated:
-        return build_stack_artifact(plan)
+        raise BadRequest(
+            "CloudPilot deploys this design itself. Its tested code is at …/code, and as an "
+            "archive at …/code.zip."
+        )
     if format == "terraform":
         return build_terraform_artifact(
             plan, stack_name="cloudpilot-app", network_mode=network_mode
@@ -362,7 +356,7 @@ def get_architecture_template(
     format: str = "cloudformation",
     network_mode: str = "managed",
 ) -> ArchitectureTemplateResponse:
-    """Phase 4: Generate & validate CFN/SAM/Terraform for an ArchitectureVersion."""
+    """A design that CloudPilot does not deploy, as a template to start from."""
     version_read = get_architecture_version(db, architecture_id, version_number, user)
     plan = ArchitecturePlan.model_validate(version_read.architecture_data, strict=False)
     artifact = _artifact(
