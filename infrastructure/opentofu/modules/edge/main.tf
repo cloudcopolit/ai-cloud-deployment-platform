@@ -108,11 +108,6 @@ resource "aws_cloudfront_distribution" "this" { # nosemgrep: terraform.aws.secur
         origin_read_timeout      = 60
         origin_keepalive_timeout = 5
       }
-
-      custom_header {
-        name  = "X-Forwarded-Proto"
-        value = "https"
-      }
     }
   }
 

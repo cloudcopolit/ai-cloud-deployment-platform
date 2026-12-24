@@ -159,6 +159,10 @@ class Wiring:
             if value is not None:
                 new[name] = _known_credentials(name, value, gaps)
         self._siblings(raw, new)
+        if any(n.startswith("OTEL_EXPORTER_OTLP") and self._gone_in(v) for n, v in new.items()):
+            # the one name every OpenTelemetry library knows; otherwise it looks for its collector
+            # for ever and fills the log with that
+            new.setdefault("OTEL_SDK_DISABLED", "true")
         everything = "\n".join(new.values())
         for stores, kind, mark in (
             (self.databases, "database", "{{DB_"),
@@ -168,6 +172,13 @@ class Wiring:
                 if store.raw.name in raw.after and mark not in everything:
                     self.store_names[store.raw.name] = kind  # no variable says where it is
         return new
+
+    def _gone_in(self, text: str) -> list[str]:
+        return [
+            lost
+            for lost in self.gone - self.elsewhere
+            if re.search(rf"(?<![\w.-]){re.escape(lost)}(?=[:/]|$)", text)
+        ]
 
     def _value(self, name: str, text: str) -> str | None:
         if name in _KEYS_OF_AWS:
@@ -195,11 +206,9 @@ class Wiring:
         for own in self.elsewhere:
             if re.search(rf"(?<![\w.-]){re.escape(own)}(?=[:/,]|$)", text):
                 return f"${{{name}}}"
-        for lost in (
-            self.gone - self.elsewhere
-        ):  # the value stays: a client that finds nobody goes on without
-            if re.search(rf"(?<![\w.-]){re.escape(lost)}(?=[:/]|$)", text):
-                self.lost.setdefault(lost, set()).add(name)
+        for lost in self._gone_in(text):
+            # the value stays: a client that finds nobody goes on without
+            self.lost.setdefault(lost, set()).add(name)
         text = self._from_localhost(name, text)
         if _BUCKET.search(name) and (
             not text or WHOLE_GAP.fullmatch(text) or re.fullmatch(r"[\w.-]+", text)

@@ -489,6 +489,56 @@ def test_a_job_that_fails_stops_the_release(aws: FakeAWS, session: FakeSession) 
     assert "cp-orders" not in started(aws)
 
 
+def test_a_command_finds_the_databases_that_a_job_makes(aws: FakeAWS, session: FakeSession) -> None:
+    """Saleor: 'manage.py migrate' ran before the job that makes its database, and failed."""
+    seen: list[dict[str, Any]] = []
+    outputs = many_outputs()
+    result, done = release.get_ready(session, outputs, ["gate"], after=ORDER, report=seen.append)
+    assert (result is not None and result.ok, done) == (True, {"setup"})
+    # orders needs the job and the queue, and gate waits for its command
+    assert started(aws)[:2] == ["arn:td:setup:1", "cp-queue"]
+    assert "cp-gate" not in started(aws)
+    aws.calls.clear()
+    # at the next release everything runs, and nobody is replaced before the command has worked
+    result, done = release.get_ready(session, outputs, ["gate"], after=ORDER, skip=["setup"])
+    assert (result, done, started(aws)) == (None, set(), [])
+    assert release.get_ready(session, outputs, ["queue"], after=ORDER) == (None, set())
+    aws.command_exit = 3
+    result, _ = release.get_ready(session, outputs, ["orders"], after=ORDER)
+    assert result is not None
+    assert result.reason.startswith("setup did not succeed")
+
+
+def test_the_balancer_turns_to_the_container_that_the_release_has(
+    aws: FakeAWS, session: FakeSession
+) -> None:
+    outputs = many_outputs()
+    entrance = {"targetGroupArn": "arn:tg", "containerName": "entrance", "containerPort": 41080}
+    outputs["services"]["gate"] |= {"load_balancers": [entrance]}
+    before = {"targetGroupArn": "arn:tg", "containerName": "app", "containerPort": 80}
+    aws.service_named("cp-gate")["loadBalancers"] = [before]
+
+    def told() -> list[Any]:
+        return [
+            kw.get("loadBalancers")
+            for name, kw in aws.calls
+            if name == "ecs:UpdateService" and kw["service"] == "cp-gate" and "taskDefinition" in kw
+        ]
+
+    assert release.roll_out(session, outputs, after=ORDER).ok
+    assert told() == [[entrance]]
+    aws.calls.clear()
+    aws.service_named("cp-gate")["loadBalancers"] = [entrance]
+    assert release.roll_out(session, outputs, after=ORDER).ok
+    assert told() == [None]
+    aws.calls.clear()  # and back, when another part of the release fails
+    aws.service_named("cp-gate")["loadBalancers"] = [before]
+    aws.unhealthy = {"cp-orders"}
+    outputs["services"]["orders"]["task_definition_arn"] = "arn:td:orders:9"
+    assert not release.roll_out(session, outputs).ok
+    assert told() == [[entrance], [before]]
+
+
 def test_more_services_than_one_question_may_name(aws: FakeAWS, session: FakeSession) -> None:
     names = [f"s{n}" for n in range(23)]
     outputs = {**OUTPUTS, "services": {name: service(name) for name in names}}

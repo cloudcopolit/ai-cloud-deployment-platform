@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.config import settings
-from app.deploy import jobs, verify
+from app.deploy import jobs, release, verify
 from app.models import (
     Approval,
     ArchitectureVersion,
@@ -510,7 +510,52 @@ def test_a_release_command_that_fails_keeps_the_old_release(world: World) -> Non
     failed = world.get(f"/deployments/{created['id']}")
     assert failed["error_code"] == "RELEASE_COMMAND_FAILED"
     assert steps(failed)["RELEASE"]["output_data"]["exit_code"] == 3
+    assert "It said: a line of" in failed["error_message"]
+    assert "No release is running yet." in failed["error_message"]
     assert not world.aws.called("ecs:UpdateService")
+
+
+def test_what_a_release_command_needs_runs_once_and_first(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created = world.deploy(source={"type": "image", "image_uri": IMAGE})
+    deployment = world.db.get(Deployment, uuid.UUID(created["id"]))
+    assert deployment is not None
+    release_with(deployment, "alembic upgrade head")
+    world.db.commit()
+    world.run("plan")
+    world.approve(created["id"])
+    skipped: list[Any] = []
+    roll_out = release.roll_out
+    works = release.RolloutResult(True, False, 0, "", [])
+    monkeypatch.setattr(release, "get_ready", lambda *_, **__: (works, {"setup"}))
+
+    def noted(*args: Any, **more: Any) -> release.RolloutResult:
+        skipped.append(more["skip"])
+        return roll_out(*args, **more)
+
+    monkeypatch.setattr(release, "roll_out", noted)
+    assert world.run("apply") != "FAILED"
+    assert skipped == [["setup"]]
+
+
+def test_a_command_whose_database_was_never_made_does_not_run(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    created = world.deploy(source={"type": "image", "image_uri": IMAGE})
+    deployment = world.db.get(Deployment, uuid.UUID(created["id"]))
+    assert deployment is not None
+    release_with(deployment, "alembic upgrade head")
+    world.db.commit()
+    world.run("plan")
+    world.approve(created["id"])
+    broken = release.RolloutResult(False, False, 0, "setup did not succeed: exit code 2", ["x"])
+    monkeypatch.setattr(release, "get_ready", lambda *_, **__: (broken, set()))
+    assert world.run("apply") == "FAILED"
+    failed = world.get(f"/deployments/{created['id']}")
+    assert failed["error_code"] == "RELEASE_COMMAND_FAILED"
+    assert "did not run, because" in failed["error_message"]
+    assert not world.aws.called("ecs:RunTask")
 
 
 def test_a_rollout_that_never_gets_healthy_goes_back(world: World) -> None:

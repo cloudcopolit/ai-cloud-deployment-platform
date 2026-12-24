@@ -467,6 +467,21 @@ run "many_containers" {
     error_message = "A container of a larger application is told what its authors wrote, and nothing else."
   }
   assert {
+    condition     = join(",", [for name, text in module.services[0].definitions : name if length(jsondecode(text)) > 1]) == "console,gateway"
+    error_message = "Only what visitors reach gets an entrance."
+  }
+  assert {
+    condition = alltrue([
+      for line in ["proxy_set_header X-Forwarded-Proto https;", "proxy_pass http://127.0.0.1:${var.services["gateway"].port};", "\"~^ELB-HealthChecker\" d111111abcdef8.cloudfront.net;"] :
+      strcontains(jsondecode(module.services[0].definitions["gateway"])[1].environment[0].value, line)
+    ])
+    error_message = "The entrance says that visitors come over HTTPS, and asks for the health under the public name."
+  }
+  assert {
+    condition     = output.services["gateway"].load_balancers[0].containerName == "entrance" && length(output.services["orders"].load_balancers) == 0
+    error_message = "The runner turns the load balancer to the entrance with the release that has one."
+  }
+  assert {
     condition = {
       for name, one in output.services : name => [one.reads_secrets, one.keeps_files] if name != "console"
       } == {

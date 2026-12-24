@@ -88,7 +88,7 @@ PORTS = "Listen ${PORT}\n"
 SITE = """ServerName localhost
 ServerTokens Prod
 ServerSignature Off
-# the way to the application is encrypted up to the balancer, which says so here
+# whoever stands in front of the application says here that visitors use HTTPS
 SetEnvIf X-Forwarded-Proto https HTTPS=on
 
 <IfModule mpm_prefork_module>

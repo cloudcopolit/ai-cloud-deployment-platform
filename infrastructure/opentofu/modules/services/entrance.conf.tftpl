@@ -1,0 +1,46 @@
+worker_processes 1;
+pid /tmp/entrance.pid;
+error_log /dev/stderr crit; # that its application is not up yet is said by others
+
+events {
+  worker_connections 4096;
+}
+
+http {
+  access_log off;
+  server_tokens off;
+  client_max_body_size 0; # how much is too much is for the application to say
+  large_client_header_buffers 4 32k;
+  client_body_temp_path /tmp/body;
+  proxy_temp_path /tmp/proxy;
+  fastcgi_temp_path /tmp/fastcgi;
+  uwsgi_temp_path /tmp/uwsgi;
+  scgi_temp_path /tmp/scgi;
+
+  map $http_upgrade $going_on {
+    default upgrade;
+    '' close;
+  }
+
+  # The load balancer asks for the address of the container, which many applications refuse
+  map $http_user_agent $asked_for {
+    default $http_host;
+    "~^ELB-HealthChecker" ${host};
+  }
+
+  server {
+    listen ${port};
+
+    location / {
+      proxy_pass http://127.0.0.1:${application};
+      proxy_http_version 1.1;
+      proxy_set_header Host $asked_for;
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection $going_on;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_buffering off;
+      proxy_request_buffering off;
+      proxy_read_timeout 3600s;
+    }
+  }
+}
