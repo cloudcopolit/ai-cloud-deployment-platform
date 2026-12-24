@@ -155,6 +155,9 @@ class _Rollout:
                     return self.failed(name, task.reason, [])
                 self.tasks[name] = task
                 continue
+            if self.is_as_wanted(name):
+                self.done.add(name)
+                continue
             wanted = self.services[name]
             current = int(self.before[name].get("desiredCount") or 0)
             updated = client(self.session, "ecs").update_service(
@@ -163,7 +166,7 @@ class _Rollout:
                 taskDefinition=wanted["task_definition_arn"],
                 desiredCount=min(max(current, int(wanted["min_tasks"])), int(wanted["max_tasks"])),
                 forceNewDeployment=True,
-                **({"deploymentConfiguration": _keeping(0)} if self.is_first(name) else {}),
+                **self.how_to_replace(name),
             )["service"]
             self.ours[name] = next(
                 d["id"] for d in updated["deployments"] if d["status"] == "PRIMARY"
@@ -173,9 +176,32 @@ class _Rollout:
     def is_first(self, name: str) -> bool:
         return not int(self.before[name].get("runningCount") or 0)
 
+    def is_as_wanted(self, name: str) -> bool:
+        """It runs already, exactly like this. A broker or a store that nothing changed for would
+        lose what it holds, and everybody's connections, for a release of something else. Whoever
+        reads secrets starts again, because their values may be new under the same name."""
+        wanted, now = self.services[name], self.before[name]
+        return (
+            wanted.get("reads_secrets") is False
+            and now.get("taskDefinition") == wanted["task_definition_arn"]
+            and int(now.get("runningCount") or 0) >= max(int(wanted["min_tasks"]), 1)
+            and any(
+                d["status"] == "PRIMARY" and d.get("rolloutState") == "COMPLETED"
+                for d in now["deployments"]
+            )
+        )
+
+    def how_to_replace(self, name: str) -> dict[str, Any]:
+        """Two copies never write to the same folder: the old one ends before the new one starts."""
+        if self.services[name].get("keeps_files"):
+            return {"deploymentConfiguration": _keeping(0, most=100)}
+        return {"deploymentConfiguration": _keeping(0)} if self.is_first(name) else {}
+
     def back_to_normal(self) -> None:
         """From the next release on, the old copies stay until the new ones work."""
         for name in filter(self.is_first, self.ours):
+            if self.services[name].get("keeps_files"):
+                continue
             client(self.session, "ecs").update_service(
                 cluster=self.cluster,
                 service=self.services[name]["service_name"],
@@ -197,7 +223,8 @@ class _Rollout:
             self.done.add(name)
         ecs = client(self.session, "ecs")
         states = _describe(ecs, self.cluster, [self.services[n]["service_name"] for n in self.ours])
-        self.running = sum(int(s.get("runningCount") or 0) for s in states.values())
+        left_alone = [s for n, s in self.before.items() if n in self.done and n not in self.ours]
+        self.running = sum(int(s.get("runningCount") or 0) for s in [*states.values(), *left_alone])
         for name, deployment in self.ours.items():
             state = states[self.services[name]["service_name"]]
             if name in self.done and _verdict_said(state, deployment) != "FAILED":
@@ -232,12 +259,12 @@ class _Rollout:
         return RolloutResult(False, serving, self.running, text, log)
 
 
-def _keeping(percent: int) -> dict[str, Any]:
+def _keeping(percent: int, most: int = 200) -> dict[str, Any]:
     """A service is made without copies. Its first release would start one of that empty version
     as well, only to have something to keep: one that knows no names of the others and fails."""
     return {
         "minimumHealthyPercent": percent,
-        "maximumPercent": 200,
+        "maximumPercent": most,
         "deploymentCircuitBreaker": {"enable": True, "rollback": True},
     }
 
@@ -256,15 +283,14 @@ def roll_out(
     for ECS's own verdict. When one service fails, the others go back too: a release is all or
     nothing.
 
-    ``after`` is the order of a first release: a container starts when those it needs work. Once
-    all of them run, only the jobs of a release still come first."""
+    ``after`` is the order of a first release: a container starts when those it needs work. What
+    runs already is there for the others, so only the jobs of a release still come before them."""
     ecs, wanted = client(session, "ecs"), dict(outputs["services"])
     found = _describe(ecs, outputs["cluster_name"], [s["service_name"] for s in wanted.values()])
     before = {name: found[s["service_name"]] for name, s in wanted.items()}
     jobs = set(outputs.get("jobs") or {}) - set(skip)
-    order = {name: set(needs) for name, needs in (after or {}).items()}
-    if all(int(s.get("runningCount") or 0) > 0 for s in before.values()):
-        order = {name: needs & jobs for name, needs in order.items()}
+    there = {name for name, s in before.items() if int(s.get("runningCount") or 0) > 0}
+    order = {name: set(needs) - there for name, needs in (after or {}).items()}
     work = _Rollout(session, outputs, order, before, done=set(skip))
     try:
         return _until_it_runs(work, wanted.keys(), jobs, report, timeout_s, poll_s)

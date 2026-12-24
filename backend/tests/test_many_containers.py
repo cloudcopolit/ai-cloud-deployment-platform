@@ -436,6 +436,46 @@ def test_a_first_release_starts_what_is_needed_first(aws: FakeAWS, session: Fake
     assert aws.keeps == {}
 
 
+def test_what_a_release_does_not_change_is_left_alone(aws: FakeAWS, session: FakeSession) -> None:
+    """A second release began a new Kafka although nothing about it was new. Everybody lost the
+    connection, and two applications never found back."""
+    outputs = many_outputs()
+    outputs["services"]["queue"] |= {"reads_secrets": False, "keeps_files": False}
+    outputs["services"]["orders"] |= {"reads_secrets": True}  # they may be new under the same name
+    assert release.roll_out(session, outputs, after=ORDER).ok
+    aws.calls.clear()
+    result = release.roll_out(session, outputs, after=ORDER)
+    assert (result.ok, result.running) == (True, 3)
+    assert started(aws) == ["arn:td:setup:1", "cp-gate", "cp-orders"]
+    aws.calls.clear()
+    outputs["services"]["queue"]["task_definition_arn"] = "arn:td:queue:3"
+    assert release.roll_out(session, outputs, after=ORDER).ok
+    assert "cp-queue" in started(aws)
+
+
+def test_what_runs_already_is_not_waited_for(aws: FakeAWS, session: FakeSession) -> None:
+    assert release.roll_out(session, many_outputs(), after=ORDER).ok
+    aws.service_named("cp-gate")["desiredCount"] = 0  # it never worked, the others do
+    aws.calls.clear()
+    aws.rollout = "IN_PROGRESS"
+    release.roll_out(session, many_outputs(), after=ORDER, timeout_s=0)
+    assert "cp-gate" in started(aws)
+
+
+def test_two_copies_never_write_to_the_same_folder(aws: FakeAWS, session: FakeSession) -> None:
+    outputs = many_outputs()
+    outputs["services"]["queue"] |= {"keeps_files": True}
+    for _ in range(2):
+        assert release.roll_out(session, outputs, after=ORDER).ok
+    asked = [
+        kw["deploymentConfiguration"]
+        for name, kw in aws.calls
+        if name == "ecs:UpdateService" and kw["service"] == "cp-queue"
+    ]
+    assert {(c["minimumHealthyPercent"], c["maximumPercent"]) for c in asked} == {(0, 100)}
+    assert len(asked) == 2
+
+
 def test_a_job_that_was_done_before_is_left_out(aws: FakeAWS, session: FakeSession) -> None:
     assert release.roll_out(session, many_outputs(), after=ORDER, skip=["setup"]).ok
     assert "arn:td:setup:1" not in started(aws)

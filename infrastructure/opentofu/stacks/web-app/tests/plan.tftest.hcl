@@ -467,6 +467,16 @@ run "many_containers" {
     error_message = "A container of a larger application is told what its authors wrote, and nothing else."
   }
   assert {
+    condition = {
+      for name, one in output.services : name => [one.reads_secrets, one.keeps_files] if name != "console"
+      } == {
+      gateway = [false, false]
+      orders  = [true, true]
+      queue   = [true, false]
+    }
+    error_message = "The runner knows whom it may leave alone and who must not run twice at a time."
+  }
+  assert {
     condition = alltrue([
       for name in ["DATABASE_URL", "QUEUE_URL"] : !contains(jsondecode(module.services[0].definitions["orders"])[0].environment[*].name, name) &&
       contains(jsondecode(module.services[0].definitions["orders"])[0].secrets[*].name, name)

@@ -18,6 +18,8 @@ output "services" {
       autoscaled          = contains(keys(local.scaled), name)
       min_tasks           = var.services[name].min_tasks
       max_tasks           = var.services[name].max_tasks
+      reads_secrets       = length(local.secrets_of[name]) > 0
+      keeps_files         = length(var.services[name].folders) > 0
     }
   }
 }
