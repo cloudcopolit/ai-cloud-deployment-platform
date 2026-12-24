@@ -31,6 +31,7 @@ variable "services" {
     listener_port = number
     health_path   = optional(string)
     health_known  = optional(bool, true)
+    public        = optional(bool, false)
   }))
-  description = "Services that listen on a port, by name. Without a health path an open port is enough."
+  description = "Services that listen on a port, by name. Without a health path any answer of the application is enough."
 }

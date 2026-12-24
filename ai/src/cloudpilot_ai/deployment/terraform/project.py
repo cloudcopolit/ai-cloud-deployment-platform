@@ -16,11 +16,15 @@ VALUES = "terraform.auto.tfvars"
 _ON_THEIR_OWN = {
     "services/main.tf": (
         ("  desired_count   = 0\n", "  desired_count   = each.value.min_tasks\n"),
-        ("ignore_changes = [task_definition, desired_count]", "ignore_changes = [desired_count]"),
+        (
+            "ignore_changes = [task_definition, desired_count, load_balancer]",
+            "ignore_changes = [desired_count]",
+        ),
         (
             "CloudPilot's runner starts each release itself: first the\n"
             "# release commands (migrations) as one-off tasks, then a rolling update. That is why "
-            "the revision\n# and the task count are not managed here.\n",
+            "the revision,\n# the task count and the container behind the balancer are not managed "
+            "here: ECS refuses a container\n# that the running revision does not have.\n",
             'A new image or a new setting is rolled out by "apply".\n'
             "# The number of copies follows the load, so it is not managed after the start.\n",
         ),

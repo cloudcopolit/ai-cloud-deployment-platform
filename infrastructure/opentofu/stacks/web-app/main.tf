@@ -3,7 +3,10 @@ locals {
   # In an application of many containers only those that visitors reach stand behind the balancer.
   listening = { for name, service in var.services : name => service if service.port != null && !service.job && (!service.wired || service.path != null) }
   wired     = { for name, service in var.services : name => service if service.wired }
-  folders   = distinct(flatten([for service in values(var.services) : keys(service.folders)]))
+  public    = { for name, service in local.listening : name => service if service.path != null }
+  # of the small proxy in front of each public container, which tells it that visitors use HTTPS
+  entrance_port = 41080
+  folders       = distinct(flatten([for service in values(var.services) : keys(service.folders)]))
   # The same port as long as the name stays, whatever services are added or removed around it.
   first_port = 10000
   last_port  = 14095
@@ -52,7 +55,7 @@ module "network" {
   count  = local.running ? 1 : 0
 
   name_prefix    = var.name_prefix
-  service_ports  = distinct(values(local.listening)[*].port)
+  service_ports  = distinct(concat(values(local.listening)[*].port, length(local.public) > 0 ? [local.entrance_port] : []))
   listener_ports = { from = local.first_port, to = local.last_port }
   database_port  = var.database == null ? null : { postgres = 5432, mysql = 3306 }[var.database.engine]
   cache_port     = var.cache == null ? null : 6379
@@ -88,6 +91,7 @@ module "balancer" {
       listener_port = local.listeners[name]
       health_path   = service.health_path
       health_known  = service.health_known
+      public        = contains(keys(local.public), name)
     }
   }
 }
@@ -262,6 +266,10 @@ resource "aws_secretsmanager_secret_version" "wiring" {
   secret_string = jsonencode({ for id, text in module.hidden_texts.filled : replace(id, "/", "__") => text })
 }
 
+locals {
+  urls = { for name, address in module.address : name => address.url }
+}
+
 module "services" {
   source = "../../modules/services"
   count  = local.running ? 1 : 0
@@ -282,6 +290,8 @@ module "services" {
 
       wired          = service.wired
       balanced       = contains(keys(local.listening), name)
+      public         = contains(keys(local.public), name)
+      host           = trimprefix(lookup(local.urls, name, module.edge.url), "https://")
       job            = service.job
       seen_as        = service.seen_as
       ports          = service.ports
@@ -296,6 +306,7 @@ module "services" {
       )
     }
   }
+  entrance_port     = local.entrance_port
   subnet_ids        = module.network[0].task_subnet_ids
   public_ip         = module.network[0].task_public_ip
   names             = length(local.wired) > 0

@@ -15,6 +15,7 @@ from cloudpilot_ai.deployment.terraform.hcl import Block, Call, Ref, Text, Value
 
 FIRST_PORT, LAST_PORT = 10000, 14095
 FIRST_DOOR = 14100
+ENTRANCE_PORT = 41080  # of the proxy that tells a public container about HTTPS (ADR-100)
 DATABASE_PORTS = {"postgres": 5432, "mysql": 3306}
 SECRET_FACTS = {"{{DB_PASSWORD}}", "{{DATABASE_URL}}"}
 DATABASE_FACTS = ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER")
@@ -54,6 +55,7 @@ class Environment:
             and not service.get("job")
             and (not service.get("wired") or service.get("path") is not None)
         }
+        self.public = {n: s for n, s in self.listening.items() if s.get("path") is not None}
         self.own = [name for name, s in self.listening.items() if s.get("own_address")]
         self.inside: dict[str, Any] | None = given.get("inside")
         self.doors = int(given.get("doors") or 0) if self.listening else 0
@@ -225,6 +227,8 @@ class Environment:
 
     def _network(self) -> list[Block]:
         ports = list(dict.fromkeys(int(s["port"]) for s in self.listening.values()))
+        if self.public:
+            ports.append(ENTRANCE_PORT)
         optional: dict[str, Value] = {}
         if self.database:
             optional["database_port"] = DATABASE_PORTS[self.database["engine"]]
@@ -263,6 +267,7 @@ class Environment:
                     "listener_port": self._port(name),
                     "health_path": service.get("health_path") or "/",
                     **({} if service.get("health_known", True) else {"health_known": False}),
+                    **({"public": True} if name in self.public else {}),
                 }
                 for name, service in self.listening.items()
             }
@@ -501,6 +506,12 @@ class Environment:
             value["balanced"] = name in self.listening
         elif name not in self.listening:
             value["balanced"] = False
+        if name in self.public:
+            value["public"] = True
+            own_url = Ref(f"module.address_{_short(name)}.url")
+            value["host"] = (
+                Call("trimprefix", (own_url, "https://")) if name in self.own else Ref("local.host")
+            )
         for key in (
             "port",
             "command",

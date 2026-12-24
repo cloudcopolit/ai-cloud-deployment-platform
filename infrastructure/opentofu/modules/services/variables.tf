@@ -24,11 +24,13 @@ variable "services" {
     max_tasks   = number
     environment = optional(map(string), {})
     # of an application of many containers
-    wired          = optional(bool, false)     # it gets its own environment and nothing else
-    balanced       = optional(bool, true)      # visitors or other services reach its port through the load balancer
-    job            = optional(bool, false)     # runs once at a release: a task, and no service
-    seen_as        = optional(string)          # its name for the other containers
-    ports          = optional(map(number), {}) # port as the others know it: port of the container
+    wired          = optional(bool, false)         # it gets its own environment and nothing else
+    balanced       = optional(bool, true)          # visitors or other services reach its port through the load balancer
+    public         = optional(bool, false)         # visitors reach it, so its container gets an entrance
+    host           = optional(string, "localhost") # the name under which they do
+    job            = optional(bool, false)         # runs once at a release: a task, and no service
+    seen_as        = optional(string)              # its name for the other containers
+    ports          = optional(map(number), {})     # port as the others know it: port of the container
     entrypoint     = optional(list(string))
     health_command = optional(list(string))
     secrets        = optional(map(string), {})  # variable: where its value comes from
@@ -36,6 +38,18 @@ variable "services" {
     buckets        = optional(list(string), []) # ARNs of the buckets it uses
   }))
   description = "Services by name. Without a port a service is a background worker."
+}
+
+variable "entrance_image" {
+  type        = string
+  default     = "public.ecr.aws/docker/library/nginx:1.28-alpine"
+  description = "nginx, the small proxy in front of each public container."
+}
+
+variable "entrance_port" {
+  type        = number
+  default     = 41080
+  description = "Port of that proxy. The network has to let the load balancer through to it."
 }
 
 variable "subnet_ids" {

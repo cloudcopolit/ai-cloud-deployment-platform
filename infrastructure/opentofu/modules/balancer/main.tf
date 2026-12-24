@@ -2,8 +2,7 @@
 # public ones through it, and the services reach each other.
 #
 # A Network Load Balancer, not an Application one: the latter always rewrites X-Forwarded-Proto to
-# its own listener's "http", and frameworks then build http:// links, refuse secure cookies or
-# redirect to HTTPS for ever.
+# its own listener's "http", also what the entrance of another service has said (ADR-100).
 #
 # An environment in the network of another one uses that one's balancer, on ports kept for guests.
 
@@ -35,9 +34,10 @@ resource "aws_lb_target_group" "this" {
   preserve_client_ip   = false
 
   health_check {
-    protocol            = each.value.health_path == null ? "TCP" : "HTTP"
-    path                = each.value.health_path
-    matcher             = each.value.health_path == null ? null : each.value.health_known ? "200-399" : "200-499"
+    # the port of an entrance is open before its application is, and says 502 for as long
+    protocol            = each.value.health_path == null && !each.value.public ? "TCP" : "HTTP"
+    path                = each.value.health_path == null && each.value.public ? "/" : each.value.health_path
+    matcher             = each.value.health_path == null ? (each.value.public ? "200-501" : null) : each.value.health_known ? "200-399" : "200-499"
     interval            = 10
     timeout             = 5
     healthy_threshold   = 2

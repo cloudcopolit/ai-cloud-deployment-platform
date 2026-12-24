@@ -234,6 +234,30 @@ def test_workers_jobs_queues_and_files_that_compose_lays_into_containers() -> No
     assert found.database_scripts == ["sql/schema.sql"]
 
 
+def test_nobody_looks_for_a_collector_that_is_not_deployed() -> None:
+    """Saleor's worker wrote an error for every task, because Jaeger is not part of it."""
+    traced = "    environment:\n      OTEL_EXPORTER_OTLP_ENDPOINT: "
+    files = {
+        "docker-compose.yml": (
+            "services:\n"
+            f"  api:\n    build: ./api\n    ports: ['8000:8000']\n{traced}http://jaeger:4317\n"
+            f"  other:\n    build: ./other\n{traced}https://traces.example.com\n"
+            "  third:\n    build: ./third\n"
+            "  queue:\n    image: rabbitmq:4\n"
+            "  jaeger:\n    image: jaegertracing/jaeger\n"
+        ),
+    }
+    for name in ("api", "other", "third"):
+        files[f"{name}/Dockerfile"] = "FROM python:3.13\nCOPY . .\nEXPOSE 8000\nCMD python app.py\n"
+        files[f"{name}/app.py"] = "import flask\napp = flask.Flask(__name__)\n"
+        files[f"{name}/requirements.txt"] = "flask==3.1\n"
+    found = analyze(files).topology
+    assert found is not None
+    assert "jaeger" in found.left_out
+    told = {n: w.environment.get("OTEL_SDK_DISABLED") for n, w in named(found).items()}
+    assert told == {"api": "true", "other": None, "third": None, "queue": None}
+
+
 def test_no_secret_of_the_files_is_in_the_report() -> None:
     report = analyze(RICH)
     found = report.topology

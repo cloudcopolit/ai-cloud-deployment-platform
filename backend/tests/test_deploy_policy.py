@@ -91,9 +91,9 @@ EVERYWHERE = json.dumps({"Statement": {"Action": ["s3:GetObject"], "Resource": "
     ("mutate", "rule"),
     [
         (_add(planned("aws_instance.x", "aws_instance")), "allowed_resource_types"),
-        (_set("ingress_rule.task_from_edge", cidr_ipv4="0.0.0.0/0"), "no_open_ingress"),
-        (_set("ingress_rule.task_from_edge", cidr_ipv6="::/0"), "no_open_ingress"),
-        (_set("ingress_rule.task_from_edge", prefix_list_id="pl-1"), "no_open_ingress"),
+        (_set('ingress_rule.task_from_edge["3000"]', cidr_ipv4="0.0.0.0/0"), "no_open_ingress"),
+        (_set('ingress_rule.task_from_edge["3000"]', cidr_ipv6="::/0"), "no_open_ingress"),
+        (_set('ingress_rule.task_from_edge["3000"]', prefix_list_id="pl-1"), "no_open_ingress"),
         (_set("aws_security_group.task", ingress=[{"from_port": 22}]), "no_open_ingress"),
         (_set("aws_lb.this", internal=False), "https_only"),
         (_http, "https_only"),

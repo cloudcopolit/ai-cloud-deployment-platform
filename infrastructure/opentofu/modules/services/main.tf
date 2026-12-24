@@ -36,6 +36,33 @@ locals {
   # every port once, however many names it has
   ports   = { for name, service in var.services : name => sort(distinct([for port in concat(values(service.ports), service.port == null ? [] : [service.port]) : tostring(port)])) }
   running = { for name, service in var.services : name => service if !service.job }
+  # Visitors come over HTTPS, and nothing on their way can say so: CloudFront takes
+  # X-Forwarded-Proto out, whoever put it in, and the balancer adds nothing. Without it Laravel
+  # writes http:// links, Django refuses its forms, and Rails sends everybody to the page they are
+  # on. So a small nginx in the same task says it. The application sees its neighbour on 127.0.0.1,
+  # whom most frameworks believe without a setting (ADR-100).
+  entered = { for name, service in local.running : name => service if service.public && service.port != null }
+  entrances = {
+    for name, service in local.entered : name => [{
+      name         = "entrance"
+      image        = var.entrance_image
+      user         = "101" # nginx, not root
+      essential    = true
+      portMappings = [{ containerPort = var.entrance_port, protocol = "tcp" }]
+      dependsOn    = [{ containerName = "app", condition = "START" }] # and so it ends first
+      environment  = [{ name = "SETTINGS", value = templatefile("${path.module}/entrance.conf.tftpl", { port = var.entrance_port, application = service.port, host = service.host }) }]
+      entryPoint   = ["sh", "-c"]
+      command      = ["printf %s \"$SETTINGS\" > /tmp/entrance.conf && exec nginx -c /tmp/entrance.conf -g 'daemon off;'"]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.this.name
+          awslogs-region        = var.region
+          awslogs-stream-prefix = "entrance-of-${name}"
+        }
+      }
+    }]
+  }
 }
 
 resource "aws_service_discovery_http_namespace" "this" {
@@ -76,7 +103,7 @@ resource "aws_ecs_task_definition" "this" {
     }
   }
 
-  container_definitions = jsonencode([merge(
+  container_definitions = jsonencode(concat([merge(
     {
       name         = "app"
       image        = each.value.image
@@ -107,12 +134,13 @@ resource "aws_ecs_task_definition" "this" {
     length(each.value.folders) == 0 ? {} : {
       mountPoints = [for name, path in each.value.folders : { sourceVolume = name, containerPath = path, readOnly = false }]
     },
-  )])
+  )], try(local.entrances[each.key], [])))
 }
 
 # The stack creates every service empty. CloudPilot's runner starts each release itself: first the
-# release commands (migrations) as one-off tasks, then a rolling update. That is why the revision
-# and the task count are not managed here.
+# release commands (migrations) as one-off tasks, then a rolling update. That is why the revision,
+# the task count and the container behind the balancer are not managed here: ECS refuses a container
+# that the running revision does not have.
 resource "aws_ecs_service" "this" {
   for_each        = local.running
   name            = "${var.name_prefix}-${each.key}"
@@ -167,13 +195,13 @@ resource "aws_ecs_service" "this" {
     for_each = each.value.port == null || !each.value.balanced ? [] : [each.value.port]
     content {
       target_group_arn = var.target_group_arns[each.key]
-      container_name   = "app"
-      container_port   = load_balancer.value
+      container_name   = contains(keys(local.entered), each.key) ? "entrance" : "app"
+      container_port   = contains(keys(local.entered), each.key) ? var.entrance_port : load_balancer.value
     }
   }
 
   lifecycle {
-    ignore_changes = [task_definition, desired_count]
+    ignore_changes = [task_definition, desired_count, load_balancer]
   }
 
   depends_on = [aws_iam_role_policy_attachment.execution]
