@@ -106,6 +106,9 @@
 | 097 | Changes that make the code ready are written by rules, and sent as a pull request | Accepted |
 | 098 | PHP, .NET and Rust get their Dockerfile from the same writer | Accepted |
 | 099 | A release leaves alone what it does not change | Accepted |
+| 100 | Each public container has an entrance that says "HTTPS" | Accepted |
+| 101 | A release command finds what it needs | Accepted |
+| 102 | After a release somebody looks at the page | Accepted |
 | 103 | Black dark theme, the device decides at the first visit | Accepted |
 | 104 | Motion says that something changed, and is fetched after the page is there | Accepted |
 | 105 | Drawings are React Flow, with a still picture of the same in front | Accepted |
@@ -295,7 +298,7 @@
 ## ADR-039 · HTTPS from the first deployment, custom domains by DNS — Accepted (2026-12-22, supersedes the edge of ADR-024 and all of ADR-034)
 **Context.** Applications were served over plain HTTP until a domain existed, and an AWS load balancer cannot have a certificate for its own name.
 **Decision.** CloudFront is the only public door: `https://<id>.cloudfront.net` works immediately, a customer domain is added with an ACM certificate (us-east-1) that the customer proves with one DNS record. CloudFront enters the VPC through a VPC origin to an **internal** Network Load Balancer; nothing in the VPC accepts a connection from the internet.
-- *Network, not Application, load balancer:* an ALB rewrites `X-Forwarded-Proto` to its own listener's `http`, after which frameworks build `http://` links, refuse secure cookies or redirect for ever. The NLB passes headers through and costs the same.
+- *Network, not Application, load balancer:* an ALB rewrites `X-Forwarded-Proto` to its own listener's `http`, after which frameworks build `http://` links, refuse secure cookies or redirect for ever. The NLB passes headers through and costs the same. (That CloudFront says `https` was believed here and is not so: ADR-100.)
 - *Private environments:* a CloudFront Function admits only listed addresses. It has no monthly fee; a WAF starts near $6 a month and stays an option.
 - *Caching:* only what the application itself allows with `Cache-Control`; the cache key includes cookies.
 **Alternatives.** ALB with a domain required (no HTTPS on day one); Caddy inside the task (certificates lost at every restart); API Gateway (a price per request and its own WebSocket model); App Runner (closed to new customers since April 30, 2026).
@@ -904,6 +907,27 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** Replacing everything (simple, and wrong for anything that holds data or connections); asking for each container whether it may be replaced (one more question for every release).
 **Consequences.** "Deploy again" does not restart a container without secrets. A broker in a container still loses its topics when its own definition changes; for data that matters the design offers a managed one.
 
+## ADR-100 · Each public container has an entrance that says "HTTPS" — Accepted (2026-12-24)
+**Context.** koel, a Laravel application, was green and showed an empty page: every link in it began with `http://`. The stack had told CloudFront to send `X-Forwarded-Proto: https`; AWS accepted the setting and showed it, and a program that printed what arrived never saw the header. Edge functions may not write it either, and a Network Load Balancer adds nothing. So every application was told that its visitors use plain HTTP: Laravel and Rails write or redirect to `http://`, Django refuses forms, Express leaves out secure cookies.
+**Decision.** Beside each container that visitors reach stands a small nginx in the same task. The balancer speaks to it on port 41080; it passes everything on to `127.0.0.1` unchanged, with `X-Forwarded-Proto: https`. It also asks for the health under the public name, because Django and others refuse the address of a container. Files, streams, WebSockets and large bodies pass without being held back.
+- Most frameworks believe a proxy on `127.0.0.1` without a setting (gunicorn, uvicorn, ASP.NET Core, Rack), so nothing has to be configured.
+- The runner tells ECS about the new container together with the release that has it. OpenTofu cannot: ECS refuses a container that the running revision does not have.
+- `scripts/ci/check_entrance.py` runs the real nginx with the real text at every pull request.
+**Alternatives.** Other headers that CloudFront does deliver, such as `X-Forwarded-Ssl` (Rack and gunicorn know it; Laravel, Express, uvicorn and ASP.NET Core do not); an Application Load Balancer with a certificate (it needs a domain, and HTTPS has to work before there is one); a line in the Dockerfiles we write (does nothing for images of others); asking each customer for a setting of their framework (a blank page is the first thing they would see).
+**Consequences.** One more image of 20 MB for each start, about 10 MB of memory and one millisecond. An environment made before gets its entrance with the next release.
+
+## ADR-101 · A release command finds what it needs — Accepted (2026-12-24)
+**Context.** Saleor's `migrate` failed because its database did not exist: the job that makes the databases belongs to the rollout, and commands ran before it. The message was "Essential container in task exited".
+**Decision.** Before the commands of a release, the runner starts what they wait for: the jobs in front of them, and at a first release also containers they need that do not run yet, such as a database in a container. What runs already is not touched, because until the commands have worked, the release before goes on. A failed command is reported in the words of the application.
+**Alternatives.** Commands as a part of the order of containers (then a release that fails halfway has already replaced something); making databases with OpenTofu (it has no way into the network).
+**Consequences.** A first release that fails at its command can leave a store running. The next one finds it and goes on.
+
+## ADR-102 · After a release somebody looks at the page — Accepted (2026-12-24)
+**Context.** Two applications were green on AWS and did not work: koel showed an empty page, Petclinic pages without data. A health check asks whether something answers.
+**Decision.** When every address has answered, the worker opens the first page as a browser does: it follows it on the same host, reads which scripts and styles it wants, and asks for the first eight of them. Files over `http://` on an `https://` page, files that are not there or are a page themselves, and a page that sends its visitors in a circle become one sentence at the step "Open the application". It is advice: the release stays, because an application may be right about itself.
+**Alternatives.** A real browser in the worker (hundreds of megabytes, and it runs code of strangers beside our own); failing the release (a page behind a sign-in or with a broken style sheet would stop a repair); asking for a page with data (needs a person who names one; the next step).
+**Consequences.** Would have found koel, not Petclinic. No other host is asked, nothing of the page is run, and the addresses of customers' servers go through the same door as the health check.
+
 ## ADR-103 · Black dark theme, the device decides at the first visit — Accepted (2026-12-24)
 **Context.** The dark theme was a dark blue-grey. The owner chose a neutral black for the product, saw it on a prototype, and wanted the start page to look the same for everybody. The decision of 23 December to begin with light was his to change (34, §8).
 **Decision.** Only `.dark` in `globals.css` changes: black page, cards a step lighter and always with a border, neutral greys. The main button is near white; blue marks what is chosen or going on, teal what is alive, and both are never decoration. Light stays as it is. At the first visit the product follows the device; a choice that somebody made stays. The start page is black for everybody, also without script. Scroll bars take the colour of the text, in CSS only.
@@ -955,6 +979,8 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 ## ADR-110 · A deployment says which of its parts are there — Accepted (2026-12-24)
 **Context.** The board should show each part of the application planned, being made, there or failed. The API knew the count of finished resources and the names of five that were worked on. A picture made from that would have been a guess.
 **Decision.** While AWS works, the step says every address that is finished, every one that is worked on, and those that AWS refused (OpenTofu names them under an error). A failed rollout says which container it was and which ones worked. The design of a deployment can be found from it (`architecture_id`, `architecture_version`). `lib/deployments/parts.ts` puts the two together: addresses belong to parts by the names of our own stack.
+- A release command waits for some containers (ADR-101). The step names those that started, are ready or failed, and not the others: nobody looked at them.
+- These fields hold addresses of resources and names of containers, never a value, a secret or the words of AWS, which stay in the log. Whoever may not see the details of an environment gets none of them. Which design a deployment is made of is no detail: whoever sees the project sees its designs.
 - *What was not reported is not drawn*: a deployment from before this says nothing about its containers when it failed, and the board says nothing either.
 - The board is shown from the approval on. While a plan waits, the page stays as it was.
 **Alternatives.** Working it out in the backend (one more shape of the same facts to keep; nobody else asks for it yet); reading the log lines in the browser (only the newest twenty are there); a clock (what others do, and not true).

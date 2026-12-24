@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.deploy import build, jobs, network, release, runner, verify
+from app.deploy import build, jobs, network, page, release, runner, verify
 from app.deploy.tofu import RunResult, TofuError
 from app.jobs import deployments as worker
 from app.models import AWSAccount, Deployment, Environment, Project, Team, User
@@ -279,6 +279,7 @@ def build_world(
     monkeypatch.setattr(worker, "_put", put)
     healthy = verify.HealthResult(True, "https://d111.cloudfront.net/health", 2, 200, 40)
     monkeypatch.setattr(verify, "http_health", lambda url, **_: healthy)
+    monkeypatch.setattr(page, "look", lambda url, **_: None)
     owner = make_user(db, "Owner")
     team, project, repo = connected_repository(db, fake_github, owner, files)
     h = headers_for(owner)

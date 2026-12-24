@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from botocore.exceptions import ClientError
@@ -96,11 +96,17 @@ def _result_of(session: Any, outputs: dict[str, Any], name: str, arn: str) -> Co
     task = ecs.describe_tasks(cluster=outputs["cluster_name"], tasks=[arn])["tasks"][0]
     if task["lastStatus"] != "STOPPED":
         return None
-    container = task["containers"][0]
+    container = _application(task)
     code = container.get("exitCode")
     reason = container.get("reason") or task.get("stoppedReason") or ""
     log = _task_log(session, outputs, name, arn)
     return CommandResult(code == 0, code, sanitize(reason)[:500], log)
+
+
+def _application(task: dict[str, Any]) -> dict[str, Any]:
+    """The entrance and the proxy of Service Connect are in the same task, in any order."""
+    containers = task.get("containers") or [{}]
+    return next((c for c in containers if c.get("name") == "app"), containers[0])
 
 
 def _give_up(
@@ -169,6 +175,7 @@ class _Rollout:
                 taskDefinition=wanted["task_definition_arn"],
                 desiredCount=min(max(current, int(wanted["min_tasks"])), int(wanted["max_tasks"])),
                 forceNewDeployment=True,
+                **_behind_the_balancer(self.before[name], wanted.get("load_balancers")),
                 **self.how_to_replace(name),
             )["service"]
             self.ours[name] = next(
@@ -263,6 +270,16 @@ class _Rollout:
         return RolloutResult(False, serving, self.running, text, log, name or None, ready)
 
 
+def _behind_the_balancer(
+    now: dict[str, Any], wanted: Sequence[dict[str, Any]] | None
+) -> dict[str, Any]:
+    """Which container the balancer speaks to changes together with the release that has it."""
+    parts = ("targetGroupArn", "containerName", "containerPort")
+    before = [{part: one.get(part) for part in parts} for one in now.get("loadBalancers") or []]
+    new = [{part: one[part] for part in parts} for one in wanted or []]
+    return {"loadBalancers": new} if new and new != before else {}
+
+
 def _keeping(percent: int, most: int = 200) -> dict[str, Any]:
     """A service is made without copies. Its first release would start one of that empty version
     as well, only to have something to keep: one that knows no names of the others and fails."""
@@ -300,6 +317,52 @@ def roll_out(
         return _until_it_runs(work, wanted.keys(), jobs, report, timeout_s, poll_s)
     finally:
         work.back_to_normal()
+
+
+def get_ready(
+    session: Any,
+    outputs: dict[str, Any],
+    commands_of: Collection[str],
+    *,
+    after: Mapping[str, Sequence[str]],
+    skip: Collection[str] = (),
+    report: Callable[[dict[str, Any]], None] = lambda _: None,
+) -> tuple[RolloutResult | None, set[str]]:
+    """What has to be there before the release commands of these services: the job that makes their
+    databases, and at a first release also a store that runs in a container. What runs already is
+    not touched, because until the commands have worked the release before goes on. The result, or
+    None when nothing was missing, and the jobs that ran."""
+    needed, look_at = set[str](), list(commands_of)
+    while look_at:
+        new = set(after.get(look_at.pop(), ())) - needed
+        needed |= new
+        look_at += new
+    services, jobs = dict(outputs["services"]), set(outputs.get("jobs") or {})
+    needed -= {*commands_of, *skip}
+    asked = [services[name]["service_name"] for name in needed & services.keys()]
+    found = _describe(client(session, "ecs"), outputs["cluster_name"], asked) if asked else {}
+    there = {
+        name
+        for name in needed & services.keys()
+        if int(found[services[name]["service_name"]].get("runningCount") or 0) > 0
+    }
+    if not (missing := (needed - there) & {*services, *jobs}):
+        return None, set()
+    others = {*services, *jobs} - missing
+
+    def told(names: Iterable[str]) -> list[str]:
+        # the others count as done so that nobody waits for them; nobody looked at them either
+        return sorted(missing.intersection(names))
+
+    result = roll_out(
+        session,
+        outputs,
+        after=after,
+        skip=others,
+        report=lambda state: report({**state, "ready": told(state["ready"])}),
+    )
+    ready = told(missing if result.ok else result.ready)
+    return replace(result, ready=tuple(ready)), missing & jobs
 
 
 def _until_it_runs(
@@ -439,6 +502,7 @@ def _go_back(ecs: Any, cluster: str, before: dict[str, dict[str, Any]]) -> None:
             service=name,
             taskDefinition=service["taskDefinition"],
             desiredCount=int(service.get("desiredCount") or 0),
+            **({"loadBalancers": service["loadBalancers"]} if service.get("loadBalancers") else {}),
         )
 
 
@@ -455,6 +519,8 @@ def own_words(log: Sequence[str]) -> str:
     first cause of Java and the last line of Python both come at the end."""
     said = [line.strip() for line in log if _COMPLAINT.match(line)]
     causes = [line for line in said if line.startswith("Caused by:")]
+    if not said and len(log) <= 3:  # it said hardly anything, so that is the reason
+        said = [line.strip() for line in log if line.strip()]
     return (causes or said or [""])[-1][:300]
 
 
@@ -462,7 +528,7 @@ def _explain(session: Any, outputs: dict[str, Any], service: dict[str, Any], rea
     stopped = _last_stopped(session, outputs, service)
     if stopped is None:
         return sanitize(reason)[:500]
-    container = (stopped.get("containers") or [{}])[0]
+    container = _application(stopped)
     code = container.get("exitCode")
     detail = container.get("reason") or stopped.get("stoppedReason") or ""
     text = (

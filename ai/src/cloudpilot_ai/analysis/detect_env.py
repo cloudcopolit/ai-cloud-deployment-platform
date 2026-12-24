@@ -111,6 +111,15 @@ PLACEHOLDER = re.compile(r"\$\{" + NAME + r"(:[^}]*)?\}")  # Spring, and shells
 PROFILE = re.compile(
     r"(^|/)src/main/resources/application-(mysql|postgres(ql)?)\.(properties|ya?ml)$"
 )
+# Laravel: 'key' => env('MAILGUN_SECRET') is how a setting says that it may be missing
+LARAVEL_SETTINGS = re.compile(r"(^|/)config/[^/]+\.php$")
+# what each request says about itself stands in $_SERVER too
+OF_THE_REQUEST = re.compile(
+    r"HTTPS?(_|$)|(REQUEST|SERVER|REMOTE|PHP|SCRIPT|CONTENT|REDIRECT|AUTH|DOCUMENT)_|"
+    r"(ORIG_)?PATH_INFO$|PATH_TRANSLATED$|QUERY_STRING$|GATEWAY_INTERFACE$"
+)
+# Symfony: '%env(resolve:DATABASE_URL)%', with the default in the .env of the repository
+SYMFONY = re.compile(r"%env\(((?:[a-z_]*:)*)" + NAME + r"\)%")
 PLACEHOLDER_FILES = (".yml", ".yaml", ".properties", ".xml", ".conf", ".toml")
 
 
@@ -162,6 +171,12 @@ def _in_code(path: str, text: str) -> Iterator[tuple[str, bool]]:
             before = text[max(0, found.start() - 12) : found.start()]
             looked_at = LOOKED_AT.search(before) is not None
             own = reader.own.match(rest) and not FOR_DEVELOPMENT.search(rest.split("\n", 1)[0])
+            if (
+                language == "php"
+                and "$_" in found.group(0)
+                and OF_THE_REQUEST.match(found.group(1))
+            ):
+                continue
             yield found.group(1), not (looked_at or own)
     for found in OWN_HELPER.finditer(text):
         rest = text[found.end() : found.end() + 200].split("\n", 1)[0]
@@ -192,8 +207,36 @@ def _in_configuration(path: str, text: str) -> Iterator[tuple[str, bool]]:
         yield name, not one_profile and (not default or bool(FOR_DEVELOPMENT.search(default)))
 
 
+def _laravel_needs(facts: Facts) -> set[str]:
+    """Its settings name every mail service and queue that somebody may use, each with a computer
+    of its own as the default. An application needs its key, its address and the stores it uses."""
+    needs = {"APP_KEY", "APP_URL"}
+    if {"mysql", "postgresql"} & set(facts.data_stores):
+        needs |= {"DB_HOST", "DB_CONNECTION"}
+    return needs | ({"REDIS_HOST"} if "redis" in facts.data_stores else set())
+
+
+def _in_symfony(facts: Facts, path: str, text: str) -> Iterator[tuple[str, bool]]:
+    """A default for everybody goes along with the image. One with a password, or that names the
+    computer of the person who wrote it, does not."""
+    names = SYMFONY.findall(text)
+    if not names:
+        return
+    before = path.split("config/", 1)[0]
+    given = dict(
+        re.findall(
+            r"(?m)^([A-Z]\w*)=[\"']?([^\"'\n]+)", facts.snapshot.files.get(f"{before}.env", "")
+        )
+    )
+    for ways, name in names:
+        value = given.get(name, "") or ("default" in ways and "given")
+        own = value and "@" not in value and not re.search("SECRET|PASS|KEY|TOKEN", name)
+        yield name, not own
+
+
 def _references(facts: Facts) -> Iterator[Reference]:
     snap = facts.snapshot
+    laravel = any(s.framework == "Laravel" for s in facts.services.values())
     for path in snap.of_kind(Kind.SOURCE, Kind.ENTRY, Kind.APP_CONFIG, Kind.DOCKERFILE):
         if NOT_THE_APPLICATION.search(path):
             continue
@@ -201,11 +244,12 @@ def _references(facts: Facts) -> Iterator[Reference]:
         if snap.kinds[path] is Kind.DOCKERFILE:
             found: Iterable[tuple[str, bool]] = _in_dockerfile(text)
         elif path.endswith(PLACEHOLDER_FILES):
-            found = _in_configuration(path, text)
+            found = (*_in_configuration(path, text), *_in_symfony(facts, path, text))
         else:
             found = _in_code(path, text)
+        needed = _laravel_needs(facts) if laravel and LARAVEL_SETTINGS.search(path) else None
         for name, required in found:
-            yield Reference(name, path, required)
+            yield Reference(name, path, required and (needed is None or name in needed))
 
 
 def _from_examples(facts: Facts) -> Iterator[tuple[str, str]]:
@@ -274,8 +318,11 @@ def detect_env(facts: Facts) -> None:
         path = facts.env_vars[name].referenced_in or ""
         found[name] = Reference(name, path, words is None or name in words)
     facts.env_vars.clear()
+    settled = NOT_A_QUESTION
+    if {"Laravel", "Symfony"} & {s.framework for s in facts.services.values()}:
+        settled |= {"APP_ENV", "APP_DEBUG", "TEST_TOKEN", "VAR_DUMPER_SERVER"}  # by the image
     for one in found.values():
-        if one.name not in NOT_A_QUESTION:
+        if one.name not in settled:
             facts.env(one.name, one.path, required=one.required)
 
 

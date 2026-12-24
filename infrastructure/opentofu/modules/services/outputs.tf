@@ -20,6 +20,12 @@ output "services" {
       max_tasks           = var.services[name].max_tasks
       reads_secrets       = length(local.secrets_of[name]) > 0
       keeps_files         = length(var.services[name].folders) > 0
+      # ECS learns it with the release that has this container, and not before
+      load_balancers = var.services[name].port == null || !var.services[name].balanced ? [] : [{
+        targetGroupArn = var.target_group_arns[name]
+        containerName  = contains(keys(local.entered), name) ? "entrance" : "app"
+        containerPort  = contains(keys(local.entered), name) ? var.entrance_port : var.services[name].port
+      }]
     }
   }
 }

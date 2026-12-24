@@ -60,6 +60,8 @@ Bitbucket · a second copy of the database on another server · servers that com
 |---|---|---|
 | Five VPCs per region by default, one per environment, and one of them is AWS's own | The fifth environment in a region needs a larger quota | CloudPilot says so before the approval. Small development environments share a network ([ADR-092](12-decisions-adr.md)); large ones do not |
 | A first deployment takes 17 minutes, and removing 13 to 15 | Thirteen of the 17 are AWS making a load balancer and CloudFront's way into the network | The second environment in a shared network does not wait for them ([ADR-092](12-decisions-adr.md)) |
+| Green checks do not prove that a page has data | The first page is looked at as a browser does ([ADR-102](12-decisions-adr.md)); a page without its data is not noticed | A page with data that a person names |
+| A program that needs what Fargate does not allow (privileges, another processor, more than 1,048,576 open files) | It does not start | The reason is quoted from its log |
 | Names of Docker Compose (`db`, `redis`) in the code of an application | It starts and cannot reach its data; the page of the plan says so | A patch or a pull request with the change ([ADR-097](12-decisions-adr.md)) |
 | The onboarding template needs a public HTTPS address to offer one-click connection | Without `ONBOARDING_TEMPLATE_URL` the customer runs one command | A bucket in CloudPilot's account |
 | Git LFS files are not part of a build | A warning names them | Building in the customer's CI is the way around |

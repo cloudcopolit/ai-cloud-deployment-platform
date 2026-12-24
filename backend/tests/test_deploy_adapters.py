@@ -192,7 +192,7 @@ def test_which_parts_are_there_and_which_was_refused() -> None:
         "module.network[0].aws_vpc.this: Creation complete after 2s [id=vpc-1]",
         "module.database[0].aws_db_instance.this: Creating...",
         'module.services[0].aws_ecs_service.this["web"]: Creating...',
-        "Error: creating RDS DB Instance (cp-x): InvalidParameterCombination, hunter2 is no password",
+        "Error: creating RDS DB Instance (cp-x): InvalidParameterCombination hunter2",
         "",
         "  with module.database[0].aws_db_instance.this,",
         '  on ../../modules/database/main.tf line 60, in resource "aws_db_instance" "this":',

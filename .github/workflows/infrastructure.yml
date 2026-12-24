@@ -98,6 +98,10 @@ jobs:
       - name: Test the CloudFront function
         run: node --test infrastructure/opentofu/modules/edge/request.test.mjs
 
+      # What stands in front of every public container: nginx is part of GitHub's runners.
+      - name: Test the entrance of public containers
+        run: python3 scripts/ci/check_entrance.py
+
       - name: Set up TFLint
         if: steps.detect.outputs.terraform-dirs != '0'
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2

@@ -19,7 +19,7 @@ import socket
 import sys
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -352,7 +352,8 @@ def run_apply(job: Job) -> None:
         return
     if not _apply_infrastructure(job, creds, session):
         return
-    if _run_release_command(job, session) and _roll_out(job, session):
+    done = _run_release_command(job, session)
+    if done is not None and _roll_out(job, session, done):
         # the worker looks at the application from the outside, without AWS credentials
         job.hand_over("VERIFY_QUEUED")
 
@@ -398,7 +399,9 @@ def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
     return True
 
 
-def _run_release_command(job: Job, session: Any) -> bool:
+def _run_release_command(job: Job, session: Any) -> set[str] | None:
+    """The jobs of the release that are done now, because a command needed them; None when one of
+    them failed."""
     secret = job.variables.get("app_secret")
     # a copy for a pull request reads the secret of another environment, whose releases decide
     # which versions stay
@@ -407,27 +410,66 @@ def _run_release_command(job: Job, session: Any) -> bool:
     commands = job.config.get("release_commands") or []
     if not commands:
         job.step("RELEASE", "SKIPPED")
-        return True
+        return set()
+    first = commands[0]
+    outputs = job.deployment.outputs or {}
+    ready, done = release.get_ready(
+        session,
+        outputs,
+        [item["service"] for item in commands],
+        after=job.config.get("start_order") or {},
+        skip=_done_before(job),
+        report=lambda state: job.step("RELEASE", "RUNNING", output={**first, **state}),
+    )
+    nobody_notices = (
+        "The previous release keeps running."
+        if live_deployment(job.db, job.environment.id)
+        else "No release is running yet."
+    )
+    if ready and not ready.ok:
+        job.fail(
+            "RELEASE",
+            "RELEASE_COMMAND_FAILED",
+            f"'{first['command']}' did not run, because something it needs did not work. "
+            f"{ready.reason.rstrip('.')}. {nobody_notices}",
+            {
+                "command": first["command"],
+                "log_tail": ready.log,
+                "failed": ready.failed,
+                "ready": list(ready.ready),
+            },
+        )
+        return None
+    there = {"ready": list(ready.ready)} if ready else {}
     log: list[str] = []
     for item in commands:
         service, command = item["service"], item["command"]
-        job.step("RELEASE", "RUNNING", output={"command": command, "service": service})
-        result = release.run_command(session, job.deployment.outputs or {}, service, command)
+        job.step("RELEASE", "RUNNING", output={**there, "command": command, "service": service})
+        result = release.run_command(session, outputs, service, command)
         log = [*log, *result.log][-60:]
         if not result.ok:
+            said = release.own_words(result.log)
             job.fail(
                 "RELEASE",
                 "RELEASE_COMMAND_FAILED",
-                f"'{command}' did not succeed. {result.reason} The previous release keeps running.",
-                {"command": command, "exit_code": result.exit_code, "log_tail": result.log},
+                f"'{command}' did not succeed. "
+                + (f"It said: {said.rstrip('.')}. " if said else f"{result.reason} ")
+                + nobody_notices,
+                {
+                    **there,
+                    "command": command,
+                    "exit_code": result.exit_code,
+                    "log_tail": result.log,
+                },
             )
-            return False
-    done = "; ".join(item["command"] for item in commands)
-    job.step("RELEASE", "SUCCESS", output={"command": done, "exit_code": 0, "log_tail": log})
-    return True
+            return None
+    all_of_them = "; ".join(item["command"] for item in commands)
+    output = {**there, "command": all_of_them, "exit_code": 0, "log_tail": log}
+    job.step("RELEASE", "SUCCESS", output=output)
+    return done
 
 
-def _roll_out(job: Job, session: Any) -> bool:
+def _roll_out(job: Job, session: Any, done: Collection[str]) -> bool:
     outputs = job.deployment.outputs or {}
     follows = _replaces_what_people_see(job.deployment.plan_summary)
     if not outputs.get("services"):  # files only: the new address of the bucket is the release
@@ -441,7 +483,7 @@ def _roll_out(job: Job, session: Any) -> bool:
         session,
         outputs,
         after=job.config.get("start_order") or {},
-        skip=_done_before(job),
+        skip=[*_done_before(job), *done],
         report=lambda state: job.step("ROLLOUT", "RUNNING", output=state),
     )
     output = {

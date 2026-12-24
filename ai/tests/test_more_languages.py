@@ -208,3 +208,33 @@ def test_the_code_is_deployed_and_not_an_image_from_elsewhere() -> None:
     report = analyze(files | code)
     assert report.topology is None
     assert [s.framework for s in report.services] == ["Laravel"]
+
+
+# ───────────── which variables a person has to fill in ─────────────
+def test_only_what_the_application_cannot_do_without_is_asked_for() -> None:
+    """koel names 80 variables in its settings, nearly all of them for services it may use."""
+
+    def required(files: dict[str, str]) -> set[str]:
+        return {v.name for v in analyze(files).env_vars if v.required}
+
+    settings = (
+        "<?php return ['key' => env('APP_KEY'), 'mailgun' => env('MAILGUN_SECRET'),"
+        " 'host' => env('DB_HOST', '127.0.0.1'), 'name' => env('APP_NAME', 'Shop')];\n"
+    )
+    laravel = {
+        "composer.json": LARAVEL,
+        "public/index.php": "<?php echo $_SERVER['REQUEST_URI'];\n",
+        "config/app.php": settings,
+        ".env.example": "DB_CONNECTION=mysql\n",
+    }
+    assert required(laravel) == {"APP_KEY", "DB_HOST"}
+
+    symfony = {
+        "composer.json": '{"require": {"symfony/framework-bundle": "7"}}',
+        "public/index.php": "<?php\n",
+        "config/packages/doctrine.yaml": "dbal: {url: '%env(resolve:DATABASE_URL)%'}\n",
+        "config/packages/mailer.yaml": "dsn: '%env(MAILER_DSN)%'\nto: '%env(REPORTS_TO)%'\n"
+        "copy: '%env(default::COPY_TO)%'\n",
+        ".env": "DATABASE_URL=postgresql://app:pw@127.0.0.1/app\nMAILER_DSN=null://null\n",
+    }
+    assert required(symfony) == {"DATABASE_URL", "REPORTS_TO"}

@@ -49,7 +49,7 @@ const ENTRANCE = new Set(['cloudfront', 'alb'])
 
 export function partNews(deployment: Told, parts: PlanComponent[]): Map<string, PartNews> {
   const step = (type: string) => deployment.steps.find((one) => one.step_type === type)
-  const [apply, rollout, visit] = [step('APPLY'), step('ROLLOUT'), step('HEALTH_CHECK')]
+  const [apply, release, rollout, visit] = ['APPLY', 'RELEASE', 'ROLLOUT', 'HEALTH_CHECK'].map(step)
   const said = apply?.output_data ?? {}
   const [working, finished, refused] = [list(said.working_on), list(said.finished), list(said.refused)].map((all) => new Set(all))
   const applied = apply?.status === 'SUCCESS' || apply?.status === 'SKIPPED'
@@ -84,7 +84,17 @@ export function partNews(deployment: Told, parts: PlanComponent[]): Map<string, 
   const runs = (part: PlanComponent, before: PartNews): PartNews => {
     const as = (state: PartState, note?: string): PartNews => ({ ...before, state, note })
     if (!applied || !rollout) return before
-    const { ready, starting, waiting, trying_again, failed, rolled_back } = rollout.output_data ?? {}
+    // a release command waits for some containers, such as a store, and they start before the others
+    const early = rollout.status !== 'RUNNING' && rollout.status !== 'SUCCESS' && rollout.status !== 'FAILED'
+    const { ready, starting, waiting, trying_again, failed, rolled_back } = (early ? release : rollout)?.output_data ?? {}
+    const again = Number((trying_again as Record<string, unknown> | undefined)?.[part.id] ?? 0)
+    const starts = () => as('starts', again ? `ended ${again} ${again === 1 ? 'time' : 'times'}` : undefined)
+    if (early) {
+      if (failed === part.id) return as('failed')
+      if (list(ready).includes(part.id)) return as('runs')
+      if (stopped) return as('stopped')
+      return list(starting).includes(part.id) ? starts() : as('waits')
+    }
     if (rollout.status === 'SUCCESS') return as('runs')
     if (rollout.status === 'FAILED') {
       if (failed === part.id || containers === 1) return as('failed')
@@ -93,12 +103,9 @@ export function partNews(deployment: Told, parts: PlanComponent[]): Map<string, 
       if (list(ready).includes(part.id)) return as('runs')
       return as(failed ? 'stopped' : 'none')
     }
-    if (rollout.status !== 'RUNNING') return as(stopped ? 'stopped' : 'waits')
     if (list(ready).includes(part.id)) return as('runs')
     if (list(waiting).includes(part.id)) return as('waits')
-    const again = Number((trying_again as Record<string, unknown> | undefined)?.[part.id] ?? 0)
-    if (list(starting).includes(part.id))
-      return as('starts', again ? `ended ${again} ${again === 1 ? 'time' : 'times'}` : undefined)
+    if (list(starting).includes(part.id)) return starts()
     // before its first word, and for an application of one container, which is not listed by name
     return as(containers === 1 ? 'starts' : 'waits')
   }

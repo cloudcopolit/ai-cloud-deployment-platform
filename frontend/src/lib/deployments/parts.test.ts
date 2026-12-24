@@ -69,6 +69,15 @@ describe('how far each part is', () => {
     expect(news({ APPLY: ['SUCCESS'], ROLLOUT: ['SUCCESS'] }, 'SUCCESS')).toMatchObject({ web: 'runs', worker: 'runs' })
   })
 
+  it('a release command waits for some, and the others wait for it', () => {
+    const release = (state: string, output: Record<string, unknown>, status = 'APPLYING') =>
+      news({ APPLY: ['SUCCESS'], RELEASE: [state, output], ROLLOUT: ['QUEUED'] }, status)
+    expect(release('RUNNING', { ready: [], starting: ['worker'], waiting: [] })).toMatchObject({ web: 'waits', worker: 'starts' })
+    expect(release('RUNNING', { ready: ['worker'], command: 'migrate' })).toMatchObject({ web: 'waits', worker: 'runs' })
+    expect(release('FAILED', { ready: ['web'], failed: 'worker' }, 'FAILED')).toMatchObject({ web: 'runs', worker: 'failed' })
+    expect(release('FAILED', { exit_code: 1 }, 'FAILED')).toMatchObject({ web: 'stopped', worker: 'stopped' })
+  })
+
   it('names the container that failed, and only that one', () => {
     const failed = (output: Record<string, unknown>) => news({ APPLY: ['SUCCESS'], ROLLOUT: ['FAILED', output] }, 'FAILED')
     expect(failed({ failed: 'worker', ready: ['web'] })).toMatchObject({ web: 'runs', worker: 'failed' })

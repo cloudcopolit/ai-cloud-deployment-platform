@@ -237,12 +237,7 @@
       {
        "connection_attempts": null,
        "connection_timeout": null,
-       "custom_header": [
-        {
-         "name": "X-Forwarded-Proto",
-         "value": "https"
-        }
-       ],
+       "custom_header": [],
        "custom_origin_config": [],
        "domain_name": "app.elb.eu-west-1.amazonaws.com",
        "origin_access_control_id": null,
@@ -752,6 +747,36 @@
    "type": "aws_vpc_security_group_egress_rule"
   },
   {
+   "address": "module.network[0].aws_vpc_security_group_egress_rule.edge_to_task[\"41080\"]",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "arn": "R0Vs3z",
+     "cidr_ipv4": null,
+     "cidr_ipv6": null,
+     "description": "To the tasks only",
+     "from_port": 41080,
+     "id": "zifV",
+     "ip_protocol": "tcp",
+     "prefix_list_id": null,
+     "referenced_security_group_id": "HJTg",
+     "security_group_id": "HJTg",
+     "security_group_rule_id": "mocked-value",
+     "tags": null,
+     "tags_all": {
+      "cloudpilot:environment-id": "0b8f7f0e-0000-4000-8000-000000000001",
+      "cloudpilot:managed-by": "cloudpilot"
+     },
+     "to_port": 41080
+    },
+    "before": null
+   },
+   "mode": "managed",
+   "type": "aws_vpc_security_group_egress_rule"
+  },
+  {
    "address": "module.network[0].aws_vpc_security_group_egress_rule.task_to_edge[\"all\"]",
    "change": {
     "actions": [
@@ -902,6 +927,36 @@
    "type": "aws_vpc_security_group_ingress_rule"
   },
   {
+   "address": "module.network[0].aws_vpc_security_group_ingress_rule.task_from_edge[\"41080\"]",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "arn": "mocked-value",
+     "cidr_ipv4": null,
+     "cidr_ipv6": null,
+     "description": "From the load balancer",
+     "from_port": 41080,
+     "id": "EMWQo",
+     "ip_protocol": "tcp",
+     "prefix_list_id": null,
+     "referenced_security_group_id": "HJTg",
+     "security_group_id": "HJTg",
+     "security_group_rule_id": "mocked-value",
+     "tags": null,
+     "tags_all": {
+      "cloudpilot:environment-id": "0b8f7f0e-0000-4000-8000-000000000001",
+      "cloudpilot:managed-by": "cloudpilot"
+     },
+     "to_port": 41080
+    },
+    "before": null
+   },
+   "mode": "managed",
+   "type": "aws_vpc_security_group_ingress_rule"
+  },
+  {
    "address": "module.services[0].aws_cloudwatch_log_group.this",
    "change": {
     "actions": [
@@ -982,8 +1037,8 @@
      "launch_type": "FARGATE",
      "load_balancer": [
       {
-       "container_name": "app",
-       "container_port": 3000,
+       "container_name": "entrance",
+       "container_port": 41080,
        "elb_name": null,
        "target_group_arn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:targetgroup/app/0"
       }
@@ -1033,7 +1088,7 @@
     "after": {
      "arn": "mocked-value",
      "arn_without_revision": "mocked-value",
-     "container_definitions": "[{\"environment\":[{\"name\":\"APP_URL\",\"value\":\"https://d111111abcdef8.cloudfront.net\"},{\"name\":\"PORT\",\"value\":\"3000\"}],\"essential\":true,\"image\":\"111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"linuxParameters\":{\"initProcessEnabled\":true},\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/cloudpilot/0b8f7f0e-0000-4000-8000-000000000001\",\"awslogs-region\":\"eu-west-1\",\"awslogs-stream-prefix\":\"app\"}},\"name\":\"app\",\"portMappings\":[{\"containerPort\":3000,\"name\":\"p3000\",\"protocol\":\"tcp\"}],\"secrets\":[]}]",
+     "container_definitions": "[{\"environment\":[{\"name\":\"APP_URL\",\"value\":\"https://d111111abcdef8.cloudfront.net\"},{\"name\":\"PORT\",\"value\":\"3000\"}],\"essential\":true,\"image\":\"111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"linuxParameters\":{\"initProcessEnabled\":true},\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/cloudpilot/0b8f7f0e-0000-4000-8000-000000000001\",\"awslogs-region\":\"eu-west-1\",\"awslogs-stream-prefix\":\"app\"}},\"name\":\"app\",\"portMappings\":[{\"containerPort\":3000,\"name\":\"p3000\",\"protocol\":\"tcp\"}],\"secrets\":[],\"ulimits\":[{\"hardLimit\":1048576,\"name\":\"nofile\",\"softLimit\":65535}]},{\"command\":[\"printf %s \\\"$SETTINGS\\\" \\u003e /tmp/entrance.conf \\u0026\\u0026 exec nginx -c /tmp/entrance.conf -g 'daemon off;'\"],\"dependsOn\":[{\"condition\":\"START\",\"containerName\":\"app\"}],\"entryPoint\":[\"sh\",\"-c\"],\"environment\":[{\"name\":\"SETTINGS\",\"value\":\"worker_processes 1;\\npid /tmp/entrance.pid;\\nerror_log /dev/stderr warn;\\n\\nevents {\\n  worker_connections 4096;\\n}\\n\\nhttp {\\n  access_log off;\\n  server_tokens off;\\n  client_max_body_size 0; # how much is too much is for the application to say\\n  large_client_header_buffers 4 32k;\\n  client_body_temp_path /tmp/body;\\n  proxy_temp_path /tmp/proxy;\\n  fastcgi_temp_path /tmp/fastcgi;\\n  uwsgi_temp_path /tmp/uwsgi;\\n  scgi_temp_path /tmp/scgi;\\n\\n  map $http_upgrade $going_on {\\n    default upgrade;\\n    '' close;\\n  }\\n\\n  # The load balancer asks for the address of the container, which many applications refuse\\n  map $http_user_agent $asked_for {\\n    default $http_host;\\n    \\\"~^ELB-HealthChecker\\\" d111111abcdef8.cloudfront.net;\\n  }\\n\\n  server {\\n    listen 41080;\\n\\n    location / {\\n      proxy_pass http://127.0.0.1:3000;\\n      proxy_http_version 1.1;\\n      proxy_set_header Host $asked_for;\\n      proxy_set_header Upgrade $http_upgrade;\\n      proxy_set_header Connection $going_on;\\n      proxy_set_header X-Forwarded-Proto https;\\n      proxy_buffering off;\\n      proxy_request_buffering off;\\n      proxy_read_timeout 3600s;\\n    }\\n  }\\n}\\n\"}],\"essential\":true,\"image\":\"public.ecr.aws/docker/library/nginx:1.28-alpine\",\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/cloudpilot/0b8f7f0e-0000-4000-8000-000000000001\",\"awslogs-region\":\"eu-west-1\",\"awslogs-stream-prefix\":\"entrance-of-app\"}},\"name\":\"entrance\",\"portMappings\":[{\"containerPort\":41080,\"protocol\":\"tcp\"}],\"user\":\"101\"}]",
      "cpu": "256",
      "enable_fault_injection": false,
      "ephemeral_storage": [],

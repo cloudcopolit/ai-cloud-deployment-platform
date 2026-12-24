@@ -81,13 +81,15 @@ export function serversOf(step: {
   }))
 }
 
-/** The containers of a rollout and how far each is; nothing to list for an application of one. */
+/** The containers of a rollout, or those that a release command waits for, and how far each is;
+ *  nothing to list for an application of one. */
 export function containersOf(
   step: Pick<DeployStep, 'step_type' | 'output_data'>
 ): { name: string; status: string; note?: string }[] {
   const { ready, starting, waiting, trying_again } = step.output_data ?? {}
   const again = (trying_again ?? {}) as Record<string, number>
-  if (step.step_type !== 'ROLLOUT' || !Array.isArray(ready)) return []
+  const release = step.step_type === 'RELEASE'
+  if (!(release || step.step_type === 'ROLLOUT') || !Array.isArray(ready)) return []
   const all = [
     ...listOf(starting).map((name) => ({
       name,
@@ -99,7 +101,7 @@ export function containersOf(
     ...listOf(waiting).map((name) => ({ name, status: 'QUEUED', note: 'waits for the others' })),
     ...listOf(ready).map((name) => ({ name, status: 'SUCCESS' }))
   ]
-  return all.length > 1 ? all : []
+  return all.length > 1 || release ? all : []
 }
 
 const DESTROY_STEPS = new Set(['DESTROY', 'VERIFY_CLEAN'])
