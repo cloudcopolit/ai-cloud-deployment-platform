@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 from cloudpilot_ai.architecture.pricing import load_prices
 from cloudpilot_ai.words import counted
 from sqlalchemy import delete, select
@@ -488,6 +488,11 @@ def run_destroy(job: Job) -> None:
         power.wake_for(job.db, job.environment.id, session)  # AWS deletes no stopped database
     try:
         ws.init()
+        if edge := (d.outputs or {}).get("distribution_id"):
+            try:
+                release.close_the_door(session, edge)
+            except (ClientError, BotoCoreError):  # OpenTofu does it too, only later
+                logger.warning("the distribution was not turned off early", exc_info=True)
         try:
             result = ws.destroy(_shown(job, "DESTROY"))
         except TofuError as exc:

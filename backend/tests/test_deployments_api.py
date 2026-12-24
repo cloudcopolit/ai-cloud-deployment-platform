@@ -897,6 +897,25 @@ def test_a_destroy_that_fails_can_be_retried(world: World) -> None:
     assert world.run("destroy") == "DESTROYED"
 
 
+def test_cloudfront_lets_go_while_the_tasks_stop(world: World) -> None:
+    world.release()
+    FakeWorkspace.fail = "destroy"
+    destroy(world)
+    assert world.run("destroy") == "DESTROY_FAILED"
+    assert world.aws.edge_open is False
+    FakeWorkspace.fail = None
+    destroy(world)
+    assert world.run("destroy") == "DESTROYED"
+    assert len(world.aws.called("cloudfront:UpdateDistribution")) == 1  # it was off already
+
+
+def test_a_removal_does_not_depend_on_turning_it_off_early(world: World) -> None:
+    world.release()
+    world.aws.fail["cloudfront:UpdateDistribution"] = "PreconditionFailed"
+    destroy(world)
+    assert world.run("destroy") == "DESTROYED"
+
+
 def test_destroy_asks_for_the_name_and_respects_the_protection(world: World) -> None:
     path = f"/environments/{world.environment.id}/destroy"
     assert "Nothing is deployed" in destroy(world, 409)["error"]["message"]

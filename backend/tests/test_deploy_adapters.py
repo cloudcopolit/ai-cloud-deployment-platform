@@ -302,7 +302,7 @@ def test_runner_loop_claims_runs_one_job_and_exits(
     claims = iter([None, (job_id, "plan")])
     monkeypatch.setattr(runner, "SessionLocal", lambda: nullcontext(db_session))
     monkeypatch.setattr(jobs, "sweep", lambda db: 0)
-    monkeypatch.setattr(jobs, "claim", lambda db, owner, table: next(claims))
+    monkeypatch.setattr(jobs, "claim", lambda db, owner, table, **_: next(claims))
 
     def execute(db: Session, deployment_id: uuid.UUID, action: str) -> str:
         seen.append((deployment_id, action))
@@ -317,7 +317,7 @@ def test_runner_loop_stops_when_asked(db_session: Session, monkeypatch: pytest.M
     stop = threading.Event()
     monkeypatch.setattr(runner, "SessionLocal", lambda: nullcontext(db_session))
     monkeypatch.setattr(jobs, "sweep", lambda db: 0)
-    monkeypatch.setattr(jobs, "claim", lambda db, owner, table: stop.set())
+    monkeypatch.setattr(jobs, "claim", lambda db, owner, table, **_: stop.set())
     assert runner.run(once=False, poll_s=0, stop=stop) == 0
 
 
@@ -329,7 +329,7 @@ def test_the_worker_takes_deployment_steps_before_analyses(
     job_id = uuid.uuid4()
     seen: list[str] = []
     monkeypatch.setattr(worker, "SessionLocal", lambda: nullcontext(db_session))
-    monkeypatch.setattr(jobs, "claim", lambda db, owner, table: (job_id, "source"))
+    monkeypatch.setattr(jobs, "claim", lambda db, owner, table, **_: (job_id, "source"))
     monkeypatch.setattr(deployments, "execute", lambda db, id_, action, github: seen.append(action))
     monkeypatch.setattr(worker, "get_github_client", fake_github.client)
     assert worker.run(threading.Event(), once=True) == 1

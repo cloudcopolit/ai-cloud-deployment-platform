@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.deploy import network
+from app.deploy.onboarding import VERSION
 from app.models import AWSAccount, TeamMember
 from app.modules.aws_accounts import service
 from tests.factories import headers_for, make_account, make_team, make_user
