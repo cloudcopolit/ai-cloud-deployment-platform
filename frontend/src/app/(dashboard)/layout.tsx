@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ProjectSchema } from '@/lib/api/schemas'
 import { apiGet } from '@/lib/api/server'
 import { may } from '@/lib/permissions'
+import { QueryProvider } from '@/lib/query/provider'
 import { getTeams, signedIn } from '@/lib/session'
 import { statusForPages, worthALine } from '@/lib/status'
 import { Ask } from './_components/ask'
@@ -24,44 +25,46 @@ export const metadata = { robots: { index: false, follow: false } }
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <ClockProvider at={new Date().toISOString()}>
-      <a
-        href="#main"
-        className="sr-only z-50 rounded-md bg-foreground text-sm text-background focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:px-3 focus:py-2"
-      >
-        Skip to the content
-      </a>
-      <Suspense fallback={null}>
-        <Visit />
-      </Suspense>
-      <div className="flex min-h-svh bg-background text-foreground xl:in-[[data-ask]]:pe-[26rem]">
-        <Suspense fallback={<SidebarSkeleton />}>
-          <SideNavigation />
+      <QueryProvider>
+        <a
+          href="#main"
+          className="sr-only z-50 rounded-md bg-foreground text-sm text-background focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:px-3 focus:py-2"
+        >
+          Skip to the content
+        </a>
+        <Suspense fallback={null}>
+          <Visit />
         </Suspense>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background px-4 sm:px-6 lg:px-8 print:hidden">
-            <Suspense fallback={<div className="flex-1" />}>
-              <TopNavigation />
-            </Suspense>
-            <div className="max-sm:hidden">
-              <ThemeToggle />
-            </div>
-          </header>
-          <main
-            id="main"
-            tabIndex={-1}
-            className="@container/page mx-auto w-full max-w-[84rem] flex-1 space-y-8 px-4 py-6 outline-none sm:px-6 lg:px-8"
-          >
-            <PendingInvitation />
-            <Suspense fallback={null}>
-              <Announced />
-            </Suspense>
-            <Suspense fallback={null}>
-              <PausedTeams />
-            </Suspense>
-            {children}
-          </main>
+        <div className="flex min-h-svh bg-background text-foreground xl:in-[[data-ask]]:pe-[26rem]">
+          <Suspense fallback={<SidebarSkeleton />}>
+            <SideNavigation />
+          </Suspense>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background px-4 sm:px-6 lg:px-8 print:hidden">
+              <Suspense fallback={<div className="flex-1" />}>
+                <TopNavigation />
+              </Suspense>
+              <div className="max-sm:hidden">
+                <ThemeToggle />
+              </div>
+            </header>
+            <main
+              id="main"
+              tabIndex={-1}
+              className="@container/page mx-auto w-full max-w-[84rem] flex-1 space-y-8 px-4 py-6 outline-none sm:px-6 lg:px-8"
+            >
+              <PendingInvitation />
+              <Suspense fallback={null}>
+                <Announced />
+              </Suspense>
+              <Suspense fallback={null}>
+                <PausedTeams />
+              </Suspense>
+              {children}
+            </main>
+          </div>
         </div>
-      </div>
+      </QueryProvider>
     </ClockProvider>
   )
 }

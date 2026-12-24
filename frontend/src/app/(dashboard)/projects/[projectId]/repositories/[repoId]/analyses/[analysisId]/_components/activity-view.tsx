@@ -58,7 +58,7 @@ function StepIcon({ state }: { state: string }) {
   switch (state) {
     case 'RUNNING':
       return (
-        <span className={cn(base, 'border-primary/60 text-primary')}>
+        <span className={cn(base, 'border-info/60 text-info')}>
           <Loader2 className="size-3.5 animate-spin" aria-hidden />
         </span>
       )

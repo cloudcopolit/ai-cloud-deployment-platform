@@ -150,7 +150,7 @@ function RuleForm({
             <input
               type="radio"
               name="approval"
-              className="mt-0.5 size-4 shrink-0 accent-primary"
+              className="mt-0.5 size-4 shrink-0 accent-info"
               checked={rule.approval === approval}
               onChange={() => set({ approval })}
             />

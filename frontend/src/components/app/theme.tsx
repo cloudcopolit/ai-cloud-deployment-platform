@@ -2,15 +2,30 @@
 
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { ThemeProvider as NextThemes, useTheme } from 'next-themes'
+import { usePathname } from 'next/navigation'
 import { useSyncExternalStore } from 'react'
 
 import type { Plain } from '@/lib/text/say'
 import { useText } from '#text'
 
-/** `nonce` is for pages whose policy allows no other inline script. */
+/** The landing page is black for everybody: it is one picture, and nobody works on it. */
+const ALWAYS_DARK = ['/', '/ar']
+
+/**
+ * The product follows the device until somebody chooses; the choice stays in the browser.
+ * `nonce` is for pages whose policy allows no other inline script.
+ */
 export function ThemeProvider({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
+  const landing = ALWAYS_DARK.includes(usePathname() ?? '')
   return (
-    <NextThemes attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange nonce={nonce}>
+    <NextThemes
+      attribute="class"
+      defaultTheme="system"
+      enableSystem
+      forcedTheme={landing ? 'dark' : undefined}
+      disableTransitionOnChange
+      nonce={nonce}
+    >
       {children}
     </NextThemes>
   )

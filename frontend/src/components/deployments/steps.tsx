@@ -10,7 +10,7 @@ import { formatDuration } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const MARK: Record<string, { className: string; Icon?: typeof Check; spin?: boolean }> = {
-  RUNNING: { className: 'border-primary/60 text-primary', Icon: Loader2, spin: true },
+  RUNNING: { className: 'border-info/60 text-info', Icon: Loader2, spin: true },
   SUCCESS: { className: 'border-success/50 bg-success/10 text-success', Icon: Check },
   FAILED: { className: 'border-destructive/60 bg-destructive/10 text-destructive', Icon: X },
   SKIPPED: { className: 'text-muted-foreground', Icon: Minus }

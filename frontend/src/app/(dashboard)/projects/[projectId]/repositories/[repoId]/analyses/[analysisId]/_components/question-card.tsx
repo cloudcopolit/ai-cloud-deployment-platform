@@ -47,13 +47,13 @@ export function QuestionCard({
             key={option.value}
             className={cn(
               'flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
-              value === option.value ? 'border-primary bg-secondary' : 'hover:bg-muted'
+              value === option.value ? 'border-info bg-secondary' : 'hover:bg-muted'
             )}
           >
             <input
               type="radio"
               name={id}
-              className="mt-0.5 size-4 shrink-0 accent-primary"
+              className="mt-0.5 size-4 shrink-0 accent-info"
               required={q.required}
               checked={value === option.value}
               onChange={() => onChange(option.value)}

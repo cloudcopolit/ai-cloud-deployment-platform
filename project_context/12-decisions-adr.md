@@ -888,6 +888,54 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** Replacing everything (simple, and wrong for anything that holds data or connections); asking for each container whether it may be replaced (one more question for every release).
 **Consequences.** "Deploy again" does not restart a container without secrets. A broker in a container still loses its topics when its own definition changes; for data that matters the design offers a managed one.
 
+## ADR-103 · Black dark theme, the device decides at the first visit — Accepted (2026-12-24)
+**Context.** The dark theme was a dark blue-grey. The owner chose a neutral black for the product, saw it on a prototype, and wanted the start page to look the same for everybody. The decision of 23 December to begin with light was his to change (34, §8).
+**Decision.** Only `.dark` in `globals.css` changes: black page, cards a step lighter and always with a border, neutral greys. The main button is near white; blue marks what is chosen or going on, teal what is alive, and both are never decoration. Light stays as it is. At the first visit the product follows the device; a choice that somebody made stays. The start page is black for everybody, also without script. Scroll bars take the colour of the text, in CSS only.
+**Alternatives.** Keeping the blue-grey (softer lines, and what the owner turned down); light first (reading plans is a little easier, and people who set their device to dark got a white page); a start page in both themes (every picture of it twice, for a page nobody works on).
+**Consequences.** What was blue because it was "primary" had to be named by what it means: links, running work and the chosen thing use `info`. `scripts/contrast.mjs` checks all 94 pairs.
+
+## ADR-104 · Motion says that something changed, and is fetched after the page is there — Accepted (2026-12-24)
+**Context.** The new start page moves a lot; the product should move a little. Motion (the library) is 22 KB for the parts we use and 35 KB with everything, and the start page may grow by 30 KB at most.
+**Decision.** Rules first: nothing moves around a decision (plan, `DecisionPanel`, `ConfirmAction`), a number or a state is never invented for an animation, only `transform` and `opacity` change, in the product it takes less than 200 ms, and whoever asked the device for less motion gets none.
+- *The start page is finished without script.* Parts only carry a mark (`data-motion`). When the browser is idle, `components/motion/follow.ts` is fetched, once, and moves them with Motion's functions. The first load grew by 9 KB, and the largest thing painted is the headline.
+- *What moves before any script is CSS*: the words of the headline, the radar, the panel beside the route.
+- *In the product* a state changes by a CSS transition, and rows that change places glide with a hook of 30 lines on the browser's own animations.
+**Alternatives.** Motion's React parts with `LazyMotion` (what the first draft did: 75 KB more, because every spring and every scroll position is part of the first load; the same look); GSAP (licence of its own, larger); React's View Transitions (not in the stable release of React we use); no motion (the owner saw both).
+**Consequences.** A part that is added later by React is not moved by `follow.ts`; on the start page there is none. Tests ask that nothing runs with reduced motion and that the page is complete without script.
+
+## ADR-105 · Drawings are React Flow, with a still picture of the same in front — Accepted (2026-12-24)
+**Context.** The design of an application was an SVG of our own: no zoom, no way to get sixty containers onto a screen, and nothing to show a deployment on. In December we had said no to React Flow because reviewing needs no canvas. The owner wants to see a deployment happen, and large applications (ADR-094) need zoom.
+**Decision.** One board (`components/board`) for the design, the live deployment and the start page. A drawing is a *shape*: places, frames and links, without a word about how it is drawn. The server draws it as a still SVG; when it comes near the screen React Flow takes its place at the same size. Zoom by buttons and pinch, never by the wheel, so the page scrolls on. A part opens with a click or with Enter. From right to left the shape is mirrored. The table with the same facts always stands beside it.
+- *Where the parts stand stays our own code* (`service-map-layout.ts`): a design is read from the visitors to the data, and a general layout engine does not know that.
+**Alternatives.** Our own SVG with zoom (we would write what React Flow is: 86 KB of pointer, touch and keyboard); D3 (a tool to build one); Mermaid (a picture, no states); ELK or dagre for the places (more code than our 60 lines, worse to read).
+**Consequences.** 86 KB on two kinds of page, after the page can be read. React Flow measures parts on the screen, which is wrong while a board leans in space; so the ends of the lines are counted from the sizes we gave.
+
+## ADR-106 · Live data goes through TanStack Query — Accepted (2026-12-24)
+**Context.** Nine places asked the API again and again with a hook of our own, and kept their own copy of the answer. Two parts of a page could disagree, and a failed question looked like news that did not come.
+**Decision.** `useLive` (`lib/query`) is the one way to show something that changes. It is TanStack Query with what the old hook did and Query does not: slower while nothing changes, at once when somebody comes back to the tab, silent in a hidden tab, ends when the work is done, and marked as a question of the page, so that it does not keep a session alive (ADR-065). The server's answer is the first one, so nothing is drawn twice.
+- The store lives as long as the page. Nothing of a customer is written into the browser.
+- What somebody does (approve, restart) stays a plain request; its answer goes into the store.
+**Alternatives.** Keeping our hook (works, and every new live part would copy its state again); SWR (4 KB less, no answer to put in after a change); server-sent events (one more connection for each open tab, and a proxy that has to let them through; worth it when seconds matter).
+**Consequences.** 10 KB on every signed-in page.
+
+## ADR-107 · Recharts for bars and stacks, our own chart for metrics — Accepted (2026-12-24)
+**Context.** Cost by month, client and project was a table, and stacks were not drawn anywhere.
+**Decision.** Recharts, fetched when a chart comes near the screen, with a place of the same size. It draws bars and stacks of money and use, and the times on the start page. Metrics keep `LineChart`: it has gaps, thresholds and releases, and is 4 KB. Every chart has its numbers beside it as text, so the picture itself is hidden from people who hear the page. Printed reports stay without script and light.
+**Alternatives.** Recharts for metrics as well (134 KB on the page that is open all day, for what works); visx (parts to build a chart library with); our own bars (fine for one, not for stacks with a legend and a tip).
+**Consequences.** Colours of a series follow what it is, not its place in the list.
+
+## ADR-108 · Numbers that a person changes roll, long logs are drawn in part — Accepted (2026-12-24)
+**Context.** While somebody chooses sizes, the price changes and nobody sees by how much. And a log of ten thousand lines made the page slow.
+**Decision.** NumberFlow on estimates that change under the hand of a person, never on the price of a plan that waits for approval. TanStack Virtual from 500 lines of log on; copying and searching still see every line.
+**Alternatives.** The number alone (one looks for what changed); drawing fewer lines (the line that matters is the one that is missing).
+**Consequences.** The browser's own search in the page does not find lines that are not drawn, so the log has a search field, and Ctrl F goes there.
+
+## ADR-109 · A start page that shows a real run — Accepted (2026-12-24)
+**Context.** The page explained the product in four steps and an invented plan. The owner chose another one on a prototype: a board with an approval, the stack, a route, a conversation, measured times.
+**Decision.** Everything on it is true or marked as an example. Price and times are one deployment and two more of 24 December 2026, in one file (`components/public/landing/measured.ts`), with a test that the parts add up. The board shows that run faster than it was, with its own clock. Logos say what CloudPilot works with, and the footer says that they mean no partnership. No customers, no quotes, no numbers of users: there are none.
+**Alternatives.** The page before (honest, and it showed nothing); a film (nobody can press it, and it weighs megabytes); a live demo (needs an account at AWS that everybody can use).
+**Consequences.** When the times are measured again, one file changes. GitLab and a server of one's own are on the page and were never tried outside of tests: the owner decides whether they stay (Q in 13).
+
 ---
 
 ## Template

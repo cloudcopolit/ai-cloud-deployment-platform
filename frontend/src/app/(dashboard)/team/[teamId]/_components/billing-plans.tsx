@@ -110,7 +110,7 @@ export function BillingPlans({ teamId, billing }: { teamId: string; billing: Bil
         {billing.plans.map((offer) => (
           <li
             key={offer.price_version_id}
-            className={`flex flex-col gap-4 rounded-xl border p-4 ${offer.current ? 'border-primary bg-card' : 'bg-card'}`}
+            className={`flex flex-col gap-4 rounded-xl border p-4 ${offer.current ? 'border-info bg-card' : 'bg-card'}`}
           >
             <div className="flex min-h-10 items-start justify-between gap-3">
               <h3 className="text-base font-semibold">{offer.name}</h3>

@@ -294,7 +294,7 @@ export function ArchitectureDiagram({
                 markerHeight="7"
                 orient="auto-start-reverse"
               >
-                <path d="M0 0 10 5 0 10z" className="fill-primary" />
+                <path d="M0 0 10 5 0 10z" className="fill-info" />
               </marker>
               <marker
                 id="arrow-muted"
@@ -323,7 +323,7 @@ export function ArchitectureDiagram({
                   markerEnd={l.kind === 'request' ? 'url(#arrow)' : 'url(#arrow-muted)'}
                   className={cn(
                     'transition-opacity',
-                    l.kind === 'request' ? 'stroke-primary' : 'stroke-border-strong',
+                    l.kind === 'request' ? 'stroke-info' : 'stroke-border-strong',
                     reveal ? 'link-draw' : l.kind === 'request' ? 'link-flow' : '[stroke-dasharray:4_4]',
                     !lit && 'opacity-15'
                   )}
@@ -382,7 +382,7 @@ export function ArchitectureDiagram({
       >
         <span className="flex items-center gap-1.5">
           <svg aria-hidden width="28" height="6">
-            <path d="M0 3h28" className="stroke-primary" strokeWidth="2" strokeDasharray="6 6" />
+            <path d="M0 3h28" className="stroke-info" strokeWidth="2" strokeDasharray="6 6" />
           </svg>
           Request path
         </span>

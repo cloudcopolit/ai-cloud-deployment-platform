@@ -74,7 +74,7 @@ export function ServiceMap({ plan }: { plan: ArchitecturePlan }) {
                   strokeWidth={lit ? 2 : 1}
                   className={cn(
                     'transition-opacity',
-                    lit ? 'stroke-primary' : 'stroke-border-strong',
+                    lit ? 'stroke-info' : 'stroke-border-strong',
                     !lit && (active ? 'opacity-0' : 'opacity-25')
                   )}
                 />

@@ -194,7 +194,7 @@ export function SourcePicker({ host, repoId, projectId, branches: initialBranche
                       id={id}
                       type="radio"
                       name="commit"
-                      className="mt-0.5 size-4 shrink-0 accent-primary"
+                      className="mt-0.5 size-4 shrink-0 accent-info"
                       checked={checked}
                       onChange={() => {
                         setSha(c.sha)

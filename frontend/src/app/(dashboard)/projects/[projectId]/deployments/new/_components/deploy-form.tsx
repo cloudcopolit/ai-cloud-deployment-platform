@@ -162,13 +162,13 @@ export function DeployForm({
               key={e.id}
               className={cn(
                 'cursor-pointer rounded-xl border p-3 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
-                environmentId === e.id ? 'border-primary bg-secondary' : 'hover:bg-muted'
+                environmentId === e.id ? 'border-info bg-secondary' : 'hover:bg-muted'
               )}
             >
               <span className="flex items-center gap-2 font-medium">
                 <input
                   type="radio"
-                  className="size-4 accent-primary"
+                  className="size-4 accent-info"
                   name={`${id}-environment`}
                   checked={environmentId === e.id}
                   onChange={() => choose(e.id)}

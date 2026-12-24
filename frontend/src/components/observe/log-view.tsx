@@ -29,12 +29,19 @@ function Line({ line, wrap }: { line: LogLine; wrap: boolean }) {
   const message = parts?.find(([name]) => name === 'message' || name === 'msg')?.[1] ?? line.text
   const text = (
     <>
-      {trouble && !/^\W*(error|fatal|panic)\b/i.test(message) ? <span className="me-2 font-semibold text-destructive">Error</span> : null}
+      {trouble && !/^\W*(error|fatal|panic)\b/i.test(message) ? (
+        <span className="me-2 font-semibold text-destructive">Error</span>
+      ) : null}
       {message}
     </>
   )
   return (
-    <li className={cn('grid grid-cols-[5.5rem_5rem_minmax(0,1fr)] gap-x-2 border-s-2 border-transparent px-3 max-sm:grid-cols-[5.5rem_minmax(0,1fr)]', trouble && 'border-destructive bg-destructive/5')}>
+    <li
+      className={cn(
+        'grid grid-cols-[5.5rem_5rem_minmax(0,1fr)] gap-x-2 border-s-2 border-transparent px-3 max-sm:grid-cols-[5.5rem_minmax(0,1fr)]',
+        trouble && 'border-destructive bg-destructive/5'
+      )}
+    >
       <Time at={line.at} show="clock" className="text-muted-foreground" />
       <span className="truncate text-muted-foreground">{line.service}</span>
       {parts ? (
@@ -74,7 +81,13 @@ export function LogView({ lines, title, tools = true }: { lines: LogLine[]; titl
     <div className="space-y-2.5">
       {tools ? (
         <div className="flex flex-wrap items-center gap-2">
-          <SearchField kind="filter" noun="these lines" value={filter} onChange={setFilter} status={narrowed ? `${shown.length} of ${lines.length}` : `${lines.length} lines`} />
+          <SearchField
+            kind="filter"
+            noun="these lines"
+            value={filter}
+            onChange={setFilter}
+            status={narrowed ? `${shown.length} of ${lines.length}` : `${lines.length} lines`}
+          />
           <Select aria-label="Service" value={service} onChange={(event) => setService(event.target.value)} className="w-auto">
             <option value="">All services</option>
             {services.map((name) => (
@@ -86,7 +99,12 @@ export function LogView({ lines, title, tools = true }: { lines: LogLine[]; titl
             <option value="error">Only errors</option>
           </Select>
           <label className="flex min-h-9 items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4 accent-primary" checked={wrap} onChange={(event) => setWrap(event.target.checked)} />
+            <input
+              type="checkbox"
+              className="size-4 accent-info"
+              checked={wrap}
+              onChange={(event) => setWrap(event.target.checked)}
+            />
             Wrap
           </label>
           <span className="ms-auto">
@@ -97,10 +115,17 @@ export function LogView({ lines, title, tools = true }: { lines: LogLine[]; titl
       <div className="overflow-hidden rounded-xl border">
         <p className="flex justify-between border-b bg-muted px-3 py-1.5 text-xs text-muted-foreground">
           <span>{title}</span>
-          <span>Times in <Zone at={lines[0]?.at ?? ''} /></span>
+          <span>
+            Times in <Zone at={lines[0]?.at ?? ''} />
+          </span>
         </p>
         {shown.length ? (
-          <ul tabIndex={0} dir="ltr" aria-label={title} className="max-h-96 overflow-y-auto py-1.5 font-mono text-[0.8125rem] leading-6">
+          <ul
+            tabIndex={0}
+            dir="ltr"
+            aria-label={title}
+            className="max-h-96 overflow-y-auto py-1.5 font-mono text-[0.8125rem] leading-6"
+          >
             {shown.map((line, i) => (
               <Line key={i} line={line} wrap={wrap} />
             ))}

@@ -53,7 +53,7 @@ export function NetworkPanel({
             <input
               type="radio"
               name="network"
-              className="mt-0.5 size-4 shrink-0 accent-primary"
+              className="mt-0.5 size-4 shrink-0 accent-info"
               checked={value === choice.value}
               disabled={disabled}
               onChange={() => onChange(choice.value)}

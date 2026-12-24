@@ -362,7 +362,7 @@ export function DeploymentPageView({
           className="sticky bottom-0 z-20 -mx-4 flex min-h-12 items-center justify-between gap-3 border-t border-border-strong bg-popover px-4 text-sm font-medium sm:-mx-6 sm:px-6 wide:hidden print:hidden"
         >
           <span>{countsText(counts)}</span>
-          <span className="inline-flex items-center gap-1 whitespace-nowrap text-primary">
+          <span className="inline-flex items-center gap-1 whitespace-nowrap text-info">
             To the decision <ArrowDown className="size-4" aria-hidden />
           </span>
         </a>

@@ -183,7 +183,7 @@ export function SettingsForm({
                 <input
                   type="radio"
                   name="access"
-                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                  className="mt-0.5 size-4 shrink-0 accent-info"
                   checked={s.access === value}
                   disabled={disabled}
                   onChange={() => set({ access: value })}

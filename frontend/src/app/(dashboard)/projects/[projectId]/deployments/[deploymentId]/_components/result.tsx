@@ -18,7 +18,7 @@ export function Live({ deployment: d }: { deployment: Deployment }) {
         target="_blank"
         rel="noreferrer"
         dir="ltr"
-        className="inline-flex min-h-6 items-center gap-1.5 font-mono text-sm break-all text-primary underline-offset-4 hover:underline"
+        className="inline-flex min-h-6 items-center gap-1.5 font-mono text-sm break-all text-info underline-offset-4 hover:underline"
       >
         {d.url} <ExternalLink className="size-3.5 shrink-0" aria-hidden />
       </a>
