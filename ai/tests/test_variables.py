@@ -21,6 +21,10 @@ def asked(files: dict[str, str]) -> dict[str, bool]:
         ("main.py", 'x = env.bool("KEY_ID", default=False)', False),
         ("main.py", 'x = config("KEY_ID", cast=int)', True),
         ("main.py", 'x = config("KEY_ID", cast=int, default=1)', False),
+        ("main.py", 'x = os.getenv("KEY_ID", "127.0.0.1,localhost").split(",")', True),
+        ("server.js", "const x = process.env.KEY_ID || 'http://localhost:3000'", True),
+        ("main.go", 'x := getEnv("KEY_ID", "localhost")', True),
+        ("puma.rb", 'pidfile ENV["KEY_ID"] if ENV["KEY_ID"]', False),
         ("server.js", "const x = process.env.KEY_ID", True),
         ("server.js", "const x = process.env.KEY_ID || 'a'", False),
         ("server.js", "const x = process.env['KEY_ID'] ?? 'a'", False),
@@ -111,3 +115,30 @@ def test_only_the_applications_own_names_are_asked_for() -> None:
 def test_rails_does_not_start_without_its_key(more: dict[str, str], name: str) -> None:
     rails = {"Gemfile": "source 'https://rubygems.org'\ngem 'rails', '~> 8.0'\n"}
     assert asked({**rails, **more}) == {name: True}
+
+
+def test_spring_takes_its_database_from_the_environment() -> None:
+    pom = (
+        "<project><parent><groupId>org.springframework.boot</groupId>"
+        "<artifactId>spring-boot-starter-parent</artifactId></parent><dependencies><dependency>"
+        "<groupId>org.springframework.boot</groupId>"
+        "<artifactId>spring-boot-starter-web</artifactId></dependency>"
+        "<dependency><groupId>com.mysql</groupId><artifactId>mysql-connector-j</artifactId>"
+        "</dependency></dependencies></project>"
+    )
+    resources = "src/main/resources"
+    found = asked(
+        {
+            "pom.xml": pom,
+            f"{resources}/application.properties": "a=${LEVEL:info}\nb=${TOKEN}\n",
+            f"{resources}/application-mysql.properties": "spring.datasource.url=${MYSQL_URL}\n",
+        }
+    )
+    assert {name for name, required in found.items() if required} == {
+        "SPRING_DATASOURCE_PASSWORD",
+        "SPRING_DATASOURCE_URL",
+        "SPRING_DATASOURCE_USERNAME",
+        "SPRING_PROFILES_ACTIVE",
+        "TOKEN",
+    }
+    assert {name for name, required in found.items() if not required} == {"LEVEL", "MYSQL_URL"}

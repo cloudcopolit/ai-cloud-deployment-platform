@@ -4506,6 +4506,11 @@ export interface components {
              * @enum {string}
              */
             kind: "release" | "promotion" | "rollback";
+            /**
+             * Known Problems
+             * @default []
+             */
+            known_problems: components["schemas"]["KnownProblem"][];
             /** Monthly Budget Usd */
             monthly_budget_usd?: number | null;
             /** Monthly Cost Usd */
@@ -5597,6 +5602,15 @@ export interface components {
              * @constant
              */
             token_type: "Bearer";
+        };
+        /** KnownProblem */
+        KnownProblem: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Suggested Action */
+            suggested_action?: string | null;
         };
         /** KnownValue */
         KnownValue: {

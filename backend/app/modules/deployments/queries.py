@@ -20,6 +20,7 @@ from app.models import (
     Environment,
     InfrastructureResource,
     Project,
+    RepositoryAnalysis,
     User,
 )
 from app.models.deployment import IN_PROGRESS
@@ -32,6 +33,7 @@ from app.modules.deployments.schemas import (
     DeploymentStepRead,
     DeploymentSummary,
     InfrastructureResourceRead,
+    KnownProblem,
     YourDecision,
 )
 from app.modules.environments.lookup import live_deployment
@@ -164,6 +166,21 @@ def _without_details(full: DeploymentRead) -> DeploymentRead:
     )
 
 
+# The release starts, the health check may even pass, and the application still cannot do its work.
+WILL_NOT_WORK = frozenset({"HARDCODED_HOST"})
+
+
+def _known_problems(db: Session, deployment: Deployment) -> list[KnownProblem]:
+    if deployment.status == "DESTROYED":
+        return []
+    found = db.scalar(
+        select(RepositoryAnalysis.analysis_data["warnings"]).where(
+            RepositoryAnalysis.id == deployment.analysis_id
+        )
+    )
+    return [KnownProblem.model_validate(w) for w in found or [] if w.get("code") in WILL_NOT_WORK]
+
+
 def read(db: Session, deployment: Deployment, user: User) -> DeploymentRead:
     environment = db.get(Environment, deployment.environment_id)
     commit = db.get(Commit, deployment.commit_id)
@@ -223,6 +240,7 @@ def read(db: Session, deployment: Deployment, user: User) -> DeploymentRead:
         steps=[DeploymentStepRead.model_validate(s) for s in steps],
         approval=approval_read(approval, actors) if approval else None,
         resources=[InfrastructureResourceRead.model_validate(r) for r in resources],
+        known_problems=_known_problems(db, deployment),
         permissions=sorted(access.permissions),
         your_decision=your_decision(deployment, environment, access, user)
         if deployment.status == "AWAITING_APPROVAL"

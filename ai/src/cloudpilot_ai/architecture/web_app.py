@@ -325,7 +325,10 @@ def _container_component(
         "container_port": service.port if container.path else None,
         "health_path": (service.health_endpoint or "/") if container.path else None,
         # an API without a home page says 404 there and works all the same
-        "health_known": service.health_endpoint is not None if container.path else None,
+        # and Django says 400 to the load balancer, which asks for an address and not for a name
+        "health_known": service.health_endpoint is not None and service.framework != "Django"
+        if container.path
+        else None,
         "path": container.path,
         "strip_path": container.strip_path,
         "command": container.command,

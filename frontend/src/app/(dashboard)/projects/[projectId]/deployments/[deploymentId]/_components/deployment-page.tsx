@@ -278,6 +278,17 @@ export function DeploymentPageView({
         </div>
       ) : null}
       <Live deployment={d} />
+      {d.known_problems.length ? (
+        <Notice tone="warning" title="It will start, but it will not work like this">
+          <ul className="mt-1 space-y-2">
+            {d.known_problems.map((problem) => (
+              <li key={problem.message}>
+                {problem.message} {problem.suggested_action}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      ) : null}
       <DestroyProof deployment={d} />
       {d.details_hidden ? (
         <Notice title="Logs and addresses are hidden">

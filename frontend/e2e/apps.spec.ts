@@ -103,6 +103,8 @@ test('an assistant connects through a page of consent, looks, and may do no more
   await expectAccessible(page, 'connected assistants')
   await panel.getByRole('button', { name: 'Disconnect… Test Assistant' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect', exact: true }).click()
+  // while the question is open nothing behind it can be found, so it has to be gone first
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(panel.getByRole('button', { name: 'Disconnect… Test Assistant' })).toHaveCount(0)
   await expect(client.callTool({ name: 'list_environments', arguments: {} })).rejects.toThrow()
   assistant.close()

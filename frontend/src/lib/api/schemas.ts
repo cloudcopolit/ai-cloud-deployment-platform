@@ -879,6 +879,10 @@ export const DeploymentSchema = DeploymentSummarySchema.extend({
   architecture_version_id: z.string(),
   /** the analysis of the deployed commit; its design may come from an older one */
   analysis_id: z.string(),
+  /** what will stop this commit from working, although it starts */
+  known_problems: z
+    .array(z.object({ code: z.string(), message: z.string(), suggested_action: z.string().nullable() }))
+    .default([]),
   permissions: PermissionsSchema,
   /** the reader's role does not show logs and addresses here */
   details_hidden: z.boolean(),

@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 import httpx
 import jwt
@@ -388,3 +389,49 @@ def test_public_repositories_are_read_with_a_token_for_our_own_public_one() -> N
     ]
     now[0] += 3600  # over, and the App is not there any more
     assert client._home_token() is None
+
+
+def test_an_organization_that_turns_our_token_away_is_asked_without_it(tmp_path: Path) -> None:
+    pem, _ = _private_key_pem()
+    seen: list[tuple[str, bool]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/repos/we/home/installation":
+            return httpx.Response(200, json={"id": 7})
+        if path == "/app/installations/7/access_tokens":
+            soon = "2026-01-01T01:00:00Z"
+            return httpx.Response(201, json={"token": "ghs_1", "expires_at": soon})
+        if path.endswith("/installation"):
+            return httpx.Response(404)
+        with_token = "authorization" in request.headers
+        seen.append((path, with_token))
+        if with_token:
+            return httpx.Response(403, json={"message": "has an IP allow list enabled"})
+        return httpx.Response(200, json=[])
+
+    client = GitHubClient(
+        api_url=API,
+        raw_url=RAW,
+        app_id="42",
+        app_private_key=pem,
+        home="we/home",
+        transport=httpx.MockTransport(handler),
+        clock=lambda: datetime(2026, 1, 1, tzinfo=UTC).timestamp(),
+    )
+    # a whole download first, then a question: the refusal is remembered
+    assert client.download_archive("strict", "r", "a" * 40, tmp_path / "a", 100) == 2
+    client._get_json("strict", "r", "/x")
+    tarball = f"/repos/strict/r/tarball/{'a' * 40}"
+    assert seen == [(tarball, True), (tarball, False), ("/x", False)]
+    client._get_json("other", "r", "/y")
+    assert seen[3:] == [("/y", True), ("/y", False)]
+
+
+def test_a_list_of_addresses_is_explained() -> None:
+    refusal = httpx.Response(403, json={"message": "has an IP allow list enabled"})
+    client = GitHubClient(
+        api_url=API, raw_url=RAW, transport=httpx.MockTransport(lambda _: refusal)
+    )
+    with pytest.raises(HostUnauthorized, match="strict lets only listed addresses in"):
+        client.get_repository("strict", "r")

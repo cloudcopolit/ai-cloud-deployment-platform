@@ -65,12 +65,14 @@ def test_nothing_is_promised_that_is_not_there() -> None:
 
 
 def test_java_wants_its_own_kind_of_address() -> None:
-    names = ["SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD"]
+    names = [f"SPRING_DATASOURCE_{part}" for part in ("URL", "USERNAME", "PASSWORD")]
+    names.append("SPRING_PROFILES_ACTIVE")
     found = suggest(names, report("mysql", language="java"))
     assert [found[name].value for name in names] == [
         "jdbc:mysql://{{DB_HOST}}:{{DB_PORT}}/{{DB_NAME}}",
         "{{DB_USER}}",
         "{{DB_PASSWORD}}",
+        "mysql",
     ]
 
 

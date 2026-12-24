@@ -337,7 +337,8 @@ export function VariablesPanel({
           {canAdmin && known.length ? (
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <Button type="button" size="sm" disabled={busy} onClick={() => void save({ set: known })}>
-                <Sparkles aria-hidden /> {known.length === 1 ? 'Fill in the one we know' : `Fill in the ${known.length} we know`}
+                <Sparkles className="text-current!" aria-hidden />{' '}
+                {known.length === 1 ? 'Fill in the one we know' : `Fill in the ${known.length} we know`}
               </Button>
               <span className="text-xs text-muted-foreground">You can change them afterwards.</span>
             </div>
