@@ -1,13 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { AlertTriangle, Check, Info, OctagonX, X } from 'lucide-react'
+import { AlertTriangle, Check, ChevronDown, Info, OctagonX, X } from 'lucide-react'
 
 import { DataTable } from '@/components/app/data-table'
 import { Disclosure } from '@/components/app/disclosure'
 import { Section } from '@/components/app/section'
 import { Button } from '@/components/ui/button'
-import type { DetectedService, Finding, Report } from '@/lib/api/schemas'
+import type { DetectedService, Finding, Host, Report } from '@/lib/api/schemas'
+import { HOSTS, pageOfLine } from '@/lib/hosts'
 import { DockerfilesView } from './dockerfiles-view'
 
 const METHOD_LABEL = {
@@ -42,26 +43,70 @@ const SEVERITY = {
   INFO: { word: 'Note', Icon: Info, tone: 'text-info' }
 }
 
-function FindingList({ findings }: { findings: Finding[] }) {
+/** Where the code of an analysis is read. */
+export type CodeAt = { host: Host; url: string; sha: string }
+
+/** One line for each, and what to do about it on the spot: nobody is sent to another page for that.
+ *  What stops a deployment is open from the start. */
+function FindingList({ findings, code }: { findings: Finding[]; code: CodeAt }) {
   return (
     <ul className="divide-y rounded-xl border">
       {findings.map((f, i) => {
         const { word, Icon, tone } = SEVERITY[f.severity]
-        return (
-          <li key={`${f.code}-${i}`} className="flex gap-3 px-4 py-3 text-sm">
+        const said = (
+          <>
             <Icon className={`mt-0.5 size-4 shrink-0 ${tone}`} aria-hidden />
-            <div className="min-w-0 space-y-1">
-              <p>
-                <span className="sr-only">{word}: </span>
-                {f.message}
-              </p>
-              {f.suggested_action ? <p className="text-muted-foreground">{f.suggested_action}</p> : null}
-              {f.evidence.length ? (
-                <p className="font-mono text-xs break-all text-muted-foreground">
-                  {f.evidence.map((e) => `${e.file_path}${e.line_start ? `:${e.line_start}` : ''}`).join(', ')}
-                </p>
-              ) : null}
-            </div>
+            <span className="min-w-0 flex-1">
+              <span className="sr-only">{word}: </span>
+              {f.message}
+            </span>
+          </>
+        )
+        if (!f.suggested_action && !f.evidence.length)
+          return (
+            <li key={`${f.code}-${i}`} className="flex gap-3 px-4 py-3 text-sm">
+              {said}
+            </li>
+          )
+        return (
+          <li key={`${f.code}-${i}`}>
+            <details open={f.severity === 'BLOCKER'} className="group text-sm">
+              <summary className="flex cursor-pointer list-none gap-3 px-4 py-3 group-first:rounded-t-xl hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+                {said}
+                <ChevronDown
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                  aria-hidden
+                />
+              </summary>
+              <div className="space-y-2 ps-11 pe-4 pb-3">
+                {f.suggested_action ? <p className="max-w-prose text-muted-foreground">{f.suggested_action}</p> : null}
+                {f.evidence.length ? (
+                  <ul className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
+                    {f.evidence.map(({ file_path: file, line_start: line }) => {
+                      const text = `${file}${line ? `:${line}` : ''}`
+                      const href = pageOfLine(code, { sha: code.sha, file, line })
+                      return (
+                        <li key={text} dir="ltr" className="break-all">
+                          {href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-block py-1 underline underline-offset-4"
+                            >
+                              {text}
+                              <span className="sr-only"> (opens {HOSTS[code.host].name})</span>
+                            </a>
+                          ) : (
+                            text
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : null}
+              </div>
+            </details>
           </li>
         )
       })}
@@ -97,7 +142,7 @@ const code = (text: string | number | null) =>
     </code>
   )
 
-export function ReportView({ report }: { report: Report }) {
+export function ReportView({ report, code: at }: { report: Report; code: CodeAt }) {
   const rec = report.recommendation
   const runtimeDeps = report.dependencies.filter((d) => !d.dev_only)
   const Mark = rec?.automated_by_cloudpilot ? Check : X
@@ -128,7 +173,7 @@ export function ReportView({ report }: { report: Report }) {
 
       {report.blockers.length ? (
         <Section id="blockers" title="Stops the deployment" aside={String(report.blockers.length)}>
-          <FindingList findings={report.blockers} />
+          <FindingList findings={report.blockers} code={at} />
         </Section>
       ) : null}
 
@@ -209,7 +254,7 @@ export function ReportView({ report }: { report: Report }) {
       <div className="divide-y border-y">
         {report.warnings.length ? (
           <Disclosure title="Warnings and notes" count={report.warnings.length} className="py-1">
-            <FindingList findings={report.warnings} />
+            <FindingList findings={report.warnings} code={at} />
           </Disclosure>
         ) : null}
         <Disclosure title="Variables it reads" count={report.env_vars.length} className="py-1">

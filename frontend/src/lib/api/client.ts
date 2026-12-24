@@ -26,6 +26,8 @@ export function inBackground(signal: AbortSignal): AbortSignal {
   return signal
 }
 
+export const isInBackground = (signal: AbortSignal) => quiet.has(signal)
+
 async function send(path: string, { method = 'GET', body, signal, headers }: ApiInit): Promise<Response> {
   const patience = AbortSignal.timeout(PATIENCE_MS)
   return fetch(`${API_URL}${path}`, {

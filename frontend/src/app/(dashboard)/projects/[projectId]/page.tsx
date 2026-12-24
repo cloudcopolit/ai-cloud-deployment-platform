@@ -7,7 +7,8 @@ import { PageHeader } from '@/components/app/page-header'
 import { Section } from '@/components/app/section'
 import { EmptyState, ErrorState, Notice } from '@/components/app/states'
 import { Time } from '@/components/app/time'
-import { EnvironmentsTable } from '@/components/deployments/environments-table'
+import { SmallMap } from '@/components/architecture/small-map'
+import { WhatChanged, WhatRuns } from '@/components/deployments/live-overview'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -24,7 +25,6 @@ import { apiGet } from '@/lib/api/server'
 import { formatUsd } from '@/lib/format'
 import { HOSTS } from '@/lib/hosts'
 import { may } from '@/lib/permissions'
-import { AttentionList, RecentChanges, WaitingPlans } from '../../dashboard/_components/decisions'
 import { ConnectRepositoryForm } from './_components/connect-repository-form'
 import { ProjectTabs } from './_components/project-tabs'
 
@@ -92,12 +92,15 @@ function Code({ project, repositories }: { project: string; repositories: Reposi
 
 function Designs({ project, designs }: { project: string; designs: Architecture[] }) {
   const shown = designs.flatMap((design) => (design.latest_version ? [{ design, version: design.latest_version }] : []))
+  const newest = shown.toSorted((a, b) => b.version.created_at.localeCompare(a.version.created_at)).at(0)
   return (
     <ul className="divide-y rounded-xl border">
       {shown.map(({ design, version }) => {
         const href = `/projects/${project}/architectures/${design.id}/versions/${version.version_number}`
         return (
           <li key={design.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+            {/* one drawing is enough: the one people work on */}
+            {design === newest?.design ? <SmallMap data={version.architecture_data} /> : null}
             <div className="min-w-0 flex-1 basis-64">
               <h3 className="font-medium">
                 <Link href={href} className="underline-offset-4 hover:underline">
@@ -168,13 +171,7 @@ async function ProjectContent({ params }: { params: Promise<{ projectId: string 
       {p.status === 'ARCHIVED' ? (
         <Notice title="This project is archived">It keeps its history but accepts no new work.</Notice>
       ) : null}
-      {page ? (
-        <>
-          <WaitingPlans plans={page.waiting} />
-          <AttentionList items={page.attention} />
-          <EnvironmentsTable rows={page.environments} oneProject />
-        </>
-      ) : null}
+      {page ? <WhatRuns initial={page} project={projectId} /> : null}
 
       <Section id="repositories" title="Repositories">
         {!repositories.ok ? <ErrorState failure={repositories} /> : null}
@@ -191,7 +188,7 @@ async function ProjectContent({ params }: { params: Promise<{ projectId: string 
           <Designs project={p.id} designs={designs.data} />
         </Section>
       ) : null}
-      {page ? <RecentChanges deployments={page.recent} /> : null}
+      {page ? <WhatChanged initial={page} project={projectId} /> : null}
     </>
   )
 }

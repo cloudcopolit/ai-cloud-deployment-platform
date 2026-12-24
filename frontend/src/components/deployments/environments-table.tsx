@@ -163,6 +163,7 @@ export function EnvironmentsTable({
         rows={shown}
         rowKey={(row) => row.environment.id}
         wide
+        moves
         sort={{ id: 'health' }}
         empty={
           <EmptyState

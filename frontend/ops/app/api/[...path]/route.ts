@@ -5,7 +5,7 @@ import { type NextRequest } from 'next/server'
  * origin, so the session cookie never has to be allowed for another site.
  */
 const API_URL = process.env.OPS_API_INTERNAL_URL ?? 'http://localhost:8001'
-const PASSED_ON = ['cookie', 'origin', 'referer', 'content-type', 'user-agent', 'x-forwarded-for']
+const PASSED_ON = ['cookie', 'origin', 'referer', 'content-type', 'user-agent', 'x-forwarded-for', 'x-background']
 const PASSED_BACK = ['content-type', 'location', 'cache-control', 'x-request-id']
 
 async function pass(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {

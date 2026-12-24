@@ -957,6 +957,7 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - What somebody does (approve, restart) stays a plain request; its answer goes into the store.
 **Alternatives.** Keeping our hook (works, and every new live part would copy its state again); SWR (4 KB less, no answer to put in after a change); server-sent events (one more connection for each open tab, and a proxy that has to let them through; worth it when seconds matter).
 **Consequences.** 10 KB on every signed-in page.
+- *The operations console uses the same store.* Its overview, work and servers look again by themselves. Such a question says that nobody asked it (`X-Background`), and the console's API no longer takes it for work: a page left open does not keep a staff session alive.
 
 ## ADR-107 · Recharts for bars and stacks, our own chart for metrics — Accepted (2026-12-24)
 **Context.** Cost by month, client and project was a table, and stacks were not drawn anywhere.

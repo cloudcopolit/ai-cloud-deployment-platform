@@ -63,6 +63,7 @@ async function AnalysisContent({ params }: { params: Params }) {
       <AnalysisLive
         initialJob={job.data}
         initialActivity={activity.data}
+        repository={{ host: repo.data.host, url: repo.data.url }}
         basePath={basePath}
         projectId={projectId}
         architectureHref={architectureHref}

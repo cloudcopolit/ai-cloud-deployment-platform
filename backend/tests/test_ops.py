@@ -175,6 +175,26 @@ def test_a_session_ends(hire: Hire, db_session: Session) -> None:
     person.get("/me", 401)
 
 
+def test_a_page_that_looks_again_by_itself_keeps_no_session_alive(
+    hire: Hire, db_session: Session
+) -> None:
+    person = hire("SUPPORT")
+    person.get("/me")
+    session = db_session.scalars(
+        select(StaffSession).where(StaffSession.staff_id == person.person.id)
+    ).one()
+    before = datetime.now(UTC) - timedelta(minutes=30)
+    session.used_at = before
+    db_session.commit()
+    answer = person.client.get("/ops/v1/overview", headers={"X-Background": "1"})
+    assert answer.status_code == 200
+    db_session.refresh(session)
+    assert session.used_at == before
+    person.get("/overview")
+    db_session.refresh(session)
+    assert session.used_at > before
+
+
 def test_customers_and_other_origins_get_nowhere(
     hire: Hire, client: TestClient, db_session: Session
 ) -> None:

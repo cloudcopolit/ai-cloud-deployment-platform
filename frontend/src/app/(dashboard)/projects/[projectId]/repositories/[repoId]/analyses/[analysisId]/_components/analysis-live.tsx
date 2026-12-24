@@ -13,7 +13,7 @@ import { CodeProposalSection } from '@/components/infrastructure/code-proposal'
 import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
-import { ActivitySchema, AnalysisJobSchema, type Activity, type AnalysisJob } from '@/lib/api/schemas'
+import { ActivitySchema, AnalysisJobSchema, type Activity, type AnalysisJob, type Host } from '@/lib/api/schemas'
 import { shortSha } from '@/lib/format'
 import { useLive } from '@/lib/query/use-live'
 import { cn } from '@/lib/utils'
@@ -27,6 +27,7 @@ import { ReportView } from './report-view'
 type Props = {
   initialJob: AnalysisJob
   initialActivity: Activity
+  repository: { host: Host; url: string }
   basePath: string
   projectId: string
   architectureHref: string | null
@@ -91,7 +92,7 @@ function AnswersForm({ job, basePath }: { job: AnalysisJob; basePath: string }) 
   )
 }
 
-export function AnalysisLive({ initialJob, initialActivity, basePath, projectId, architectureHref, home }: Props) {
+export function AnalysisLive({ initialJob, initialActivity, repository, basePath, projectId, architectureHref, home }: Props) {
   const router = useRouter()
   const path = `/analyses/${initialJob.id}`
   const live = useLive({ path, schema: AnalysisJobSchema, initial: initialJob, live: (now) => !now?.terminal })
@@ -193,7 +194,7 @@ export function AnalysisLive({ initialJob, initialActivity, basePath, projectId,
           </Notice>
         ))}
 
-      {job.report ? <ReportView report={job.report} /> : null}
+      {job.report ? <ReportView report={job.report} code={{ ...repository, sha: job.commit_sha }} /> : null}
       {job.report && job.terminal ? <CodeProposalSection analysisId={job.id} /> : null}
 
       {job.terminal ? activityPart : null}

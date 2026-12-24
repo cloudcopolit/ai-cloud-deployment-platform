@@ -247,13 +247,6 @@
 }
 
 @layer components {
-  /* Faint grid behind hero and diagram canvases. */
-  .bg-grid {
-    background-image:
-      linear-gradient(to right, color-mix(in oklab, var(--border) 80%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in oklab, var(--border) 80%, transparent) 1px, transparent 1px);
-    background-size: 32px 32px;
-  }
   /* React Flow brings a grey of its own for each theme; our boards stand on the page. */
   .react-flow {
     --xy-background-color: transparent;
@@ -298,11 +291,6 @@
       transform: perspective(1100px) translateY(40px) rotateX(-18deg);
     }
   }
-  /* Moving dashes on diagram links; switched off by prefers-reduced-motion above. */
-  .link-flow {
-    stroke-dasharray: 6 6;
-    animation: link-flow 1.2s linear infinite;
-  }
   /* A link drawing itself on the board (paths use pathLength=1). */
   .link-draw {
     stroke-dasharray: 1;
@@ -319,11 +307,6 @@
     box-shadow:
       0 0 0 6px color-mix(in oklab, var(--info) 25%, transparent),
       0 0 32px color-mix(in oklab, var(--info) 45%, transparent);
-  }
-  @keyframes link-flow {
-    to {
-      stroke-dashoffset: -24;
-    }
   }
 }
 

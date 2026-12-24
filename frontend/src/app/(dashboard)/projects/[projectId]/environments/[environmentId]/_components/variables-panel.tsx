@@ -16,12 +16,21 @@ import { Textarea } from '@/components/ui/textarea'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { VariablesSchema, type Variable, type Variables } from '@/lib/api/schemas'
+import { useLive } from '@/lib/query/use-live'
 import { knownValues, looksSecret, parseDotEnv, type NewValue, type ParsedVariable } from '@/lib/deployments/helpers'
 
 type Change = { set?: NewValue[]; remove?: string[] }
 
 function useVariables(environmentId: string, initial: Variables) {
-  const [data, setData] = useState(initial)
+  const path = `/environments/${environmentId}/variables`
+  // a release takes the values that wait, and somebody else may set the ones that are missing
+  const { data = initial, set } = useLive({
+    path,
+    schema: VariablesSchema,
+    initial,
+    live: (now) => now !== undefined && (now.pending || now.missing.length > 0),
+    pace: { every: 10_000, slowest: 60_000 }
+  })
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -29,12 +38,12 @@ function useVariables(environmentId: string, initial: Variables) {
   async function save(change: Change): Promise<string | void> {
     setBusy(true)
     setFailure(null)
-    const result = await apiFetch(`/environments/${environmentId}/variables`, VariablesSchema, {
+    const result = await apiFetch(path, VariablesSchema, {
       method: 'PUT',
       body: change
     })
     setBusy(false)
-    if (result.ok) setData(result.data)
+    if (result.ok) set(result.data)
     else {
       setFailure(result)
       return result.message
