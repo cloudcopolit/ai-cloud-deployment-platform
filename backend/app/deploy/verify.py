@@ -41,7 +41,7 @@ def http_health(
     *,
     known: bool = True,
     timeout_s: int = 600,
-    interval_s: float = 10,
+    interval_s: float = 5,
     sleep: Callable[[float], None] = time.sleep,
     transport: httpx.BaseTransport | None = None,
 ) -> HealthResult:

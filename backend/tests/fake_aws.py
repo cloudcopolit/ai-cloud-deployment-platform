@@ -88,6 +88,7 @@ class FakeAWS:
         self.said: list[tuple[float, str, str]] = []  # when, stream, text of a log line
         self.costs: dict[tuple[str, str], float] = {}  # (day, value of our tag) -> dollars
         self.numbers: dict[str, list[tuple[datetime, float]]] = {}  # metric -> its points
+        self.edge = ["InProgress", "Deployed"]  # what CloudFront says, one answer after the other
 
     def service_named(self, name: str) -> dict[str, Any]:
         first = {"id": "ecs-0", "status": "PRIMARY", "rolloutState": "COMPLETED"}
@@ -184,6 +185,12 @@ class FakeClient:
             raise aws_error(f"{name}NotFound")
         plural = name.removesuffix("Ids").removesuffix("Arns") + "s"
         return {{"GroupIds": "SecurityGroups"}.get(name, plural): [{"id": value}]}
+
+    def _cloudfront__get_distribution(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        if kw["Id"] != "EDGE1":
+            return self._exists(aws, **kw)
+        status = aws.edge.pop(0) if len(aws.edge) > 1 else aws.edge[0]
+        return {"Distribution": {"Status": status}}
 
     # ───────────── limits of the account
     def _ec2__describe_vpcs(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:

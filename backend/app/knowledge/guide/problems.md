@@ -107,6 +107,10 @@ Usually a database migration. Its output is in the step. The old release keeps r
 
 The old one is serving again. Look at the output of the container in the step. Usual reasons: the service listens on another port than `PORT`, listens on `localhost` only, needs a variable that is not set, or takes longer to start than the check waits.
 
+## EDGE_TIMEOUT: CloudFront needs very long
+
+The new files or settings are ready, but CloudFront did not bring them to all its places within 20 minutes. It goes on by itself, and some visitors see the release before until then. Look at the state of the distribution in the CloudFront console. When it says **Deployed**, everybody has the new release.
+
 ## HEALTH_CHECK_FAILED: it runs, and does not answer from outside
 
 At AWS, open the address yourself; the health path may need a sign-in or may answer with an error. On your own server, open the port in the firewall of the machine and of its provider, and check that the domain leads to the server.

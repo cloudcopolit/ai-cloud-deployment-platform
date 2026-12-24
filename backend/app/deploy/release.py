@@ -133,6 +133,19 @@ def roll_out(
         time.sleep(poll_s)
 
 
+def reach_every_place(
+    session: Any, distribution_id: str, *, timeout_s: int = 1200, poll_s: float = 5
+) -> bool:
+    """CloudFront goes on showing the release before, place by place, until it says so."""
+    cloudfront = client(session, "cloudfront")
+    deadline = time.monotonic() + timeout_s
+    while cloudfront.get_distribution(Id=distribution_id)["Distribution"]["Status"] != "Deployed":
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(poll_s)
+    return True
+
+
 def _describe(ecs: Any, cluster: str, services: list[str]) -> dict[str, dict[str, Any]]:
     found = ecs.describe_services(cluster=cluster, services=services)["services"]  # at most ten
     return {str(s["serviceName"]): s for s in found}
