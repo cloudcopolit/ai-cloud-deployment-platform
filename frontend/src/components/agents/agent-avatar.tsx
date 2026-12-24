@@ -1,6 +1,22 @@
 'use client'
 
-import { Check, DraftingCompass, Rocket, ScanSearch, Workflow, X, type LucideIcon } from 'lucide-react'
+import {
+  Activity,
+  Check,
+  Container,
+  DraftingCompass,
+  FileCode2,
+  GitBranch,
+  Hammer,
+  MessageCircleQuestion,
+  Rocket,
+  ScanSearch,
+  Server,
+  ShieldCheck,
+  Workflow,
+  X,
+  type LucideIcon
+} from 'lucide-react'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { AgentKey, AgentProfile } from '@/lib/agents'
@@ -11,8 +27,16 @@ const SIZES = { sm: 'size-8 [&_svg]:size-4', md: 'size-10 [&_svg]:size-5' } as c
 const ICONS: Record<AgentKey, LucideIcon> = {
   ORCHESTRATOR: Workflow,
   ANALYSIS: ScanSearch,
+  DOCKERFILE: Container,
   ARCHITECTURE: DraftingCompass,
-  DEPLOYMENT: Rocket
+  TERRAFORM: FileCode2,
+  REVIEW: ShieldCheck,
+  BUILD: Hammer,
+  DEPLOYMENT: Rocket,
+  SERVER: Server,
+  DELIVERY: GitBranch,
+  WATCH: Activity,
+  ASSISTANT: MessageCircleQuestion
 }
 
 /** The sign of an agent. While it works, its frame is blue; the word beside it says the same. */
@@ -44,11 +68,11 @@ export function AgentPortrait({
 }
 
 /** What an agent does and never does. */
-export function AgentCard({ agent, children }: { agent: AgentProfile; children?: React.ReactNode }) {
+export function AgentCard({ agent, working, children }: { agent: AgentProfile; working?: boolean; children?: React.ReactNode }) {
   return (
     <div className="space-y-3 text-sm">
       <div className="flex items-start gap-3">
-        <AgentPortrait agent={agent} />
+        <AgentPortrait agent={agent} working={working} />
         <div className="min-w-0">
           <p className="text-base leading-snug font-semibold">{agent.name}</p>
           <p className="text-muted-foreground">{agent.tagline}</p>

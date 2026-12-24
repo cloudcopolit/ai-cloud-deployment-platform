@@ -57,6 +57,5 @@ def test_request_schemas_accept_workload_and_edit_payloads() -> None:
     edit = ArchitectureEditRequest(
         chat_message="switch the DB to Aurora",
         canvas_events=[{"event_type": "resource_added", "resource_id": "cache-redis"}],
-        network_mode="external",
     )
-    assert edit.network_mode == "external"
+    assert edit.chat_message == "switch the DB to Aurora"

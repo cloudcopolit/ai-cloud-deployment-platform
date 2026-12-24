@@ -40,6 +40,8 @@ if not (make_url(TEST_DATABASE_URL).database or "").endswith("_test"):
         "the test suite creates, rolls back, and drops data in it."
     )
 
+BLOCKS = Path(__file__).resolve().parents[2] / "infrastructure" / "opentofu"
+
 os.environ.update(
     {
         "DATABASE_URL": TEST_DATABASE_URL,
@@ -55,6 +57,8 @@ os.environ.update(
         "OPS_GITHUB_ORG": "cloudpilot-staff",
         "OPS_GITHUB_CLIENT_ID": "ops-client-id",
         "OPS_GITHUB_CLIENT_SECRET": "ops-client-secret",
+        # in the image of the tests the blocks are where every image has them
+        **({"CLOUDPILOT_IAC_DIR": str(BLOCKS)} if BLOCKS.is_dir() else {}),
     }
 )
 

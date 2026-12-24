@@ -1,5 +1,6 @@
-import json
+import io
 import uuid
+import zipfile
 from datetime import UTC, datetime
 from typing import Any
 
@@ -271,7 +272,17 @@ def test_architecture_clarify_edit_and_template_endpoints(
     assert created.status_code == 201
     arch_id = created.json()["architecture_id"]
 
-    # Template export across CloudFormation, SAM, Terraform, and Ansible
+    # an edit is a new version
+    for number, message in ((1, "keep stack"), (2, "add ec2")):
+        edit = client.post(
+            f"/architectures/{arch_id}/versions/{number}/edit",
+            json={"chat_message": message},
+            headers=headers,
+        )
+        assert edit.status_code == 200
+        assert edit.json()["version"]["version_number"] == number + 1
+
+    # a design that CloudPilot does not deploy comes as a template in four forms
     for params in (
         {"format": "cloudformation"},
         {"format": "sam", "use_sam": "true"},
@@ -279,37 +290,12 @@ def test_architecture_clarify_edit_and_template_endpoints(
         {"format": "ansible"},
     ):
         tpl = client.get(
-            f"/architectures/{arch_id}/versions/1/template",
+            f"/architectures/{arch_id}/versions/3/template",
             params=params,
             headers=headers,
         )
         assert tpl.status_code == 200
         assert tpl.json()["template_yaml"]
-
-    # Edit architecture version across formats
-    edit_tf = client.post(
-        f"/architectures/{arch_id}/versions/1/edit",
-        json={"chat_message": "add redis cache", "format": "terraform"},
-        headers=headers,
-    )
-    assert edit_tf.status_code == 200
-    assert edit_tf.json()["version"]["version_number"] == 2
-
-    edit_ans = client.post(
-        f"/architectures/{arch_id}/versions/2/edit",
-        json={"chat_message": "keep stack", "format": "ansible"},
-        headers=headers,
-    )
-    assert edit_ans.status_code == 200
-    assert edit_ans.json()["version"]["version_number"] == 3
-
-    edit_cfn = client.post(
-        f"/architectures/{arch_id}/versions/3/edit",
-        json={"chat_message": "keep stack", "format": "cloudformation"},
-        headers=headers,
-    )
-    assert edit_cfn.status_code == 200
-    assert edit_cfn.json()["version"]["version_number"] == 4
 
     # Unknown architecture / version returns 404
     assert (
@@ -330,20 +316,34 @@ def test_architecture_clarify_edit_and_template_endpoints(
     )
 
 
-def test_a_plan_cloudpilot_deploys_is_exported_as_the_stack_it_runs(
+def test_a_design_cloudpilot_deploys_can_be_taken_along_as_code(
     client: TestClient, db_session: Session, fake_github: FakeGitHub
 ) -> None:
-    """Leaving CloudPilot means running the same stack with the same variables."""
+    """Leaving CloudPilot means running the same blocks with the same values."""
     *_, token, analysis_id = _setup_analyzed_repo(client, db_session, fake_github)
     headers = {"Authorization": f"Bearer {token}", "Origin": "http://localhost:3000"}
     created = client.post(f"/analyses/{analysis_id}/architectures", json={}, headers=headers)
     versions = f"/architectures/{created.json()['architecture_id']}/versions"
-    export = client.get(f"{versions}/1/template", headers=headers).json()
-    assert export["format"] == "opentofu"
-    values = json.loads(export["template_yaml"])
-    [service] = values["services"].values()
-    assert (service["port"], values["database"]["engine"]) == (8000, "postgres")
-    assert any("infrastructure/opentofu/stacks/web-app" in c for c in export["deploy_commands"])
+
+    def code(version: int) -> dict[str, str]:
+        answer = client.get(f"{versions}/{version}/code", headers=headers).json()
+        return {file["path"]: file["content"] for file in answer["files"]}
+
+    files = code(1)
+    assert 'engine            = "postgres"' in files["data.tf"]
+    assert "modules/database/main.tf" in files
+    assert "modules/cache/main.tf" not in files  # only what the design uses
+    assert "tofu apply" in files["README.md"]
+    refused = client.get(f"{versions}/1/template", headers=headers)
+    assert refused.status_code == 400
+    assert "/code" in refused.json()["error"]["message"]
+
+    archive = client.get(f"{versions}/1/code.zip", headers=headers)
+    assert archive.headers["content-type"] == "application/zip"
+    assert archive.content == client.get(f"{versions}/1/code.zip", headers=headers).content
+    with zipfile.ZipFile(io.BytesIO(archive.content)) as packed:
+        [folder] = {name.split("/")[0] for name in packed.namelist()}
+        assert {name.removeprefix(f"{folder}/") for name in packed.namelist()} == files.keys()
 
     def edited(version: int, message: str) -> dict[str, Any]:
         path = f"{versions}/{version}/edit"
@@ -354,14 +354,17 @@ def test_a_plan_cloudpilot_deploys_is_exported_as_the_stack_it_runs(
 
     # a part the stack has: deployed as well
     assert edited(1, "add redis cache")["version"]["architecture_data"]["automated"] is True
-    export = client.get(f"{versions}/2/template", headers=headers).json()
-    assert json.loads(export["template_yaml"])["cache"]["node_type"] == "cache.t4g.micro"
+    assert "cache.t4g.micro" in code(2)["data.tf"]
 
     # a part the stack does not have: drawn and priced, no longer deployed by CloudPilot
     edit = edited(2, "add ec2")
     assert edit["version"]["architecture_data"]["automated"] is False
     assert any("cannot deploy this by itself" in line for line in edit["diff_summary"])
     assert client.get(f"{versions}/3/template", headers=headers).json()["format"] != "opentofu"
+    assert client.get(f"{versions}/3/code", headers=headers).status_code == 400
+
+    theirs = headers_for(make_user(db_session))
+    assert client.get(f"{versions}/1/code", headers=theirs).status_code == 404
 
 
 def test_describing_the_load_keeps_the_design_deployable(

@@ -295,6 +295,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/architectures/{architecture_id}/versions/{version_number}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Code Of Design
+         * @description The design as OpenTofu code, in the smallest size.
+         */
+        get: operations["read_code_of_design_architectures__architecture_id__versions__version_number__code_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/architectures/{architecture_id}/versions/{version_number}/code.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Code Of Design */
+        get: operations["download_code_of_design_architectures__architecture_id__versions__version_number__code_zip_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/architectures/{architecture_id}/versions/{version_number}/edit": {
         parameters: {
             query?: never;
@@ -917,6 +954,43 @@ export interface paths {
          * @description Stops a deployment that nobody works on yet.
          */
         post: operations["cancel_deployment_deployments__deployment_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deployments/{deployment_id}/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Code Of Deployment
+         * @description What this deployment applied, as OpenTofu code with its sizes, values and images.
+         */
+        get: operations["read_code_of_deployment_deployments__deployment_id__code_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/deployments/{deployment_id}/code.zip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Code Of Deployment */
+        get: operations["download_code_of_deployment_deployments__deployment_id__code_zip_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1688,6 +1762,26 @@ export interface paths {
          * @description What waits for a decision, what needs a look, and how every environment is doing.
          */
         get: operations["get_overview_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/overview/crew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Crew
+         * @description What the agents and engines did in the last 30 days in the projects you see.
+         */
+        get: operations["get_crew_overview_crew_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3529,23 +3623,6 @@ export interface components {
             }[];
             /** Chat Message */
             chat_message?: string | null;
-            /**
-             * Format
-             * @default cloudformation
-             * @enum {string}
-             */
-            format: "cloudformation" | "sam" | "terraform" | "ansible";
-            /**
-             * Network Mode
-             * @default managed
-             * @enum {string}
-             */
-            network_mode: "managed" | "external";
-            /**
-             * Use Sam
-             * @default false
-             */
-            use_sam: boolean;
         };
         /** ArchitectureEditResponse */
         ArchitectureEditResponse: {
@@ -3555,16 +3632,8 @@ export interface components {
             }[];
             /** Conflicts */
             conflicts?: string[];
-            /** Deploy Commands */
-            deploy_commands?: string[];
             /** Diff Summary */
             diff_summary?: string[];
-            /** Template Yaml */
-            template_yaml: string;
-            /** Validation */
-            validation: {
-                [key: string]: unknown;
-            };
             version: components["schemas"]["ArchitectureVersionRead"];
         };
         /** ArchitectureGenerateRequest */
@@ -4104,6 +4173,28 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** CodeFile */
+        CodeFile: {
+            /** Content */
+            content: string;
+            /** Path */
+            path: string;
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
+        };
+        /**
+         * CodeRead
+         * @description The infrastructure as a folder of OpenTofu code that runs without CloudPilot.
+         */
+        CodeRead: {
+            /** Files */
+            files: components["schemas"]["CodeFile"][];
+            /** Name */
+            name: string;
+        };
         /** CommitRead */
         CommitRead: {
             /** Author Name */
@@ -4200,6 +4291,26 @@ export interface components {
             id: string;
             /** Reads Costs */
             reads_costs: boolean;
+        };
+        /**
+         * CrewMember
+         * @description What a part of CloudPilot did in the last 30 days.
+         */
+        CrewMember: {
+            /** Done */
+            done: number;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "ORCHESTRATOR" | "ANALYSIS" | "DOCKERFILE" | "ARCHITECTURE" | "TERRAFORM" | "REVIEW" | "BUILD" | "DEPLOYMENT" | "SERVER" | "DELIVERY" | "WATCH" | "ASSISTANT";
+            /** Last At */
+            last_at?: string | null;
+            /**
+             * Working
+             * @default false
+             */
+            working: boolean;
         };
         /** Criterion */
         Criterion: {
@@ -8293,6 +8404,70 @@ export interface operations {
             };
         };
     };
+    read_code_of_design_architectures__architecture_id__versions__version_number__code_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                architecture_id: string;
+                version_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_code_of_design_architectures__architecture_id__versions__version_number__code_zip_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                architecture_id: string;
+                version_number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code as an archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     edit_architecture_version_endpoint_architectures__architecture_id__versions__version_number__edit_post: {
         parameters: {
             query?: never;
@@ -9467,6 +9642,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeploymentRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_code_of_deployment_deployments__deployment_id__code_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deployment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_code_of_deployment_deployments__deployment_id__code_zip_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deployment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code as an archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
                 };
             };
             /** @description Validation Error */
@@ -11091,6 +11328,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_crew_overview_crew_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrewMember"][];
                 };
             };
         };

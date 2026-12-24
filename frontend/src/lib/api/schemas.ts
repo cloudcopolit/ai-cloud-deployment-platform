@@ -548,14 +548,18 @@ export const ArchitectureTemplateSchema = z.object({
 })
 export type ArchitectureTemplate = z.infer<typeof ArchitectureTemplateSchema>
 
+/** A design or a deployment as a folder of OpenTofu code. */
+export const InfrastructureCodeSchema = z.object({
+  name: z.string(),
+  files: z.array(z.object({ path: z.string(), content: z.string(), shared: z.boolean() }))
+})
+export type InfrastructureCode = z.infer<typeof InfrastructureCodeSchema>
+
 export const ArchitectureEditResponseSchema = z.object({
   version: ArchitectureVersionSchema,
   applied_ops: z.array(z.record(z.string(), z.unknown())).default([]),
   conflicts: z.array(z.string()).default([]),
-  diff_summary: z.array(z.string()).default([]),
-  template_yaml: z.string(),
-  validation: TemplateValidationSchema,
-  deploy_commands: z.array(z.string()).default([])
+  diff_summary: z.array(z.string()).default([])
 })
 export type ArchitectureEditResponse = z.infer<typeof ArchitectureEditResponseSchema>
 
@@ -976,6 +980,15 @@ export const HealthSchema = z.object({
   result: z.string().nullable()
 })
 export type Health = z.infer<typeof HealthSchema>
+
+/** What a part of CloudPilot did in the last 30 days. */
+export const CrewMemberSchema = z.object({
+  key: z.string(),
+  done: z.number(),
+  last_at: z.string().nullable(),
+  working: z.boolean()
+})
+export type CrewMember = z.infer<typeof CrewMemberSchema>
 
 export const EnvironmentOverviewSchema = z.object({
   environment: EnvironmentNameSchema,

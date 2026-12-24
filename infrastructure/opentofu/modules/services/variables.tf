@@ -16,13 +16,13 @@ variable "region" {
 variable "services" {
   type = map(object({
     image       = string
-    port        = number
-    command     = list(string)
+    port        = optional(number)
+    command     = optional(list(string))
     cpu         = number
     memory      = number
     min_tasks   = number
     max_tasks   = number
-    environment = map(string)
+    environment = optional(map(string), {})
     # of an application of many containers
     wired          = optional(bool, false)     # it gets its own environment and nothing else
     balanced       = optional(bool, true)      # visitors or other services reach its port through the load balancer
@@ -57,6 +57,7 @@ variable "target_group_arns" {
 
 variable "environment" {
   type        = map(string)
+  default     = {}
   description = "Plain variables every service gets, never secrets."
 }
 

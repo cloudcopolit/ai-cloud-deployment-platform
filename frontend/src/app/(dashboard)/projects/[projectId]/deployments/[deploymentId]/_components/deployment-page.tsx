@@ -22,6 +22,7 @@ import { ReleaseParts } from '@/components/deployments/release-parts'
 import { DeploymentSteps } from '@/components/deployments/steps'
 import { AskAbout } from '@/components/app/ask-about'
 import { WhatToDo } from '@/components/guide/what-to-do'
+import { InfrastructureCodeFolder } from '@/components/infrastructure/code-folder'
 import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
@@ -215,6 +216,12 @@ export function DeploymentPageView({
   const danger = planned ? dangerParts(d, changes) : []
   const details = planned ? detailParts(d, changes) : []
   const steps = <DeploymentSteps steps={d.steps} now={now} />
+  const code =
+    planned && !d.server_name ? (
+      <Section id="code" title="Terraform code">
+        <InfrastructureCodeFolder path={`/deployments/${d.id}/code`} title="Read the code of this deployment" />
+      </Section>
+    ) : null
   const plan = (parts: typeof danger, from: number) =>
     parts.map((part, i) => (
       <Section key={part.id} id={part.id} number={from + i} title={part.title}>
@@ -313,6 +320,7 @@ export function DeploymentPageView({
             <Section id="steps" title="Steps so far">
               {steps}
             </Section>
+            {code}
             <Section id="who" title="Who did what">
               <AuditTrail entries={audit} />
             </Section>
@@ -333,6 +341,7 @@ export function DeploymentPageView({
                 <div className="space-y-8 pt-3">{plan([...danger, ...details], 1)}</div>
               </Disclosure>
             ) : null}
+            {code}
             <Section id="who" title="Who did what">
               <AuditTrail entries={audit} />
             </Section>

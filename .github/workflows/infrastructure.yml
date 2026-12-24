@@ -84,6 +84,12 @@ jobs:
             tofu -chdir="$(dirname "$tests")" test -no-color
           done
 
+      # The code people take along makes the same resources as the stack CloudPilot applies.
+      - name: Compare the code for people with the stack
+        run: |
+          python3 -m pip install --quiet "$(grep '^pydantic==' backend/requirements.txt)"
+          PYTHONPATH=ai/src python3 scripts/ci/check_generated_code.py
+
       # The function every request passes: who may enter, which file or service answers.
       - name: Test the CloudFront function
         run: node --test infrastructure/opentofu/modules/edge/request.test.mjs

@@ -147,3 +147,20 @@ def test_more_environments_do_not_mean_more_queries(world: World) -> None:
         made = make_environment(world.db, world.project, world.account, name=f"env-{n}")
         assert isinstance(made, Environment)
     assert queries() == before
+
+
+def test_what_each_part_of_cloudpilot_did(world: World, db_session: Session) -> None:
+    def crew(headers: dict[str, str]) -> dict[str, tuple[int, bool]]:
+        answer = world.client.get("/overview/crew", headers=headers).json()
+        return {member["key"]: (member["done"], member["last_at"] is None) for member in answer}
+
+    before = crew(world.h)
+    world.release()
+    after = crew(world.h)
+    assert before["TERRAFORM"] == (0, True)
+    for key in ("TERRAFORM", "REVIEW", "BUILD", "DEPLOYMENT"):
+        assert after[key] == (1, False), key
+    assert after["SERVER"] == after["DELIVERY"] == after["WATCH"] == (0, True)
+    assert after["ANALYSIS"][0] >= 1
+    # somebody else sees nothing of it
+    assert {done for done, _ in crew(headers_for(make_user(db_session))).values()} == {0}

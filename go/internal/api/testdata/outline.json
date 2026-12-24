@@ -23,6 +23,8 @@
   "GET /analyses/{analysis_id}/activity",
   "GET /analyses/{analysis_id}/services",
   "GET /architectures/{architecture_id}/versions/{version_number}",
+  "GET /architectures/{architecture_id}/versions/{version_number}/code",
+  "GET /architectures/{architecture_id}/versions/{version_number}/code.zip",
   "GET /architectures/{architecture_id}/versions/{version_number}/reasons",
   "GET /architectures/{architecture_id}/versions/{version_number}/template",
   "GET /assistant/questions/{question_id}",
@@ -41,6 +43,8 @@
   "GET /deliveries/{delivery_id}",
   "GET /deployments/{deployment_id}",
   "GET /deployments/{deployment_id}/audit",
+  "GET /deployments/{deployment_id}/code",
+  "GET /deployments/{deployment_id}/code.zip",
   "GET /environments/{environment_id}",
   "GET /environments/{environment_id}/alerts",
   "GET /environments/{environment_id}/delivery",
@@ -59,6 +63,7 @@
   "GET /meta",
   "GET /network/egress-ip",
   "GET /overview",
+  "GET /overview/crew",
   "GET /plans",
   "GET /plans/estimate",
   "GET /projects",
@@ -438,18 +443,12 @@
   },
   "ArchitectureEditRequest": {
    "canvas_events": false,
-   "chat_message": true,
-   "format": false,
-   "network_mode": false,
-   "use_sam": false
+   "chat_message": true
   },
   "ArchitectureEditResponse": {
    "applied_ops": false,
    "conflicts": false,
-   "deploy_commands": false,
    "diff_summary": false,
-   "template_yaml": false,
-   "validation": false,
    "version": false
   },
   "ArchitectureGenerateRequest": {
@@ -669,6 +668,15 @@
    "others": false,
    "url": false
   },
+  "CodeFile": {
+   "content": false,
+   "path": false,
+   "shared": false
+  },
+  "CodeRead": {
+   "files": false,
+   "name": false
+  },
   "CommitRead": {
    "author_name": true,
    "branch_id": false,
@@ -703,6 +711,12 @@
    "costs_read_at": true,
    "id": false,
    "reads_costs": false
+  },
+  "CrewMember": {
+   "done": false,
+   "key": false,
+   "last_at": true,
+   "working": false
   },
   "Criterion": {
    "id": false,

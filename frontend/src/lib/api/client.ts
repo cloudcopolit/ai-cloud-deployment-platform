@@ -8,6 +8,9 @@ import { OFFLINE, resultFromResponse, type ApiResult } from './result'
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 const PATIENCE_MS = 30_000
 
+/** For a link the browser follows itself, such as a download. */
+export const addressOf = (path: string) => `${API_URL}${path}`
+
 type ApiInit = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
@@ -45,11 +48,7 @@ async function send(path: string, { method = 'GET', body, signal, headers }: Api
  * can ignore aborted requests); every other outcome is an ApiResult. When the session has ended,
  * the page asks to sign in again and the same request is sent once more: nothing written is lost.
  */
-export async function apiFetch<T>(
-  path: string,
-  schema: z.ZodType<T>,
-  init: ApiInit = {}
-): Promise<ApiResult<T>> {
+export async function apiFetch<T>(path: string, schema: z.ZodType<T>, init: ApiInit = {}): Promise<ApiResult<T>> {
   try {
     let answer = await send(path, init)
     if (answer.status === 401 && (await signInAgain())) answer = await send(path, init)

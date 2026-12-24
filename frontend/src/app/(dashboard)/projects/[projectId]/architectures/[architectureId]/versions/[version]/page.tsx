@@ -8,10 +8,11 @@ import { Section } from '@/components/app/section'
 import { ErrorState, Notice } from '@/components/app/states'
 import { Stepper } from '@/components/app/stepper'
 import { Time } from '@/components/app/time'
-import { DesignEditor, TakeItWithYou } from '@/components/architecture/lazy-editor'
+import { DesignEditor, TemplateToStartFrom } from '@/components/architecture/lazy-editor'
 import { PartsTable, PriceTable } from '@/components/architecture/parts'
 import { DesignReasonsSection } from '@/components/architecture/reasons'
 import { ArchitectureStudio } from '@/components/architecture/studio'
+import { InfrastructureCodeFolder } from '@/components/infrastructure/code-folder'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -168,8 +169,21 @@ async function VersionContent({ params, searchParams }: { params: Params; search
       <Section id="change" title="Change it">
         <DesignEditor projectId={projectId} architectureId={architectureId} versionNumber={v.data.version_number} plan={plan} />
       </Section>
-      <Section id="take" title="Take it with you">
-        <TakeItWithYou architectureId={architectureId} versionNumber={v.data.version_number} />
+      <Section id="code" title={plan.automated ? 'Terraform code' : 'Take it with you'}>
+        {plan.automated ? (
+          <>
+            <p className="max-w-prose text-sm text-muted-foreground">
+              This design as OpenTofu code, in the smallest size. It makes the same resources as CloudPilot does, and runs without
+              CloudPilot. A deployment has the code with its own sizes and values.
+            </p>
+            <InfrastructureCodeFolder
+              path={`/architectures/${architectureId}/versions/${v.data.version_number}/code`}
+              title="Read the code"
+            />
+          </>
+        ) : (
+          <TemplateToStartFrom architectureId={architectureId} versionNumber={v.data.version_number} />
+        )}
       </Section>
     </>
   )
