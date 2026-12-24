@@ -302,11 +302,13 @@ def test_requests_are_counted_and_health_checks_apart(
         return path
 
     with TestClient(app, raise_server_exceptions=False) as client:
-        client.get("/projects/123")
+        client.get("/projects/a-long-id")
         client.get("/health/db")
     first, second = told(capsys)
     assert (first["Service"], first["Requests"], first["Errors"]) == ("some-api", 1, 0)
-    assert "123" not in json.dumps(first)  # an address would be a metric of its own, and money
+    assert "a-long-id" not in json.dumps(
+        first
+    )  # an address would be a metric of its own, and money
     assert second["Alive"] == 1
     assert "Latency" not in second
 

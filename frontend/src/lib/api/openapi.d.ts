@@ -3686,11 +3686,8 @@ export interface components {
             allow_blocked: boolean;
             /** Name */
             name?: string | null;
-            /**
-             * Region
-             * @default us-east-1
-             */
-            region: string;
+            /** Region */
+            region?: string | null;
             workload_profile?: components["schemas"]["WorkloadProfileInput"] | null;
         };
         /** ArchitectureRead */
@@ -7988,11 +7985,8 @@ export interface components {
              * @default 3
              */
             peak_to_avg_ratio: number;
-            /**
-             * Region
-             * @default us-east-1
-             */
-            region: string;
+            /** Region */
+            region?: string | null;
         };
     };
     responses: never;

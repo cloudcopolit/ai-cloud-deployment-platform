@@ -85,10 +85,17 @@ export function serversOf(step: {
 export function containersOf(
   step: Pick<DeployStep, 'step_type' | 'output_data'>
 ): { name: string; status: string; note?: string }[] {
-  const { ready, starting, waiting } = step.output_data ?? {}
+  const { ready, starting, waiting, trying_again } = step.output_data ?? {}
+  const again = (trying_again ?? {}) as Record<string, number>
   if (step.step_type !== 'ROLLOUT' || !Array.isArray(ready)) return []
   const all = [
-    ...listOf(starting).map((name) => ({ name, status: 'RUNNING', note: 'starts' })),
+    ...listOf(starting).map((name) => ({
+      name,
+      status: 'RUNNING',
+      note: again[name]
+        ? `ended ${again[name]} ${again[name] === 1 ? 'time' : 'times'}, starts again; its log says why`
+        : 'starts'
+    })),
     ...listOf(waiting).map((name) => ({ name, status: 'QUEUED', note: 'waits for the others' })),
     ...listOf(ready).map((name) => ({ name, status: 'SUCCESS' }))
   ]

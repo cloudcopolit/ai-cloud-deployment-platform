@@ -418,7 +418,7 @@ def started(aws: FakeAWS) -> list[str]:
 
 
 def test_a_first_release_starts_what_is_needed_first(aws: FakeAWS, session: FakeSession) -> None:
-    seen: list[dict[str, list[str]]] = []
+    seen: list[dict[str, Any]] = []
     result = release.roll_out(session, many_outputs(), after=ORDER, report=seen.append)
     assert result.ok
     order = started(aws)
@@ -434,6 +434,46 @@ def test_a_first_release_starts_what_is_needed_first(aws: FakeAWS, session: Fake
     aws.keeps.clear()
     assert release.roll_out(session, many_outputs(), after=ORDER).ok
     assert aws.keeps == {}
+
+
+def test_what_a_release_does_not_change_is_left_alone(aws: FakeAWS, session: FakeSession) -> None:
+    """A second release began a new Kafka although nothing about it was new. Everybody lost the
+    connection, and two applications never found back."""
+    outputs = many_outputs()
+    outputs["services"]["queue"] |= {"reads_secrets": False, "keeps_files": False}
+    outputs["services"]["orders"] |= {"reads_secrets": True}  # they may be new under the same name
+    assert release.roll_out(session, outputs, after=ORDER).ok
+    aws.calls.clear()
+    result = release.roll_out(session, outputs, after=ORDER)
+    assert (result.ok, result.running) == (True, 3)
+    assert started(aws) == ["arn:td:setup:1", "cp-gate", "cp-orders"]
+    aws.calls.clear()
+    outputs["services"]["queue"]["task_definition_arn"] = "arn:td:queue:3"
+    assert release.roll_out(session, outputs, after=ORDER).ok
+    assert "cp-queue" in started(aws)
+
+
+def test_what_runs_already_is_not_waited_for(aws: FakeAWS, session: FakeSession) -> None:
+    assert release.roll_out(session, many_outputs(), after=ORDER).ok
+    aws.service_named("cp-gate")["desiredCount"] = 0  # it never worked, the others do
+    aws.calls.clear()
+    aws.rollout = "IN_PROGRESS"
+    release.roll_out(session, many_outputs(), after=ORDER, timeout_s=0)
+    assert "cp-gate" in started(aws)
+
+
+def test_two_copies_never_write_to_the_same_folder(aws: FakeAWS, session: FakeSession) -> None:
+    outputs = many_outputs()
+    outputs["services"]["queue"] |= {"keeps_files": True}
+    for _ in range(2):
+        assert release.roll_out(session, outputs, after=ORDER).ok
+    asked = [
+        kw["deploymentConfiguration"]
+        for name, kw in aws.calls
+        if name == "ecs:UpdateService" and kw["service"] == "cp-queue"
+    ]
+    assert {(c["minimumHealthyPercent"], c["maximumPercent"]) for c in asked} == {(0, 100)}
+    assert len(asked) == 2
 
 
 def test_a_job_that_was_done_before_is_left_out(aws: FakeAWS, session: FakeSession) -> None:
@@ -523,3 +563,54 @@ def test_every_address_of_the_application_has_to_work(monkeypatch: pytest.Monkey
     assert len(asked) == 3
     job.finish.assert_called_once_with("SUCCESS")
     assert job.deployment.health["url"] == "https://app.x/"
+
+
+def test_a_container_that_ends_twice_is_not_waited_for(
+    aws: FakeAWS, session: FakeSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release.time, "sleep", lambda _: None)
+    aws.rollout, aws.ends = "IN_PROGRESS", {"cp-queue": 2}
+    seen: list[dict[str, Any]] = []
+    result = release.roll_out(session, many_outputs(), after=ORDER, report=seen.append)
+    assert not result.ok
+    assert result.reason.startswith("queue: The application stopped")  # its own words, not ours
+    assert "cp-orders" not in started(aws)
+
+
+@pytest.mark.parametrize(
+    ("log", "said"),
+    [
+        (
+            [
+                "            throw new Error('refuses to start')",
+                "            ^",
+                "Error: refuses to start. Set DEMO=true only for a closed demo",
+                "    at loadConfig (/app/dist/config.js:25:19)",
+                "Node.js v24.1.0",
+            ],
+            "Error: refuses to start. Set DEMO=true only for a closed demo",
+        ),
+        (
+            [
+                "Traceback (most recent call last):",
+                "KeyError: 'A'",
+                "app.Missing: x",
+                "ValueError: B",
+            ],
+            "ValueError: B",
+        ),
+        (
+            [
+                "org.springframework.beans.factory.BeanCreationException: could not",
+                "Caused by: java.lang.IllegalStateException: no key",
+                "java.lang.RuntimeException: closing",
+            ],
+            "Caused by: java.lang.IllegalStateException: no key",
+        ),
+        (["panic: dial tcp: lookup db: no such host"], "panic: dial tcp: lookup db: no such host"),
+        (["listening on 8080", "errors: 0 so far, all is well"], ""),
+        ([], ""),
+    ],
+)
+def test_the_application_says_itself_why_it_ended(log: list[str], said: str) -> None:
+    assert release.own_words(log) == said

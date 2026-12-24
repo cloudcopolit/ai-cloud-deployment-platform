@@ -8,14 +8,15 @@ from pydantic import BaseModel, ConfigDict, Field
 class WorkloadProfileInput(BaseModel):
     expected_users: int = Field(default=1000, ge=1)
     peak_to_avg_ratio: float = Field(default=3.0, ge=1.0, le=100.0)
-    region: str = Field(default="us-east-1", max_length=32)
+    # left out: where the AWS account of the team is
+    region: str | None = Field(default=None, max_length=32)
     monthly_data_growth_gb: float = Field(default=5.0, ge=0.0)
     availability_target: float = Field(default=99.9, ge=90.0, le=99.999)
     avg_requests_per_user_per_day: int = Field(default=10, ge=1)
 
 
 class ArchitectureGenerateRequest(BaseModel):
-    region: str = Field(default="us-east-1", max_length=32)
+    region: str | None = Field(default=None, max_length=32)
     name: str | None = Field(default=None, max_length=255)
     workload_profile: WorkloadProfileInput | None = None
     allow_blocked: bool = False

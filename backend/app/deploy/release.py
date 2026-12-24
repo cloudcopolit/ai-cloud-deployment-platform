@@ -3,6 +3,7 @@ rolling update that ECS undoes by itself when the new tasks never become healthy
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -108,6 +109,9 @@ def _give_up(
     return CommandResult(False, None, f"No result after {timeout_s // 60} minutes.", log)
 
 
+TRIES = 2  # of a container that never ran here
+
+
 @dataclass
 class _Rollout:
     """One release while it starts: what waits, what is on its way and what works."""
@@ -121,6 +125,7 @@ class _Rollout:
     done: set[str] = field(default_factory=set)
     log: list[str] = field(default_factory=list)
     running: int = 0
+    failed_before: dict[str, int] = field(default_factory=dict)  # copies that ended too soon
 
     @property
     def services(self) -> dict[str, dict[str, Any]]:
@@ -150,6 +155,9 @@ class _Rollout:
                     return self.failed(name, task.reason, [])
                 self.tasks[name] = task
                 continue
+            if self.is_as_wanted(name):
+                self.done.add(name)
+                continue
             wanted = self.services[name]
             current = int(self.before[name].get("desiredCount") or 0)
             updated = client(self.session, "ecs").update_service(
@@ -158,7 +166,7 @@ class _Rollout:
                 taskDefinition=wanted["task_definition_arn"],
                 desiredCount=min(max(current, int(wanted["min_tasks"])), int(wanted["max_tasks"])),
                 forceNewDeployment=True,
-                **({"deploymentConfiguration": _keeping(0)} if self.is_first(name) else {}),
+                **self.how_to_replace(name),
             )["service"]
             self.ours[name] = next(
                 d["id"] for d in updated["deployments"] if d["status"] == "PRIMARY"
@@ -168,9 +176,32 @@ class _Rollout:
     def is_first(self, name: str) -> bool:
         return not int(self.before[name].get("runningCount") or 0)
 
+    def is_as_wanted(self, name: str) -> bool:
+        """It runs already, exactly like this. A broker or a store that nothing changed for would
+        lose what it holds, and everybody's connections, for a release of something else. Whoever
+        reads secrets starts again, because their values may be new under the same name."""
+        wanted, now = self.services[name], self.before[name]
+        return (
+            wanted.get("reads_secrets") is False
+            and now.get("taskDefinition") == wanted["task_definition_arn"]
+            and int(now.get("runningCount") or 0) >= max(int(wanted["min_tasks"]), 1)
+            and any(
+                d["status"] == "PRIMARY" and d.get("rolloutState") == "COMPLETED"
+                for d in now["deployments"]
+            )
+        )
+
+    def how_to_replace(self, name: str) -> dict[str, Any]:
+        """Two copies never write to the same folder: the old one ends before the new one starts."""
+        if self.services[name].get("keeps_files"):
+            return {"deploymentConfiguration": _keeping(0, most=100)}
+        return {"deploymentConfiguration": _keeping(0)} if self.is_first(name) else {}
+
     def back_to_normal(self) -> None:
         """From the next release on, the old copies stay until the new ones work."""
         for name in filter(self.is_first, self.ours):
+            if self.services[name].get("keeps_files"):
+                continue
             client(self.session, "ecs").update_service(
                 cluster=self.cluster,
                 service=self.services[name]["service_name"],
@@ -192,7 +223,8 @@ class _Rollout:
             self.done.add(name)
         ecs = client(self.session, "ecs")
         states = _describe(ecs, self.cluster, [self.services[n]["service_name"] for n in self.ours])
-        self.running = sum(int(s.get("runningCount") or 0) for s in states.values())
+        left_alone = [s for n, s in self.before.items() if n in self.done and n not in self.ours]
+        self.running = sum(int(s.get("runningCount") or 0) for s in [*states.values(), *left_alone])
         for name, deployment in self.ours.items():
             state = states[self.services[name]["service_name"]]
             if name in self.done and _verdict_said(state, deployment) != "FAILED":
@@ -200,6 +232,12 @@ class _Rollout:
             verdict = _verdict(self.session, self.cluster, state, deployment)
             if verdict == "FAILED":
                 return self.failed(name, _reason_of(state, deployment), None)
+            if ended := _ended(state, deployment):
+                self.failed_before[name] = ended
+            # what it needs worked before it began, so the second end says as much as the fourth;
+            # ECS goes on trying for minutes. With an old version in place nobody waits for us
+            if ended >= TRIES and self.is_first(name) and verdict != "COMPLETED":
+                return self.failed(name, f"it ended {ended} times before it worked", None)
             if verdict == "COMPLETED":
                 self.done.add(name)
         return None
@@ -215,16 +253,18 @@ class _Rollout:
         if log is None:
             reason = _explain(self.session, self.outputs, self.services[name], reason)
             log = _stopped_task_log(self.session, self.outputs, name)
+        if said := own_words(log):
+            reason = f"{reason.rstrip('. ')}. It said: {said}"
         text = f"{name}: {reason}" if len(self.services) > 1 and name in self.services else reason
         return RolloutResult(False, serving, self.running, text, log)
 
 
-def _keeping(percent: int) -> dict[str, Any]:
+def _keeping(percent: int, most: int = 200) -> dict[str, Any]:
     """A service is made without copies. Its first release would start one of that empty version
     as well, only to have something to keep: one that knows no names of the others and fails."""
     return {
         "minimumHealthyPercent": percent,
-        "maximumPercent": 200,
+        "maximumPercent": most,
         "deploymentCircuitBreaker": {"enable": True, "rollback": True},
     }
 
@@ -235,7 +275,7 @@ def roll_out(
     *,
     after: Mapping[str, Sequence[str]] | None = None,
     skip: Collection[str] = (),
-    report: Callable[[dict[str, list[str]]], None] = lambda _: None,
+    report: Callable[[dict[str, Any]], None] = lambda _: None,
     timeout_s: int = 1200,
     poll_s: float = 5,
 ) -> RolloutResult:
@@ -243,15 +283,14 @@ def roll_out(
     for ECS's own verdict. When one service fails, the others go back too: a release is all or
     nothing.
 
-    ``after`` is the order of a first release: a container starts when those it needs work. Once
-    all of them run, only the jobs of a release still come first."""
+    ``after`` is the order of a first release: a container starts when those it needs work. What
+    runs already is there for the others, so only the jobs of a release still come before them."""
     ecs, wanted = client(session, "ecs"), dict(outputs["services"])
     found = _describe(ecs, outputs["cluster_name"], [s["service_name"] for s in wanted.values()])
     before = {name: found[s["service_name"]] for name, s in wanted.items()}
     jobs = set(outputs.get("jobs") or {}) - set(skip)
-    order = {name: set(needs) for name, needs in (after or {}).items()}
-    if all(int(s.get("runningCount") or 0) > 0 for s in before.values()):
-        order = {name: needs & jobs for name, needs in order.items()}
+    there = {name for name, s in before.items() if int(s.get("runningCount") or 0) > 0}
+    order = {name: set(needs) - there for name, needs in (after or {}).items()}
     work = _Rollout(session, outputs, order, before, done=set(skip))
     try:
         return _until_it_runs(work, wanted.keys(), jobs, report, timeout_s, poll_s)
@@ -263,7 +302,7 @@ def _until_it_runs(
     work: _Rollout,
     wanted: Collection[str],
     jobs: Collection[str],
-    report: Callable[[dict[str, list[str]]], None],
+    report: Callable[[dict[str, Any]], None],
     timeout_s: int,
     poll_s: float,
 ) -> RolloutResult:
@@ -278,7 +317,16 @@ def _until_it_runs(
         if len(work.done) > moved:
             started = time.monotonic()
         on_the_way = sorted((work.ours.keys() | work.tasks.keys()) - work.done)
-        report({"ready": sorted(work.done), "starting": on_the_way, "waiting": work.waiting()})
+        report(
+            {
+                "ready": sorted(work.done),
+                "starting": on_the_way,
+                "waiting": work.waiting(),
+                "trying_again": {
+                    n: work.failed_before[n] for n in on_the_way if n in work.failed_before
+                },
+            }
+        )
         if time.monotonic() - started > timeout_s:
             late = next(iter(on_the_way), next(iter(work.waiting()), ""))
             if late in jobs:
@@ -325,6 +373,12 @@ def _verdict_said(state: dict[str, Any], deployment_id: str) -> str:
     """ECS's own word. A deployment that is no longer listed was rolled back."""
     ours = next((d for d in state["deployments"] if d["id"] == deployment_id), None)
     return "FAILED" if ours is None else str(ours.get("rolloutState") or "IN_PROGRESS")
+
+
+def _ended(state: dict[str, Any], deployment_id: str) -> int:
+    """How many copies of ours ended before they worked. ECS tries three times or more."""
+    mine = [d for d in state["deployments"] if d["id"] == deployment_id]
+    return int(mine[0].get("failedTasks") or 0) if mine else 0
 
 
 def _reason_of(state: dict[str, Any], deployment_id: str) -> str:
@@ -382,6 +436,22 @@ def _go_back(ecs: Any, cluster: str, before: dict[str, dict[str, Any]]) -> None:
             taskDefinition=service["taskDefinition"],
             desiredCount=int(service.get("desiredCount") or 0),
         )
+
+
+# "ValueError: …", "java.lang.IllegalStateException: …", "panic: …", "FATAL: …"
+_COMPLAINT = re.compile(
+    r"^\W*(?:Caused by:\s*)?(?:Uncaught\s+)?(?:(?:[\w$]+\.)*[A-Za-z]*(?:Error|Exception)\b|panic\b|"
+    r"fatal\b(?: error)?|error\b)[^:]{0,60}:\s*\S",
+    re.I,
+)
+
+
+def own_words(log: Sequence[str]) -> str:
+    """What the application itself gave as the reason: the last such line of its log, because the
+    first cause of Java and the last line of Python both come at the end."""
+    said = [line.strip() for line in log if _COMPLAINT.match(line)]
+    causes = [line for line in said if line.startswith("Caused by:")]
+    return (causes or said or [""])[-1][:300]
 
 
 def _explain(session: Any, outputs: dict[str, Any], service: dict[str, Any], reason: str) -> str:

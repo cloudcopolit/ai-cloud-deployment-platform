@@ -456,7 +456,7 @@
   "ArchitectureGenerateRequest": {
    "allow_blocked": false,
    "name": true,
-   "region": false,
+   "region": true,
    "workload_profile": true
   },
   "ArchitectureRead": {
@@ -2105,7 +2105,7 @@
    "expected_users": false,
    "monthly_data_growth_gb": false,
    "peak_to_avg_ratio": false,
-   "region": false
+   "region": true
   }
  }
 }

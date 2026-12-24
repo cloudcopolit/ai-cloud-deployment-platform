@@ -53,6 +53,9 @@ def planned(address: str, type_: str, **after: Any) -> Plan:
         ("public_mysql", False),
         ("site_only", False),
         ("site_api_worker", False),
+        ("many_containers", False),
+        ("host", False),
+        ("guest", False),
     ],
 )
 def test_what_the_stack_plans_keeps_every_rule(name: str, private: bool) -> None:

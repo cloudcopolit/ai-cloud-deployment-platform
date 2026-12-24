@@ -90,6 +90,7 @@ class FakeAWS:
         self.vcpu_quota = 6
         # by service: how many of the old copies had to stay, each time somebody said it
         self.keeps: dict[str, list[int]] = {}
+        self.ends: dict[str, int] = {}  # by service: copies of the new version that ended
         self.said: list[tuple[float, str, str]] = []  # when, stream, text of a log line
         self.costs: dict[tuple[str, str], float] = {}  # (day, value of our tag) -> dollars
         self.numbers: dict[str, list[tuple[datetime, float]]] = {}  # metric -> its points
@@ -536,6 +537,8 @@ class FakeClient:
                 service["runningCount"] = service["desiredCount"]
             if name not in aws.unhealthy:
                 service["runningCount"] = service["desiredCount"]
+            if name in aws.ends:
+                newest["failedTasks"] = aws.ends[name]
             found.append(json.loads(json.dumps(service)))  # AWS answers with a copy
         return {"services": found}
 
