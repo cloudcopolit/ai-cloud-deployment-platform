@@ -20,7 +20,7 @@
 | 011 | Generalize `approvals` to deployments | Proposed |
 | 012 | Break the `agent_runs` ↔ `deployments`/`incidents` FK cycle across migrations | Proposed |
 | 013 | Terraform state lives in the customer's own S3 bucket | Proposed |
-| 014 | LangGraph for orchestration with thin nodes | Accepted |
+| 014 | LangGraph for orchestration with thin nodes | Superseded by ADR-090 |
 | 015 | Deterministic-first analysis, LLM only for ambiguity | Accepted |
 | 016 | Polling for job status (SSE later) | Accepted |
 | 017 | Domain exceptions in services + one error envelope | Accepted |
@@ -96,6 +96,7 @@
 | 087 | Work of all teams takes turns | Accepted |
 | 088 | A team keeps its clients apart, and somebody of one client learns nothing of the others | Accepted |
 | 089 | Hosting is a repository of its own; this one ends with images | Accepted |
+| 090 | The orchestrator is a function, not a graph of a library | Accepted |
 
 ---
 
@@ -158,7 +159,7 @@
 **Decision.** Generated Terraform configures an S3 backend (+ DynamoDB or S3 native locking) in the customer's account; CloudPilot stores only plan summaries and resource inventory.
 **Consequences.** No state (which contains secrets) in our DB; customer keeps control and can leave. Needs a bootstrap step creating the bucket.
 
-## ADR-014 · LangGraph orchestration — Proposed
+## ADR-014 · LangGraph orchestration — Superseded by ADR-090
 **Decision.** Orchestrator is a LangGraph `StateGraph` with typed state, conditional edges (blocked vs ok), parallel fan-out (repo ‖ infra), per-node timeout/retry. Nodes only call the Communication Module and update state. LangChain only where it saves real time.
 **Consequences.** Visible workflow, easy to test paths with fakes. Pin the version; keep a thin adapter so the graph could be replaced.
 **Milestone.** Ship analysis-only graph first, add architect nodes after (`06` §3.4).
@@ -797,6 +798,12 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - *What stays.* `infrastructure/opentofu` is not hosting: it is what CloudPilot builds for customers, tested with the code that fills it in, and part of the runner's image.
 **Alternatives.** One repository with folders (simple, but everybody who may change a page may change the pipeline into AWS); three repositories, with the stack for customers in a third (every change of a plan would need two pull requests that fit); images in ECR, built by the infrastructure (then a public build would need a role in AWS).
 **Consequences.** A release is two steps: images here, then a release there. Changes that need a new setting touch both repositories, the infrastructure first. Workflows do not start each other across the border on purpose: that would need a token of one repository in the other.
+
+## ADR-090 · The orchestrator is a function, not a graph of a library — Accepted (2026-12-24)
+**Context.** `orjson` 3.13.0 has four published advisories and no fixed release. It came with LangGraph, for its HTTP client and its tracing, which we do not use, and turned the dependency audit red. The owner wants green checks before customers come. ADR-014 asked for thin steps "so the graph could be replaced".
+**Decision.** Two plain functions take the place of the two graphs: `orchestrator/pipeline.py` for a job and `pipelines/diagnostic.py` for the comprehensive analysis. The steps, their order, what runs at the same time, what is saved after a failure and every contract stay as they were; the tests of the orchestrator did not change.
+**Alternatives.** An exception in the audit until a fix is published (one line, but it stays red for everybody who audits us, and a later advisory in the same package would be hidden by it); an older `orjson` (the advisories name no safe version); another graph library (the same dependence for ten steps in a row).
+**Consequences.** 20 packages fewer in the images of the API, the worker and the runner, LangChain and LangSmith among them. The brief of the project says to *consider* LangGraph: it was used through batch 4 and is easy to bring back, because steps know nothing about who calls them. Worth another look when agents hold long conversations that must survive a restart; those are rows in PostgreSQL today.
 
 ---
 

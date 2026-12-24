@@ -86,62 +86,16 @@ stateDiagram-v2
 
 `BLOCKED` is **not a failure**: the system worked, the *repository* is not deployable yet (or needs user input). The ERD currently lacks `BLOCKED`/`TIMED_OUT` (ADR‑007 💡).
 
-### 3.4 LangGraph 💡 (brief: "Consider LangGraph here specifically for its workflow orchestration benefits"; "use LangChain only when its abstractions genuinely save time")
+### 3.4 The pipeline (ADR-090)
 
-Why it fits: explicit nodes/edges, conditional routing (blocked vs OK), parallel fan-out/fan-in, per-node timeouts/retries, resumable state. Keep **nodes thin**: each node calls the Communication Module and updates typed state; no analysis logic inside.
+One function, `run_pipeline` in `ai/src/cloudpilot_ai/orchestrator/pipeline.py`. The brief says to consider LangGraph; two graphs of it did this work until 2026-12-24 (ADR-014), and ADR-090 says why they left. Keep **steps thin**: each one calls the Communication Module and updates typed state; no analysis logic inside.
 
-```python
-# SKETCH ONLY - verify against the installed langgraph version.
-from typing import TypedDict
-from langgraph.graph import StateGraph, START, END
-
-class JobState(TypedDict, total=False):
-    request: AnalysisRequest
-    repo_findings: AnalysisReport | None
-    infra_findings: dict | None
-    report: AnalysisReport | None
-    plan: ArchitecturePlan | None
-    fatal_error: ErrorInfo | None
-    warnings: list[ErrorInfo]
-    outcome: str          # "SUCCESS" | "BLOCKED" | "FAILED" | "TIMED_OUT"
-
-g = StateGraph(JobState)
-g.add_node("mark_running", mark_running)
-g.add_node("analyze_repo", analyze_repo)        # -> Communication Module -> Analysis Agent
-g.add_node("discover_infra", discover_infra)    # optional, read-only
-g.add_node("validate_combine", validate_combine)
-g.add_node("evaluate", evaluate)                # sets outcome via report.is_deployable
-g.add_node("save_blocked", save_blocked)
-g.add_node("architect", architect)              # -> Architecture Agent
-g.add_node("validate_plan", validate_plan)
-g.add_node("save_success", save_success)
-g.add_node("save_failure", save_failure)
-
-g.add_edge(START, "mark_running")
-g.add_edge("mark_running", "analyze_repo")
-g.add_edge("mark_running", "discover_infra")          # parallel fan-out
-g.add_edge(["analyze_repo", "discover_infra"], "validate_combine")  # fan-in
-g.add_conditional_edges(
-    "validate_combine",
-    lambda s: "fail" if s.get("fatal_error") else "ok",
-    {"ok": "evaluate", "fail": "save_failure"},
-)
-g.add_conditional_edges("evaluate", lambda s: s["outcome"],
-                        {"BLOCKED": "save_blocked", "SUCCESS": "architect", "FAILED": "save_failure"})
-g.add_edge("architect", "validate_plan")
-g.add_conditional_edges(
-    "validate_plan",
-    lambda s: "fail" if s.get("fatal_error") else "ok",
-    {"ok": "save_success", "fail": "save_failure"},
-)
-for n in ("save_blocked", "save_success", "save_failure"):
-    g.add_edge(n, END)
-graph = g.compile()
+```text
+start ┬ analyze_repo ──┬ validate report ┬ not deployable ────────── save: BLOCKED
+      └ discover_infra ┘                 └ architect ─ validate plan ─ save: SUCCESS
 ```
 
-Repository, agent, and schema-validation failures populate `fatal_error`; optional AWS discovery failures are recorded in `warnings` and must not route the job to `save_failure`. `validate_combine` carries those warnings into the report without replacing the validated repository analysis.
-
-**Milestone ordering (brief):** first ship the graph **without** `architect`/`validate_plan` (analysis-only), prove it end-to-end, *then* add the Architecture Agent (brief Phase 5).
+Repository, agent, and schema-validation failures become `state.fatal`: the rest is skipped and a report that exists already is saved. Failures of the optional AWS discovery are `warnings` and never end the job.
 
 ### 3.5 Timeouts & retries 💡 (numbers are starting points to tune)
 
@@ -282,7 +236,7 @@ States of a question: `QUEUED` → `THINKING` → `LOOKING` → `QUEUED` … →
 | Brief phase | Deliverables | Definition of done |
 |---|---|---|
 | **1 Design the components** | boundaries doc; I/O for each component; `AnalysisReport` + `ErrorInfo` schemas; data-exchange format; failure-state map | contracts reviewed & merged; this folder updated |
-| **2 Orchestrator foundation** | pipeline definition; sequential/parallel plan; status tracking; strict output validation; (LangGraph) | orchestrator runs a **fake** analysis agent end-to-end incl. blocked/failed/timeout paths; zero repo logic |
+| **2 Orchestrator foundation** | pipeline definition; sequential/parallel plan; status tracking; strict output validation | orchestrator runs a **fake** analysis agent end-to-end incl. blocked/failed/timeout paths; zero repo logic |
 | **3 Analysis Agent** | GitHub fetch; safe parsing; detectors; categorization; validated report w/ evidence+confidence | golden-repo fixtures produce expected reports; no code execution; limits honored |
 | **4 Communication + persistence** | Comm. Module; state-change → PostgreSQL; job status + history retrievable | `GET /analyses/{id}` returns persisted status/results; M2/M3 migrations |
 | **5 Architecture Agent + tests** | `ArchitecturePlan` with assumptions/security/cost; integration tests: success, unsupported repo, API failure, invalid output, timeout | all paths covered; plan persisted as `architecture_versions` |

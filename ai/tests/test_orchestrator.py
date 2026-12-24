@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import threading
 import time
 from uuid import UUID
 
@@ -252,6 +253,24 @@ def test_discovery_failure_is_a_warning_not_a_failure() -> None:
     )
     assert outcome.status is JobStatus.SUCCESS
     assert [w.code for w in outcome.warnings] == [ErrorCode.AWS_DISCOVERY_FAILED]
+
+
+def test_analysis_and_discovery_do_not_wait_for_each_other() -> None:
+    both = threading.Barrier(2, timeout=5)  # opens only when both are there
+
+    class Discovery:
+        def discover(self):
+            both.wait()
+            return {}
+
+    def agent(req, *, repository, llm, run, budget):
+        both.wait()
+        return report()
+
+    outcome = run_analysis(
+        request(), repository=REPO, sink=RecordingSink(), analysis_agent=agent, infra=Discovery()
+    )
+    assert (outcome.status, outcome.warnings) == (JobStatus.SUCCESS, [])
 
 
 def test_architecture_failure_keeps_the_report() -> None:

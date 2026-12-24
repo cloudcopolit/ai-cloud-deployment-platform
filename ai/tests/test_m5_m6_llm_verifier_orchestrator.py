@@ -18,7 +18,7 @@ from cloudpilot_ai.llm.gateway import GatewayConfig, MultiProviderGateway
 from cloudpilot_ai.llm.providers import Completion, GeminiProvider, ollama_provider
 from cloudpilot_ai.models.findings import DiagnosticFinding, DiagnosticSeverity, SourceLocation
 from cloudpilot_ai.ontology import EpistemicStatus
-from cloudpilot_ai.pipelines.diagnostic_graph import run_comprehensive_analysis
+from cloudpilot_ai.pipelines.diagnostic import run_comprehensive_analysis
 from cloudpilot_ai.ports import LLMResponse
 from cloudpilot_ai.verification import verify_and_reconcile
 from pydantic import BaseModel
@@ -174,7 +174,7 @@ def test_grounding_gate_rejects_hallucinations_and_preserves_conflicts() -> None
     assert any(f.verification_status is EpistemicStatus.CONFLICTING for f in ver.verified)
 
 
-def test_conditional_diagnostic_graph_handles_partial_llm_failure() -> None:
+def test_diagnosis_survives_a_failed_model_call() -> None:
     class _FailingLLM:
         available = True
 

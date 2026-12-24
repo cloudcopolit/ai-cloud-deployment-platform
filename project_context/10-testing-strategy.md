@@ -27,7 +27,7 @@ flowchart TB
 | DB-invariant | constraints and indexes against real PG | pytest + savepoint rollback ✅ | ~10 ms |
 | Service | business rules with a DB session and fake integrations | pytest | ~50 ms |
 | API | FastAPI `TestClient`, auth, authorization, envelope | pytest ✅ | ~50 ms |
-| Orchestrator | graph paths with a **fake Analysis Agent** | pytest (+ LangGraph) | ~100 ms |
+| Orchestrator | paths of a job with a **fake Analysis Agent** | pytest | ~100 ms |
 | Golden-repo | Analysis Agent on fixture repos → expected `AnalysisReport` | pytest | ~1 s |
 | E2E | frontend → API → worker → fake GitHub → DB | Playwright (frontend team) | slow, nightly |
 

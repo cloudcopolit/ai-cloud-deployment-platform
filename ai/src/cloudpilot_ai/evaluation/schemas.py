@@ -280,7 +280,6 @@ def build_reproducibility_manifest(
     output_artifacts: dict[str, Path] | None = None,
     tracked_packages: tuple[str, ...] = (
         "pydantic",
-        "langgraph",
         "PyYAML",
         "httpx",
         "chromadb",

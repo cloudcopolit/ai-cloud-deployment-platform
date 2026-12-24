@@ -134,7 +134,7 @@ flowchart LR
 
 | Threat | What stops it | What is left |
 |---|---|---|
-| A dependency turns hostile | Versions and images are pinned, actions by commit; audits on every change and each week | We do not read new versions; `orjson` has an open advisory (R9) |
+| A dependency turns hostile | Versions and images are pinned, actions by commit; audits on every change and each week | We do not read new versions |
 | Somebody releases without us | GitHub's identity instead of keys, one repository, one environment with reviewers, the approved plan is the applied one; the pipeline can make no role outside a boundary | Whoever can approve in GitHub can release |
 | A secret in the repository | Scans of every commit | Keys that were pasted elsewhere before must be rotated (R10) |
 
@@ -216,7 +216,6 @@ flowchart LR
 | # | Risk | What to do | When |
 |---|---|---|---|
 | R1 | A restore was never practised | The steps are in the RUNBOOK; do it on the first real platform | Before the first paying customer |
-| R9 | `orjson` 3.13.0 has an advisory | Decision of the owner: accept until fixed, or do without LangGraph | Now |
 | R10 | Keys were pasted into a chat | Rotate them | Now |
 | R11 | Nobody outside the team has looked | A penetration test and a review of the onboarding role | Before general availability |
 | R13 | A stolen session can approve until it ends | A passkey for approvals, as an option of the environment | After v1.1 |

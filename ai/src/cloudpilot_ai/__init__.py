@@ -4,7 +4,7 @@ Import direction is one way: the backend imports this package; this package neve
 imports the backend and never touches the database (ADR-009).
 
 Public API:
-    run_analysis(...)       run one job through the orchestrator graph
+    run_analysis(...)       run one job through the orchestrator
     analyze_repository      the deterministic Analysis Agent
 """
 
