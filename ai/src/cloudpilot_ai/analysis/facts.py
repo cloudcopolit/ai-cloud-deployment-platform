@@ -19,6 +19,7 @@ from cloudpilot_ai.contracts import (
     MissingInfo,
     ServiceType,
     Severity,
+    Topology,
     UnsupportedTechnology,
 )
 
@@ -114,6 +115,7 @@ class Facts:
     # Dockerfiles that compose builds once per service (e.g. root Dockerfile + ARG SERVICE_NAME)
     shared_dockerfiles: set[str] = field(default_factory=set)
     # Runtime policy output (codes and paths only): roots a model cannot settle -> reason.
+    topology: Topology | None = None  # when Compose or Kubernetes describe several containers
     escalations: dict[str, str] = field(default_factory=dict)
     policy_decisions: list[dict[str, object]] = field(default_factory=list)
 

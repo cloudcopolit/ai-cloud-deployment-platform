@@ -10,6 +10,7 @@ import hashlib
 import posixpath
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from cloudpilot_ai.analysis.files import (
@@ -31,6 +32,7 @@ SIGNAL_NAME = re.compile(
     r"[\w.-]*(config|health|status|probe)[\w.-]*)\.(py|[cm]?[jt]sx?|go|java|kt|rb|php|rs)$"
 )
 READ_WORKERS = 8
+MAX_NAMED_FILES = 80  # read because another file names them
 
 
 @dataclass
@@ -45,6 +47,22 @@ class Snapshot:
     skipped_samples: dict[str, list[str]] = field(default_factory=dict)
     truncated: bool = False  # listing incomplete or a limit was hit
     unreadable: list[str] = field(default_factory=list)
+    # one more file, when another one names it; a listing has thousands that say nothing
+    reader: Callable[[str], str | None] | None = None
+    fetched: int = 0
+
+    def text(self, path: str) -> str | None:
+        """Text of a file, read now if it was not: what Compose mounts or takes variables from."""
+        if path in self.files:
+            return self.files[path]
+        if self.reader is None or path not in self.kinds or self.fetched >= MAX_NAMED_FILES:
+            return None
+        self.fetched += 1
+        text = self.reader(path)
+        if text is not None:
+            self.files[path] = text
+            self.hashes[path] = hashlib.sha256(text.encode()).hexdigest()
+        return text
 
     def of_kind(self, *kinds: Kind) -> list[str]:
         return sorted(p for p, k in self.kinds.items() if k in kinds and p in self.files)
@@ -169,4 +187,5 @@ def take_snapshot(
         skipped_samples=skipped_samples,
         truncated=truncated,
         unreadable=unreadable,
+        reader=lambda path: _decode(read(path)[1] or b""),
     )

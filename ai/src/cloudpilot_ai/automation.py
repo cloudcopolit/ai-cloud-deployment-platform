@@ -26,6 +26,9 @@ WEB_APP_PARTS = frozenset(
         ComponentType.SECRETS_MANAGER,
         ComponentType.ECR,
         ComponentType.CLOUDWATCH,
+        ComponentType.SERVICE_CONNECT,
+        ComponentType.BUCKET,
+        ComponentType.EFS,
     }
 )
 

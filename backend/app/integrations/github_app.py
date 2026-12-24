@@ -204,6 +204,21 @@ class GitHubClient:
         payload = {"iat": now - 60, "exp": now + 540, "iss": self._app_id}
         return jwt.encode(payload, self._app_key or "", algorithm="RS256")
 
+    def connect_webhook(self, url: str, secret: str) -> tuple[int, int]:
+        """Have GitHub sign what it sends with our secret, and send it here. Only the App itself may
+        do this, so the secret goes from our own store to GitHub and nobody types it. Returns how
+        many of the newest deliveries GitHub knows arrived, and of how many."""
+        headers = {"Authorization": f"Bearer {self._app_jwt()}"}
+        config = {"url": url, "content_type": "json", "insecure_ssl": "0", "secret": secret}
+        answer = self._send("PATCH", "/app/hook/config", headers=headers, json=config)
+        if answer.status_code != 200:
+            raise UpstreamError(f"GitHub returned HTTP {answer.status_code} for the webhook.")
+        sent = self._send("GET", "/app/hook/deliveries?per_page=20", headers=headers)
+        if sent.status_code != 200:
+            return 0, 0
+        codes = [int(item.get("status_code") or 0) for item in sent.json()]
+        return sum(200 <= code < 300 for code in codes), len(codes)
+
     def _installation_token(self, owner: str, name: str) -> str | None:
         """Installation token for this repository, or None when the App is not installed on it."""
         if not self.app_configured:

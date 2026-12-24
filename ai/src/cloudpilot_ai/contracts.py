@@ -112,6 +112,9 @@ class ComponentType(StrEnum):
     ROUTE53 = "route53"
     CLOUDWATCH = "cloudwatch"
     SQS = "sqs"
+    SERVICE_CONNECT = "service_connect"  # names between the containers of one environment
+    BUCKET = "bucket"  # files that the application itself writes
+    EFS = "efs"  # folders that several containers share, and that outlive them
     OTHER = "other"
 
 
@@ -342,6 +345,79 @@ class GeneratedDockerfile(Strict):
     ] = Field(default_factory=list)
 
 
+# ───────────────────────── v1.3: an application of many containers ─────────────────────────
+RepoPath = Annotated[str, StringConstraints(max_length=1024)]
+Text = Annotated[str, StringConstraints(max_length=4000, strip_whitespace=False)]
+
+
+class Port(Strict):
+    number: int = Field(ge=1, le=65535)  # on which the container listens
+    seen_as: int | None = Field(default=None, ge=1, le=65535)  # by the others, when it differs
+
+
+class Workload(Strict):
+    """One container of the application the way its authors run it, read from Compose or Kubernetes.
+
+    ``environment`` holds texts with two kinds of gaps, never a secret: ``${NAME}`` is a variable
+    that a person sets (``${NAME-}``: may stay empty), and ``{{DB_HOST}}`` is something AWS creates.
+    """
+
+    name: ShortStr  # how the others call it
+    role: Literal["service", "worker", "job", "store"]
+    service: ShortStr | None = None  # the DetectedService whose code it runs
+    engine: ShortStr | None = None  # of a store
+    image: ShortStr | None = None  # somebody else's; None: built from this repository
+    context: RepoPath = "."
+    dockerfile: RepoPath | None = None
+    target: ShortStr | None = None
+    build_args: dict[ShortStr, Text] = Field(default_factory=dict)
+    files: dict[RepoPath, RepoPath] = Field(default_factory=dict)  # put into the image, and where
+    entrypoint: list[Text] | None = None
+    command: list[Text] | None = None
+    environment: dict[ShortStr, Text] = Field(default_factory=dict)
+    accepts: list[ShortStr] = Field(default_factory=list)  # variables it reads when somebody sets them
+    ports: Annotated[list[Port], Field(max_length=20)] = Field(default_factory=list)
+    public: bool = False
+    health_path: ShortStr | None = None
+    health_command: list[Text] | None = None
+    after: list[ShortStr] = Field(default_factory=list)  # must work before this one starts
+    volumes: dict[ShortStr, RepoPath] = Field(default_factory=dict)  # folders that outlive it
+    memory_mb: int | None = Field(default=None, ge=1)
+    evidence: Annotated[list[Evidence], Field(max_length=5)] = Field(default_factory=list)
+
+
+class OpenVariable(Strict):
+    """What a person still has to say. ``generate``: any long random text will do."""
+
+    name: ShortStr
+    secret: bool = False
+    required: bool = True
+    generate: bool = False
+    used_by: Annotated[list[ShortStr], Field(max_length=60)] = Field(default_factory=list)
+
+
+class Bucket(Strict):
+    name: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,19}$")]
+    public: bool = False  # visitors read its files, at an address of the application
+
+
+class Topology(Strict):
+    """How the containers of one application belong together."""
+
+    sources: Annotated[list[RepoPath], Field(max_length=20)]
+    workloads: Annotated[list[Workload], Field(max_length=60)]
+    database: Literal["postgresql", "mysql"] | None = None  # Amazon runs it for every service
+    cache: bool = False
+    databases: Annotated[list[ShortStr], Field(max_length=60)] = Field(default_factory=list)
+    database_scripts: Annotated[list[RepoPath], Field(max_length=20)] = Field(default_factory=list)
+    buckets: Annotated[list[Bucket], Field(max_length=20)] = Field(default_factory=list)
+    generated: Annotated[list[ShortStr], Field(max_length=60)] = Field(default_factory=list)
+    # names under which the code itself knows a data store: "redis" stays "redis" on AWS
+    store_names: dict[ShortStr, Literal["database", "cache"]] = Field(default_factory=dict)
+    variables: Annotated[list[OpenVariable], Field(max_length=200)] = Field(default_factory=list)
+    left_out: dict[ShortStr, ShortStr] = Field(default_factory=dict)  # name: why
+
+
 class Usage(Strict):
     """Model usage of one agent run. Never contains prompts or outputs."""
 
@@ -366,7 +442,7 @@ class AnalysisMeta(Strict):
 
 
 class AnalysisReport(Strict):
-    schema_version: Literal["1.0", "1.1", "1.2"] = "1.2"
+    schema_version: Literal["1.0", "1.1", "1.2", "1.3"] = "1.3"
     repository: RepositoryRef
     summary: Annotated[str, StringConstraints(max_length=1000)]
     languages: Annotated[list[Language], Field(max_length=50)] = Field(default_factory=list)
@@ -388,6 +464,8 @@ class AnalysisReport(Strict):
     dockerfiles: Annotated[list[GeneratedDockerfile], Field(max_length=50)] = Field(
         default_factory=list
     )
+    # v1.3: when a Compose file or manifests of Kubernetes describe several containers
+    topology: Topology | None = None
     overall_confidence: Confidence
     meta: AnalysisMeta
 

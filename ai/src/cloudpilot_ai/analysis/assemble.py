@@ -6,13 +6,16 @@ from __future__ import annotations
 import posixpath
 import re
 from collections import Counter
+from collections.abc import Sequence
 from typing import Literal
 
+from cloudpilot_ai.analysis import platform
 from cloudpilot_ai.analysis.candidate_selection import reportable_service_candidates
 from cloudpilot_ai.analysis.dockerfiles import plan_dockerfiles
 from cloudpilot_ai.analysis.facts import Facts, ServiceCandidate
 from cloudpilot_ai.analysis.files import LANGUAGE_BY_EXT
 from cloudpilot_ai.analysis.migrations import plan_migrations
+from cloudpilot_ai.analysis.topology.build import is_platform
 from cloudpilot_ai.automation import MANAGED_CACHES, MANAGED_DATABASES, not_automated
 from cloudpilot_ai.contracts import (
     AnalysisMeta,
@@ -20,10 +23,12 @@ from cloudpilot_ai.contracts import (
     DeploymentRecommendation,
     DetectedService,
     Framework,
+    GeneratedDockerfile,
     Language,
     RepositoryRef,
     ServiceType,
     Severity,
+    Topology,
 )
 from cloudpilot_ai.deployment.dockerfile import GenerationOutcome
 from cloudpilot_ai.ontology import classify_port_source
@@ -486,6 +491,22 @@ def assemble(
     duration_ms: int,
     model: str | None,
 ) -> AnalysisReport:
+    if facts.topology is not None and is_platform(facts.topology):
+        topology = facts.topology
+        detected = platform.describe(facts, topology, answers)
+        _settle_secrets(facts, answers)
+        _tell_truncated(facts)
+        return _report(
+            facts,
+            detected,
+            platform.recommend(facts, topology),
+            repository=repository,
+            summary=platform.summary(topology),
+            overall=0.85,
+            duration_ms=duration_ms,
+            model=model,
+            topology=topology,
+        )
     services = _resolve_services(facts)
 
     _apply_answers(facts, services, answers)
@@ -623,14 +644,7 @@ def assemble(
                 },
             )
 
-    if facts.snapshot.truncated:
-        facts.finding(
-            "ANALYSIS_TRUNCATED",
-            Severity.INFO,
-            f"Only part of the repository was read "
-            f"({len(facts.snapshot.files)} of {facts.snapshot.listed} files); "
-            "results may be incomplete.",
-        )
+    _tell_truncated(facts)
 
     workers = _workers(facts, services, dockerfiles)
     recommendation = _recommend(facts, services, dockerfiles, workers)
@@ -669,6 +683,43 @@ def assemble(
         for s in services[:50]
     ] + workers[:20]
 
+    return _report(
+        facts,
+        detected,
+        recommendation,
+        repository=repository,
+        summary=_summary(facts, services, recommendation),
+        overall=overall,
+        duration_ms=duration_ms,
+        model=model,
+        dockerfiles=[o.generated for o in dockerfiles.values() if o.generated],
+    )
+
+
+def _tell_truncated(facts: Facts) -> None:
+    if facts.snapshot.truncated:
+        facts.finding(
+            "ANALYSIS_TRUNCATED",
+            Severity.INFO,
+            f"Only part of the repository was read "
+            f"({len(facts.snapshot.files)} of {facts.snapshot.listed} files); "
+            "results may be incomplete.",
+        )
+
+
+def _report(
+    facts: Facts,
+    detected: list[DetectedService],
+    recommendation: DeploymentRecommendation,
+    *,
+    repository: RepositoryRef,
+    summary: str,
+    overall: float,
+    duration_ms: int,
+    model: str | None,
+    dockerfiles: Sequence[GeneratedDockerfile] = (),
+    topology: Topology | None = None,
+) -> AnalysisReport:
     def _fw_kind(
         raw: str,
     ) -> Literal["backend", "frontend", "fullstack", "worker", "test", "other"]:
@@ -697,7 +748,7 @@ def assemble(
 
     return AnalysisReport(
         repository=repository,
-        summary=_summary(facts, services, recommendation),
+        summary=summary,
         languages=_languages(facts),
         frameworks=frameworks,
         services=detected,
@@ -711,7 +762,8 @@ def assemble(
         missing_info=facts.missing[:50],
         unsupported=facts.unsupported[:50],
         recommendation=recommendation,
-        dockerfiles=[o.generated for o in dockerfiles.values() if o.generated][:50],
+        dockerfiles=list(dockerfiles)[:50],
+        topology=topology,
         overall_confidence=round(min(1.0, overall), 2),
         meta=AnalysisMeta(
             analyzer_version=ANALYZER_VERSION,

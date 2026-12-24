@@ -47,15 +47,36 @@ def _is_local_only(text: str, line: int) -> bool:
     return False
 
 
+_ADDRESS = re.compile(r"[a-zA-Z][\w+.-]*://[^:/\s@]+:([^@\s\"']+)@([\w.-]+|\$\{?\w+)")
+_CODE = (".py", ".ts", ".tsx", ".js", ".jsx", ".java", ".kt", ".go", ".rb", ".php", ".cs", ".rs")
+_TESTS = re.compile(r"(?i)(^|/)(tests?|__tests__|specs?|e2e|fixtures|mocks?)/|[._-](test|spec)\.\w+$|e2e")
+
+
+def _only_on_this_machine(text: str) -> bool:
+    """Every password in an address opens something without a public name: localhost, or a container
+    that has a short name in Compose. Nobody else can reach it."""
+    hosts = [m[2] for m in _ADDRESS.finditer(text) if not PLACEHOLDER.match(m[1])]
+    return bool(hosts) and all("." not in h or h.startswith("127.") for h in hosts)
+
+
+def _harmless(path: str, text: str, hit: SecretHit) -> bool:
+    if hit.kind == "embedded URI password":
+        return _only_on_this_machine(text)
+    return hit.kind == "private key" and bool(_TESTS.search(path))
+
+
 def detect_secrets(facts: Facts) -> None:
     snap = facts.snapshot
     for path, text in sorted(snap.files.items()):
         kind = snap.kinds.get(path)
         if kind in {Kind.LOCKFILE, Kind.ENV_EXAMPLE}:
             continue
-        is_kv = kind in {Kind.ENV_FILE, Kind.SECRET_CANDIDATE}
+        # credentials.py is code about credentials
+        is_kv = kind in {Kind.ENV_FILE, Kind.SECRET_CANDIDATE} and not path.endswith(_CODE)
         for hit in find_secrets(path, text, env_file=is_kv)[:5]:
-            if path.endswith((".yml", ".yaml")) and _is_local_only(text, hit.line):
+            if _harmless(path, text, hit) or (
+                path.endswith((".yml", ".yaml")) and _is_local_only(text, hit.line)
+            ):
                 facts.finding(
                     "LOCAL_SECRET_COMMITTED",
                     Severity.WARNING,

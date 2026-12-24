@@ -41,6 +41,7 @@ from cloudpilot_ai.analysis.policy import (
     plan_resolution,
 )
 from cloudpilot_ai.analysis.secrets import detect_secrets
+from cloudpilot_ai.analysis.topology import detect_topology
 from cloudpilot_ai.analysis.snapshot import take_snapshot
 from cloudpilot_ai.contracts import AnalysisReport, AnalysisRequest, Stage
 from cloudpilot_ai.errors import Budget
@@ -176,6 +177,7 @@ def analyze_repository_with_trace(
         detect_env(facts)
         detect_code_signals(facts)
         detect_compose_hosts(facts)
+        detect_topology(facts, request.user_answers)
 
         task.output = {
             "env_var_names": len(facts.env_vars),

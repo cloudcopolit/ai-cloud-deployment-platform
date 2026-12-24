@@ -14,6 +14,8 @@ is parsed as data.
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import sys
 import urllib.request
@@ -112,6 +114,12 @@ SELECTORS |= {
     "codebuild_small_minute": ("CodeBuild", True, {"usagetype": "{P}Build-Min:Linux:g1.small"}),
     "codebuild_medium_minute": ("CodeBuild", True, {"usagetype": "{P}Build-Min:Linux:g1.medium"}),
 }
+# One way out for many containers, and the folders they share.
+SELECTORS |= {
+    "nat_gateway_hour": ("AmazonEC2", True, {"usagetype": "{P}NatGateway-Hours", "operation": "NatGateway"}),
+    "nat_gateway_gb": ("AmazonEC2", True, {"usagetype": "{P}NatGateway-Bytes", "operation": "NatGateway"}),
+    "efs_gb_month": ("AmazonEFS", True, {"usagetype": "{P}TimedStorage-ByteHrs"}),
+}
 # Every database size CloudPilot offers, for both engines, with and without a standby.
 DATABASE_CLASSES = ("db.t4g.micro", "db.t4g.small", "db.t4g.medium", "db.t4g.large", "db.m7g.large")
 for _engine, _name in (("postgres", "PostgreSQL"), ("mysql", "MySQL")):
@@ -157,6 +165,37 @@ def _download(offer: str, region: str | None) -> dict:
         return json.load(response)
 
 
+def _download_lines(offer: str, region: str, wanted: str) -> dict:
+    """The offer of EC2 is hundreds of megabytes. Its CSV is read line by line, and only the lines
+    with ``wanted`` in them are kept, in the shape of the JSON of the other offers."""
+    url = f"{BASE}/{offer}/current/{region}/index.csv"
+    products, terms, published, header = {}, {}, "", []
+    with urllib.request.urlopen(url, timeout=600) as response:  # noqa: S310 - fixed https URL
+        for line in io.TextIOWrapper(response, encoding="utf-8", newline=""):
+            if line.startswith('"Publication Date"'):
+                published = next(csv.reader([line]))[1]
+            elif line.startswith('"SKU"'):
+                header = next(csv.reader([line]))
+            elif header and wanted in line:
+                row = dict(zip(header, next(csv.reader([line])), strict=False))
+                if row["TermType"] != "OnDemand":
+                    continue
+                sku = row["SKU"]
+                products[sku] = {
+                    "attributes": {"usagetype": row["usageType"], "operation": row["operation"]},
+                    "productFamily": row["Product Family"],
+                }
+                price = {
+                    "beginRange": row["StartingRange"],
+                    "pricePerUnit": {"USD": row["PricePerUnit"]},
+                    "unit": row["Unit"],
+                    "description": row["PriceDescription"],
+                }
+                offer_terms = terms.setdefault(sku, {}).setdefault("all", {"priceDimensions": {}})
+                offer_terms["priceDimensions"][row["RateCode"]] = price
+    return {"products": products, "terms": {"OnDemand": terms}, "publicationDate": published}
+
+
 def _match(product: dict, filters: dict[str, str], prefixes: list[str]) -> bool:
     attributes = {**product.get("attributes", {}), "productFamily": product.get("productFamily")}
     for key, wanted in filters.items():
@@ -180,7 +219,11 @@ def refresh(region: str) -> dict:
     for key, (offer, regional, filters) in SELECTORS.items():
         cache_key = (offer, regional)
         if cache_key not in offers:
-            offers[cache_key] = _download(offer, region if regional else None)
+            offers[cache_key] = (
+                _download_lines(offer, region, "NatGateway")
+                if offer == "AmazonEC2"
+                else _download(offer, region if regional else None)
+            )
         data = offers[cache_key]
         skus = [sku for sku, product in data["products"].items() if _match(product, filters, prefixes)]
         if not skus and key.startswith(OPTIONAL):
