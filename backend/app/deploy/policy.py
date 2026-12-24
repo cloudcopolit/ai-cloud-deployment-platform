@@ -113,7 +113,7 @@ IRREPLACEABLE = frozenset(
     {"aws_db_instance", "aws_cloudfront_distribution", "aws_s3_bucket", "aws_efs_file_system"}
 )
 UNPRICED = "Not priced"
-CLOUDFRONT_RULE = "module.network[0].aws_vpc_security_group_ingress_rule.edge_from_cloudfront"
+CLOUDFRONT_RULE = "module.network[0].aws_vpc_security_group_ingress_rule.edge_from_cloudfront[0]"
 
 
 @dataclass(frozen=True)
