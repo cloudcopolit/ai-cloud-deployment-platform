@@ -17,6 +17,7 @@ from app.core.errors import BadRequest, Conflict, Forbidden
 from app.core.permissions import access_to, needs_second_factor
 from app.core.ratelimit import limit_team
 from app.core.switches import require_on
+from app.deploy import sharing
 from app.deploy.jobs import BEFORE_APPLY, CANCELLABLE, close, revoke_approvals
 from app.models import (
     Approval,
@@ -235,6 +236,7 @@ def destroy_environment(
     newest = applied_deployment(db, environment.id)
     if newest is None:
         raise Conflict("Nothing is deployed in this environment.")
+    sharing.nobody_else_there(db, environment)
     current = in_progress(db, environment.id)
     if current is not None:
         if current.status != "AWAITING_APPROVAL":

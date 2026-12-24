@@ -50,3 +50,9 @@ variable "web_acl_arn" {
   default     = null
   description = "Web application firewall in us-east-1."
 }
+
+variable "doors" {
+  type        = map(string)
+  default     = {}
+  description = "VPC origins that are there already, by service."
+}

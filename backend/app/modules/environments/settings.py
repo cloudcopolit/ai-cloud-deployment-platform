@@ -111,6 +111,9 @@ class EnvironmentSettings(ServiceSize):
     allowed_cidrs: list[str] = Field(default_factory=list, max_length=20)
     # outbound ports besides 443, for example 587 for mail or 5432 for a database elsewhere
     egress_ports: list[int] = Field(default_factory=list, max_length=10)
+    # "shared": it moves in with a development environment of the same AWS account that has room, or
+    # lets others in. Decided at the first deployment
+    network: Literal["own", "shared"] = "own"
     database: DatabaseSettings
     cache: CacheSettings
     alerts: AlertSettings = Field(default_factory=AlertSettings)
@@ -157,6 +160,7 @@ def defaults(size: Size) -> EnvironmentSettings:
         max_tasks=preset.max_tasks,
         log_days=preset.log_days,
         monthly_budget_usd=preset.monthly_budget_usd,
+        network="shared" if size == "development" else "own",
         database=DatabaseSettings(
             instance_class=preset.database_class,
             storage_gb=preset.storage_gb,

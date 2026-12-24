@@ -41,6 +41,7 @@ from app.models.environment import (  # noqa: F401
     EnvironmentVariable,
 )
 from app.models.knowledge import KnowledgePassage  # noqa: F401
+from app.models.network import NetworkGuest  # noqa: F401
 from app.models.plan import Plan  # noqa: F401
 from app.models.project import Project  # noqa: F401
 from app.models.repository import Repository  # noqa: F401

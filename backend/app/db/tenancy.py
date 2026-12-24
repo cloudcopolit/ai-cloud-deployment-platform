@@ -49,6 +49,7 @@ THROUGH = {
     "environments": ("project_id", "projects"),
     "infrastructure_resources": ("deployment_id", "deployments"),
     "invoice_lines": ("invoice_id", "invoices"),
+    "network_guests": ("environment_id", "environments"),
     "notifications": ("channel_id", "notification_channels"),
     "pipeline_trusts": ("environment_id", "environments"),
     "refunds": ("payment_id", "payments"),

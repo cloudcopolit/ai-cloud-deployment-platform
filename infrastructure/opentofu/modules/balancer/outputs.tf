@@ -1,6 +1,6 @@
 output "arn" {
   description = "Load balancer."
-  value       = aws_lb.this.arn
+  value       = var.shared == null ? one(aws_lb.this[*].arn) : var.shared.arn
 
   # CloudFront can only use a port that a listener already serves
   depends_on = [aws_lb_listener.this]
@@ -8,7 +8,7 @@ output "arn" {
 
 output "dns_name" {
   description = "Address inside the network."
-  value       = aws_lb.this.dns_name
+  value       = var.shared == null ? one(aws_lb.this[*].dns_name) : var.shared.dns_name
 }
 
 output "target_group_arns" {

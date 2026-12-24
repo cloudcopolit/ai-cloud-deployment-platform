@@ -1,16 +1,16 @@
 output "vpc_id" {
   description = "The environment's VPC."
-  value       = aws_vpc.this.id
+  value       = local.vpc_id
 }
 
 output "task_subnet_ids" {
   description = "Subnets of the tasks."
-  value       = var.one_way_out ? aws_subnet.tasks[*].id : aws_subnet.public[*].id
+  value       = local.own ? (var.one_way_out ? aws_subnet.tasks[*].id : aws_subnet.public[*].id) : var.inside.task_subnet_ids
 }
 
 output "task_public_ip" {
   description = "Whether each task needs a public address to reach the internet."
-  value       = !var.one_way_out
+  value       = local.own ? !var.one_way_out : var.inside.task_public_ip
 }
 
 output "folders_security_group_id" {
@@ -20,12 +20,17 @@ output "folders_security_group_id" {
 
 output "private_subnet_ids" {
   description = "Subnets of the load balancer and the database."
-  value       = aws_subnet.private[*].id
+  value       = local.own ? aws_subnet.private[*].id : var.inside.private_subnet_ids
 }
 
 output "edge_security_group_id" {
-  description = "Security group of the load balancer."
-  value       = aws_security_group.edge.id
+  description = "Security group of the load balancer, or null when it belongs to another environment."
+  value       = one(aws_security_group.edge[*].id)
+}
+
+output "guests_security_group_id" {
+  description = "Security group of the load balancer for the rules of other environments, or null."
+  value       = one(aws_security_group.guests[*].id)
 }
 
 output "task_security_group_id" {

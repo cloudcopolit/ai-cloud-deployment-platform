@@ -2,6 +2,10 @@
 
 locals {
   service_ports = toset([for port in var.service_ports : tostring(port)])
+  # the load balancer's group for the rules of this environment: its own, or the one for guests
+  balancer_group = local.own ? one(aws_security_group.edge[*].id) : var.inside.balancer_security_group_id
+  # a guest only gets to its own ports of the load balancer it shares
+  own_listeners = local.own ? { all = var.listener_ports } : { for port in var.guest_ports : tostring(port) => { from = port, to = port } }
 }
 
 data "aws_ec2_managed_prefix_list" "cloudfront" {
@@ -9,34 +13,45 @@ data "aws_ec2_managed_prefix_list" "cloudfront" {
 }
 
 resource "aws_security_group" "edge" {
+  count       = local.own ? 1 : 0
   name        = "${var.name_prefix}-edge"
   description = "Load balancer: traffic from CloudFront only"
-  vpc_id      = aws_vpc.this.id
+  vpc_id      = local.vpc_id
 }
 
 # One range for every service: the prefix list alone fills most of the 60 rules a group may have.
 resource "aws_vpc_security_group_ingress_rule" "edge_from_cloudfront" {
-  security_group_id = aws_security_group.edge.id
+  count             = local.own ? 1 : 0
+  security_group_id = aws_security_group.edge[0].id
   prefix_list_id    = data.aws_ec2_managed_prefix_list.cloudfront.id
   ip_protocol       = "tcp"
   from_port         = var.listener_ports.from
-  to_port           = var.listener_ports.to
+  to_port           = var.door_ports == null ? var.listener_ports.to : var.door_ports.to
   description       = "From CloudFront"
+}
+
+# Other environments that live in this network put their rules into a group of their own.
+resource "aws_security_group" "guests" {
+  count       = local.own && var.door_ports != null ? 1 : 0
+  name        = "${var.name_prefix}-guests"
+  description = "Load balancer: the environments that share it"
+  vpc_id      = local.vpc_id
 }
 
 # Services call each other through the load balancer, so they always reach a healthy task.
 resource "aws_vpc_security_group_ingress_rule" "edge_from_task" {
-  security_group_id            = aws_security_group.edge.id
+  for_each                     = local.own_listeners
+  security_group_id            = local.balancer_group
   referenced_security_group_id = aws_security_group.task.id
   ip_protocol                  = "tcp"
-  from_port                    = var.listener_ports.from
-  to_port                      = var.listener_ports.to
+  from_port                    = each.value.from
+  to_port                      = each.value.to
   description                  = "From the services of this environment"
 }
 
 resource "aws_vpc_security_group_egress_rule" "edge_to_task" {
   for_each                     = local.service_ports
-  security_group_id            = aws_security_group.edge.id
+  security_group_id            = local.balancer_group
   referenced_security_group_id = aws_security_group.task.id
   ip_protocol                  = "tcp"
   from_port                    = tonumber(each.value)
@@ -47,13 +62,13 @@ resource "aws_vpc_security_group_egress_rule" "edge_to_task" {
 resource "aws_security_group" "task" {
   name        = "${var.name_prefix}-task"
   description = "Task: traffic from the load balancer only"
-  vpc_id      = aws_vpc.this.id
+  vpc_id      = local.vpc_id
 }
 
 resource "aws_vpc_security_group_ingress_rule" "task_from_edge" {
   for_each                     = local.service_ports
   security_group_id            = aws_security_group.task.id
-  referenced_security_group_id = aws_security_group.edge.id
+  referenced_security_group_id = local.balancer_group
   ip_protocol                  = "tcp"
   from_port                    = tonumber(each.value)
   to_port                      = tonumber(each.value)
@@ -61,11 +76,12 @@ resource "aws_vpc_security_group_ingress_rule" "task_from_edge" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "task_to_edge" {
+  for_each                     = local.own_listeners
   security_group_id            = aws_security_group.task.id
-  referenced_security_group_id = aws_security_group.edge.id
+  referenced_security_group_id = local.balancer_group
   ip_protocol                  = "tcp"
-  from_port                    = var.listener_ports.from
-  to_port                      = var.listener_ports.to
+  from_port                    = each.value.from
+  to_port                      = each.value.to
   description                  = "To the other services of this environment"
 }
 
@@ -86,7 +102,7 @@ resource "aws_security_group" "database" {
   count       = var.database_port == null ? 0 : 1
   name        = "${var.name_prefix}-db"
   description = "Database: traffic from the task only"
-  vpc_id      = aws_vpc.this.id
+  vpc_id      = local.vpc_id
 }
 
 resource "aws_vpc_security_group_egress_rule" "task_to_database" {
@@ -113,7 +129,7 @@ resource "aws_security_group" "cache" {
   count       = var.cache_port == null ? 0 : 1
   name        = "${var.name_prefix}-cache"
   description = "Cache: traffic from the tasks only"
-  vpc_id      = aws_vpc.this.id
+  vpc_id      = local.vpc_id
 }
 
 resource "aws_vpc_security_group_egress_rule" "task_to_cache" {
@@ -161,7 +177,7 @@ resource "aws_security_group" "folders" {
   count       = var.folders ? 1 : 0
   name        = "${var.name_prefix}-folders"
   description = "Shared folders: traffic from the tasks only"
-  vpc_id      = aws_vpc.this.id
+  vpc_id      = local.vpc_id
 }
 
 resource "aws_vpc_security_group_egress_rule" "task_to_folders" {
@@ -182,4 +198,15 @@ resource "aws_vpc_security_group_ingress_rule" "folders_from_task" {
   from_port                    = 2049
   to_port                      = 2049
   description                  = "From the tasks"
+}
+
+# from before there were guests; OpenTofu follows one step of counting by itself, not a new key
+moved {
+  from = aws_vpc_security_group_ingress_rule.edge_from_task
+  to   = aws_vpc_security_group_ingress_rule.edge_from_task["all"]
+}
+
+moved {
+  from = aws_vpc_security_group_egress_rule.task_to_edge
+  to   = aws_vpc_security_group_egress_rule.task_to_edge["all"]
 }

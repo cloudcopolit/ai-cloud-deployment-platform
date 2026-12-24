@@ -665,6 +665,8 @@ export const EnvironmentSettingsSchema = ServiceSizeSchema.extend({
   access: z.enum(['private', 'public']),
   allowed_cidrs: z.array(z.string()),
   egress_ports: z.array(z.number()),
+  /** decided at the first deployment */
+  network: z.enum(['own', 'shared']).default('own'),
   database: z.object({
     instance_class: z.string(),
     storage_gb: z.number(),
@@ -732,6 +734,9 @@ export const EnvironmentSchema = z.object({
   url: z.string().nullable(),
   // services with an address of their own
   addresses: z.record(z.string(), z.string()).default({}),
+  // environments that share a network: whose it lives in, and who lives in its own
+  lives_with: z.string().nullable().default(null),
+  guests: z.array(z.string()).default([]),
   live_deployment_id: z.string().nullable(),
   latest_deployment_id: z.string().nullable(),
   latest_deployment_status: z.string().nullable(),
@@ -759,6 +764,8 @@ export const EstimateSchema = z.object({
   site: z.boolean(),
   services: z.array(ServiceEstimateSchema),
   monthly_usd: z.number(),
+  /** whose network it lives in, or would */
+  shares_with: z.string().nullable().default(null),
   lines: z.array(z.object({ part: z.string(), monthly_usd: z.number(), basis: z.string() })),
   pricing_as_of: z.string().nullable()
 })

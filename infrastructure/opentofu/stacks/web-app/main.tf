@@ -7,7 +7,13 @@ locals {
   # The same port as long as the name stays, whatever services are added or removed around it.
   first_port = 10000
   last_port  = 14095
-  listeners  = { for name in keys(local.listening) : name => local.first_port + parseint(substr(md5(name), 0, 3), 16) }
+  listeners = {
+    for name in keys(local.listening) : name => var.inside == null ? local.first_port + parseint(substr(md5(name), 0, 3), 16) : var.inside.doors[name].port
+  }
+  # Ways in from CloudFront for environments that may live in this network. Making one takes minutes,
+  # so they are made while this environment waits for its own anyway. They cost nothing.
+  first_door = 14100
+  doors      = length(local.listening) == 0 ? {} : { for number in range(var.doors) : tostring(number) => local.first_door + number }
   # How each service reaches the others: API_URL=http://<load balancer>:<port>
   addresses = {
     for name, port in local.listeners :
@@ -52,6 +58,16 @@ module "network" {
   cache_port     = var.cache == null ? null : 6379
   egress_ports   = var.egress_ports
 
+  door_ports = length(local.doors) == 0 ? null : { from = local.first_door, to = local.first_door + 99 }
+  inside = var.inside == null ? null : {
+    vpc_id                     = var.inside.vpc_id
+    private_subnet_ids         = var.inside.private_subnet_ids
+    task_subnet_ids            = var.inside.task_subnet_ids
+    task_public_ip             = var.inside.task_public_ip
+    balancer_security_group_id = var.inside.balancer.security_group_id
+  }
+  guest_ports = var.inside == null ? [] : values(local.listeners)
+
   one_way_out         = var.one_way_out
   speak_to_each_other = length(local.wired) > 0
   folders             = length(local.folders) > 0
@@ -61,10 +77,11 @@ module "balancer" {
   source = "../../modules/balancer"
   count  = length(local.listening) > 0 ? 1 : 0
 
-  name_prefix       = var.name_prefix
-  vpc_id            = module.network[0].vpc_id
-  subnet_ids        = module.network[0].private_subnet_ids
-  security_group_id = module.network[0].edge_security_group_id
+  name_prefix        = var.name_prefix
+  vpc_id             = module.network[0].vpc_id
+  subnet_ids         = module.network[0].private_subnet_ids
+  security_group_ids = compact([module.network[0].edge_security_group_id, module.network[0].guests_security_group_id])
+  shared             = var.inside == null ? null : { arn = var.inside.balancer.arn, dns_name = var.inside.balancer.dns_name }
   services = {
     for name, service in local.listening : name => {
       port          = service.port
@@ -95,6 +112,28 @@ module "edge" {
   }
   allowed_cidrs = var.allowed_cidrs
   domain        = var.domain
+  doors         = local.given_doors
+}
+
+locals {
+  given_doors = var.inside == null ? {} : { for name, door in var.inside.doors : name => door.vpc_origin_id }
+}
+
+resource "aws_cloudfront_vpc_origin" "door" {
+  for_each = local.doors
+
+  vpc_origin_endpoint_config {
+    name                   = "${var.name_prefix}-door-${each.key}"
+    arn                    = module.balancer[0].arn
+    http_port              = each.value
+    https_port             = 443
+    origin_protocol_policy = "http-only"
+
+    origin_ssl_protocols {
+      items    = ["TLSv1.2"]
+      quantity = 1
+    }
+  }
 }
 
 # A second front has no path in front of it: many applications only work at the root of an address.
@@ -105,6 +144,7 @@ module "address" {
   name_prefix   = var.name_prefix
   load_balancer = one([for balancer in module.balancer : { arn = balancer.arn, dns_name = balancer.dns_name }])
   services      = { (each.key) = { listener_port = local.listeners[each.key], path = "/", strip_path = false } }
+  doors         = local.given_doors
   allowed_cidrs = var.allowed_cidrs
 }
 

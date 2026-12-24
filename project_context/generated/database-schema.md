@@ -2,7 +2,7 @@
 
 # Database schema
 
-67 tables.
+68 tables.
 
 ## agent_runs
 
@@ -712,6 +712,23 @@ Another limit than the plan's, for one team and until a day.
 
 - `ck_limit_overrides_ck_limit_overrides_value`: value >= 0
 - `uq_limit_overrides_team_id_limit_key`: unique on team_id, limit_key
+
+## network_guests
+
+A service of one environment behind a door of another one's network (ADR-092). A door is taken from the first plan on, so that no two environments plan with the same one.
+
+| Column | Type | Null | References |
+|---|---|:-:|---|
+| environment_id | UUID | no | environments.id |
+| host_id | UUID | no | environments.id |
+| door | INTEGER | no |  |
+| service | VARCHAR(40) | no |  |
+| created_at | TIMESTAMP WITH TIME ZONE | no |  |
+| left_at | TIMESTAMP WITH TIME ZONE | yes |  |
+| **id** | UUID | no |  |
+
+- `uq_network_guests_one_door`: unique on host_id, door
+- `uq_network_guests_one_service`: unique on environment_id, service
 
 ## notification_channels
 
