@@ -22,6 +22,7 @@ REGIONS = ("us-east-1", "eu-central-1", "me-south-1", "ap-southeast-2", "us-gov-
 # where the name in a permission is not the name of the client
 CLIENTS = {
     "cloudwatch": "cloudwatch",
+    "elasticfilesystem": "efs",
     "elasticloadbalancing": "elbv2",
     "servicequotas": "service-quotas",
     "tag": "resourcegroupstaggingapi",
@@ -74,7 +75,7 @@ def test_the_list_names_no_service_that_the_role_does_not_use() -> None:
     listed: set[str] = set()
     for line in ALLOWED:
         head = line.pattern.removeprefix("^")
-        if head.startswith("cloudpilot-"):
+        if head.startswith(("cloudpilot-", "cp-")):
             continue
         names = re.match(r"\(([^)]*)\)", head)
         listed |= set((names[1] if names else head.partition(r"\.")[0]).split("|"))
@@ -87,6 +88,7 @@ def test_buckets_are_those_of_connected_accounts_and_our_own() -> None:
         names.state_bucket,
         names.sites_bucket,
         "cloudpilot-platform-seals-111122223333",
+        "cp-0b8f7f0e-files",  # of an application
     ):
         for host in (f"{bucket}.s3.eu-central-1.amazonaws.com", f"{bucket}.s3.amazonaws.com"):
             assert is_allowed(host), host

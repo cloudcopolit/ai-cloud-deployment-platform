@@ -486,9 +486,7 @@ def cost_lines(components: Sequence[Component], prices: PriceTable) -> list[Cost
     ]
 
 
-def _containers(
-    report: AnalysisReport, fit: Eligibility, env_names: list[str]
-) -> list[Component]:
+def _containers(report: AnalysisReport, fit: Eligibility, env_names: list[str]) -> list[Component]:
     if fit.topology is None:
         return [_container_component(report, fit, c, env_names) for c in fit.containers]
     front, names = many.front_of(fit.topology), many.names_of(fit.topology)

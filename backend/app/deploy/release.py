@@ -4,7 +4,8 @@ rolling update that ECS undoes by itself when the new tasks never become healthy
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from botocore.exceptions import ClientError
@@ -32,6 +33,17 @@ class RolloutResult:
     log: list[str]
 
 
+def _network(outputs: dict[str, Any]) -> dict[str, Any]:
+    public = outputs.get("task_public_ip") is not False
+    return {
+        "awsvpcConfiguration": {
+            "subnets": outputs["subnet_ids"],
+            "securityGroups": [outputs["task_security_group_id"]],
+            "assignPublicIp": "ENABLED" if public else "DISABLED",
+        }
+    }
+
+
 def run_command(
     session: Any,
     outputs: dict[str, Any],
@@ -42,95 +54,199 @@ def run_command(
     poll_s: float = 5,
 ) -> CommandResult:
     """Run ``command`` in the service's new image, with its network, variables and secrets."""
-    ecs = client(session, "ecs")
-    started = ecs.run_task(
+    arn = outputs["services"][service]["task_definition_arn"]
+    override = {"containerOverrides": [{"name": "app", "command": ["sh", "-c", command]}]}
+    task = _start_task(session, outputs, arn, override)
+    if isinstance(task, CommandResult):
+        return task
+    deadline = time.monotonic() + timeout_s
+    while (result := _result_of(session, outputs, service, task)) is None:
+        if time.monotonic() > deadline:
+            return _give_up(session, outputs, service, task, timeout_s)
+        time.sleep(poll_s)
+    return result
+
+
+def _start_task(
+    session: Any, outputs: dict[str, Any], definition: str, override: dict[str, Any] | None = None
+) -> str | CommandResult:
+    started = client(session, "ecs").run_task(
         cluster=outputs["cluster_name"],
-        taskDefinition=outputs["services"][service]["task_definition_arn"],
+        taskDefinition=definition,
         launchType="FARGATE",
         count=1,
         propagateTags="TASK_DEFINITION",
         startedBy="cloudpilot-release",
-        networkConfiguration={
-            "awsvpcConfiguration": {
-                "subnets": outputs["subnet_ids"],
-                "securityGroups": [outputs["task_security_group_id"]],
-                "assignPublicIp": "ENABLED",
-            }
-        },
-        overrides={"containerOverrides": [{"name": "app", "command": ["sh", "-c", command]}]},
+        networkConfiguration=_network(outputs),
+        **({"overrides": override} if override else {}),
     )
-    if not started.get("tasks"):
-        why = (started.get("failures") or [{}])[0].get("reason", "no capacity")
-        return CommandResult(False, None, f"The release task did not start: {why}.", [])
-    arn = started["tasks"][0]["taskArn"]
-    deadline = time.monotonic() + timeout_s
-    while True:
-        task = ecs.describe_tasks(cluster=outputs["cluster_name"], tasks=[arn])["tasks"][0]
-        if task["lastStatus"] == "STOPPED":
-            break
-        if time.monotonic() > deadline:
-            ecs.stop_task(cluster=outputs["cluster_name"], task=arn, reason="release timed out")
-            return CommandResult(
-                False,
-                None,
-                f"No result after {timeout_s // 60} minutes.",
-                _task_log(session, outputs, service, arn),
-            )
-        time.sleep(poll_s)
+    if started.get("tasks"):
+        return str(started["tasks"][0]["taskArn"])
+    why = (started.get("failures") or [{}])[0].get("reason", "no capacity")
+    return CommandResult(False, None, f"The release task did not start: {why}.", [])
+
+
+def _result_of(session: Any, outputs: dict[str, Any], name: str, arn: str) -> CommandResult | None:
+    """None while it works."""
+    ecs = client(session, "ecs")
+    task = ecs.describe_tasks(cluster=outputs["cluster_name"], tasks=[arn])["tasks"][0]
+    if task["lastStatus"] != "STOPPED":
+        return None
     container = task["containers"][0]
     code = container.get("exitCode")
     reason = container.get("reason") or task.get("stoppedReason") or ""
-    log = _task_log(session, outputs, service, arn)
+    log = _task_log(session, outputs, name, arn)
     return CommandResult(code == 0, code, sanitize(reason)[:500], log)
 
 
+def _give_up(
+    session: Any, outputs: dict[str, Any], name: str, arn: str, timeout_s: int
+) -> CommandResult:
+    ecs = client(session, "ecs")
+    ecs.stop_task(cluster=outputs["cluster_name"], task=arn, reason="release timed out")
+    log = _task_log(session, outputs, name, arn)
+    return CommandResult(False, None, f"No result after {timeout_s // 60} minutes.", log)
+
+
+@dataclass
+class _Rollout:
+    """One release while it starts: what waits, what is on its way and what works."""
+
+    session: Any
+    outputs: dict[str, Any]
+    after: dict[str, set[str]]  # name: what has to work first
+    before: dict[str, dict[str, Any]]  # services as they were, by our name
+    ours: dict[str, str] = field(default_factory=dict)  # service: its new deployment
+    tasks: dict[str, str] = field(default_factory=dict)  # job: its task
+    done: set[str] = field(default_factory=set)
+    log: list[str] = field(default_factory=list)
+    running: int = 0
+
+    @property
+    def services(self) -> dict[str, dict[str, Any]]:
+        return dict(self.outputs["services"])
+
+    @property
+    def cluster(self) -> str:
+        return str(self.outputs["cluster_name"])
+
+    def waiting(self) -> list[str]:
+        started = self.ours.keys() | self.tasks.keys() | self.done
+        return [n for n in [*self.jobs, *self.services] if n not in started]
+
+    @property
+    def jobs(self) -> dict[str, dict[str, Any]]:
+        return dict(self.outputs.get("jobs") or {})
+
+    def start_what_can(self) -> RolloutResult | None:
+        for name in self.waiting():
+            if self.after.get(name, set()) - self.done:
+                continue
+            if name in self.jobs:
+                task = _start_task(
+                    self.session, self.outputs, self.jobs[name]["task_definition_arn"]
+                )
+                if isinstance(task, CommandResult):
+                    return self.failed(name, task.reason, [])
+                self.tasks[name] = task
+                continue
+            wanted = self.services[name]
+            current = int(self.before[name].get("desiredCount") or 0)
+            updated = client(self.session, "ecs").update_service(
+                cluster=self.cluster,
+                service=wanted["service_name"],
+                taskDefinition=wanted["task_definition_arn"],
+                desiredCount=min(max(current, int(wanted["min_tasks"])), int(wanted["max_tasks"])),
+                forceNewDeployment=True,
+            )["service"]
+            self.ours[name] = next(
+                d["id"] for d in updated["deployments"] if d["status"] == "PRIMARY"
+            )
+        return None
+
+    def look(self) -> RolloutResult | None:
+        """What became of everything that is on its way; a result when something failed."""
+        for name, task in list(self.tasks.items()):
+            if (
+                name in self.done
+                or (result := _result_of(self.session, self.outputs, name, task)) is None
+            ):
+                continue
+            self.log = [*self.log, *result.log][-LOG_LINES:]
+            if not result.ok:
+                why = result.reason or f"it ended with exit code {result.exit_code}"
+                return self.failed(name, f"{name} did not succeed: {why}", result.log)
+            self.done.add(name)
+        ecs = client(self.session, "ecs")
+        states = _describe(ecs, self.cluster, [self.services[n]["service_name"] for n in self.ours])
+        self.running = sum(int(s.get("runningCount") or 0) for s in states.values())
+        for name, deployment in self.ours.items():
+            state = states[self.services[name]["service_name"]]
+            if name in self.done and _verdict_said(state, deployment) != "FAILED":
+                continue
+            verdict = _verdict(self.session, self.cluster, state, deployment)
+            if verdict == "FAILED":
+                return self.failed(name, _reason_of(state, deployment), None)
+            if verdict == "COMPLETED":
+                self.done.add(name)
+        return None
+
+    def failed(self, name: str, reason: str, log: list[str] | None) -> RolloutResult:
+        """All or nothing: what was already replaced goes back."""
+        serving = any(int(s.get("runningCount") or 0) > 0 for s in self.before.values())
+        if serving:
+            changed = {
+                self.services[n]["service_name"]: self.before[n] for n in self.ours if n != name
+            }
+            _go_back(client(self.session, "ecs"), self.cluster, changed)
+        if log is None:
+            reason = _explain(self.session, self.outputs, self.services[name], reason)
+            log = _stopped_task_log(self.session, self.outputs, name)
+        text = f"{name}: {reason}" if len(self.services) > 1 and name in self.services else reason
+        return RolloutResult(False, serving, self.running, text, log)
+
+
 def roll_out(
-    session: Any, outputs: dict[str, Any], *, timeout_s: int = 1200, poll_s: float = 5
+    session: Any,
+    outputs: dict[str, Any],
+    *,
+    after: Mapping[str, Sequence[str]] | None = None,
+    skip: Collection[str] = (),
+    report: Callable[[dict[str, list[str]]], None] = lambda _: None,
+    timeout_s: int = 1200,
+    poll_s: float = 5,
 ) -> RolloutResult:
     """Replace the running tasks of every service by the new revision and wait until they serve, or
     for ECS's own verdict. When one service fails, the others go back too: a release is all or
-    nothing."""
-    ecs, cluster = client(session, "ecs"), outputs["cluster_name"]
-    wanted: dict[str, dict[str, Any]] = outputs["services"]
-    names = {service["service_name"]: name for name, service in wanted.items()}
-    before = _describe(ecs, cluster, list(names))
-    ours = {}
-    for aws_name, name in names.items():
-        service, current = wanted[name], int(before[aws_name].get("desiredCount") or 0)
-        updated = ecs.update_service(
-            cluster=cluster,
-            service=aws_name,
-            taskDefinition=service["task_definition_arn"],
-            desiredCount=min(max(current, int(service["min_tasks"])), int(service["max_tasks"])),
-            forceNewDeployment=True,
-        )["service"]
-        ours[aws_name] = next(d["id"] for d in updated["deployments"] if d["status"] == "PRIMARY")
-    deadline = time.monotonic() + timeout_s
+    nothing.
+
+    ``after`` is the order of a first release: a container starts when those it needs work. Once
+    all of them run, only the jobs of a release still come first."""
+    ecs, wanted = client(session, "ecs"), dict(outputs["services"])
+    found = _describe(ecs, outputs["cluster_name"], [s["service_name"] for s in wanted.values()])
+    before = {name: found[s["service_name"]] for name, s in wanted.items()}
+    jobs = set(outputs.get("jobs") or {}) - set(skip)
+    order = {name: set(needs) for name, needs in (after or {}).items()}
+    if all(int(s.get("runningCount") or 0) > 0 for s in before.values()):
+        order = {name: needs & jobs for name, needs in order.items()}
+    work = _Rollout(session, outputs, order, before, done=set(skip))
+    started = time.monotonic()
     while True:
-        states = _describe(ecs, cluster, list(names))
-        verdicts = {n: _verdict(session, cluster, states[n], ours[n]) for n in names}
-        running = sum(int(s.get("runningCount") or 0) for s in states.values())
-        if all(v == "COMPLETED" for v in verdicts.values()):
-            return RolloutResult(True, False, running, "", [])
-        failed = next((n for n, v in verdicts.items() if v == "FAILED"), None)
-        if failed is None and time.monotonic() > deadline:
-            failed = next(n for n, v in verdicts.items() if v != "COMPLETED")
-        if failed is not None:
-            state = states[failed]
-            mine = [d for d in state["deployments"] if d["id"] == ours[failed]]
-            reason = (mine[0] if mine else {}).get("rolloutStateReason") or "ECS replaced it"
-            service = wanted[names[failed]]
-            serving = int(before[failed].get("runningCount") or 0) > 0
-            if serving:
-                _go_back(ecs, cluster, before, except_for=failed)
-            text = _explain(session, outputs, service, reason)
-            return RolloutResult(
-                False,
-                serving,
-                running,
-                f"{names[failed]}: {text}" if len(names) > 1 else text,
-                _stopped_task_log(session, outputs, names[failed]),
-            )
+        # each container that starts gives the ones behind it their own time
+        moved = len(work.done)
+        if result := work.start_what_can() or work.look():
+            return result
+        if not work.waiting() and work.done >= wanted.keys() | jobs:
+            return RolloutResult(True, False, work.running, "", work.log)
+        if len(work.done) > moved:
+            started = time.monotonic()
+        on_the_way = sorted((work.ours.keys() | work.tasks.keys()) - work.done)
+        report({"ready": sorted(work.done), "starting": on_the_way, "waiting": work.waiting()})
+        if time.monotonic() - started > timeout_s:
+            late = next(iter(on_the_way), next(iter(work.waiting()), ""))
+            if late in jobs:
+                _give_up(session, outputs, late, work.tasks[late], timeout_s)
+            return work.failed(late, "it did not get ready in time", None if late in wanted else [])
         time.sleep(poll_s)
 
 
@@ -161,27 +277,40 @@ def close_the_door(session: Any, distribution_id: str) -> None:
 
 
 def _describe(ecs: Any, cluster: str, services: list[str]) -> dict[str, dict[str, Any]]:
-    found = ecs.describe_services(cluster=cluster, services=services)["services"]  # at most ten
+    found = []
+    for start in range(0, len(services), 10):  # as many as one question may name
+        some = services[start : start + 10]
+        found += ecs.describe_services(cluster=cluster, services=some)["services"]
     return {str(s["serviceName"]): s for s in found}
 
 
-def _verdict(session: Any, cluster: str, state: dict[str, Any], deployment_id: str) -> str:
-    """COMPLETED, IN_PROGRESS or FAILED. A deployment that is no longer listed was rolled back."""
+def _verdict_said(state: dict[str, Any], deployment_id: str) -> str:
+    """ECS's own word. A deployment that is no longer listed was rolled back."""
     ours = next((d for d in state["deployments"] if d["id"] == deployment_id), None)
-    if ours is None:
-        return "FAILED"
-    said = str(ours.get("rolloutState") or "IN_PROGRESS")
-    if said == "IN_PROGRESS" and _serves(session, cluster, state, ours):
+    return "FAILED" if ours is None else str(ours.get("rolloutState") or "IN_PROGRESS")
+
+
+def _reason_of(state: dict[str, Any], deployment_id: str) -> str:
+    mine = [d for d in state["deployments"] if d["id"] == deployment_id]
+    return str((mine[0] if mine else {}).get("rolloutStateReason") or "ECS replaced it")
+
+
+def _verdict(session: Any, cluster: str, state: dict[str, Any], deployment_id: str) -> str:
+    """COMPLETED, IN_PROGRESS or FAILED."""
+    said = _verdict_said(state, deployment_id)
+    ours = next((d for d in state["deployments"] if d["id"] == deployment_id), None)
+    if ours and said == "IN_PROGRESS" and _serves(session, cluster, state, ours):
         return "COMPLETED"
     return said
 
 
 def _serves(session: Any, cluster: str, state: dict[str, Any], ours: dict[str, Any]) -> bool:
-    """The load balancer sends visitors to every new task. ECS says "completed" a minute later, when
-    the old tasks are gone as well, and nobody has to wait for that."""
+    """Every new task works: the load balancer sends visitors to it, or it says itself that it is
+    healthy. ECS says "completed" a minute later, when the old tasks are gone as well, and nobody
+    has to wait for that."""
     groups = [b["targetGroupArn"] for b in state.get("loadBalancers", []) if "targetGroupArn" in b]
     wanted = int(ours.get("desiredCount") or 0)
-    if not groups or not wanted or int(ours.get("runningCount") or 0) < wanted:
+    if not wanted or int(ours.get("runningCount") or 0) < wanted:
         return False
     ecs = client(session, "ecs")
     arns = ecs.list_tasks(cluster=cluster, startedBy=ours["id"], desiredStatus="RUNNING")
@@ -189,6 +318,8 @@ def _serves(session: Any, cluster: str, state: dict[str, Any], ours: dict[str, A
         return False
     # at most a hundred in one question; with more of them ECS's own word is soon enough
     tasks = ecs.describe_tasks(cluster=cluster, tasks=arns["taskArns"][:100])["tasks"]
+    if not groups:
+        return bool(tasks) and all(task.get("healthStatus") == "HEALTHY" for task in tasks)
     addresses = {
         network["privateIpv4Address"]
         for task in tasks
@@ -205,16 +336,15 @@ def _serves(session: Any, cluster: str, state: dict[str, Any], ours: dict[str, A
     return True
 
 
-def _go_back(ecs: Any, cluster: str, before: dict[str, dict[str, Any]], *, except_for: str) -> None:
+def _go_back(ecs: Any, cluster: str, before: dict[str, dict[str, Any]]) -> None:
     """ECS returns the failed service by itself; the rest of the release follows it."""
     for name, service in before.items():
-        if name != except_for:
-            ecs.update_service(
-                cluster=cluster,
-                service=name,
-                taskDefinition=service["taskDefinition"],
-                desiredCount=int(service.get("desiredCount") or 0),
-            )
+        ecs.update_service(
+            cluster=cluster,
+            service=name,
+            taskDefinition=service["taskDefinition"],
+            desiredCount=int(service.get("desiredCount") or 0),
+        )
 
 
 def _explain(session: Any, outputs: dict[str, Any], service: dict[str, Any], reason: str) -> str:

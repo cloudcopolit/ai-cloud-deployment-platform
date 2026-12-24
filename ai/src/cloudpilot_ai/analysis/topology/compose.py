@@ -1,5 +1,5 @@
-"""Compose files as one description of the application: which of them belong together, merged the way
-Compose merges them, with the values of the ``.env`` beside them. Text in, nothing runs."""
+"""Compose files as one description of the application: which of them belong together, merged the
+way Compose merges them, with the values of the ``.env`` beside them. Text in, nothing runs."""
 
 from __future__ import annotations
 
@@ -27,7 +27,9 @@ SPECIAL = re.compile(
 )
 ENV_EXAMPLES = ("{}.example", "{}.sample", "{}.template", "{}.dist", "{}.defaults")
 _UNITS = {"b": 1 / 1048576, "k": 1 / 1024, "m": 1, "g": 1024}
-_PROBED = re.compile(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::(\d+))?(/[\w./-]*)?")
+_PROBED = re.compile(
+    r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::(\d+))?(/[\w./-]*)?"
+)
 _LISTS = ("ports", "expose", "volumes", "env_file", "tmpfs")
 
 
@@ -49,7 +51,7 @@ Loader.add_multi_constructor("!", _tagged)
 def load_yaml(text: str) -> list[Any]:
     """Every document of a file; an empty list for what is not YAML."""
     try:
-        return list(yaml.load_all(text, Loader=Loader))  # noqa: S506 - a SafeLoader
+        return list(yaml.load_all(text, Loader=Loader))
     except (yaml.YAMLError, ValueError, RecursionError):
         return []
 
@@ -113,7 +115,10 @@ def file_sets(facts: Facts) -> list[FileSet]:
                 if _complete(together):
                     break
                 under = _services(facts, lower)
-                together = {**under, **{n: _merged(under.get(n, {}), s) for n, s in together.items()}}
+                together = {
+                    **under,
+                    **{n: _merged(under.get(n, {}), s) for n, s in together.items()},
+                }
                 files = (*(f for f in below if f == lower), *files)
             if path != main and main and main not in files and not PRODUCTION.search(_name(path)):
                 files = (main, *files)  # an extra that is laid over the main file
@@ -190,7 +195,7 @@ def _read(facts: Facts, files: Iterable[str], seen: frozenset[str] = frozenset()
         for name, spec in services.items() if isinstance(services, dict) else []:
             if not isinstance(spec, dict):
                 continue
-            name, spec = str(name), _extended(facts, path, spec, services)
+            name, spec = str(name), _extended(facts, path, spec, services or {})
             line = re.search(rf"(?m)^[ \t]+[\"']?{re.escape(name)}[\"']?:", text or "")
             out.services[name] = _merged(out.services.get(name, {}), spec)
             out.where[name] = (path, line_of(text or "", line.start()) if line else 1)
@@ -236,7 +241,8 @@ def _env_file(facts: Facts, path: str) -> dict[str, str]:
     folder = directory_of(path)
     if _name(path) == ".env":
         names += [
-            n if folder == "." else f"{folder}/{n}" for n in ("env.example", "example.env", ".env.dist")
+            n if folder == "." else f"{folder}/{n}"
+            for n in ("env.example", "example.env", ".env.dist")
         ]
     for name in names:
         text = snap.text(name) if snap.exists(name) else None
@@ -270,7 +276,10 @@ def _wanted(read: _Read, only: str | None, facts: Facts, gaps: Gaps) -> list[str
 
     first = _services(facts, only) if only else read.services
     chosen = [n for n in read.services if n in first and starts(read.services[n])]
-    texts = {n: str(s.get("environment", "")) + str(s.get("command", "")) for n, s in read.services.items()}
+    texts = {
+        n: str(s.get("environment", "")) + str(s.get("command", ""))
+        for n, s in read.services.items()
+    }
     for name in chosen:  # grows while it is read
         spec = read.services[name]
         needs = {
@@ -279,10 +288,14 @@ def _wanted(read: _Read, only: str | None, facts: Facts, gaps: Gaps) -> list[str
             if not (isinstance(how, dict) and how.get("required") is False)
         }
         called = {
-            n for n in read.services if re.search(rf"(?<![\w.-]){re.escape(n)}(?::\d|[/\"'\s]|$)", texts[name])
+            n
+            for n in read.services
+            if re.search(rf"(?<![\w.-]){re.escape(n)}(?::\d|[/\"'\s]|$)", texts[name])
         }
         for other in read.services:
-            if other in chosen or other not in needs | (called if starts(read.services[other]) else set()):
+            if other in chosen or other not in needs | (
+                called if starts(read.services[other]) else set()
+            ):
                 continue
             chosen.append(other)
     return chosen
@@ -304,7 +317,9 @@ def _words(value: Any, gaps: Gaps) -> tuple[list[str] | None, set[str]]:
     names = {m[1] for word in words for m in GAP.finditer(word)}
     if names:
         line = " ".join(shlex.quote(w) if not GAP.search(w) else f'"{w}"' for w in words)
-        shell = words[2] if words[:2] in (["sh", "-c"], ["bash", "-c"]) and len(words) == 3 else line
+        shell = (
+            words[2] if words[:2] in (["sh", "-c"], ["bash", "-c"]) and len(words) == 3 else line
+        )
         words = ["sh", "-c", GAP.sub(lambda m: f"${{{m[1]}}}", shell)]
     return [closed(w) for w in words], names
 
@@ -382,7 +397,11 @@ def _health(spec: Spec, gaps: Gaps) -> tuple[list[str] | None, str | None, int |
     test = check.get("test") if isinstance(check, dict) and not check.get("disable") else None
     if not test:
         return None, None, None
-    words = [gaps.opened(w) for w in test] if isinstance(test, list) else ["CMD-SHELL", gaps.opened(test)]
+    words = (
+        [gaps.opened(w) for w in test]
+        if isinstance(test, list)
+        else ["CMD-SHELL", gaps.opened(test)]
+    )
     if words[0] not in {"CMD", "CMD-SHELL"}:
         return None, None, None
     asked = _PROBED.search(" ".join(words))
@@ -450,7 +469,9 @@ def read_compose(facts: Facts, chosen: FileSet) -> tuple[list[Raw], Gaps]:
             ports.append(probed)
         raw.ports = {port: port for port in ports}
         raw.after = {
-            n: str(how.get("condition", "service_started")) if isinstance(how, dict) else "service_started"
+            n: str(how.get("condition", "service_started"))
+            if isinstance(how, dict)
+            else "service_started"
             for n, how in _mapping(spec.get("depends_on")).items()
         }
         raw.mounts = _mounts(facts, base, spec, gaps)
@@ -473,4 +494,3 @@ def _own(name: str, value: str, gaps: Gaps) -> str:
         gaps.with_default.add(gaps.literal[text])
         return f"${{{gaps.literal[text]}}}"
     return closed(text)
-

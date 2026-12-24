@@ -14,6 +14,8 @@ from typing import Any
 
 from cloudpilot_ai.architecture.presets import (
     ALARM_USD,
+    BUCKET_GB,
+    FOLDER_GB,
     LOG_GB_PER_MONTH,
     NLB_AVERAGE_LCU,
     cache_price_key,
@@ -63,6 +65,21 @@ ALLOWED_TYPES = frozenset(
         "aws_appautoscaling_policy",
         "random_password",
         "random_id",
+        # an application of many containers
+        "aws_eip",
+        "aws_nat_gateway",
+        "aws_vpc_endpoint",
+        "aws_service_discovery_http_namespace",
+        "aws_efs_file_system",
+        "aws_efs_backup_policy",
+        "aws_efs_mount_target",
+        "aws_efs_access_point",
+        "aws_s3_bucket",
+        "aws_s3_bucket_policy",
+        "aws_s3_bucket_public_access_block",
+        "aws_s3_bucket_server_side_encryption_configuration",
+        "aws_s3_bucket_ownership_controls",
+        "aws_s3_bucket_cors_configuration",
     }
 )
 UNTAGGABLE = frozenset(
@@ -81,10 +98,19 @@ UNTAGGABLE = frozenset(
         "random_id",
         "aws_vpc_security_group_egress_rule",
         "aws_vpc_security_group_ingress_rule",
+        "aws_efs_backup_policy",
+        "aws_efs_mount_target",
+        "aws_s3_bucket_policy",
+        "aws_s3_bucket_public_access_block",
+        "aws_s3_bucket_server_side_encryption_configuration",
+        "aws_s3_bucket_ownership_controls",
+        "aws_s3_bucket_cors_configuration",
     }
 )
 # Losing one of these loses data or the address customers use.
-IRREPLACEABLE = frozenset({"aws_db_instance", "aws_cloudfront_distribution"})
+IRREPLACEABLE = frozenset(
+    {"aws_db_instance", "aws_cloudfront_distribution", "aws_s3_bucket", "aws_efs_file_system"}
+)
 UNPRICED = "Not priced"
 CLOUDFRONT_RULE = "module.network[0].aws_vpc_security_group_ingress_rule.edge_from_cloudfront"
 
@@ -209,7 +235,36 @@ def _iam_wildcards(changes: list[dict[str, Any]]) -> list[str]:
     return found
 
 
+def _open_buckets(changes: list[dict[str, Any]]) -> list[str]:
+    """Buckets without the block of public access, and policies that let everybody in."""
+    blocks = ("block_public_acls", "block_public_policy", "restrict_public_buckets")
+    found = [
+        address
+        for address, block in _of(changes, "aws_s3_bucket_public_access_block")
+        if not all(block.get(name) is True for name in blocks)
+    ]
+    for address, bucket in _of(changes, "aws_s3_bucket_policy"):
+        text = bucket.get("policy")  # unknown before the first apply: it names the distribution
+        statements = json.loads(text).get("Statement", []) if isinstance(text, str) else []
+        if any(s.get("Principal") in ("*", {"AWS": "*"}) for s in statements):
+            found.append(address)
+    return found
+
+
 def _data_problems(changes: list[dict[str, Any]]) -> list[str]:
+    folders = [
+        address
+        for address, files in _of(changes, "aws_efs_file_system")
+        if files.get("encrypted") is not True
+    ]
+    return [
+        *folders,
+        *_open_buckets(changes),
+        *_open_databases(changes),
+    ]
+
+
+def _open_databases(changes: list[dict[str, Any]]) -> list[str]:
     return [
         address
         for address, database in _of(changes, "aws_db_instance")
@@ -280,7 +335,7 @@ def check_plan(
         rule(
             "database_is_private",
             _data_problems(created),
-            "Databases and caches are encrypted and unreachable from the internet.",
+            "Databases, caches, folders and buckets are encrypted and closed to the internet.",
             "Not private or not encrypted",
         ),
         rule(
@@ -343,7 +398,14 @@ def _monthly(
             (p["fargate_vcpu_hour"].usd * vcpu + p["fargate_gb_hour"].usd * gb) * HOURS_PER_MONTH,
             f"{counted(count, 'copy', 'copies')}: {vcpu:g} vCPU + {gb:g} GB, 730 h",
         )
-    if names:
+    ways_out = len(by_type.get("aws_nat_gateway", []))
+    if ways_out:
+        add(
+            "NAT gateway",
+            ways_out * (p["nat_gateway_hour"].usd + p["public_ipv4_hour"].usd) * HOURS_PER_MONTH,
+            f"One way out for every container, and its address; each GB ${p['nat_gateway_gb'].usd}",
+        )
+    elif names:
         addresses = sum(tasks.get(name, 1) for name in names)
         add(
             "Public IPv4 addresses",
@@ -376,6 +438,14 @@ def _monthly(
             add("Cache", 0.0, f"{UNPRICED}: {node} is not in the price list of {p.region}")
             continue
         add("Cache", nodes * p[key].usd * HOURS_PER_MONTH, f"{nodes} x {node}, 730 h")
+    if buckets := len(by_type.get("aws_s3_bucket", [])):
+        add(
+            "Buckets",
+            buckets * BUCKET_GB * p["s3_standard_gb_month"].usd,
+            f"{counted(buckets, 'bucket')} with {BUCKET_GB:g} GB each (assumption)",
+        )
+    if by_type.get("aws_efs_file_system"):
+        add("Folders", FOLDER_GB * p["efs_gb_month"].usd, f"{FOLDER_GB:g} GB (assumption)")
     secrets = len(by_type.get("aws_secretsmanager_secret", [])) + own_secret
     if secrets:
         add("Secrets", secrets * p["secretsmanager_secret_month"].usd, counted(secrets, "secret"))

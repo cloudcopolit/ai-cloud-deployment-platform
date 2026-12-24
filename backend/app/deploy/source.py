@@ -3,16 +3,18 @@ the files CloudPilot generated. Archives are data: nothing is extracted to disk 
 
 from __future__ import annotations
 
+import copy
 import gzip
 import hashlib
 import io
 import tarfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import IO
 
 MAX_FILES = 100_000
+MAX_TEXT = 256_000
 
 
 class UnsafeArchive(ValueError):
@@ -62,15 +64,39 @@ def _stays_inside(path: PurePosixPath) -> bool:
     return True
 
 
+def _second_places(path: str, copies: Mapping[str, str]) -> list[str]:
+    places = []
+    for to, source in copies.items():
+        if path == source:
+            places.append(to)
+        elif path.startswith(f"{source}/"):
+            places.append(f"{to}/{path.removeprefix(source + '/')}")
+    return places
+
+
+def look_into(source: Path, wanted: Collection[str]) -> tuple[dict[str, str], set[str]]:
+    """Texts of some files of an archive, and which of ``wanted`` are files at all."""
+    texts, files = {}, set()
+    with source.open("rb") as raw:
+        for member, content in _entries(raw):
+            if member.name in wanted and content is not None:
+                files.add(member.name)
+                if member.size <= MAX_TEXT:
+                    texts[member.name] = content.read().decode("utf-8", errors="replace")
+    return texts, files
+
+
 def pack(
     source: Path,
     destination: Path,
     files: Mapping[str, str],
     submodules: Mapping[str, Path] | None = None,
+    copies: Mapping[str, str] | None = None,
 ) -> Packed:
     """Repack ``source`` (a .tar.gz from GitHub) with ``files`` added or replaced and the archives
-    of ``submodules`` at their paths. Timestamps are dropped, so the same commit and files always
-    give the same bytes."""
+    of ``submodules`` at their paths. ``copies`` puts a file or a folder of the repository at a
+    second place (to: from), where a build can see it. Timestamps are dropped, so the same commit
+    and files always give the same bytes."""
     count = 0
     parts = [("", source), *sorted((submodules or {}).items())]
     for folder, _ in parts[1:]:
@@ -84,12 +110,19 @@ def pack(
         for folder, path_of_part in parts:
             with path_of_part.open("rb") as raw:
                 for member, content in _entries(raw, folder):
-                    if member.name in files:
+                    places = _second_places(member.name, copies or {})
+                    if member.name in files and not places:
                         continue
-                    count += 1
+                    count += 1 + len(places)
                     if count > MAX_FILES:
                         raise UnsafeArchive(f"the repository has more than {MAX_FILES} files")
-                    archive.addfile(member, content)
+                    data = content.read() if places and content is not None else None
+                    for place in places:
+                        twin = copy.copy(member)
+                        twin.name = place
+                        archive.addfile(twin, io.BytesIO(data) if data is not None else None)
+                    if member.name not in files:
+                        archive.addfile(member, io.BytesIO(data) if data is not None else content)
         for path, text in sorted(files.items()):
             if not _inside(path):
                 raise UnsafeArchive(f"unsafe path for a generated file: {path[:200]}")

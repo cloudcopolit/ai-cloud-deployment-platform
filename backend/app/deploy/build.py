@@ -17,6 +17,7 @@ from app.deploy.aws import client
 from app.deploy.tofu import sanitize
 
 LOG_LINES = 80
+MOST_AT_ONCE = 5  # a new account may run only a few builds at the same moment
 KEEP_IMAGES = 60  # of every service of the project together
 
 
@@ -154,6 +155,55 @@ class Build:
     image: str
 
 
+def grouped(builds: list[Build]) -> list[list[Build]]:
+    """Images of one Dockerfile on one machine, where what they share is made once, and copies of
+    other people's images together; the rest spread over the machines that may run."""
+    shared: dict[tuple[str, str], list[Build]] = {}
+    for item in builds:
+        recipe = item.recipe
+        kind = ("copies", "") if recipe["files"] else (recipe["dockerfile"], recipe["context"])
+        shared.setdefault(kind, []).append(item)
+    groups = sorted(shared.values(), key=len, reverse=True)
+    full, rest = groups[:MOST_AT_ONCE], groups[MOST_AT_ONCE:]
+    for group in rest:
+        min(full, key=len).extend(group)
+    return full
+
+
+def _of_a_group(group: list[Build], source: dict[str, str]) -> dict[str, str]:
+    repository = group[0].image.rpartition(":")[0]
+    return {
+        **source,
+        "OUTPUT": "image",
+        "IMAGE": repository,
+        "REPOSITORY": repository,
+        "BUILD_SERVICES": " ".join(item.service for item in group),
+    }
+
+
+def _states(
+    group: list[Build], build_id: str, phase: str, log: list[str]
+) -> dict[str, BuildProgress]:
+    """How far each image of a group is, from the lines our script prints."""
+    found = {}
+    for item in group:
+        said = [x for x in log if x.startswith(f"==> {item.service}: ")]
+        last = said[-1].partition(": ")[2] if said else ""
+        state = (
+            "COMPLETED"
+            if last.startswith("ready")
+            else "FAILED"
+            if last.startswith("failed")
+            else "BUILD"
+            if last
+            else "QUEUED"
+            if phase == "BUILD"
+            else phase
+        )
+        found[item.service] = BuildProgress(build_id, state, log)
+    return found
+
+
 def _values(build: Build, source: dict[str, str], site: dict[str, str]) -> dict[str, str]:
     arguments = build.recipe.get("build_args") or {}
     output = build.recipe["output"]
@@ -180,11 +230,13 @@ def run_builds(
     sites_bucket: str,
     prefix: str,
     report: Callable[[dict[str, BuildProgress]], None],
+    together: bool = False,
     timeout_s: int = 2400,
     poll_s: float = 5,
 ) -> int:
     """Start every build at once and follow them. The first failure stops the others, and so does
-    an exception from ``report``. Returns how many seconds the slowest took."""
+    an exception from ``report``. ``together``: several images on one machine. Returns how many
+    seconds the slowest took."""
     source = {
         "SOURCE_BUCKET": bucket,
         "SOURCE_KEY": source_key(deployment_id),
@@ -192,41 +244,44 @@ def run_builds(
     }
     site = {"SITE_BUCKET": sites_bucket, "SITE_PREFIX": prefix, "SITE_FILES": WEB_ROOT}
     builder = client(session, "codebuild")
-    waiting: dict[str, str] = {}  # build id -> service
-    for number, item in enumerate(builds):
+    waiting: dict[str, list[Build]] = {}  # build id -> what it makes
+    for number, group in enumerate(grouped(builds) if together else [[b] for b in builds]):
+        values = _of_a_group(group, source) if together else _values(group[0], source, site)
         started_build = builder.start_build(
             projectName=project,
             idempotencyToken=f"{deployment_id}-{number}",
             environmentVariablesOverride=[
-                {"name": k, "value": v, "type": "PLAINTEXT"}
-                for k, v in _values(item, source, site).items()
+                {"name": k, "value": v, "type": "PLAINTEXT"} for k, v in values.items()
             ],
         )["build"]
-        waiting[str(started_build["id"])] = item.service
+        waiting[str(started_build["id"])] = group
     started = time.monotonic()
     progress: dict[str, BuildProgress] = {}
     try:
         while True:
             for state in builder.batch_get_builds(ids=list(waiting))["builds"]:
                 build_id, status = str(state["id"]), state["buildStatus"]
-                service = waiting[build_id]
-                progress[service] = BuildProgress(
-                    build_id, str(state.get("currentPhase", "QUEUED")), _log_tail(session, state)
+                group, phase = waiting[build_id], str(state.get("currentPhase", "QUEUED"))
+                log = _log_tail(session, state)
+                now = (
+                    _states(group, build_id, phase, log)
+                    if together
+                    else {group[0].service: BuildProgress(build_id, phase, log)}
                 )
+                progress |= now
                 if status == "IN_PROGRESS":
                     continue
                 del waiting[build_id]
                 if status != "SUCCEEDED":
                     report(progress)
                     reason = _reason(state, status)
-                    raise BuildFailed(
-                        f"{service}: {reason}" if len(builds) > 1 else reason, progress[service].log
-                    )
+                    who = next((n for n, p in now.items() if p.phase == "FAILED"), group[0].service)
+                    raise BuildFailed(f"{who}: {reason}" if len(builds) > 1 else reason, log)
             report(progress)
             if not waiting:
                 return round(time.monotonic() - started)
             if time.monotonic() - started > timeout_s:
-                slowest = progress[next(iter(waiting.values()))]
+                slowest = progress[next(iter(waiting.values()))[0].service]
                 raise BuildFailed(
                     f"The build took longer than {timeout_s // 60} minutes.", slowest.log
                 )

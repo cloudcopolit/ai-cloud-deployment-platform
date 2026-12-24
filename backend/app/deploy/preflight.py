@@ -7,14 +7,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from cloudpilot_ai.architecture.many import SETUP
 from cloudpilot_ai.architecture.pricing import PriceTableMissing, load_prices
 from cloudpilot_ai.automation import WEB_APP, unsupported_parts
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, ComponentType
-from cloudpilot_ai.deployment.stack_inputs import part
+from cloudpilot_ai.deployment.stack_inputs import is_one_of_many, part, parts
 
 from app.core.config import settings as platform
-from app.deploy.onboarding import ALARMS_SINCE
-from app.models import AWSAccount, Server
+from app.deploy.onboarding import ALARMS_SINCE, MANY_SINCE
+from app.deploy.wiring import mixed_secrets
+from app.models import AWSAccount, EnvironmentVariable, Server
 from app.modules.environments.settings import EnvironmentSettings
 from app.modules.environments.suggestions import (
     CACHE_FACTS,
@@ -117,6 +119,8 @@ def check_architecture(plan: ArchitecturePlan) -> list[Finding]:
 def check_fit(plan: ArchitecturePlan, report: AnalysisReport) -> list[Finding]:
     """The commit has every part of the repository the design runs."""
     known = {service.name for service in report.services}
+    if report.topology is not None:  # data stores and the setup of the databases are no services
+        known |= {w.name for w in report.topology.workloads} | {SETUP}
     lost = sorted({c.serves_service for c in plan.components if c.serves_service} - known)
     if not lost:
         return []
@@ -127,6 +131,46 @@ def check_fit(plan: ArchitecturePlan, report: AnalysisReport) -> list[Finding]:
             "architecture again from this commit.",
         )
     ]
+
+
+def check_many(
+    plan: ArchitecturePlan,
+    variables: Sequence[EnvironmentVariable],
+    account: AWSAccount | None,
+    *,
+    on_server: bool,
+) -> list[Finding]:
+    """An application of many containers needs more of the place it goes to."""
+    if not any(is_one_of_many(c) for c in parts(plan, ComponentType.ECS_SERVICE)):
+        return []
+    if on_server:
+        return [
+            Finding(
+                "MANY_ON_A_SERVER",
+                "CloudPilot runs an application of many containers on AWS; on a server of your own "
+                "it cannot do that yet. Choose an AWS account for this environment.",
+            )
+        ]
+    findings = []
+    if account is not None and (account.onboarding_version or 0) < MANY_SINCE:
+        findings.append(
+            Finding(
+                "ONBOARDING_OUTDATED",
+                "CloudPilot's role in your AWS account is older than applications of many "
+                "containers. Update the CloudPilot stack there with the current template, then "
+                "check the connection under AWS accounts.",
+            )
+        )
+    secrets = {v.name for v in variables if v.kind == "secret"}
+    for container, name in mixed_secrets(plan, secrets):
+        findings.append(
+            Finding(
+                "SECRET_INSIDE_A_TEXT",
+                f"{name} of {container} puts a secret of yours into a longer text, which AWS "
+                f"cannot do. Add {name} itself as a secret, with the whole text as its value.",
+            )
+        )
+    return findings
 
 
 def check_references(

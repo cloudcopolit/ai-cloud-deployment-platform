@@ -41,8 +41,8 @@ from cloudpilot_ai.analysis.policy import (
     plan_resolution,
 )
 from cloudpilot_ai.analysis.secrets import detect_secrets
-from cloudpilot_ai.analysis.topology import detect_topology
 from cloudpilot_ai.analysis.snapshot import take_snapshot
+from cloudpilot_ai.analysis.topology import detect_topology
 from cloudpilot_ai.contracts import AnalysisReport, AnalysisRequest, Stage
 from cloudpilot_ai.errors import Budget
 from cloudpilot_ai.ports import LLMGateway, RepositoryGateway

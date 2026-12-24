@@ -375,7 +375,9 @@ class Workload(Strict):
     entrypoint: list[Text] | None = None
     command: list[Text] | None = None
     environment: dict[ShortStr, Text] = Field(default_factory=dict)
-    accepts: list[ShortStr] = Field(default_factory=list)  # variables it reads when somebody sets them
+    accepts: list[ShortStr] = Field(
+        default_factory=list
+    )  # variables it reads when somebody sets them
     ports: Annotated[list[Port], Field(max_length=20)] = Field(default_factory=list)
     public: bool = False
     health_path: ShortStr | None = None

@@ -33,7 +33,7 @@ def describe(facts: Facts, topology: Topology, answers: dict[str, str]) -> list[
     _settle_stores(facts, topology)
     _settle_committed(facts)
     facts.unsupported.clear()  # every container brings its own runtime
-    # what the code reads and the description never mentions may have a value of its own: listed only
+    # what the code reads and the description never mentions may have a value of its own: listed
     given = {name for w in topology.workloads for name in [*w.environment, *w.accepts]}
     left = [v for n, v in sorted(facts.env_vars.items()) if n not in given][:40]
     read = {v.name: v.model_copy(update={"required": False}) for v in left}
@@ -54,7 +54,7 @@ def describe(facts: Facts, topology: Topology, answers: dict[str, str]) -> list[
                 f"{workload.name} keeps its data in its container: a restart or a release of it "
                 "starts empty.",
                 evidence=list(workload.evidence),
-                action="Fine for development and tests. For real data answer that you have your own.",
+                action="Fine for development. For real data answer that you have your own.",
             )
     return found
 
@@ -91,14 +91,21 @@ def _migrations(facts: Facts, topology: Topology, answers: dict[str, str]) -> di
     """Commands before a release, for services whose authors did not say how the tables come."""
     if topology.database is None or any(w.role == "job" for w in topology.workloads):
         return {}
-    wanted = {}
+    wanted: dict[str, str] = {}
     for workload in topology.workloads:
         said = " ".join([*(workload.entrypoint or []), *(workload.command or [])])
         asks_data = any("{{DB_" in v for v in workload.environment.values())
-        if workload.service and workload.role == "service" and asks_data and not MIGRATES.search(said):
+        if (
+            workload.service
+            and workload.role == "service"
+            and asks_data
+            and not MIGRATES.search(said)
+        ):
             wanted.setdefault(workload.service, workload.name)
     services = [s for s in facts.services.values() if s.name in wanted]
-    return {wanted[name]: command for name, command in plan_migrations(facts, services, answers).items()}
+    return {
+        wanted[name]: command for name, command in plan_migrations(facts, services, answers).items()
+    }
 
 
 def _settle_stores(facts: Facts, topology: Topology) -> None:
@@ -111,11 +118,14 @@ def _settle_stores(facts: Facts, topology: Topology) -> None:
         kind = engine if engine in _STORES else "other"
         known = facts.data_stores.get(kind)
         evidence = next((w.evidence for w in topology.workloads if w.engine == engine), [])
-        kept[kind] = known or DataStore(
-            engine=kind,  # type: ignore[arg-type]
-            inferred_from=topology.sources[0][:255],
-            confidence=0.95,
-            evidence=list(evidence),
+        kept[kind] = (
+            known
+            or DataStore(
+                engine=kind,  # type: ignore[arg-type]
+                inferred_from=topology.sources[0][:255],
+                confidence=0.95,
+                evidence=list(evidence),
+            )
         )
     facts.data_stores = kept
 
@@ -128,8 +138,10 @@ def _settle_committed(facts: Facts) -> None:
         path = finding.evidence[0].file_path if finding.evidence else ""
         detector = finding.evidence[0].detector if finding.evidence else ""
         ours = facts.snapshot.kinds.get(path) in kinds or path.endswith(".env")
-        if finding.code != "SECRET_COMMITTED" or not ours or not detector.startswith(
-            ("secret:value of", "secret:embedded")
+        if (
+            finding.code != "SECRET_COMMITTED"
+            or not ours
+            or not detector.startswith(("secret:value of", "secret:embedded"))
         ):
             remaining.append(finding)
             continue
@@ -178,7 +190,11 @@ def recommend(facts: Facts, topology: Topology) -> DeploymentRecommendation:
         many = len(topology.databases)
         said.append(
             f"{_NAMES[topology.database]} holds "
-            + (f"{many} databases, one for each service that has its own." if many > 1 else "the data.")
+            + (
+                f"{many} databases, one for each service that has its own."
+                if many > 1
+                else "the data."
+            )
         )
     if topology.cache:
         said.append("Redis maps to Amazon ElastiCache.")
@@ -198,9 +214,13 @@ def recommend(facts: Facts, topology: Topology) -> DeploymentRecommendation:
 
 def summary(topology: Topology) -> str:
     own = [w for w in topology.workloads if w.role != "store"]
-    parts = [f"Application of {counted(len(own), 'container')} from {', '.join(topology.sources[:3])}"]
+    parts = [
+        f"Application of {counted(len(own), 'container')} from {', '.join(topology.sources[:3])}"
+    ]
     stores = [w.engine or w.name for w in topology.workloads if w.role == "store"]
-    data = ([topology.database] if topology.database else []) + (["redis"] if topology.cache else [])
+    data = ([topology.database] if topology.database else []) + (
+        ["redis"] if topology.cache else []
+    )
     if data or stores:
         parts.append("data stores: " + ", ".join([*data, *stores]))
     parts.append("recommended: container")

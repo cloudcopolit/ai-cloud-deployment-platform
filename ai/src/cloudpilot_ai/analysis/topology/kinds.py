@@ -17,7 +17,10 @@ ENGINES = (
     (re.compile(r"(^|/)(redis|valkey|keydb|dragonfly)([:@/-]|$)"), "redis"),
     (re.compile(r"(^|/)(cp-)?(server-)?kafka([:@]|$)|redpanda([:@]|$)|cp-server"), "kafka"),
     (re.compile(r"zookeeper"), "zookeeper"),
-    (re.compile(r"(^|/)(mongo|mongodb|mongodb-community-server|percona-server-mongodb)([:@]|$)"), "mongodb"),
+    (
+        re.compile(r"(^|/)(mongo|mongodb|mongodb-community-server|percona-server-mongodb)([:@]|$)"),
+        "mongodb",
+    ),
     (re.compile(r"(^|/)rabbitmq([:@]|$)"), "rabbitmq"),
     (re.compile(r"(^|/)(elasticsearch|opensearch)([:@]|$)"), "elasticsearch"),
     (re.compile(r"(^|/)(minio|silo|seaweedfs|garage)([:@]|$)"), "minio"),
@@ -25,7 +28,12 @@ ENGINES = (
     (re.compile(r"(^|/)nats([:@]|$)"), "nats"),
     (re.compile(r"(^|/)(cassandra|scylla)([:@]|$)"), "cassandra"),
     (re.compile(r"(^|/)(clickhouse-server|clickhouse)([:@]|$)"), "clickhouse"),
-    (re.compile(r"(^|/)(qdrant|weaviate|milvus|chroma|neo4j|influxdb|couchdb|cockroach)([:@]|$)"), "other"),
+    (
+        re.compile(
+            r"(^|/)(qdrant|weaviate|milvus|chroma|neo4j|influxdb|couchdb|cockroach)([:@]|$)"
+        ),
+        "other",
+    ),
 )
 # Amazon runs these; one of each serves every service of the environment
 DATABASES = {"postgresql": "postgresql", "mysql": "mysql", "mariadb": "mysql"}
@@ -57,8 +65,12 @@ TOOL_NAMES = re.compile(
     r"cadvisor)(-server|-ui)?$",
     re.I,
 )
-ONCE = re.compile(r"(^|[-_])(migrat\w*|init\w*|setup|seed\w*|bootstrap|create[-_]\w+|prepare\w*)([-_]|$)", re.I)
-MIGRATES = re.compile(r"\bmigrat|\bdb:(prepare|setup|seed)|\bcollectstatic\b|\bcreatebucket|\bmc\s", re.I)
+ONCE = re.compile(
+    r"(^|[-_])(migrat\w*|init\w*|setup|seed\w*|bootstrap|create[-_]\w+|prepare\w*)([-_]|$)", re.I
+)
+MIGRATES = re.compile(
+    r"\bmigrat|\bdb:(prepare|setup|seed)|\bcollectstatic\b|\bcreatebucket|\bmc\s", re.I
+)
 SMALL_IMAGES = re.compile(r"(^|/)(busybox|alpine|bash|ubuntu|debian)([:@]|$)")
 ENTRANCE = re.compile(
     r"(^|[-_])(api-?gateway|gateway|proxy|nginx|ingress|edge|traefik|caddy|envoy|kong|haproxy|apisix|"

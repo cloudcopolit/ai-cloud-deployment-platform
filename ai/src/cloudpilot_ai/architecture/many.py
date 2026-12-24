@@ -38,7 +38,7 @@ ask() { psql -tAc "$1"; }
 for name in $DATABASES; do
   [ "$(ask "SELECT 1 FROM pg_database WHERE datname = '$name'")" = 1 ] || createdb "$name"
 done
-ask "CREATE TABLE IF NOT EXISTS cloudpilot_setup (name text PRIMARY KEY, at timestamptz DEFAULT now())"
+ask "CREATE TABLE IF NOT EXISTS cloudpilot_setup (name text PRIMARY KEY)"
 for file in /cloudpilot/*; do
   [ -f "$file" ] || continue
   name=${file##*/}
@@ -83,7 +83,15 @@ class Placed:
 def names_of(topology: Topology) -> dict[str, str]:
     """Names for AWS: 2 to 20 small letters, digits and dashes."""
     taken = {"vpc", "cdn", "balancer", "db", "cache", "secrets", "logs", "registry", "site"}
-    taken |= {"names", "folders", SETUP, *(f"bucket-{b.name}" for b in topology.buckets)}
+    taken |= {
+        "names",
+        "folders",
+        "exec",
+        "task",
+        "app-db",
+        SETUP,
+        *(f"bucket-{b.name}" for b in topology.buckets),
+    }
     found = {}
     for workload in topology.workloads:
         base = re.sub(r"[^a-z0-9]+", "-", workload.name.lower()).strip("-") or "app"
@@ -99,10 +107,11 @@ def names_of(topology: Topology) -> dict[str, str]:
 
 
 def placed(topology: Topology) -> list[Placed]:
-    names, owners, found = names_of(topology), {}, []
+    names, found = names_of(topology), []
+    owners: dict[tuple[object, ...], str] = {}
     for w in topology.workloads:
-        recipe = (w.image, w.dockerfile, w.context, w.target, str(sorted(w.build_args.items())))
-        recipe += (str(sorted(w.files.items())),)
+        inside = (tuple(sorted(w.build_args.items())), tuple(sorted(w.files.items())))
+        recipe = (w.image, w.dockerfile, w.context, w.target, *inside)
         found.append(Placed(w, names[w.name], owners.setdefault(recipe, names[w.name])))
     return found
 
@@ -124,21 +133,27 @@ def least_size(workload: Workload, service: DetectedService) -> tuple[int, int]:
     size = PRESETS["development"]
     wanted = workload.memory_mb or 0
     if service.language in RUNTIME_WITH_A_HEAP or workload.engine in {"kafka", "mongodb"}:
-        wanted = max(wanted, 768)
+        wanted = max(wanted, 900)
     if workload.engine in {"elasticsearch", "clickhouse", "cassandra"}:
         wanted = max(wanted, 1800)
-    return at_least(size.cpu, size.memory, (size.cpu, min(wanted + 64, 16384) if wanted > 448 else 0))
+    return at_least(
+        size.cpu, size.memory, (size.cpu, min(wanted + 64, 16384) if wanted > 448 else 0)
+    )
 
 
 def front_of(topology: Topology) -> Workload | None:
     """The container behind the main address; every other public one has an address of its own."""
     public = [w for w in topology.workloads if w.public]
-    front = re.compile(r"(^|[-_])(gateway|proxy|nginx|frontend|front|web|www|app|storefront|ui)([-_]|$)", re.I)
+    front = re.compile(
+        r"(^|[-_])(gateway|proxy|nginx|frontend|front|web|www|app|storefront|ui)([-_]|$)", re.I
+    )
     return min(public, key=lambda w: (front.search(w.name) is None, w.name), default=None)
 
 
 def _filled(text: str, addresses: Mapping[str, str]) -> str:
-    return re.sub(r"\{\{URL_OF:([^}]+)\}\}", lambda m: f"{{{{{addresses.get(m[1], 'APP_URL')}}}}}", text)
+    return re.sub(
+        r"\{\{URL_OF:([^}]+)\}\}", lambda m: f"{{{{{addresses.get(m[1], 'APP_URL')}}}}}", text
+    )
 
 
 def _calls(workload: Workload, others: Mapping[str, str]) -> list[str]:
@@ -147,7 +162,8 @@ def _calls(workload: Workload, others: Mapping[str, str]) -> list[str]:
     return sorted(
         aws
         for name, aws in others.items()
-        if name != workload.name and re.search(rf"(?<![\w.-]){re.escape(name)}(?=[:/]|$)", text, re.M)
+        if name != workload.name
+        and re.search(rf"(?<![\w.-]){re.escape(name)}(?=[:/]|$)", text, re.M)
     )
 
 
@@ -166,9 +182,7 @@ def container(
     w, service = place.workload, service_of(report, place.workload)
     size = PRESETS["development"]
     cpu, memory = at_least(size.cpu, size.memory, least_size(w, service))
-    addresses = {
-        n: "APP_URL" if n == main else address_name(names[n]) for n in names if n
-    }
+    addresses = {n: "APP_URL" if n == main else address_name(names[n]) for n in names if n}
     environment = {k: _filled(v, addresses) for k, v in w.environment.items()}
     said = "\n".join(environment.values())
     needs = ["vpc", "secrets", "registry"]
@@ -179,6 +193,8 @@ def container(
     needs += [f"bucket-{b.name}" for b in topology.buckets if _mentions(said, b.name)]
     needs += ["folders"] if w.volumes else []
     after = [names[n] for n in w.after if n in names]
+    if "db" in needs and needs_setup(topology):
+        after.insert(0, SETUP)
     dockerfile = w.dockerfile
     config: Config = {
         "launch_type": "FARGATE",
@@ -219,7 +235,8 @@ def container(
         type=ComponentType.ECS_SERVICE,
         serves_service=w.name,
         depends_on=list(dict.fromkeys(needs + after)),
-        config={k: v for k, v in config.items() if v not in (None, [], "")} | {"path": config["path"]},
+        config={k: v for k, v in config.items() if v not in (None, [], "")}
+        | {"path": config["path"]},
         rationale=_why(w, service, main),
     )
 
@@ -238,16 +255,26 @@ def _why(w: Workload, service: DetectedService, main: str | None) -> str:
     if w.role == "job":
         return f"{w.name} ({what}) runs once before each release and ends."[:500]
     if w.public:
-        where = "answers visitors" if w.name == main else "answers visitors at an address of its own"
+        where = (
+            "answers visitors" if w.name == main else "answers visitors at an address of its own"
+        )
     else:
-        where = "works in the background" if w.role == "worker" else "is reachable by the other containers only"
+        where = (
+            "works in the background"
+            if w.role == "worker"
+            else "is reachable by the other containers only"
+        )
     return f"{w.name} ({what}) {where}. It runs as Fargate tasks: no servers to manage."[:500]
+
+
+def needs_setup(topology: Topology) -> bool:
+    return topology.databases not in ([], ["app"]) or bool(topology.database_scripts)
 
 
 def database_setup(topology: Topology, engine: str) -> Component | None:
     """A database server that Amazon runs starts with one empty database. This makes the others, and
     runs the scripts that the authors' own container would have run when it was new."""
-    if topology.databases in ([], ["app"]) and not topology.database_scripts:
+    if not needs_setup(topology):
         return None
     main = topology.databases[0] if topology.databases else "app"
     environment = {
@@ -327,8 +354,8 @@ def shared_parts(topology: Topology) -> list[Component]:
                 type=ComponentType.BUCKET,
                 config={"name": bucket.name, "public": bucket.public},
                 rationale=(
-                    "Files that the application writes. Its containers may read and write them with "
-                    "the role they have, without keys; "
+                    "Files that the application writes. Its containers may read and write them "
+                    "with the role they have, without keys; "
                     + (
                         "visitors read them through CloudFront."
                         if bucket.public
@@ -368,8 +395,8 @@ def assumptions(topology: Topology) -> list[Assumption]:
             (f"Visitors reach {front.name}. Every other container is private.", Impact.HIGH)
             if sum(w.public for w in topology.workloads) == 1
             else (
-                f"{front.name} answers the main address; the other public containers get an address "
-                "each.",
+                f"{front.name} answers the main address; the other public containers get an "
+                "address each.",
                 Impact.HIGH,
             )
         )
@@ -384,7 +411,10 @@ def assumptions(topology: Topology) -> list[Assumption]:
         )
     if topology.left_out:
         said.append(
-            (f"Not part of the deployment: {', '.join(list(topology.left_out)[:8])}.", Impact.MEDIUM)
+            (
+                f"Not part of the deployment: {', '.join(list(topology.left_out)[:8])}.",
+                Impact.MEDIUM,
+            )
         )
     return [Assumption(statement=text[:500], impact=impact) for text, impact in said]
 
@@ -398,8 +428,8 @@ def risks(topology: Topology) -> list[Finding]:
             code="DATA_IN_A_CONTAINER",
             severity=Severity.WARNING,
             message=(
-                f"{', '.join(stores[:6])} lose their data when their container is replaced. Fine for "
-                "development; not for data that you need."
+                f"{', '.join(stores[:6])} lose their data when their container is replaced. Fine "
+                "for development; not for data that you need."
             ),
             suggested_action="Answer in the analysis that you have your own, and give its address.",
         )

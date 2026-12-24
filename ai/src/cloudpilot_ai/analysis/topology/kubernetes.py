@@ -17,7 +17,9 @@ from cloudpilot_ai.analysis.topology.raw import Gaps, Mount, Raw, is_secret
 
 Doc = dict[str, Any]
 RUNS = {"Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod", "ReplicaSet"}
-OVERLAY = re.compile(r"(^|/)(overlays?|components?|patches|charts?|templates|istio[\w-]*)(/|$)", re.I)
+OVERLAY = re.compile(
+    r"(^|/)(overlays?|components?|patches|charts?|templates|istio[\w-]*)(/|$)", re.I
+)
 _UNITS = {"": 1 / 1048576, "ki": 1 / 1024, "mi": 1, "gi": 1024, "k": 1 / 1048.576, "m": 0.9537}
 _UNITS |= {"g": 953.7}
 
@@ -161,7 +163,10 @@ def _environment(container: Doc, cluster: _Cluster, raw: Raw, gaps: Gaps) -> Non
         config = _dict(origin.get("configMapKeyRef"))
         secret = _dict(origin.get("secretKeyRef"))
         if config:
-            put(name, cluster.config.get(str(config.get("name")), {}).get(str(config.get("key")), ""))
+            put(
+                name,
+                cluster.config.get(str(config.get("name")), {}).get(str(config.get("key")), ""),
+            )
         elif secret:
             if secret.get("optional"):
                 raw.accepts.add(name)

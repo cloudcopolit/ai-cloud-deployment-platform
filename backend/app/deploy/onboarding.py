@@ -20,9 +20,12 @@ from textwrap import indent
 from typing import Any
 from urllib.parse import quote, urlencode
 
-VERSION = 5  # 5: a build knows an application from a site of pages by more than the name index.html
+# 6: applications of many containers: names between them, one way out, buckets, shared folders, and
+# a build that makes several images
+VERSION = 6
 ALARMS_SINCE = 3  # the version that lets deployments make topics for alarms
 COSTS_SINCE = 4  # the version that lets us read costs, where the team turned that on
+MANY_SINCE = 6
 # Roles of the applications live here; deployments create, change and delete them.
 APP_ROLE_PATH = "/cloudpilot/"
 # The onboarding stack's own roles live elsewhere, so the deploy role can never touch its own trust
@@ -110,6 +113,7 @@ def _only_what_cloudpilot_created() -> dict[str, Any]:
             "elasticloadbalancing:DeleteLoadBalancer",
             "ec2:DeleteVpc",
             "logs:DeleteLogGroup",
+            "elasticfilesystem:DeleteFileSystem",
             "cloudfront:UpdateDistribution",
             "cloudfront:DeleteDistribution",
         ],
@@ -121,6 +125,7 @@ def _only_what_cloudpilot_created() -> dict[str, Any]:
             _sub(f"arn:aws:elasticloadbalancing:{in_account}loadbalancer/*"),
             _sub(f"arn:aws:ec2:{in_account}vpc/*"),
             _sub(f"arn:aws:logs:{in_account}log-group:*"),
+            _sub(f"arn:aws:elasticfilesystem:{in_account}file-system/*"),
             _sub("arn:aws:cloudfront::${AWS::AccountId}:distribution/*"),
         ],
         "Condition": {"StringNotEquals": {"aws:ResourceTag/cloudpilot:managed-by": "cloudpilot"}},
@@ -148,6 +153,11 @@ def _deploy_permissions() -> list[dict[str, Any]]:
                 "ec2:*InternetGateway*",
                 "ec2:*RouteTable*",
                 "ec2:*Route",
+                "ec2:*NatGateway",
+                "ec2:*Address",
+                "ec2:*NetworkInterface",
+                "servicediscovery:*",
+                "elasticfilesystem:*",
                 "ec2:Describe*",
                 "servicequotas:GetServiceQuota",
                 "ec2:Get*PrefixList*",
@@ -267,6 +277,7 @@ def _deploy_permissions() -> list[dict[str, Any]]:
                         "elasticache.amazonaws.com",
                         "ecs.application-autoscaling.amazonaws.com",
                         "vpcorigin.cloudfront.amazonaws.com",
+                        "elasticfilesystem.amazonaws.com",
                     ]
                 }
             },
@@ -282,6 +293,8 @@ def _deploy_permissions() -> list[dict[str, Any]]:
             ],
             [_sub(_BUCKET), _sub(_BUCKET + "/*"), _sub(_SITES), _sub(_SITES + "/*")],
         ),
+        # of the applications; what is in them the deploy role may not read, see DeployRole
+        _allow("AppBuckets", "s3:*", "arn:aws:s3:::cp-*"),
         _only_what_cloudpilot_created(),
     ]
 
@@ -309,6 +322,12 @@ phases:
   build:
     commands:
       - |
+        if [ -n "${BUILD_SERVICES:-}" ]; then
+          cat > /tmp/build_images.py <<'END_OF_SCRIPT'
+@@build_images.py@@
+        END_OF_SCRIPT
+          exec python3 /tmp/build_images.py /tmp/src
+        fi
         set --
         for name in $BUILD_ARGS; do set -- "$@" --build-arg "$name"; done
         docker build --progress plain --platform linux/amd64 -t "$IMAGE" \\
@@ -318,7 +337,9 @@ phases:
       - test "$CODEBUILD_BUILD_SUCCEEDING" = 1
       - |
         set -eu
-        if [ "$OUTPUT" = image ]; then
+        if [ -n "${BUILD_SERVICES:-}" ]; then
+          echo "every image is in the registry"
+        elif [ "$OUTPUT" = image ]; then
           docker push --quiet "$IMAGE"
         else
           docker cp --quiet "$(docker create "$IMAGE"):$SITE_FILES" /tmp/site
@@ -335,11 +356,13 @@ phases:
           aws s3 cp --only-show-errors /tmp/release/manifest.json \\
             "s3://$SITE_BUCKET/manifests/$SITE_PREFIX/${IMAGE##*:}.json"
         fi
-""".replace(
-    "@@arrange_site.py@@",
+"""
+for _script in ("arrange_site.py", "build_images.py"):
     # the YAML block removes eight spaces from every line, so the script arrives as it is
-    indent(Path(__file__).with_name("arrange_site.py").read_text(encoding="utf-8"), " " * 8),
-)
+    BUILDSPEC = BUILDSPEC.replace(
+        f"@@{_script}@@",
+        indent(Path(__file__).with_name(_script).read_text(encoding="utf-8"), " " * 8),
+    )
 
 
 def _build_resources(tags: list[dict[str, str]]) -> dict[str, Any]:
@@ -581,6 +604,21 @@ def render_template() -> str:
                             }
                         ],
                     },
+                    "Policies": [
+                        {
+                            "PolicyName": "never-read-files-of-applications",
+                            "PolicyDocument": {
+                                "Version": "2012-10-17",
+                                "Statement": [
+                                    {
+                                        "Effect": "Deny",
+                                        "Action": ["s3:GetObject*", "s3:PutObject*"],
+                                        "Resource": "arn:aws:s3:::cp-*/*",
+                                    }
+                                ],
+                            },
+                        }
+                    ],
                     "Tags": tags,
                 },
             },

@@ -61,6 +61,7 @@ from app.models import (
     Project,
 )
 from app.modules.billing import budget
+from app.modules.environments.lookup import live_deployment
 from app.servers import runner as on_server
 from app.servers import signing
 
@@ -226,6 +227,7 @@ def _build(job: Job, session: Any) -> bool:
                 sites_bucket=job.sites_bucket,
                 prefix=build.site_prefix(str(job.project.id)),
                 report=show,
+                together=any("lay" in r for r in recipes),
             )
             known |= _known_results(job, session, todo)
     except build.BuildFailed as exc:
@@ -428,7 +430,13 @@ def _roll_out(job: Job, session: Any) -> bool:
         job.step("ROLLOUT", "RUNNING")
         return _reach_every_place(job, session, {"note": "every visitor gets the new files"})
     job.step("ROLLOUT", "RUNNING")
-    result = release.roll_out(session, outputs)
+    result = release.roll_out(
+        session,
+        outputs,
+        after=job.config.get("start_order") or {},
+        skip=_done_before(job),
+        report=lambda state: job.step("ROLLOUT", "RUNNING", output=state),
+    )
     output = {
         "running": result.running,
         "rolled_back": result.rolled_back,
@@ -451,6 +459,18 @@ def _roll_out(job: Job, session: Any) -> bool:
         return _reach_every_place(job, session, output)
     job.step("ROLLOUT", "SUCCESS", output=output)
     return True
+
+
+def _done_before(job: Job) -> list[str]:
+    """Jobs that only have to run when they change: the databases are there already."""
+    once = job.config.get("jobs_once") or []
+    live = live_deployment(job.db, job.environment.id) if once else None
+    earlier = ((live.config or {}).get("variables") or {}).get("services", {}) if live else {}
+    return [
+        name
+        for name in once
+        if earlier.get(name) and earlier[name] == job.variables["services"][name]
+    ]
 
 
 def _replaces_what_people_see(plan: dict[str, Any] | None) -> bool:

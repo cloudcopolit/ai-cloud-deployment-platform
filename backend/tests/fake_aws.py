@@ -72,6 +72,7 @@ class FakeAWS:
         self.tagged: list[str] = []
         self.live: set[str] = set()
         self.builds: dict[str, dict[str, Any]] = {}
+        self.tags_in_archive: list[str] = []  # of an application of many containers
         # what goes wrong
         self.build_status = "SUCCEEDED"
         self.build_phase = "BUILD"
@@ -352,6 +353,11 @@ class FakeClient:
         }
 
     def _store_result(self, aws: FakeAWS, values: dict[str, str]) -> None:
+        if "BUILD_SERVICES" in values:  # several images; the archive says their tags
+            repository = values["REPOSITORY"].split("/", 1)[1]
+            for tag in aws.tags_in_archive:
+                aws.images[repository].setdefault(tag, "sha256:" + f"{aws.next_id():064x}")
+            return
         repository, tag = values["IMAGE"].split("/", 1)[1].rsplit(":", 1)
         if values["OUTPUT"] == "image":
             aws.images[repository][tag] = "sha256:" + f"{aws.next_id():064x}"

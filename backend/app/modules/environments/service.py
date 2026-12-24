@@ -195,9 +195,10 @@ def estimate_settings(
         ServiceEstimate(
             name=name,
             worker=name in shape.single,
-            size=settings.size_of(name, worker=name in shape.single),
+            size=settings.size_of(name, worker=name in shape.single, least=shape.least.get(name)),
         )
         for name in shape.containers
+        if name not in shape.done
     ]
     parts = {"database": shape.engine, "cache": shape.cache, "site": shape.site}
     if environment.server_id is not None:

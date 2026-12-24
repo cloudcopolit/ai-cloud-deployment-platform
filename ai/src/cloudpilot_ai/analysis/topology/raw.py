@@ -44,7 +44,9 @@ FROM_OUTSIDE = re.compile(
     re.I,
 )
 # in an example: right on the machine of the person who wrote it, or for somebody to replace
-_PLACEHOLDER = re.compile(r"(?i)localhost|127\.0\.0\.1|change[-_ ]?me|your[-_ ]|<[^>]+>|xxx|example\.")
+_PLACEHOLDER = re.compile(
+    r"(?i)localhost|127\.0\.0\.1|change[-_ ]?me|your[-_ ]|<[^>]+>|xxx|example\."
+)
 _NUMBER_OR_FLAG = re.compile(r"(?i)(true|false|yes|no|on|off|none|null|\d{1,7}(\.\d+)?)?")
 
 
@@ -97,7 +99,9 @@ class Raw:
 class Gaps:
     """Fills ``${NAME}`` the way Compose does, and keeps open what only a person can say."""
 
-    def __init__(self, values: Mapping[str, str], examples: Mapping[str, str] | None = None) -> None:
+    def __init__(
+        self, values: Mapping[str, str], examples: Mapping[str, str] | None = None
+    ) -> None:
         self.values = dict(values)
         # of a file for the developer's own machine: they count where nothing else says anything
         self.examples = dict(examples or {})

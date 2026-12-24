@@ -12,7 +12,7 @@ from typing import Any
 from botocore.exceptions import BotoCoreError, ClientError
 from cloudpilot_ai.automation import WEB_APP
 from cloudpilot_ai.contracts import AnalysisReport, ArchitecturePlan, ComponentType
-from cloudpilot_ai.deployment.stack_inputs import image_owner, part, parts
+from cloudpilot_ai.deployment.stack_inputs import image_owner, part, parts, start_order
 from fastapi import Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -181,6 +181,7 @@ def _checked_target(
         *preflight.check_architecture(version.plan),
         *preflight.check_fit(version.plan, version.report),
         *(preflight.check_server(server) if server else preflight.check_account(account)),
+        *preflight.check_many(version.plan, variables, account, on_server=server is not None),
         *preflight.check_alarms(settings, account),
         *preflight.check_environment(settings, [] if allow_missing else missing),
         *preflight.check_references(
@@ -366,6 +367,12 @@ def _queue(
                 c.id: image_owner(c) for c in parts(version.plan, ComponentType.ECS_SERVICE)
             },
             "has_site": part(version.plan, ComponentType.S3) is not None,
+            "start_order": start_order(version.plan),
+            "jobs_once": [
+                c.id
+                for c in parts(version.plan, ComponentType.ECS_SERVICE)
+                if c.config.get("role") == "job" and c.config.get("once")
+            ],
             # an earlier release already changed the database; going back never changes it again
             "release_commands": []
             if release.earlier is not None

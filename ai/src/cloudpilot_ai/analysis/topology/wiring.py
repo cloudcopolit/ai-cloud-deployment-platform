@@ -27,7 +27,9 @@ _OWN_ADDRESS = re.compile(
     r"^(CORS_\w*|\w*ORIGINS?|\w*(APP|SITE|PUBLIC|FRONTEND|WEB|BASE|EXTERNAL|SERVER|ROOT|CLIENT|HOST|"
     r"NEXTAUTH|AUTH|DOMAIN|API|CONSOLE)_(URL|URI))$"
 )
-_OWN_HOST = re.compile(r"^(\w*_)?(ALLOWED_HOSTS?|DOMAIN|DOMAIN_NAME|PUBLIC_HOST|VIRTUAL_HOST|APP_HOST)$")
+_OWN_HOST = re.compile(
+    r"^(\w*_)?(ALLOWED_HOSTS?|DOMAIN|DOMAIN_NAME|PUBLIC_HOST|VIRTUAL_HOST|APP_HOST)$"
+)
 _KEYS_OF_AWS = {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE"}
 _REGION = re.compile(r"^(AWS_(DEFAULT_)?REGION|S3_REGION|AWS_S3_REGION(_NAME)?|MINIO_REGION)$")
 _BUCKET = re.compile(r"BUCKET(_NAME)?S?$|^BUCKET_")
@@ -77,8 +79,12 @@ class Wiring:
     found_databases: dict[tuple[str, str], str] = field(default_factory=dict)
     buckets: dict[str, Bucket] = field(default_factory=dict)
     lost: dict[str, set[str]] = field(default_factory=dict)  # what is left out: variables with it
-    outside: dict[int, str] = field(default_factory=dict)  # port of a developer's machine: who answers
-    store_names: dict[str, str] = field(default_factory=dict)  # known to the code, not to a variable
+    outside: dict[int, str] = field(
+        default_factory=dict
+    )  # port of a developer's machine: who answers
+    store_names: dict[str, str] = field(
+        default_factory=dict
+    )  # known to the code, not to a variable
 
     # ───────────── databases
     def database(self, store: Store, name: str) -> str:
@@ -89,7 +95,11 @@ class Wiring:
         key = (store.raw.name, name)
         if key not in self.found_databases:
             taken = set(self.found_databases.values())
-            new = name if name not in taken else f"{re.sub(r'[^a-z0-9]+', '_', store.raw.name.lower())}_{name}"
+            new = (
+                name
+                if name not in taken
+                else f"{re.sub(r'[^a-z0-9]+', '_', store.raw.name.lower())}_{name}"
+            )
             self.found_databases[key] = new[:60]
         return self.found_databases[key]
 
@@ -113,7 +123,10 @@ class Wiring:
         # Go's driver for MySQL: user:password@tcp(host:3306)/name
         new = re.sub(
             rf"[^\s:@/]*:[^\s@/]*@tcp\({host}{_PORT}\)/([\w-]*)",
-            lambda m: "{{DB_USER}}:{{DB_PASSWORD}}@tcp({{DB_HOST}}:{{DB_PORT}})/" + self.database(store, m[1]),
+            lambda m: (
+                "{{DB_USER}}:{{DB_PASSWORD}}@tcp({{DB_HOST}}:{{DB_PORT}})/"
+                + self.database(store, m[1])
+            ),
             new,
         )
         if re.search(rf"(?i)\b(host|server|data source|addr|address)\s*=\s*{host}", new):
@@ -121,10 +134,16 @@ class Wiring:
         return re.sub(rf"(?<![\w.@/-]){host}(?P<port>{_PORT})(?![\w.-]|://)", _address("DB"), new)
 
     def _key_values(self, text: str, store: Store, host: str) -> str:
-        """``Host=db;Username=app;Password=…;Database=shop`` and ``host=db user=app dbname=shop``."""
+        """``Host=db;Username=app;Database=shop`` and ``host=db user=app dbname=shop``."""
         stop = r"[^;\s]*"
-        text = re.sub(rf"(?i)\b(host|server|data source|addr|address)(\s*=\s*){host}{_PORT}", r"\1\2{{DB_HOST}}", text)
-        text = re.sub(rf"(?i)\b(user ?name|user ?id|user|uid)(\s*=\s*){stop}", r"\1\2{{DB_USER}}", text)
+        text = re.sub(
+            rf"(?i)\b(host|server|data source|addr|address)(\s*=\s*){host}{_PORT}",
+            r"\1\2{{DB_HOST}}",
+            text,
+        )
+        text = re.sub(
+            rf"(?i)\b(user ?name|user ?id|user|uid)(\s*=\s*){stop}", r"\1\2{{DB_USER}}", text
+        )
         text = re.sub(rf"(?i)\b(password|pwd)(\s*=\s*){stop}", r"\1\2{{DB_PASSWORD}}", text)
         return re.sub(
             rf"(?i)\b(dbname|database|initial catalog)(\s*=\s*)({stop})",
@@ -141,7 +160,10 @@ class Wiring:
                 new[name] = _known_credentials(name, value, gaps)
         self._siblings(raw, new)
         everything = "\n".join(new.values())
-        for stores, kind, mark in ((self.databases, "database", "{{DB_"), (self.caches, "cache", "{{REDIS_")):
+        for stores, kind, mark in (
+            (self.databases, "database", "{{DB_"),
+            (self.caches, "cache", "{{REDIS_"),
+        ):
             for store in stores:
                 if store.raw.name in raw.after and mark not in everything:
                     self.store_names[store.raw.name] = kind  # no variable says where it is
@@ -157,21 +179,31 @@ class Wiring:
         for store in self.caches:
             host = _host(store.raw)
             text = re.sub(
-                rf"rediss?://(?:[^/@\s]*@)?{host}{_PORT}", "redis://{{REDIS_HOST}}:{{REDIS_PORT}}", text
+                rf"rediss?://(?:[^/@\s]*@)?{host}{_PORT}",
+                "redis://{{REDIS_HOST}}:{{REDIS_PORT}}",
+                text,
             )
-            text = re.sub(rf"(?<![\w.@/-]){host}(?P<port>{_PORT})(?![\w.-]|://)", _address("REDIS"), text)
+            text = re.sub(
+                rf"(?<![\w.@/-]){host}(?P<port>{_PORT})(?![\w.-]|://)", _address("REDIS"), text
+            )
         for store in self.buckets_of:
             host = _host(store.raw)
             text = re.sub(rf"https?://{host}{_PORT}", "https://s3.{{REGION}}.amazonaws.com", text)
-            text = re.sub(rf"(?<![\w.@/-]){host}{_PORT}(?![\w.-]|://)", "s3.{{REGION}}.amazonaws.com", text)
+            text = re.sub(
+                rf"(?<![\w.@/-]){host}{_PORT}(?![\w.-]|://)", "s3.{{REGION}}.amazonaws.com", text
+            )
         for own in self.elsewhere:
             if re.search(rf"(?<![\w.-]){re.escape(own)}(?=[:/,]|$)", text):
                 return f"${{{name}}}"
-        for lost in self.gone - self.elsewhere:  # the value stays: a client that finds nobody goes on without
+        for lost in (
+            self.gone - self.elsewhere
+        ):  # the value stays: a client that finds nobody goes on without
             if re.search(rf"(?<![\w.-]){re.escape(lost)}(?=[:/]|$)", text):
                 self.lost.setdefault(lost, set()).add(name)
         text = self._from_localhost(name, text)
-        if _BUCKET.search(name) and (not text or WHOLE_GAP.fullmatch(text) or re.fullmatch(r"[\w.-]+", text)):
+        if _BUCKET.search(name) and (
+            not text or WHOLE_GAP.fullmatch(text) or re.fullmatch(r"[\w.-]+", text)
+        ):
             if not text or re.fullmatch(r"\$\{\w+-\}", text):
                 return text
             return f"{{{{BUCKET_{self._bucket(name)}}}}}"
@@ -209,10 +241,13 @@ class Wiring:
         return name.upper().replace("-", "_")
 
     def _bucket_of_url(self, variable: str) -> str | None:
-        """The bucket whose files visitors read at this address: the one with the most common name."""
+        """The bucket whose files visitors read at this address."""
         if not self.buckets:
             return None
-        open_one = next((b for b in self.buckets if b in {"files", "media", "public", "uploads", "assets"}), None)
+        open_one = next(
+            (b for b in self.buckets if b in {"files", "media", "public", "uploads", "assets"}),
+            None,
+        )
         name = open_one or next(iter(self.buckets))
         self.buckets[name] = Bucket(name=name, public=True)
         return name.upper().replace("-", "_")
@@ -220,7 +255,9 @@ class Wiring:
     def _siblings(self, raw: Raw, new: dict[str, str]) -> None:
         """DB_USER, DB_PASSWORD and DB_NAME say nothing by themselves; DB_HOST beside them does."""
         for store in self.databases:
-            hosts = [n for n, v in raw.environment.items() if re.fullmatch(_host(store.raw) + _PORT, v)]
+            hosts = [
+                n for n, v in raw.environment.items() if re.fullmatch(_host(store.raw) + _PORT, v)
+            ]
             if not hosts and store.raw.name in raw.after:
                 hosts = [""]  # the code knows the name itself; the login still comes from variables
             for host in hosts:
@@ -237,12 +274,20 @@ class Wiring:
                     elif _DATABASE.search(name) and before and (near or before == store.database):
                         new[name] = self.database(store, before)
         for store in self.caches:
-            hosts = [n for n, v in raw.environment.items() if re.fullmatch(_host(store.raw) + _PORT, v)]
+            hosts = [
+                n for n, v in raw.environment.items() if re.fullmatch(_host(store.raw) + _PORT, v)
+            ]
             for host in hosts:
                 prefix = re.sub(r"(HOSTNAME|HOST|ADDRESS|ADDR|SERVER|ENDPOINT|URL)$", "", host)
                 for name in list(new):
-                    if name.startswith(prefix) and prefix and (_PASSWORD.search(name) or _USER.search(name)):
-                        new[name] = ""  # the network lets nobody else in, and a password would be refused
+                    if (
+                        name.startswith(prefix)
+                        and prefix
+                        and (_PASSWORD.search(name) or _USER.search(name))
+                    ):
+                        new[name] = (
+                            ""  # the network lets nobody else in, and a password would be refused
+                        )
 
 
 def url_without(match: re.Match[str], store: Store, wiring: Wiring, login: str) -> str:
@@ -308,7 +353,9 @@ def close_gaps(
                 if not whole and is_secret(gap[1]):
                     inside_a_text.add(gap[1])
     generated = sorted(
-        n for n in inside_a_text | own_secrets if n in where and is_secret(n) and not FROM_OUTSIDE.search(n)
+        n
+        for n in inside_a_text | own_secrets
+        if n in where and is_secret(n) and not FROM_OUTSIDE.search(n)
     )
     for values in environments.values():
         for name, text in values.items():

@@ -49,7 +49,9 @@ def _is_local_only(text: str, line: int) -> bool:
 
 _ADDRESS = re.compile(r"[a-zA-Z][\w+.-]*://[^:/\s@]+:([^@\s\"']+)@([\w.-]+|\$\{?\w+)")
 _CODE = (".py", ".ts", ".tsx", ".js", ".jsx", ".java", ".kt", ".go", ".rb", ".php", ".cs", ".rs")
-_TESTS = re.compile(r"(?i)(^|/)(tests?|__tests__|specs?|e2e|fixtures|mocks?)/|[._-](test|spec)\.\w+$|e2e")
+_TESTS = re.compile(
+    r"(?i)(^|/)(tests?|__tests__|specs?|e2e|fixtures|mocks?)/|[._-](test|spec)\.\w+$|e2e"
+)
 
 
 def _only_on_this_machine(text: str) -> bool:
