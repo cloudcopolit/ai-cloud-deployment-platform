@@ -73,13 +73,15 @@ resource "aws_ecs_task_definition" "this" {
 # release commands (migrations) as one-off tasks, then a rolling update. That is why the revision
 # and the task count are not managed here.
 resource "aws_ecs_service" "this" {
-  for_each                           = var.services
-  name                               = "${var.name_prefix}-${each.key}"
-  cluster                            = aws_ecs_cluster.this.id
-  task_definition                    = aws_ecs_task_definition.this[each.key].arn
-  desired_count                      = 0
-  launch_type                        = "FARGATE"
-  health_check_grace_period_seconds  = each.value.port == null ? null : 60
+  for_each        = var.services
+  name            = "${var.name_prefix}-${each.key}"
+  cluster         = aws_ecs_cluster.this.id
+  task_definition = aws_ecs_task_definition.this[each.key].arn
+  desired_count   = 0
+  launch_type     = "FARGATE"
+  # Spring's example needs 85 seconds to start on a quarter of a processor. Whoever is ready sooner is
+  # used sooner; this is only how long ECS waits before it takes silence for a failure
+  health_check_grace_period_seconds  = each.value.port == null ? null : 180
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
   propagate_tags                     = "SERVICE"

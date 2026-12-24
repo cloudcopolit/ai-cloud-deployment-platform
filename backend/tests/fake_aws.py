@@ -90,6 +90,7 @@ class FakeAWS:
         self.costs: dict[tuple[str, str], float] = {}  # (day, value of our tag) -> dollars
         self.numbers: dict[str, list[tuple[datetime, float]]] = {}  # metric -> its points
         self.edge = ["InProgress", "Deployed"]  # what CloudFront says, one answer after the other
+        self.edge_open = True
 
     def service_named(self, name: str) -> dict[str, Any]:
         first = {"id": "ecs-0", "status": "PRIMARY", "rolloutState": "COMPLETED"}
@@ -192,6 +193,15 @@ class FakeClient:
             return self._exists(aws, **kw)
         status = aws.edge.pop(0) if len(aws.edge) > 1 else aws.edge[0]
         return {"Distribution": {"Status": status}}
+
+    def _cloudfront__get_distribution_config(self, aws: FakeAWS, Id: str) -> dict[str, Any]:
+        return {"ETag": "E1", "DistributionConfig": {"Enabled": aws.edge_open, "Comment": Id}}
+
+    def _cloudfront__update_distribution(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:
+        assert kw["IfMatch"] == "E1"
+        assert kw["DistributionConfig"]["Comment"] == kw["Id"]  # AWS wants all of it back
+        aws.edge_open = kw["DistributionConfig"]["Enabled"]
+        return {}
 
     # ───────────── limits of the account
     def _ec2__describe_vpcs(self, aws: FakeAWS, **kw: Any) -> dict[str, Any]:

@@ -147,6 +147,19 @@ def reach_every_place(
     return True
 
 
+def close_the_door(session: Any, distribution_id: str) -> None:
+    """CloudFront takes minutes to let go of an application, and OpenTofu would ask for it only when
+    the last task has stopped, which takes minutes too. This way both happen at the same time."""
+    cloudfront = client(session, "cloudfront")
+    found = cloudfront.get_distribution_config(Id=distribution_id)
+    if found["DistributionConfig"]["Enabled"]:
+        cloudfront.update_distribution(
+            Id=distribution_id,
+            IfMatch=found["ETag"],
+            DistributionConfig={**found["DistributionConfig"], "Enabled": False},
+        )
+
+
 def _describe(ecs: Any, cluster: str, services: list[str]) -> dict[str, dict[str, Any]]:
     found = ecs.describe_services(cluster=cluster, services=services)["services"]  # at most ten
     return {str(s["serviceName"]): s for s in found}
