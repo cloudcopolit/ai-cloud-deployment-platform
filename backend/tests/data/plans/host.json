@@ -1296,7 +1296,7 @@
     "after": {
      "arn": "mocked-value",
      "arn_without_revision": "mocked-value",
-     "container_definitions": "[{\"environment\":[{\"name\":\"APP_URL\",\"value\":\"https://d111111abcdef8.cloudfront.net\"},{\"name\":\"PORT\",\"value\":\"3000\"}],\"essential\":true,\"image\":\"111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"linuxParameters\":{\"initProcessEnabled\":true},\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/cloudpilot/0b8f7f0e-0000-4000-8000-000000000001\",\"awslogs-region\":\"eu-west-1\",\"awslogs-stream-prefix\":\"app\"}},\"name\":\"app\",\"portMappings\":[{\"containerPort\":3000,\"name\":\"p3000\",\"protocol\":\"tcp\"}],\"secrets\":[]}]",
+     "container_definitions": "[{\"environment\":[{\"name\":\"APP_URL\",\"value\":\"https://d111111abcdef8.cloudfront.net\"},{\"name\":\"PORT\",\"value\":\"3000\"}],\"essential\":true,\"image\":\"111122223333.dkr.ecr.eu-west-1.amazonaws.com/cloudpilot/app@sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"linuxParameters\":{\"initProcessEnabled\":true},\"logConfiguration\":{\"logDriver\":\"awslogs\",\"options\":{\"awslogs-group\":\"/cloudpilot/0b8f7f0e-0000-4000-8000-000000000001\",\"awslogs-region\":\"eu-west-1\",\"awslogs-stream-prefix\":\"app\"}},\"name\":\"app\",\"portMappings\":[{\"containerPort\":3000,\"name\":\"p3000\",\"protocol\":\"tcp\"}],\"secrets\":[],\"ulimits\":[{\"hardLimit\":1048576,\"name\":\"nofile\",\"softLimit\":65535}]}]",
      "cpu": "256",
      "enable_fault_injection": false,
      "ephemeral_storage": [],
