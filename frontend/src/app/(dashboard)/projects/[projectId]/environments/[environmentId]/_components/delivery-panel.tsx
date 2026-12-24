@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 
 import { Field, Option } from '@/components/app/field'
 import { SaveBar } from '@/components/app/save-bar'
@@ -25,7 +25,7 @@ import {
 import { APPROVALS, checkNames, deliveryStatus } from '@/lib/deployments/delivery'
 import { shortSha } from '@/lib/format'
 import { HOSTS } from '@/lib/hosts'
-import { usePoll } from '@/lib/use-poll'
+import { useLive } from '@/lib/query/use-live'
 
 function CommitRow({ delivery: d, projectId }: { delivery: Delivery; projectId: string }) {
   const { label, tone } = deliveryStatus(d)
@@ -213,24 +213,18 @@ export function DeliveryPanel({
   canAdmin: boolean
   canDeploy: boolean
 }) {
-  const [overview, setOverview] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const [state, setState] = useState<'editing' | 'saving' | 'saved' | 'failed'>('editing')
   const path = `/environments/${environmentId}`
-  const moving = overview.recent.some((d) => !d.terminal)
-
-  const refresh = useCallback(
-    async (signal: AbortSignal) => {
-      const latest = await apiFetch(`${path}/delivery`, DeliveryOverviewSchema, { signal })
-      if (!latest.ok) return { done: false, changed: false }
-      const changed = JSON.stringify(latest.data.recent) !== JSON.stringify(overview.recent)
-      if (changed) setOverview(latest.data)
-      return { done: false, changed }
-    },
-    [path, overview.recent]
-  )
-  usePoll(refresh, { enabled: moving || overview.rule.on_push, maxMs: moving ? 6000 : 30_000 })
+  const moves = (now: DeliveryOverview = initial) => now.recent.some((d) => !d.terminal)
+  const { data: overview = initial, set: setOverview } = useLive({
+    path: `${path}/delivery`,
+    schema: DeliveryOverviewSchema,
+    initial,
+    live: (now = initial) => moves(now) || now.rule.on_push,
+    pace: (now) => ({ slowest: moves(now) ? 6000 : 30_000 })
+  })
 
   async function save(rule: DeliveryRule) {
     setBusy(true)
@@ -249,7 +243,7 @@ export function DeliveryPanel({
     const started = await apiFetch(`${path}/deliveries`, DeliverySchema, { method: 'POST' })
     setBusy(false)
     if (!started.ok) return setFailure(started)
-    setOverview((old) => ({ ...old, recent: [started.data, ...old.recent] }))
+    setOverview({ ...overview, recent: [started.data, ...overview.recent] })
   }
 
   if (!overview.repository)

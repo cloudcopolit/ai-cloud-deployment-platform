@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { z } from 'zod'
 
@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { DomainSchema, type Domain } from '@/lib/api/schemas'
-import { usePoll } from '@/lib/use-poll'
+import { useLive } from '@/lib/query/use-live'
 
 const PURPOSE = {
   certificate: 'Proves the domain is yours (keep it: AWS renews the certificate with it)',
@@ -63,21 +63,16 @@ export function DomainPanel({
   canAdmin: boolean
 }) {
   const path = `/environments/${environmentId}/domain`
-  const [domain, setDomain] = useState(initial)
+  const { data: domain = null, set: setDomain } = useLive({
+    path,
+    schema: DomainSchema.nullable(),
+    initial,
+    live: (now) => now?.status === 'PENDING_VALIDATION',
+    pace: { every: 4000, slowest: 30_000 }
+  })
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
-  const waiting = domain?.status === 'PENDING_VALIDATION'
-
-  const check = useCallback(
-    async (signal: AbortSignal) => {
-      const result = await apiFetch(path, DomainSchema.nullable(), { signal })
-      if (result.ok) setDomain(result.data)
-      return { done: result.ok && result.data?.status !== 'PENDING_VALIDATION', changed: false }
-    },
-    [path]
-  )
-  usePoll(check, { enabled: waiting, intervalMs: 4000, maxMs: 30_000 })
 
   async function add(event: React.FormEvent) {
     event.preventDefault()
@@ -155,7 +150,7 @@ export function DomainPanel({
         ) : null
       }
     >
-      {waiting ? (
+      {domain.status === 'PENDING_VALIDATION' ? (
         <p role="status" className="flex items-center gap-2 text-sm">
           <Loader2 className="size-4 animate-spin text-info" aria-hidden />
           Add this record at your DNS provider. This page notices when it works.

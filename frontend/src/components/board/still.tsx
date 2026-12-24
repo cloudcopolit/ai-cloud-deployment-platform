@@ -39,8 +39,21 @@ export function Still<Data>({
       ))}
       {shape.links.map((link) => {
         const [from, to] = [places.get(link.from), places.get(link.to)]
-        return from && to ? <Line key={linkId(link)} link={link} d={pathBetween(from, to, shape.lines)} /> : null
+        return from && to ? (
+          <Line key={linkId(link)} link={link} d={pathBetween(from, to, shape.lines)} state={shape.faint ? 'faint' : undefined} />
+        ) : null
       })}
+      {shape.headings?.map(({ id, text, x, y, width, height, align = 'middle' }) => (
+        <text
+          key={id}
+          x={align === 'middle' ? x + width / 2 : x}
+          y={y + height - 4}
+          textAnchor={align}
+          className="fill-muted-foreground text-xs"
+        >
+          {text}
+        </text>
+      ))}
       {shape.parts.map((part) => (
         // room around it, for a shadow
         <foreignObject key={part.id} x={part.x - 16} y={part.y - 16} width={part.width + 32} height={part.height + 32}>

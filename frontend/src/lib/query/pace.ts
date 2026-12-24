@@ -1,7 +1,7 @@
 /** How long to wait before the next question: soon while something changes, slower while nothing does. */
 export type Pace = { every: number; slowest: number }
 
-export const NORMAL: Pace = { every: 1500, slowest: 6000 }
+export const paceOf = ({ every = 1500, slowest = Math.max(6000, every) }: Partial<Pace> = {}): Pace => ({ every, slowest })
 
 type Heard = { at: number; data: unknown; wait: number }
 

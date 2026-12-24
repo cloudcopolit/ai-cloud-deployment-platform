@@ -310,6 +310,7 @@ def test_a_release_of_several_services_is_all_or_nothing(
     result = release.roll_out(session, {**OUTPUTS, "services": newer})
     assert (result.ok, result.rolled_back) == (False, True)
     assert result.reason.startswith("worker: ")
+    assert (result.failed, "worker" in result.ready) == ("worker", False)
     # the healthy one went back to the version that belongs to the running worker
     assert aws.services["cp-api"]["taskDefinition"] == "arn:td:api:2"
 

@@ -14,7 +14,6 @@ import { PreviewsSchema, type Environment, type PreviewRule, type Previews } fro
 import { changedParts, PREVIEW_NAMES } from '@/lib/deployments/previews'
 import { may } from '@/lib/permissions'
 import { useLoaded } from '@/lib/use-loaded'
-import { usePoll } from '@/lib/use-poll'
 
 function RuleForm({
   environment,
@@ -147,12 +146,9 @@ function RuleForm({
 /** A small copy of this environment for each pull request, so that people can try the change. */
 export function PreviewsPanel({ environment }: { environment: Environment }) {
   const path = `/environments/${environment.id}/previews`
-  const { answer, set, refresh } = useLoaded(path, PreviewsSchema)
-  const active = answer?.ok === true && (answer.data.rule.on || answer.data.previews.length > 0)
-  usePoll(async (signal) => ({ done: false, changed: await refresh(signal) }), {
-    intervalMs: 5000,
-    maxMs: 15_000,
-    enabled: active
+  const { answer, set, refresh } = useLoaded(path, PreviewsSchema, {
+    live: (now) => now !== undefined && (now.rule.on || now.previews.length > 0),
+    pace: { every: 5000, slowest: 15_000 }
   })
 
   return (
@@ -169,7 +165,7 @@ export function PreviewsPanel({ environment }: { environment: Environment }) {
               previews={answer.data.previews}
               projectId={environment.project_id}
               canDeploy={may(environment, 'deploy')}
-              onChange={() => void refresh(new AbortController().signal)}
+              onChange={() => void refresh()}
             />
           ) : null}
           <RuleForm key={JSON.stringify(answer.data.rule)} environment={environment} data={answer.data} onSaved={set} />

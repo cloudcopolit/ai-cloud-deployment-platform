@@ -810,6 +810,8 @@
    "allowed_cidrs": false,
    "analysis_id": false,
    "approval": true,
+   "architecture_id": false,
+   "architecture_version": false,
    "architecture_version_id": false,
    "aws_account_id": true,
    "cancel_requested": false,

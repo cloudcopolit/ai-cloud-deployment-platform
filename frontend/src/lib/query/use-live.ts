@@ -1,18 +1,33 @@
 'use client'
 
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { z } from 'zod'
 
 import { apiFetch, inBackground } from '@/lib/api/client'
-import type { ApiFailure } from '@/lib/api/result'
-import { makePace, NORMAL, type Pace } from './pace'
+import type { ApiFailure, ApiResult } from '@/lib/api/result'
+import { makePace, paceOf, type Pace } from './pace'
 
 /** An answer of the API that is no data, thrown so that the store knows it as an error. */
 class NoData extends Error {
   constructor(readonly failure: ApiFailure) {
     super(failure.message)
   }
+}
+
+type Question<T> = {
+  /** `null`: there is nothing to ask about yet */
+  path: string | null
+  schema: z.ZodType<T>
+  /** another way to ask than reading `path` */
+  ask?: (signal: AbortSignal) => Promise<ApiResult<T>>
+  /** what the server drew the page with */
+  initial?: T
+  /** whether it can still change. Without it the question is asked once */
+  live?: boolean | ((data: T | undefined, failure: ApiFailure | null) => boolean)
+  pace?: Partial<Pace> | ((data: T | undefined) => Partial<Pace>)
+  /** show the answer to the last path until the one to this path is there */
+  keep?: boolean
 }
 
 export type Live<T> = {
@@ -25,52 +40,45 @@ export type Live<T> = {
   refresh: () => Promise<void>
 }
 
+const failureOf = (error: Error | null) => (error instanceof NoData ? error.failure : null)
+
 /**
  * Something of the API that may change while somebody looks (ADR-016, ADR-106). It asks soon while
  * things change and slower while nothing does, not at all in a hidden tab, and ends when `live` is
- * false. Such questions do not keep a session alive.
+ * false. Such questions do not keep a session alive. Two parts of a page that ask the same question
+ * share its answer.
  */
-export function useLive<T>({
-  path,
-  schema,
-  initial,
-  live,
-  pace: { every, slowest } = NORMAL
-}: {
-  path: string
-  schema: z.ZodType<T>
-  /** what the server drew the page with */
-  initial?: T
-  live: boolean | ((data: T | undefined) => boolean)
-  pace?: Partial<Pace>
-}): Live<T> {
+export function useLive<T>({ path, schema, ask, initial, live = false, pace, keep }: Question<T>): Live<T> {
   const client = useQueryClient()
   const key = useMemo(() => [path], [path])
-  const [pace] = useState(makePace)
+  const [waits] = useState(makePace)
+  const goesOn = (data: T | undefined, error: Error | null) => (typeof live === 'function' ? live(data, failureOf(error)) : live)
+
   const { data, error, refetch } = useQuery<T, Error>({
     queryKey: key,
+    enabled: path !== null,
     queryFn: async ({ signal }) => {
       // the first look is somebody's; every later one is the page's own
-      const again = client.getQueryData(key) !== undefined
-      const answer = await apiFetch(path, schema, { signal: again ? inBackground(signal) : signal })
+      const mine = client.getQueryData(key) === undefined ? signal : inBackground(signal)
+      const answer = await (ask ? ask(mine) : apiFetch(path ?? '', schema, { signal: mine }))
       if (!answer.ok) throw new NoData(answer)
       return answer.data
     },
     initialData: initial,
-    // the server draws a page with newer answers than the ones left over from the last visit
+    placeholderData: keep ? keepPreviousData : undefined,
+    // what a visit leaves behind is older than what the server draws the next one with
     gcTime: 0,
-    refetchInterval: ({ state }) => {
-      if (!(typeof live === 'function' ? live(state.data) : live)) return false
-      return pace.next(
-        { every: every ?? NORMAL.every, slowest: slowest ?? Math.max(NORMAL.slowest, every ?? 0) },
-        { at: Math.max(state.dataUpdatedAt, state.errorUpdatedAt), data: state.data }
-      )
-    },
-    refetchIntervalInBackground: false,
+    refetchInterval: ({ state }) =>
+      goesOn(state.data, state.error) &&
+      waits.next(paceOf(typeof pace === 'function' ? pace(state.data) : pace), {
+        at: Math.max(state.dataUpdatedAt, state.errorUpdatedAt),
+        data: state.data
+      }),
     // whoever comes back to the tab sees at once what became of it
-    refetchOnWindowFocus: ({ state }) => ((typeof live === 'function' ? live(state.data) : live) ? 'always' : false)
+    refetchOnWindowFocus: ({ state }) => goesOn(state.data, state.error) && 'always'
   })
 
+  // the server drew the page again (router.refresh)
   const drawn = useRef(initial)
   useEffect(() => {
     if (initial === undefined || drawn.current === initial) return
@@ -80,7 +88,7 @@ export function useLive<T>({
 
   return {
     data,
-    failure: error instanceof NoData ? error.failure : null,
+    failure: failureOf(error),
     set: useCallback((next: T) => void client.setQueryData(key, next), [client, key]),
     refresh: useCallback(async () => void (await refetch()), [refetch])
   }

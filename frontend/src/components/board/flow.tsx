@@ -22,7 +22,16 @@ import { useStill } from '@/lib/use-still'
 import { useText } from '#text'
 import { Frame } from './frame'
 import { Line } from './line'
-import { linkId, pathBetween, type Frame as FrameShape, type Link, type Part, type Place, type Shape } from './shape'
+import {
+  linkId,
+  pathBetween,
+  type Frame as FrameShape,
+  type Heading,
+  type Link,
+  type Part,
+  type Place,
+  type Shape
+} from './shape'
 import type { Look } from './still'
 
 type Around = {
@@ -32,12 +41,15 @@ type Around = {
   chosen: string | null
   active: string | null
   lines: Shape<unknown>['lines']
+  faint: boolean
   flows: boolean
 }
 const AroundParts = createContext<Around | null>(null)
 
 type PartNode = Node<{ part: Part<never> }, 'part'>
 type FrameNode = Node<{ frame: FrameShape }, 'frame'>
+type HeadingNode = Node<{ heading: Heading }, 'heading'>
+type AnyNode = PartNode | FrameNode | HeadingNode
 type LinkEdge = Edge<{ link: Link }, 'link'>
 
 const FIT = { padding: '26px', maxZoom: 1 } as const
@@ -73,7 +85,11 @@ function LinkOnBoard({ source, target, data }: EdgeProps<LinkEdge>) {
   const touched = source === around.active || target === around.active
   return (
     <>
-      <Line link={data.link} d={d} state={around.active === null ? undefined : touched ? 'lit' : 'dimmed'} />
+      <Line
+        link={data.link}
+        d={d}
+        state={around.active === null ? (around.faint ? 'faint' : undefined) : touched ? 'lit' : 'dimmed'}
+      />
       {around.flows && data.link.alive && !still
         ? [0, 1].map((k) => (
             <circle key={k} r="3.5" className="fill-foreground">
@@ -87,12 +103,34 @@ function LinkOnBoard({ source, target, data }: EdgeProps<LinkEdge>) {
 
 const nodeTypes = {
   part: PartOnBoard,
-  frame: ({ data }: NodeProps<FrameNode>) => <Frame frame={data.frame} />
+  frame: ({ data }: NodeProps<FrameNode>) => <Frame frame={data.frame} />,
+  heading: ({ data }: NodeProps<HeadingNode>) => (
+    <p
+      className="text-xs whitespace-nowrap text-muted-foreground"
+      style={{ width: data.heading.width, textAlign: data.heading.align === 'start' ? 'start' : 'center' }}
+    >
+      {data.heading.text}
+    </p>
+  )
 }
 const edgeTypes = { link: LinkOnBoard }
 
-function nodesOf(shape: Shape<never>): (PartNode | FrameNode)[] {
+/** What only stands there: no way to choose or move it. */
+const STILL = { draggable: false, selectable: false, focusable: false, zIndex: -1 } as const
+
+function nodesOf(shape: Shape<never>): AnyNode[] {
   return [
+    ...(shape.headings ?? []).map(
+      (heading): HeadingNode => ({
+        id: `heading:${heading.id}`,
+        type: 'heading',
+        position: { x: heading.x, y: heading.y },
+        width: heading.width,
+        height: heading.height,
+        data: { heading },
+        ...STILL
+      })
+    ),
     ...shape.frames.map(
       (frame): FrameNode => ({
         id: `frame:${frame.id}`,
@@ -101,10 +139,7 @@ function nodesOf(shape: Shape<never>): (PartNode | FrameNode)[] {
         width: frame.width,
         height: frame.height,
         data: { frame },
-        draggable: false,
-        selectable: false,
-        focusable: false,
-        zIndex: -1
+        ...STILL
       })
     ),
     ...shape.parts.map(
@@ -121,12 +156,12 @@ function nodesOf(shape: Shape<never>): (PartNode | FrameNode)[] {
   ]
 }
 
-function Buttons({ flow }: { flow: ReactFlowInstance<PartNode | FrameNode, LinkEdge> | null }) {
+function Buttons({ flow }: { flow: ReactFlowInstance<AnyNode, LinkEdge> | null }) {
   const t = useText()
   const still = useStill()
   const duration = still ? 0 : 150
   return (
-    <div className="absolute end-3 bottom-3 z-10 flex gap-1 rounded-lg border bg-popover p-1">
+    <div className="absolute start-3 top-3 z-10 flex gap-0.5 rounded-lg border bg-popover p-1">
       <Button variant="ghost" size="icon-sm" aria-label={t('Smaller')} onClick={() => flow?.zoomOut({ duration })}>
         <Minus aria-hidden />
       </Button>
@@ -157,8 +192,8 @@ export function Flow<Data>({ shape: given, look, label, open = null, onOpen, pla
   const t = useText()
   // React Flow knows nothing of what a part is; only `look` does
   const shape = given as unknown as Shape<never>
-  const [nodes, setNodes, onNodesChange] = useNodesState<PartNode | FrameNode>(nodesOf(shape))
-  const [flow, setFlow] = useState<ReactFlowInstance<PartNode | FrameNode, LinkEdge> | null>(null)
+  const [nodes, setNodes, onNodesChange] = useNodesState<AnyNode>(nodesOf(shape))
+  const [flow, setFlow] = useState<ReactFlowInstance<AnyNode, LinkEdge> | null>(null)
   const [active, setActive] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const moved = useRef(false)
@@ -194,20 +229,20 @@ export function Flow<Data>({ shape: given, look, label, open = null, onOpen, pla
     return () => observer.disconnect()
   }, [flow, size])
 
-  const edges = useMemo(
-    () =>
-      shape.links.map(
-        (link): LinkEdge => ({
-          id: linkId(link),
-          source: link.from,
-          target: link.to,
-          type: 'link',
-          data: { link },
-          focusable: false
-        })
-      ),
-    [shape.links]
-  )
+  const edges = useMemo(() => {
+    const names = new Map(shape.parts.map(({ id, label: name }) => [id, name]))
+    return shape.links.map(
+      (link): LinkEdge => ({
+        id: linkId(link),
+        source: link.from,
+        target: link.to,
+        type: 'link',
+        data: { link },
+        focusable: false,
+        ariaLabel: `${names.get(link.from)} → ${names.get(link.to)}`
+      })
+    )
+  }, [shape.links, shape.parts])
   const looked = active ?? open
   const around = useMemo(
     (): Around => ({
@@ -218,9 +253,10 @@ export function Flow<Data>({ shape: given, look, label, open = null, onOpen, pla
       active: looked,
       chosen: open,
       lines: shape.lines,
+      faint: shape.faint ?? false,
       flows: play
     }),
-    [look, looked, open, play, shape.lines, shape.links]
+    [look, looked, open, play, shape.faint, shape.lines, shape.links]
   )
   const opens = onOpen !== undefined
 

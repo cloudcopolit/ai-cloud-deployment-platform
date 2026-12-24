@@ -32,6 +32,9 @@ class RolloutResult:
     running: int
     reason: str
     log: list[str]
+    # who did not make it, and who worked when that happened
+    failed: str | None = None
+    ready: tuple[str, ...] = ()
 
 
 def _network(outputs: dict[str, Any]) -> dict[str, Any]:
@@ -256,7 +259,8 @@ class _Rollout:
         if said := own_words(log):
             reason = f"{reason.rstrip('. ')}. It said: {said}"
         text = f"{name}: {reason}" if len(self.services) > 1 and name in self.services else reason
-        return RolloutResult(False, serving, self.running, text, log)
+        ready = tuple(sorted(self.done - {name}))
+        return RolloutResult(False, serving, self.running, text, log, name or None, ready)
 
 
 def _keeping(percent: int, most: int = 200) -> dict[str, Any]:

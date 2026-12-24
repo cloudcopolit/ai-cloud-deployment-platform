@@ -10,7 +10,7 @@ import type { ApiFailure } from '@/lib/api/result'
 import { HoursSchema, type Environment } from '@/lib/api/schemas'
 import { may } from '@/lib/permissions'
 import { useLoaded } from '@/lib/use-loaded'
-import { usePoll } from '@/lib/use-poll'
+import { useTurned } from '@/lib/use-turned'
 
 const TITLE = { ON: 'It runs', OFF: 'It sleeps', STOPPING: 'It is being stopped', STARTING: 'It is starting' }
 
@@ -18,23 +18,17 @@ const TITLE = { ON: 'It runs', OFF: 'It sleeps', STOPPING: 'It is being stopped'
 export function Sleeping({ environment }: { environment: Environment }) {
   const router = useRouter()
   const path = `/environments/${environment.id}`
-  const { answer, set } = useLoaded(`${path}/hours`, HoursSchema)
+  const { answer, set } = useLoaded(`${path}/hours`, HoursSchema, {
+    live: (now) => (now?.power ?? environment.power) !== 'ON',
+    pace: { every: 5000, slowest: 20_000 }
+  })
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const hours = answer?.ok ? answer.data : null
   const power = hours?.power ?? environment.power
   const awake = hours?.should_run ?? false
 
-  usePoll(
-    async (signal) => {
-      const now = await apiFetch(`${path}/hours`, HoursSchema, { signal })
-      if (!now.ok) return { done: false, changed: false }
-      set(now.data)
-      if (now.data.power === 'ON') router.refresh()
-      return { done: now.data.power === 'ON', changed: now.data.power !== power }
-    },
-    { enabled: power !== 'ON', intervalMs: 5000, maxMs: 20_000 }
-  )
+  useTurned(power === 'ON', router.refresh)
 
   async function start() {
     setBusy(true)

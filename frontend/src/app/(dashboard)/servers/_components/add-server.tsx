@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 
 import { Field } from '@/components/app/field'
 import { Section } from '@/components/app/section'
@@ -12,7 +12,8 @@ import { Select } from '@/components/ui/select'
 import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { InstallCommandSchema, ServerSchema, type InstallCommand, type Team } from '@/lib/api/schemas'
-import { usePoll } from '@/lib/use-poll'
+import { useLive } from '@/lib/query/use-live'
+import { useTurned } from '@/lib/use-turned'
 import { CommandToRun } from './command-to-run'
 
 export function AddServer({ teams }: { teams: Team[] }) {
@@ -24,16 +25,13 @@ export function AddServer({ teams }: { teams: Team[] }) {
   const [failure, setFailure] = useState<ApiFailure | null>(null)
 
   // the command is used up as soon as the server calls
-  const look = useCallback(
-    async (signal: AbortSignal) => {
-      const server = made ? await apiFetch(`/servers/${made.server.id}`, ServerSchema, { signal }) : null
-      const done = Boolean(server?.ok && server.data.status === 'ACTIVE')
-      if (done) setMade(null)
-      return { done, changed: false }
-    },
-    [made]
-  )
-  usePoll(look, { enabled: made !== null, intervalMs: 3000, maxMs: 10_000 })
+  const { data: server } = useLive({
+    path: made ? `/servers/${made.server.id}` : null,
+    schema: ServerSchema,
+    live: (now) => now?.status !== 'ACTIVE',
+    pace: { every: 3000, slowest: 10_000 }
+  })
+  useTurned(server?.status === 'ACTIVE', () => setMade(null))
 
   async function add(event: React.FormEvent) {
     event.preventDefault()

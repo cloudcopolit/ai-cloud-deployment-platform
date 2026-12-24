@@ -42,12 +42,12 @@ export function CodeToKeep() {
   const [name, rows] = FILES[open]
   return (
     <div dir="ltr" className={CARD}>
-      <fieldset className="flex overflow-x-auto border-b px-2">
+      <fieldset className="relative flex overflow-x-auto border-b px-2">
         <legend className="sr-only">{t('Example')}</legend>
         {Object.keys(FILES).map((file) => (
           <label
             key={file}
-            className="-mb-px inline-flex min-h-11 shrink-0 cursor-pointer items-center border-b-2 border-transparent px-3 font-mono text-sm text-muted-foreground hover:text-foreground has-checked:border-foreground has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-[-3px] has-focus-visible:outline-ring"
+            className="relative -mb-px inline-flex min-h-11 shrink-0 cursor-pointer items-center border-b-2 border-transparent px-3 font-mono text-sm text-muted-foreground hover:text-foreground has-checked:border-foreground has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-[-3px] has-focus-visible:outline-ring"
           >
             <input type="radio" name={group} checked={file === open} onChange={() => setOpen(file)} className="sr-only" />
             {file}

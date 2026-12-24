@@ -57,8 +57,8 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await expect(page.getByText('Thinking…')).toBeVisible()
   await expect(page.getByText(/How it was made, in \d+ steps/)).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('list', { name: 'Reasoning steps' })).toContainText('Stopped for human approval')
-  const diagram = page.getByRole('figure', { name: 'Architecture diagram' })
-  await expect(diagram.getByRole('button', { name: /Internal load balancer/ })).toBeVisible()
+  const diagram = page.getByRole('application', { name: /^Drawing of this design/ })
+  await expect(diagram.getByRole('group', { name: /Internal balancer/ })).toBeVisible()
   await expect(diagram.locator('img[src="/aws-icons/ecs_service.svg"]')).toBeVisible()
   // the accessible alternative lists every component
   await expect(page.getByRole('region', { name: 'Why each part is there' })).toContainText('Amazon Elastic Container Service')
@@ -75,7 +75,7 @@ test('connect a repository, pick a commit, watch the analysis live, read the rep
   await page.getByRole('button', { name: 'Back to our suggestion' }).click()
   await expect(ways.first()).toContainText('AWS, production')
 
-  await diagram.getByRole('button', { name: /Internal load balancer/ }).click()
+  await diagram.getByRole('group', { name: /Internal balancer/ }).click()
   await expect(page.getByText('Why the Architect chose it')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0) // closed, incl. its exit animation
@@ -160,9 +160,9 @@ test('a site, an API and a worker in one repository become one environment', asy
   await page.getByRole('button', { name: 'Analyze this commit' }).click()
   await expect(page.getByText('CloudPilot can deploy this automatically.')).toBeVisible({ timeout: 60_000 })
   await page.getByRole('button', { name: 'Propose a design' }).click()
-  const diagram = page.getByRole('figure', { name: 'Architecture diagram' })
+  const diagram = page.getByRole('application', { name: /^Drawing of this design/ })
   for (const part of ['Static site', 'Background worker', 'ElastiCache'])
-    await expect(diagram.getByRole('button', { name: new RegExp(part) })).toBeVisible({ timeout: 30_000 })
+    await expect(diagram.getByRole('group', { name: new RegExp(part) })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText(/How it was made, in \d+ steps/)).toBeVisible({ timeout: 30_000 })
   await expectAccessible(page, 'several services')
 

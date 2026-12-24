@@ -4599,6 +4599,13 @@ export interface components {
             analysis_id: string;
             approval?: components["schemas"]["ApprovalRead"] | null;
             /**
+             * Architecture Id
+             * Format: uuid
+             */
+            architecture_id: string;
+            /** Architecture Version */
+            architecture_version: number;
+            /**
              * Architecture Version Id
              * Format: uuid
              */

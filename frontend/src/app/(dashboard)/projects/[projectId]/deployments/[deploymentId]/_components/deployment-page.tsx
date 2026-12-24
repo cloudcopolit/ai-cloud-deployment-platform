@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { ArrowDown, RotateCw } from 'lucide-react'
 
 import { Cell, Cells } from '@/components/app/cells'
@@ -39,12 +39,16 @@ import { hasReason, shortId } from '@/lib/deployments/helpers'
 import { deploymentStatus, visibleSteps } from '@/lib/deployments/status'
 import { formatDuration, shortSha } from '@/lib/format'
 import { may } from '@/lib/permissions'
+import { useLive } from '@/lib/query/use-live'
 import { useNow } from '@/lib/use-now'
-import { usePoll } from '@/lib/use-poll'
+import { useTurned } from '@/lib/use-turned'
 import { AuditTrail, dangerParts, detailParts } from './plan-sections'
+import { LiveBoard } from './live-board'
 import { PromotePanel } from './promote-panel'
 import { DestroyProof, InYourAccount, Live } from './result'
 
+/** Approved, and not at its end. */
+const MAKING = new Set(['APPLY_QUEUED', 'APPLYING', 'VERIFY_QUEUED', 'VERIFYING'])
 const CANCELLABLE = new Set(['SOURCE_QUEUED', 'FETCHING_SOURCE', 'QUEUED', 'BUILDING', 'PLANNING', 'APPLY_QUEUED'])
 const AGAIN = new Set(['FAILED', 'TIMED_OUT', 'CANCELLED', 'BLOCKED'])
 const STEP: Record<string, StepState> = { SUCCESS: 'done', SKIPPED: 'done', FAILED: 'failed', RUNNING: 'running' }
@@ -134,35 +138,32 @@ export function DeploymentPageView({
   environments: Environment[]
 }) {
   const router = useRouter()
-  const [d, setD] = useState(initial)
-  const [audit, setAudit] = useState(initialAudit)
-  const [failure, setFailure] = useState<ApiFailure | null>(null)
+  const path = `/deployments/${initial.id}`
+  // somebody else can decide or start it while this page is open
+  const asks = (now: Deployment = initial) => !now.terminal || now.status === 'AWAITING_APPROVAL'
+  const live = useLive({
+    path,
+    schema: DeploymentSchema,
+    initial,
+    live: asks,
+    pace: (now = initial) => ({ slowest: now.terminal ? 15_000 : 6000 })
+  })
+  const d = live.data ?? initial
+  const { data: audit = initialAudit, refresh: readAudit } = useLive({
+    path: `${path}/audit`,
+    schema: AuditEntrySchema.array(),
+    initial: initialAudit,
+    live: asks(d),
+    pace: { slowest: d.terminal ? 15_000 : 6000 }
+  })
+  const [refused, setFailure] = useState<ApiFailure | null>(null)
+  const failure = refused ?? live.failure
+  const refresh = () => Promise.all([live.refresh(), readAudit()])
+  useTurned(d.terminal, readAudit)
   const [busy, setBusy] = useState('')
   const [allowMissing, setAllowMissing] = useState(false)
   const now = useNow(!d.terminal)
-  const path = `/deployments/${d.id}`
   const canDeploy = may(d, 'deploy')
-
-  const refresh = useCallback(
-    async (signal?: AbortSignal) => {
-      const [latest, trail] = await Promise.all([
-        apiFetch(`/deployments/${d.id}`, DeploymentSchema, { signal }),
-        apiFetch(`/deployments/${d.id}/audit`, AuditEntrySchema.array(), { signal })
-      ])
-      if (!latest.ok) {
-        setFailure(latest)
-        return { done: false, changed: false }
-      }
-      setFailure(null)
-      const changed = JSON.stringify(latest.data.steps) !== JSON.stringify(d.steps)
-      setD(latest.data)
-      if (trail.ok) setAudit(trail.data)
-      return { done: latest.data.terminal, changed }
-    },
-    [d.id, d.steps]
-  )
-  // somebody else can decide or start it while this page is open
-  usePoll(refresh, { enabled: !d.terminal || d.status === 'AWAITING_APPROVAL', maxMs: d.terminal ? 15_000 : 6000 })
 
   const decide: Decide = async (decision, reason) => {
     const body = { decision, reason, plan_hash: d.plan_hash }
@@ -216,6 +217,13 @@ export function DeploymentPageView({
   const danger = planned ? dangerParts(d, changes) : []
   const details = planned ? detailParts(d, changes) : []
   const steps = <DeploymentSteps steps={d.steps} now={now} />
+  const applied = d.steps.find((step) => step.step_type === 'APPLY')?.status
+  // from the approval on, and for as long as somebody looks; a server has no such parts to show
+  const board =
+    !d.details_hidden &&
+    !d.server_name &&
+    !d.status.startsWith('DESTROY') &&
+    (MAKING.has(d.status) || (applied !== undefined && applied !== 'QUEUED' && (d.status === 'FAILED' || !initial.terminal)))
   const code =
     planned && !d.server_name ? (
       <Section id="code" title="Terraform code">
@@ -327,33 +335,36 @@ export function DeploymentPageView({
           </div>
         </div>
       ) : (
-        <div className="grid gap-x-10 gap-y-8 wide:grid-cols-[minmax(0,1fr)_23rem]">
-          <div className="min-w-0 space-y-8">
-            <Section id="steps" title="Steps">
-              {steps}
-            </Section>
-            {planned ? (
-              <Disclosure
-                title={<span className="text-lg font-semibold">The plan</span>}
-                count={countsText(counts)}
-                open={d.status === 'BLOCKED'}
-              >
-                <div className="space-y-8 pt-3">{plan([...danger, ...details], 1)}</div>
-              </Disclosure>
-            ) : null}
-            {code}
-            <Section id="who" title="Who did what">
-              <AuditTrail entries={audit} />
-            </Section>
-            <InYourAccount deployment={d} />
+        <>
+          {board ? <LiveBoard deployment={d} /> : null}
+          <div className="grid gap-x-10 gap-y-8 wide:grid-cols-[minmax(0,1fr)_23rem]">
+            <div className="min-w-0 space-y-8">
+              <Section id="steps" title="Steps">
+                {steps}
+              </Section>
+              {planned ? (
+                <Disclosure
+                  title={<span className="text-lg font-semibold">The plan</span>}
+                  count={countsText(counts)}
+                  open={d.status === 'BLOCKED'}
+                >
+                  <div className="space-y-8 pt-3">{plan([...danger, ...details], 1)}</div>
+                </Disclosure>
+              ) : null}
+              {code}
+              <Section id="who" title="Who did what">
+                <AuditTrail entries={audit} />
+              </Section>
+              <InYourAccount deployment={d} />
+            </div>
+            <div className="space-y-8">
+              <Section id="runs" title={d.status === 'DESTROYED' ? 'What this release ran' : 'What this release runs'}>
+                <ReleaseParts deployment={d} />
+              </Section>
+              {canDeploy ? <PromotePanel deployment={d} environments={environments} /> : null}
+            </div>
           </div>
-          <div className="space-y-8">
-            <Section id="runs" title={d.status === 'DESTROYED' ? 'What this release ran' : 'What this release runs'}>
-              <ReleaseParts deployment={d} />
-            </Section>
-            {canDeploy ? <PromotePanel deployment={d} environments={environments} /> : null}
-          </div>
-        </div>
+        </>
       )}
 
       {waits ? (

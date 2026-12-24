@@ -18,6 +18,8 @@ _LINE = re.compile(
     r"Creation complete|Modifications complete|Destruction complete)"
 )
 _STILL = re.compile(r"^\S+: Still ")
+# under an error: "  with module.database[0].aws_db_instance.this,", in a frame or without one
+_REFUSED = re.compile(r"^[│|\s]*with (?P<address>[\w.\[\]\"/-]+),$")
 LOG_LINES = 20
 
 
@@ -35,6 +37,8 @@ class Progress:
         self._show, self._every_s, self._clock = show, every_s, clock
         self._total, self._done = total, 0
         self._open: dict[str, None] = {}  # in the order they began
+        self._finished: dict[str, None] = {}
+        self._refused: dict[str, None] = {}
         self._log: list[str] = []
         self._shown_at = float("-inf")
         self._news = False
@@ -46,9 +50,12 @@ class Progress:
             address = step["address"]
             if step["what"].endswith("complete"):
                 self._open.pop(address, None)
+                self._finished[address] = None
                 self._done += 1
             else:
                 self._open[address] = None
+        elif refused := _REFUSED.match(line):
+            self._refused[refused["address"]] = None
         if line.strip() and not _STILL.match(line):
             self._log = [*self._log, line][-LOG_LINES:]
             self._news = True
@@ -63,6 +70,9 @@ class Progress:
         return {
             "done": self._done,
             "of": self._total,
-            "working_on": list(self._open)[:5],
+            "working_on": list(self._open),
+            # whoever draws the parts of the application has to know which of them are there
+            "finished": list(self._finished),
+            "refused": list(self._refused),
             "log_tail": self._log,
         }

@@ -8,7 +8,7 @@ import { useSeen } from '@/lib/use-seen'
 import { useText } from '#text'
 import { StackLogo } from './logos'
 import { minutes, PHASES, RUNS, seconds } from './measured'
-import { Rolling } from './rolling'
+import { Rolling } from '@/components/app/rolling'
 
 const TimesChart = dynamic(() => import('./times-chart').then((file) => file.TimesChart), { ssr: false })
 
@@ -22,12 +22,12 @@ export function Times() {
   const whole = seconds(run)
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]">
-      <fieldset className="grid gap-2.5">
+      <fieldset className="relative grid gap-2.5">
         <legend className="sr-only">{t('Pick an app')}</legend>
         {RUNS.map(({ id, name, about, logos }, i) => (
           <label
             key={id}
-            className="grid cursor-pointer content-center gap-1 rounded-xl border px-5 py-4 transition-colors hover:border-border-strong has-checked:border-foreground has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
+            className="relative grid cursor-pointer content-center gap-1 rounded-xl border px-5 py-4 transition-colors hover:border-border-strong has-checked:border-foreground has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
           >
             <input type="radio" name="run" value={id} checked={i === at} onChange={() => setAt(i)} className="sr-only" />
             <span className="mb-1 flex gap-2.5">

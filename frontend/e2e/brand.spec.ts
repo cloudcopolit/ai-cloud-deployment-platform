@@ -68,7 +68,7 @@ test('nothing on the landing page starts before the plan is approved', async ({ 
 test('without motion the landing page stands still and is complete', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await expect(page.getByRole('group', { name: 'Works with' }).first().getByText('Next.js')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Works with' }).first().getByText('Next.js')).toBeVisible()
   expect(await page.evaluate(() => document.getAnimations().filter((one) => one.playState === 'running').length)).toBe(0)
   await page.getByRole('button', { name: 'Approve this plan' }).click()
   await expect(page.getByText('Your app is live')).toBeVisible()

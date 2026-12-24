@@ -16,6 +16,8 @@ const Flow = dynamic(() => import('./flow').then((file) => file.Flow), { ssr: fa
 
 /** Under this width of the board itself the tall drawing is shown. The class names below say the same. */
 const NARROW = 672
+/** Room around the drawing, as `FIT` in flow.tsx and `p-6.5` below have it. */
+const EDGE = 26
 
 /**
  * A drawing of parts and the links between them. It stands still at first, as the server sent it; when
@@ -67,15 +69,28 @@ export function Board<Data>({
     }
   }, [])
 
+  const ratio = (shape: Shape<Data>) => `${shape.width + 2 * EDGE} / ${shape.height + 2 * EDGE}`
   return (
-    <div ref={box} className={classes('@container relative overflow-hidden', className)}>
-      <div aria-hidden={ready || undefined} className={classes('absolute inset-0 grid p-[26px]', ready && 'invisible')}>
-        <Still shape={shapes.wide} look={rest.look} label={rest.label} className={shapes.tall ? '@max-2xl:hidden' : undefined} />
-        {shapes.tall ? <Still shape={shapes.tall} look={rest.look} label={rest.label} className="@2xl:hidden" /> : null}
+    <div ref={box} className="@container" style={{ '--wide': ratio(wide), '--tall': ratio(tall ?? wide) } as React.CSSProperties}>
+      <div
+        className={classes(
+          'relative max-h-[42rem] min-h-72 w-full overflow-hidden aspect-(--tall) @2xl:aspect-(--wide)',
+          className
+        )}
+      >
+        <div aria-hidden={ready || undefined} className={classes('absolute inset-0 grid p-6.5', ready && 'invisible')}>
+          <Still
+            shape={shapes.wide}
+            look={rest.look}
+            label={rest.label}
+            className={shapes.tall ? '@max-2xl:hidden' : undefined}
+          />
+          {shapes.tall ? <Still shape={shapes.tall} look={rest.look} label={rest.label} className="@2xl:hidden" /> : null}
+        </div>
+        {near && narrow !== null ? (
+          <Flow {...rest} shape={narrow && shapes.tall ? shapes.tall : shapes.wide} onReady={() => setReady(true)} />
+        ) : null}
       </div>
-      {near && narrow !== null ? (
-        <Flow {...rest} shape={narrow && shapes.tall ? shapes.tall : shapes.wide} onReady={() => setReady(true)} />
-      ) : null}
     </div>
   )
 }

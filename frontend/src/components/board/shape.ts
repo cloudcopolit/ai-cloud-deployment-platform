@@ -5,7 +5,18 @@ export type Place = { x: number; y: number; width: number; height: number }
 
 export type Part<Data> = Place & { id: string; /** what it is, for people who hear the drawing */ label: string; data: Data }
 
-export type Frame = Place & { id: string; title: string; icon?: string; subtitle?: string; tone?: 'network' | 'plain' }
+export type Frame = Place & {
+  id: string
+  title: string
+  icon?: string
+  subtitle?: string
+  tone?: 'network' | 'plain'
+  /** not certain yet, while a design is put together */
+  faint?: boolean
+}
+
+/** A few words over a column: in its middle, or where it begins. */
+export type Heading = Place & { id: string; text: string; align?: 'middle' | 'start' }
 
 export type Link = {
   from: string
@@ -24,9 +35,12 @@ export type Shape<Data> = {
   height: number
   parts: Part<Data>[]
   frames: Frame[]
+  headings?: Heading[]
   links: Link[]
   /** square corners for a few links; curves where many of them cross */
   lines: 'step' | 'curve'
+  /** so many links that together they say nothing: they show when somebody looks at one part */
+  faint?: boolean
 }
 
 export const linkId = (link: Pick<Link, 'from' | 'to'>) => `${link.from}>${link.to}`
@@ -34,7 +48,7 @@ export const linkId = (link: Pick<Link, 'from' | 'to'>) => `${link.from}>${link.
 /** The same drawing for somebody who reads from right to left. */
 export function mirrored<Data>(shape: Shape<Data>): Shape<Data> {
   const turn = <P extends Place>(place: P): P => ({ ...place, x: shape.width - place.x - place.width })
-  return { ...shape, parts: shape.parts.map(turn), frames: shape.frames.map(turn) }
+  return { ...shape, parts: shape.parts.map(turn), frames: shape.frames.map(turn), headings: shape.headings?.map(turn) }
 }
 
 type Point = { x: number; y: number }

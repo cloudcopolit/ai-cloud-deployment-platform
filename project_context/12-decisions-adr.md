@@ -936,6 +936,14 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Alternatives.** The page before (honest, and it showed nothing); a film (nobody can press it, and it weighs megabytes); a live demo (needs an account at AWS that everybody can use).
 **Consequences.** When the times are measured again, one file changes. GitLab and a server of one's own are on the page and were never tried outside of tests: the owner decides whether they stay (Q in 13).
 
+## ADR-110 · A deployment says which of its parts are there — Accepted (2026-12-24)
+**Context.** The board should show each part of the application planned, being made, there or failed. The API knew the count of finished resources and the names of five that were worked on. A picture made from that would have been a guess.
+**Decision.** While AWS works, the step says every address that is finished, every one that is worked on, and those that AWS refused (OpenTofu names them under an error). A failed rollout says which container it was and which ones worked. The design of a deployment can be found from it (`architecture_id`, `architecture_version`). `lib/deployments/parts.ts` puts the two together: addresses belong to parts by the names of our own stack.
+- *What was not reported is not drawn*: a deployment from before this says nothing about its containers when it failed, and the board says nothing either.
+- The board is shown from the approval on. While a plan waits, the page stays as it was.
+**Alternatives.** Working it out in the backend (one more shape of the same facts to keep; nobody else asks for it yet); reading the log lines in the browser (only the newest twenty are there); a clock (what others do, and not true).
+**Consequences.** The answer of a running deployment grows by about 6 KB for fifty resources. A new block of the stack has to be named in `parts.ts`, or its part says nothing.
+
 ---
 
 ## Template

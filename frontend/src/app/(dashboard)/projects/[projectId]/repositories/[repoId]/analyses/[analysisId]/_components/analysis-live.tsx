@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useId, useState } from 'react'
+import { useId, useState } from 'react'
 
 import { ConfirmAction } from '@/components/app/confirm-action'
 import { Section } from '@/components/app/section'
@@ -15,8 +15,9 @@ import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { ActivitySchema, AnalysisJobSchema, type Activity, type AnalysisJob } from '@/lib/api/schemas'
 import { shortSha } from '@/lib/format'
+import { useLive } from '@/lib/query/use-live'
 import { cn } from '@/lib/utils'
-import { usePoll } from '@/lib/use-poll'
+import { useTurned } from '@/lib/use-turned'
 import { ActivityView } from './activity-view'
 import { ArchitectHandoff } from './architect-handoff'
 import { GivenAnswers } from './given-answers'
@@ -91,37 +92,20 @@ function AnswersForm({ job, basePath }: { job: AnalysisJob; basePath: string }) 
 }
 
 export function AnalysisLive({ initialJob, initialActivity, basePath, projectId, architectureHref, home }: Props) {
-  const [job, setJob] = useState(initialJob)
-  const [activity, setActivity] = useState(initialActivity)
-  const [failure, setFailure] = useState<ApiFailure | null>(null)
   const router = useRouter()
-
-  const tick = useCallback(
-    async (signal: AbortSignal) => {
-      const [a, j] = await Promise.all([
-        apiFetch(`/analyses/${job.id}/activity`, ActivitySchema, { signal }),
-        apiFetch(`/analyses/${job.id}`, AnalysisJobSchema, { signal })
-      ])
-      if (!a.ok || !j.ok) {
-        setFailure(!a.ok ? a : (j as Exclude<typeof j, { ok: true }>))
-        return { done: false, changed: false }
-      }
-      setFailure(null)
-      const changed = JSON.stringify(a.data.runs) !== JSON.stringify(activity.runs) || j.data.status !== job.status
-      setActivity(a.data)
-      setJob(j.data)
-      // the stepper and step links are server-rendered: re-render them once the job ends
-      if (j.data.terminal && !job.terminal) router.refresh()
-      return { done: j.data.terminal, changed }
-    },
-    [job.id, job.status, job.terminal, activity.runs, router]
-  )
-  usePoll(tick, { enabled: !job.terminal })
+  const path = `/analyses/${initialJob.id}`
+  const live = useLive({ path, schema: AnalysisJobSchema, initial: initialJob, live: (now) => !now?.terminal })
+  const job = live.data ?? initialJob
+  const told = useLive({ path: `${path}/activity`, schema: ActivitySchema, initial: initialActivity, live: !job.terminal })
+  const activity = told.data ?? initialActivity
+  const failure = live.failure ?? told.failure
+  // the stepper, its links and the last words of the agents come from the server once the job ends
+  useTurned(job.terminal, router.refresh)
 
   async function cancel() {
-    const res = await apiFetch(`/analyses/${job.id}/cancel`, AnalysisJobSchema, { method: 'POST' })
+    const res = await apiFetch(`${path}/cancel`, AnalysisJobSchema, { method: 'POST' })
     if (!res.ok) return res.message
-    setJob(res.data)
+    live.set(res.data)
   }
 
   const activityPart = (

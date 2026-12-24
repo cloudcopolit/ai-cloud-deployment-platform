@@ -524,6 +524,9 @@ def test_a_rollout_that_never_gets_healthy_goes_back(world: World) -> None:
     assert failed["error_code"] == "ROLLOUT_FAILED"
     assert "exit code 1" in failed["error_message"]
     assert "previous release is serving again" in failed["error_message"]
+    # whoever draws the application can say which container it was
+    rollout = steps(failed)["ROLLOUT"]["output_data"]
+    assert (rollout["failed"], rollout["rolled_back"]) == (failed["services"][0]["name"], True)
     # the first release still answers visitors
     assert world.get(f"/environments/{world.environment.id}")["url"] is not None
 

@@ -8,7 +8,7 @@ import { useStill } from '@/lib/use-still'
 import { useText } from '#text'
 import { ExampleBoard, type Moment } from './example-board'
 import { EXAMPLE, minutes } from './measured'
-import { Rolling } from './rolling'
+import { Rolling } from '@/components/app/rolling'
 
 const BEFORE = EXAMPLE.steps[0].seconds + EXAMPLE.steps[1].seconds
 const ALL = EXAMPLE.steps.reduce((sum, step) => sum + step.seconds, 0)
@@ -68,7 +68,7 @@ export function LiveExample({ button }: { button: string }) {
           {status}
         </span>
       </div>
-      <ExampleBoard now={now} className="h-[29rem] bg-background md:h-[27.5rem]" />
+      <ExampleBoard now={now} className="bg-background" />
       <div className="grid items-center gap-x-10 gap-y-7 border-t p-5 sm:p-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_auto]">
         <div>
           <p>

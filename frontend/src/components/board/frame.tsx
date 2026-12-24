@@ -6,7 +6,8 @@ export function Frame({ frame }: { frame: FrameShape }) {
   return (
     <div
       className={classes(
-        'rounded-xl border bg-foreground/2',
+        'rounded-xl border bg-foreground/2 transition-opacity duration-200',
+        frame.faint && 'border-dashed opacity-40',
         frame.tone === 'network' ? 'border-[#8c4fff]/60' : 'border-border-strong/60'
       )}
       style={{ width: frame.width, height: frame.height }}

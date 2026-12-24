@@ -13,6 +13,7 @@ from app.core.errors import NotFound
 from app.core.permissions import Access, Permission, access_to, get_project_for_user, require
 from app.models import (
     Approval,
+    ArchitectureVersion,
     AuditLog,
     Commit,
     Deployment,
@@ -202,12 +203,15 @@ def read(db: Session, deployment: Deployment, user: User) -> DeploymentRead:
     config = deployment.config or {}
     variables = config.get("variables", {})
     project = db.get_one(Project, deployment.project_id)
+    design = db.get_one(ArchitectureVersion, deployment.architecture_version_id)
     access = access_to(db, user, project.team_id, project_id=project.id, environment=environment)
     full = DeploymentRead(
         **summary(deployment, environment, commit.sha, actors).model_dump(),
         repository_id=deployment.repository_id,
         commit_id=deployment.commit_id,
-        architecture_version_id=deployment.architecture_version_id,
+        architecture_version_id=design.id,
+        architecture_id=design.architecture_id,
+        architecture_version=design.version_number,
         analysis_id=deployment.analysis_id,
         cancel_requested=deployment.cancel_requested,
         aws_account_id=deployment.aws_account_id,

@@ -909,6 +909,8 @@ export const YourDecisionSchema = z.enum(['allowed', 'second_person', 'second_fa
 export const DeploymentSchema = DeploymentSummarySchema.extend({
   repository_id: z.string(),
   architecture_version_id: z.string(),
+  architecture_id: z.string(),
+  architecture_version: z.number(),
   /** the analysis of the deployed commit; its design may come from an older one */
   analysis_id: z.string(),
   /** what will stop this commit from working, although it starts */

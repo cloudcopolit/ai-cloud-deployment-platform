@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { Server as ServerIcon, TriangleAlert } from 'lucide-react'
 import { z } from 'zod'
 
@@ -18,7 +18,8 @@ import { Input } from '@/components/ui/input'
 import { apiFetch } from '@/lib/api/client'
 import { dataOf, type ApiFailure } from '@/lib/api/result'
 import { InstallCommandSchema, ServerSchema, type InstallCommand, type Server } from '@/lib/api/schemas'
-import { usePoll } from '@/lib/use-poll'
+import { useLive } from '@/lib/query/use-live'
+import { useTurned } from '@/lib/use-turned'
 import { CommandToRun } from './command-to-run'
 
 function state(server: Server): { label: string; tone: 'ok' | 'info' | 'bad' } {
@@ -50,28 +51,21 @@ function Facts({ server }: { server: Server }) {
 
 export function ServerCard({ initial, client, canAdmin }: { initial: Server; client: string | null; canAdmin: boolean }) {
   const router = useRouter()
-  const [server, setServer] = useState(initial)
+  const path = `/servers/${initial.id}`
+  const { data: server = initial, set: setServer } = useLive({
+    path,
+    schema: ServerSchema,
+    initial,
+    live: true,
+    pace: (now = initial) => ({ every: now.status === 'PENDING' ? 3000 : 10_000, slowest: 30_000 })
+  })
   const [command, setCommand] = useState<InstallCommand | null>(null)
+  useTurned(server.status === 'ACTIVE', () => setCommand(null))
   const [address, setAddress] = useState(initial.address ?? '')
   const [inner, setInner] = useState(initial.inner_address ?? '')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
-  const path = `/servers/${server.id}`
   const { label, tone } = state(server)
-
-  const refresh = useCallback(
-    async (signal: AbortSignal) => {
-      const latest = await apiFetch(path, ServerSchema, { signal })
-      const changed = latest.ok && JSON.stringify(latest.data) !== JSON.stringify(server)
-      if (changed) {
-        setServer(latest.data)
-        if (latest.data.status === 'ACTIVE') setCommand(null)
-      }
-      return { done: false, changed }
-    },
-    [path, server]
-  )
-  usePoll(refresh, { enabled: true, intervalMs: server.status === 'PENDING' ? 3000 : 10_000, maxMs: 30_000 })
 
   async function act<T>(method: 'POST' | 'PATCH' | 'DELETE', to: string, schema: z.ZodType<T>, body?: unknown) {
     setBusy(true)

@@ -375,8 +375,9 @@ def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
                 {"actual_hash": actual},
             )
             return False
+        progress = _shown(job, "APPLY", total=_pieces(d.plan_summary))
         try:
-            result = ws.apply(local, _shown(job, "APPLY", total=_pieces(d.plan_summary)))
+            result = ws.apply(local, progress)
         except TofuError as exc:
             found = _record_resources(job, ws, "FAILED")
             job.fail(
@@ -385,7 +386,7 @@ def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
                 f"AWS refused one of the changes, so the release stopped halfway. The environment "
                 f"now has {counted(len(found), 'resource')}. Deploy again to go on from there, or "
                 "destroy the environment.",
-                {**_tail(exc), "resources_created": len(found)},
+                {**progress.state(), **_tail(exc), "resources_created": len(found)},
             )
             return False
         d.outputs = ws.outputs()
@@ -458,7 +459,7 @@ def _roll_out(job: Job, session: Any) -> bool:
                 if result.rolled_back
                 else "No release is running."
             ),
-            output,
+            output | {"failed": result.failed, "ready": list(result.ready)},
         )
         return False
     if follows:
