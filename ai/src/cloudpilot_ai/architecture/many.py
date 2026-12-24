@@ -136,6 +136,8 @@ def least_size(workload: Workload, service: DetectedService) -> tuple[int, int]:
         wanted = max(wanted, 900)
     if workload.engine in {"elasticsearch", "clickhouse", "cassandra"}:
         wanted = max(wanted, 1800)
+    if workload.engine == "sqlserver":  # it refuses to start with less than 2 GB for itself
+        wanted = max(wanted, 2900)
     return at_least(
         size.cpu, size.memory, (size.cpu, min(wanted + 64, 16384) if wanted > 448 else 0)
     )
@@ -148,6 +150,16 @@ def front_of(topology: Topology) -> Workload | None:
         r"(^|[-_])(gateway|proxy|nginx|frontend|front|web|www|app|storefront|ui)([-_]|$)", re.I
     )
     return min(public, key=lambda w: (front.search(w.name) is None, w.name), default=None)
+
+
+# Spring Cloud tells a registry "this is my address", and takes it from the first network card. In
+# a task with names that one is a card of AWS itself, 169.254.172.2, the same for everybody
+REGISTRIES = re.compile(r"spring-cloud-starter-(netflix-eureka|consul|zookeeper|alibaba-nacos)")
+OWN_ADDRESS = {"SPRING_CLOUD_INETUTILS_PREFERREDNETWORKS": "10."}
+
+
+def uses_a_registry(report: AnalysisReport) -> bool:
+    return any(REGISTRIES.search(d.name) for d in report.dependencies)
 
 
 def _filled(text: str, addresses: Mapping[str, str]) -> str:
@@ -184,6 +196,8 @@ def container(
     cpu, memory = at_least(size.cpu, size.memory, least_size(w, service))
     addresses = {n: "APP_URL" if n == main else address_name(names[n]) for n in names if n}
     environment = {k: _filled(v, addresses) for k, v in w.environment.items()}
+    if w.role in {"service", "worker"} and uses_a_registry(report):
+        environment = OWN_ADDRESS | environment
     said = "\n".join(environment.values())
     needs = ["vpc", "secrets", "registry"]
     needs += ["names"] if w.role != "job" else []

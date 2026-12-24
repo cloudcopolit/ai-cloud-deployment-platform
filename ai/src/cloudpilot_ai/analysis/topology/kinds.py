@@ -28,6 +28,7 @@ ENGINES = (
     (re.compile(r"(^|/)nats([:@]|$)"), "nats"),
     (re.compile(r"(^|/)(cassandra|scylla)([:@]|$)"), "cassandra"),
     (re.compile(r"(^|/)(clickhouse-server|clickhouse)([:@]|$)"), "clickhouse"),
+    (re.compile(r"mssql/server|azure-sql-edge"), "sqlserver"),
     (
         re.compile(
             r"(^|/)(qdrant|weaviate|milvus|chroma|neo4j|influxdb|couchdb|cockroach)([:@]|$)"
@@ -43,6 +44,7 @@ PORTS = {
     **{"special-postgres": 5432, "postgresql": 5432, "mysql": 3306, "mariadb": 3306},
     **{"redis-stack": 6379, "mongodb": 27017, "rabbitmq": 5672, "elasticsearch": 9200},
     **{"memcached": 11211, "nats": 4222, "cassandra": 9042, "clickhouse": 8123},
+    **{"sqlserver": 1433},
 }
 DEVELOPMENT = re.compile(
     r"--reload\b|\b(npm|pnpm|yarn|bun)\s+(run\s+)?(dev|test|watch|start:dev)\b|\bnodemon\b|--inspect\b|"

@@ -33,7 +33,7 @@ KAFKA_IMAGE = "apache/kafka:3.9.1"
 LABELS = {
     **{"kafka": "Kafka", "rabbitmq": "RabbitMQ", "mongodb": "MongoDB", "memcached": "Memcached"},
     **{"elasticsearch": "Elasticsearch", "nats": "NATS", "cassandra": "Cassandra"},
-    **{"clickhouse": "ClickHouse", "redis-stack": "Redis Stack"},
+    **{"clickhouse": "ClickHouse", "redis-stack": "Redis Stack", "sqlserver": "SQL Server"},
     **{"special-postgres": "PostgreSQL with extensions that Amazon RDS does not have"},
 }
 

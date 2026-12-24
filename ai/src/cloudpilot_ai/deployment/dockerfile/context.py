@@ -23,13 +23,22 @@ from cloudpilot_ai.deployment.dockerfile.model import (
 )
 from cloudpilot_ai.deployment.dockerfile.repo import RepoView, ServiceInput
 from cloudpilot_ai.deployment.dockerfile.versions import UnreadableRange
-from cloudpilot_ai.deployment.dockerfile.wheels import PythonLimit
+from cloudpilot_ai.deployment.dockerfile.wheels import DependencyLimit
 from cloudpilot_ai.deployment.dockerfile.workspace import Workspace
 
 # Names that must never be stored in an image, whatever their value.
 SECRET_NAME = re.compile(r"SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_TOKEN|CREDENTIAL|AUTH_TOKEN")
 
-RUNTIME_LABEL = {"node": "Node.js", "python": "Python", "go": "Go", "java": "Java", "ruby": "Ruby"}
+RUNTIME_LABEL: dict[Runtime, str] = {
+    "node": "Node.js",
+    "python": "Python",
+    "go": "Go",
+    "java": "Java",
+    "ruby": "Ruby",
+    "php": "PHP",
+    "dotnet": ".NET",
+    "rust": "Rust",
+}
 RUNTIME_USER = "10001:10001"
 # The runtime user has no home folder; tools that need one get the only place that is always there.
 RUNTIME_HOME = {"HOME": "/tmp"}  # noqa: S108
@@ -115,7 +124,7 @@ class Context:
         runtime: Runtime,
         constraint: str | None,
         source: Evidence | None = None,
-        limit: PythonLimit | None = None,
+        limit: DependencyLimit | None = None,
     ) -> str:
         """Supported release cycle for the service, or a question when none fits."""
         label = RUNTIME_LABEL[runtime]

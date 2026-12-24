@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_on": "2026-12-22",
+  "generated_on": "2026-12-24",
   "sources": [
     "https://raw.githubusercontent.com/endoflife-date/endoflife.date/master/products",
     "registry manifests"
@@ -314,12 +314,102 @@
           }
         }
       }
+    },
+    "php": {
+      "default": "8.5",
+      "cycles": {
+        "8.6": {
+          "released": "2026-11-19",
+          "eol": "2030-12-31",
+          "lts": false,
+          "latest": "8.6.1",
+          "images": {
+            "build": "public.ecr.aws/docker/library/php:8.6-apache-trixie"
+          }
+        },
+        "8.5": {
+          "released": "2025-11-20",
+          "eol": "2029-12-31",
+          "lts": false,
+          "latest": "8.5.14",
+          "images": {
+            "build": "public.ecr.aws/docker/library/php:8.5-apache-trixie"
+          }
+        },
+        "8.4": {
+          "released": "2024-11-21",
+          "eol": "2028-12-31",
+          "lts": false,
+          "latest": "8.4.29",
+          "images": {
+            "build": "public.ecr.aws/docker/library/php:8.4-apache-trixie"
+          }
+        },
+        "8.3": {
+          "released": "2023-11-23",
+          "eol": "2027-12-31",
+          "lts": false,
+          "latest": "8.3.38",
+          "images": {
+            "build": "public.ecr.aws/docker/library/php:8.3-apache-trixie"
+          }
+        },
+        "8.2": {
+          "released": "2022-12-08",
+          "eol": "2026-12-31",
+          "lts": false,
+          "latest": "8.2.37",
+          "images": {
+            "build": "public.ecr.aws/docker/library/php:8.2-apache-trixie"
+          }
+        }
+      }
+    },
+    "dotnet": {
+      "default": "10",
+      "cycles": {
+        "11": {
+          "released": "2026-11-10",
+          "eol": "2028-11-14",
+          "lts": false,
+          "latest": "11.0.1",
+          "images": {
+            "build": "mcr.microsoft.com/dotnet/sdk:11.0",
+            "runtime": "mcr.microsoft.com/dotnet/aspnet:11.0"
+          }
+        },
+        "10": {
+          "released": "2025-11-11",
+          "eol": "2028-11-14",
+          "lts": true,
+          "latest": "10.0.16",
+          "images": {
+            "build": "mcr.microsoft.com/dotnet/sdk:10.0",
+            "runtime": "mcr.microsoft.com/dotnet/aspnet:10.0"
+          }
+        }
+      }
+    },
+    "rust": {
+      "default": "1.100",
+      "cycles": {
+        "1.100": {
+          "released": "2026-11-12",
+          "eol": null,
+          "lts": false,
+          "latest": "1.100.1",
+          "images": {
+            "build": "public.ecr.aws/docker/library/rust:1.100-trixie"
+          }
+        }
+      }
     }
   },
   "shared": {
     "static": "public.ecr.aws/nginx/nginx-unprivileged:stable-trixie",
     "distroless-static": "gcr.io/distroless/static-debian13:nonroot",
     "debian-slim": "public.ecr.aws/docker/library/debian:trixie-slim",
+    "composer": "public.ecr.aws/docker/library/composer:2",
     "server-proxy": "public.ecr.aws/docker/library/caddy:2-alpine",
     "server-postgres": "public.ecr.aws/docker/library/postgres:17-trixie",
     "server-mysql": "public.ecr.aws/docker/library/mysql:8.4",
@@ -329,6 +419,61 @@
     "gcr.io/distroless/static-debian13:nonroot": {
       "digest": "sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5",
       "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "mcr.microsoft.com/dotnet/aspnet:10.0": {
+      "digest": "sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64"
+      ]
+    },
+    "mcr.microsoft.com/dotnet/aspnet:11.0": {
+      "digest": "sha256:7307feb1b08419ff3d001b9f0280fbc090f5ec31f8de3caddac5b460e9e284a9",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64"
+      ]
+    },
+    "mcr.microsoft.com/dotnet/sdk:10.0": {
+      "digest": "sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64"
+      ]
+    },
+    "mcr.microsoft.com/dotnet/sdk:11.0": {
+      "digest": "sha256:d50f6bd1a60bcc7a16eb0ea542e5663a7ddba5308a35f106c53e5c4465873831",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64"
+      ]
+    },
+    "public.ecr.aws/docker/library/caddy:2-alpine": {
+      "digest": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/composer:2": {
+      "digest": "sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e",
+      "platforms": [
+        "linux/386",
         "linux/amd64",
         "linux/arm",
         "linux/arm64",
@@ -474,7 +619,7 @@
       ]
     },
     "public.ecr.aws/docker/library/gradle:jdk17-noble": {
-      "digest": "sha256:ba32907423dd153e09ea90709eb95f486bbe3bab6f229708abbf86bb72c0b61a",
+      "digest": "sha256:b47c09f17e4ac189302b9007dff4dc92f068ad49798d0a77495dec05c9c22d6b",
       "platforms": [
         "linux/amd64",
         "linux/arm",
@@ -485,7 +630,7 @@
       ]
     },
     "public.ecr.aws/docker/library/gradle:jdk21-noble": {
-      "digest": "sha256:2e92f8fd27a22a27f4e2443ac8d8ea5c12e2bc63dd8ae7a8bf058c49100d825d",
+      "digest": "sha256:69108f9fa0a38abd5493eb6e491e755f808517be5b6a87cb6dfe729844f59fc0",
       "platforms": [
         "linux/amd64",
         "linux/arm64",
@@ -495,7 +640,7 @@
       ]
     },
     "public.ecr.aws/docker/library/gradle:jdk25-noble": {
-      "digest": "sha256:7937eab684fdb57f8d6ab1a4cc144f649de8c3c5871dd5d81be9f03ff16e01f6",
+      "digest": "sha256:54f0395d71dc22fdead6084b929a7ef5d1f355bd2c0837e544ecced86daa3341",
       "platforms": [
         "linux/amd64",
         "linux/arm64",
@@ -515,7 +660,7 @@
       ]
     },
     "public.ecr.aws/docker/library/maven:3-eclipse-temurin-17-noble": {
-      "digest": "sha256:4eb2c7abab9d24cdda72b7152e2b94ae77ea422c6b5e803aa6ca52e5e161c5c8",
+      "digest": "sha256:1d7ff832bbc344f08975d6ef3414886d78eb24f50808d4f81df4b351ca8f572a",
       "platforms": [
         "linux/amd64",
         "linux/arm",
@@ -552,6 +697,13 @@
         "linux/arm",
         "linux/arm64",
         "linux/ppc64le"
+      ]
+    },
+    "public.ecr.aws/docker/library/mysql:8.4": {
+      "digest": "sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
       ]
     },
     "public.ecr.aws/docker/library/node:22-trixie": {
@@ -608,8 +760,80 @@
         "linux/s390x"
       ]
     },
+    "public.ecr.aws/docker/library/php:8.2-apache-trixie": {
+      "digest": "sha256:39b6852f8389719dabcfc4651ee09e952e8050ff219d7c4ee27b945235a98494",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/php:8.3-apache-trixie": {
+      "digest": "sha256:358bdcd2649e07dd0a5f77e0e2790d55665685c313c138e9d3e9cd8183e3ebdc",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/php:8.4-apache-trixie": {
+      "digest": "sha256:1811802e779f3f1926156ff8d1b299437cc161cd8272c2db0144bb79273fcff9",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/php:8.5-apache-trixie": {
+      "digest": "sha256:482f5e761acf3dae9115046094165205ec33f6492de9d0f1fc714a634f2b2d5e",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/php:8.6-apache-trixie": {
+      "digest": "sha256:2d32fba858407e43fb6693f2c90054dede2f4277c74380910c4482f4091491ac",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
+    "public.ecr.aws/docker/library/postgres:17-trixie": {
+      "digest": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
     "public.ecr.aws/docker/library/python:3.11-slim-trixie": {
-      "digest": "sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb74b9d3c5164cf017849cf",
+      "digest": "sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d",
       "platforms": [
         "linux/386",
         "linux/amd64",
@@ -633,7 +857,7 @@
       ]
     },
     "public.ecr.aws/docker/library/python:3.12-slim-trixie": {
-      "digest": "sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
+      "digest": "sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76",
       "platforms": [
         "linux/386",
         "linux/amd64",
@@ -657,7 +881,7 @@
       ]
     },
     "public.ecr.aws/docker/library/python:3.13-slim-trixie": {
-      "digest": "sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534",
+      "digest": "sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f",
       "platforms": [
         "linux/386",
         "linux/amd64",
@@ -681,7 +905,7 @@
       ]
     },
     "public.ecr.aws/docker/library/python:3.14-slim-trixie": {
-      "digest": "sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76",
+      "digest": "sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0",
       "platforms": [
         "linux/386",
         "linux/amd64",
@@ -705,7 +929,7 @@
       ]
     },
     "public.ecr.aws/docker/library/python:3.15-slim-trixie": {
-      "digest": "sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f",
+      "digest": "sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a",
       "platforms": [
         "linux/386",
         "linux/amd64",
@@ -729,7 +953,7 @@
       ]
     },
     "public.ecr.aws/docker/library/ruby:3.3-slim-trixie": {
-      "digest": "sha256:89e2d7168046c53f3bab819f80c5a5cfa6d93443f1b3fb0c745c39fe01ae7bdf",
+      "digest": "sha256:235852a5d3529a82660db16a96a8fb0360674bda461c2a031ade70a390da2039",
       "platforms": [
         "linux/386",
         "linux/amd64",
@@ -1089,7 +1313,7 @@
       ]
     },
     "public.ecr.aws/docker/library/ruby:4.0-slim-trixie": {
-      "digest": "sha256:eaecebca63205af55a09292294e4d2421c20b07ae5ee7192ae6a9c3f7aff07f5",
+      "digest": "sha256:a8dbaa17068941812c9eeee3cfccf8ee4e46ca862eb70edf12659bc261b49f57",
       "platforms": [
         "linux/386",
         "linux/amd64",
@@ -1350,6 +1574,18 @@
         "linux/s390x"
       ]
     },
+    "public.ecr.aws/docker/library/rust:1.100-trixie": {
+      "digest": "sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f",
+      "platforms": [
+        "linux/386",
+        "linux/amd64",
+        "linux/arm",
+        "linux/arm64",
+        "linux/ppc64le",
+        "linux/riscv64",
+        "linux/s390x"
+      ]
+    },
     "public.ecr.aws/nginx/nginx-unprivileged:stable-trixie": {
       "digest": "sha256:30ef89643e72de9120263e06ffa7452ba50892e8c34212da8574ea39b1a3fc4b",
       "platforms": [
@@ -1360,36 +1596,6 @@
         "linux/ppc64le",
         "linux/riscv64",
         "linux/s390x"
-      ]
-    },
-    "public.ecr.aws/docker/library/caddy:2-alpine": {
-      "digest": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
-      "platforms": [
-        "linux/amd64",
-        "linux/arm",
-        "linux/arm64",
-        "linux/ppc64le",
-        "linux/riscv64",
-        "linux/s390x"
-      ]
-    },
-    "public.ecr.aws/docker/library/postgres:17-trixie": {
-      "digest": "sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
-      "platforms": [
-        "linux/386",
-        "linux/amd64",
-        "linux/arm",
-        "linux/arm64",
-        "linux/ppc64le",
-        "linux/riscv64",
-        "linux/s390x"
-      ]
-    },
-    "public.ecr.aws/docker/library/mysql:8.4": {
-      "digest": "sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea",
-      "platforms": [
-        "linux/amd64",
-        "linux/arm64"
       ]
     },
     "public.ecr.aws/valkey/valkey:8-trixie": {

@@ -61,7 +61,14 @@ def _only_on_this_machine(text: str) -> bool:
     return bool(hosts) and all("." not in h or h.startswith("127.") for h in hosts)
 
 
+_FOR_TESTS = re.compile(
+    r"(^|/)\.env\.(test|testing|ci|dist)$"
+)  # Symfony keeps one in every project
+
+
 def _harmless(path: str, text: str, hit: SecretHit) -> bool:
+    if _FOR_TESTS.search(path):
+        return True
     if hit.kind == "embedded URI password":
         return _only_on_this_machine(text)
     return hit.kind == "private key" and bool(_TESTS.search(path))

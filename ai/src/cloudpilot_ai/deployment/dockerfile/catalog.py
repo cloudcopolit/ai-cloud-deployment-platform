@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from cloudpilot_ai.deployment.dockerfile.versions import UnreadableRange, parse, satisfies
 
-Runtime = Literal["node", "python", "go", "java", "ruby"]
+Runtime = Literal["node", "python", "go", "java", "ruby", "php", "dotnet", "rust"]
 
 
 @dataclass(frozen=True)

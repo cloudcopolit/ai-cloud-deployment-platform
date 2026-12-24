@@ -51,7 +51,9 @@ def test_compose_image_host_port_collision_detected() -> None:
 
 def test_baselines_b1_b2_b5_and_scorer_integration() -> None:
     files: dict[str, str] = {
-        "Worker.csproj": '<Project Sdk="Microsoft.NET.Sdk.Worker"></Project>\n',
+        # a program that does not say what it is; Microsoft.NET.Sdk.Worker would
+        "Worker.csproj": '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>'
+        "<OutputType>Exe</OutputType></PropertyGroup></Project>\n",
         "Dockerfile": (
             "FROM mcr.microsoft.com/dotnet/runtime:8.0\n"
             'USER app\nENTRYPOINT ["dotnet", "Worker.dll"]\n'

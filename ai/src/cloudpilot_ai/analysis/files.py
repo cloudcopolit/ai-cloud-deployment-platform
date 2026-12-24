@@ -257,7 +257,15 @@ LOCKFILES = frozenset(
 )
 # Lockfiles whose text decides the runtime or the package manager version.
 READ_LOCKFILES = frozenset(
-    {"pnpm-lock.yaml", "Gemfile.lock", "uv.lock", "poetry.lock", "Pipfile.lock"}
+    {
+        "pnpm-lock.yaml",
+        "Gemfile.lock",
+        "uv.lock",
+        "poetry.lock",
+        "Pipfile.lock",
+        "composer.lock",
+        "Cargo.lock",
+    }
 )
 TOOLCHAIN_FILES = frozenset(
     {
@@ -269,6 +277,12 @@ TOOLCHAIN_FILES = frozenset(
         ".yarnrc.yml",
         "pnpm-workspace.yaml",
         "runtime.txt",
+        ".php-version",
+        "rust-toolchain",
+        "rust-toolchain.toml",
+        "global.json",
+        "Directory.Build.props",
+        "Directory.Packages.props",
     }
 )
 PLATFORM_FILES = frozenset(
@@ -363,7 +377,7 @@ def classify(path: str) -> Kind:
     name = parts(path)[-1]
     lower = name.lower()
     directory = posixpath.dirname(path)
-    if name in MANIFESTS:
+    if name in MANIFESTS or lower.endswith(".csproj"):
         return Kind.MANIFEST
     if name in LOCKFILES:
         return Kind.LOCKFILE
