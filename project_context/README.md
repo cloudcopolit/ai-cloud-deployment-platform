@@ -18,7 +18,7 @@ CloudPilot connects to a GitHub repository, analyzes the application, proposes a
 | 03 | [`03-backend-architecture.md`](03-backend-architecture.md) | backend layers, folder structure, module-by-module design, conventions |
 | 04 | [`04-database-design.md`](04-database-design.md) | DB principles, domains, rules, migration plan, ERD gaps & proposals |
 | 05 | [`05-api-specification.md`](05-api-specification.md) | implemented + planned REST endpoints |
-| 06 | [`06-ai-orchestration.md`](06-ai-orchestration.md) | Orchestrator, Analysis Agent, Architecture Agent, Comm. Module, LangGraph |
+| 06 | [`06-ai-orchestration.md`](06-ai-orchestration.md) | Orchestrator, Analysis Agent, Architecture Agent, Comm. Module |
 | 07 | [`07-workflows-and-sequences.md`](07-workflows-and-sequences.md) | sequence & state diagrams for every major flow |
 | 08 | [`08-security.md`](08-security.md) | auth, RBAC, AWS access model, untrusted-repo rules, threat list |
 | 09 | [`09-devops-and-deployment.md`](09-devops-and-deployment.md) | local env, Docker, CI, environments, how CloudPilot itself ships |

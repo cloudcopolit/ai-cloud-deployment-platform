@@ -1,9 +1,5 @@
-"""Conditional LangGraph diagnostic pipeline."""
+"""The comprehensive analysis, from a repository to verified findings."""
 
-from cloudpilot_ai.pipelines.diagnostic_graph import (
-    ComprehensiveOutcome,
-    build_diagnostic_graph,
-    run_comprehensive_analysis,
-)
+from cloudpilot_ai.pipelines.diagnostic import ComprehensiveOutcome, run_comprehensive_analysis
 
-__all__ = ["ComprehensiveOutcome", "build_diagnostic_graph", "run_comprehensive_analysis"]
+__all__ = ["ComprehensiveOutcome", "run_comprehensive_analysis"]

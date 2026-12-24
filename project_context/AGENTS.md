@@ -4,7 +4,7 @@
 > (To make Claude Code pick this up automatically, add a root `CLAUDE.md` containing: `Read project_context/AGENTS.md before any change.`)
 
 ## 1. What you are building
-CloudPilot: GitHub repo → analysis → AWS architecture proposal → human review → (later) Terraform deployment into the **user's own AWS account**. FastAPI + PostgreSQL 16 + SQLAlchemy 2 + Alembic + Pydantic 2. AI layer: Orchestrator (LangGraph) + Analysis Agent + Architecture Agent + Communication Module. Full picture: `00`, `02`.
+CloudPilot: GitHub repo → analysis → AWS architecture proposal → human review → (later) Terraform deployment into the **user's own AWS account**. FastAPI + PostgreSQL 16 + SQLAlchemy 2 + Alembic + Pydantic 2. AI layer: Orchestrator + Analysis Agent + Architecture Agent + Communication Module. Full picture: `00`, `02`.
 
 ## 2. Reading list by task
 

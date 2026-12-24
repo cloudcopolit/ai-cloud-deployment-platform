@@ -1,4 +1,4 @@
-"""Public entry point: run one analysis job through the graph."""
+"""Public entry point: run one analysis job through the pipeline."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from cloudpilot_ai.orchestrator.comm import (
     CommunicationModule,
     Policies,
 )
-from cloudpilot_ai.orchestrator.graph import build_graph
+from cloudpilot_ai.orchestrator.pipeline import JobState, run_pipeline
 from cloudpilot_ai.ports import (
     AgentKind,
     CancelToken,
@@ -44,7 +44,7 @@ class JobOutcome:
 
 
 class _ClosingSink:
-    """Serializes events (parallel graph branches, agent threads) and drops anything that
+    """Serializes events (parallel steps, agent threads) and drops anything that
     arrives after the job finished, e.g. from an agent thread abandoned by a stage timeout."""
 
     def __init__(self, inner: EventSink) -> None:
@@ -141,8 +141,7 @@ def run_analysis(
         infra=infra,
         policies=policies,
     )
-    graph = build_graph(comm, source_analysis_id=request.job_id)
-    final: dict[str, Any] = {}
+    final = JobState()
     orchestrator_error: AgentError | None = None
     try:
         with tracer.run(
@@ -153,28 +152,26 @@ def run_analysis(
                 "timeout_s": timeout_s,
             },
         ) as run:
-            final = graph.invoke({"request": request, "region": region, "warnings": []})
-            fatal = final.get("fatal")
-            if isinstance(fatal, AgentError):
-                raise fatal  # marks the ORCHESTRATOR run with the job's failure status
-            run.output = {"outcome": final.get("outcome")}
-            run.status = JobStatus(final["outcome"])
+            final = run_pipeline(comm, request, source_analysis_id=request.job_id, region=region)
+            if final.fatal is not None:
+                raise final.fatal  # marks the ORCHESTRATOR run with the job's failure status
+            run.output = {"outcome": final.outcome.value}
+            run.status = final.outcome
     except Exception as exc:
         orchestrator_error = as_agent_error(exc, "orchestration")
     finally:
         guarded.close()
 
-    warnings = list(final.get("warnings") or [])
     if orchestrator_error is not None:
         return JobOutcome(
             status=status_for(orchestrator_error),
-            report=final.get("report"),
+            report=final.report,
             error=orchestrator_error.info,
-            warnings=warnings,
+            warnings=final.warnings,
         )
     return JobOutcome(
-        status=JobStatus(final["outcome"]),
-        report=final.get("report"),
-        plan=final.get("plan"),
-        warnings=warnings,
+        status=final.outcome,
+        report=final.report,
+        plan=final.plan,
+        warnings=final.warnings,
     )

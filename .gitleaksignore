@@ -1,0 +1,14 @@
+# Seven findings in old commits, each looked at on 2026-12-24. All are made up: values that the
+# mocked providers of `tofu test` invent, a test key, and the name of a function. One line is one
+# value in one commit, so everything else is still found, in these files too.
+
+# recorded plans of the customers' stack: random words of the mocked AWS provider
+5dec85dad71709cab7c3af91c54db52845bd8fd4:backend/tests/data/plans/public_no_database.json:generic-api-key:259
+5dec85dad71709cab7c3af91c54db52845bd8fd4:backend/tests/data/plans/public_mysql.json:generic-api-key:68
+5dec85dad71709cab7c3af91c54db52845bd8fd4:backend/tests/data/plans/public_mysql.json:generic-api-key:522
+5dec85dad71709cab7c3af91c54db52845bd8fd4:backend/tests/data/plans/private_postgres.json:generic-api-key:68
+5dec85dad71709cab7c3af91c54db52845bd8fd4:backend/tests/data/plans/private_postgres.json:generic-api-key:553
+# a line of code that makes a new key for each test
+eb2571c5f08089469394646d869d289b414b79ba:backend/tests/test_servers.py:generic-api-key:57
+# the public half of a key that was made for the test of the agent's messages
+f9769e7434e26c9564dbad4c8ed3628b97a7da4c:go/internal/agent/testdata/wire.json:generic-api-key:2

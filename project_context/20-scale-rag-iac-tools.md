@@ -127,7 +127,7 @@ Deployments pin block versions; upgrading a block = a new plan the user approves
 
 ### 3.4 One protocol, four surfaces
 
-- **Internal agents** (LangGraph) call the registry in-process.
+- **Internal agents** call the registry in-process.
 - **Host agent**: approved host plans are lists of the same typed steps (signed, Ed25519); the agent maps each step to its local executor. No free-form shell on customer servers.
 - **MCP server** (built, [ADR-078](12-decisions-adr.md)): `read`, `compute` and `propose` tools only; approval stays in CloudPilot.
 - **`cloudpilot` CLI** (Typer, for humans and CI): `cloudpilot analyze <repo>`, `cloudpilot docker generate`, `cloudpilot plan`, `cloudpilot approve <plan-hash>`, `cloudpilot deploy`, `cloudpilot logs`, `cloudpilot eject`, with `--json` and stable exit codes; it calls the same API.

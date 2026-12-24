@@ -110,7 +110,7 @@ class CommunicationModule:
         self, report: AnalysisReport, *, source_analysis_id: UUID, region: str
     ) -> ArchitecturePlan:
         agent = self.architecture_agent
-        if agent is None:  # pragma: no cover - the graph does not route here without one
+        if agent is None:  # pragma: no cover - the pipeline does not come here without one
             raise AgentError.of(ErrorCode.INTERNAL_ERROR, "No architecture agent configured.")
 
         def call(run: RunScope) -> ArchitecturePlan:

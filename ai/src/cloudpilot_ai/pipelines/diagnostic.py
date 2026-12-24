@@ -1,12 +1,11 @@
-"""Phase 7 Conditional Diagnostic LangGraph Orchestrator with partial-result preservation."""
+"""The comprehensive analysis: rules first, a model only where they are unsure, and whatever a
+failed model call left behind is kept (ADR-090)."""
 
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Any, TypedDict
-
-from langgraph.graph import END, START, StateGraph
+from typing import TypedDict
 
 from cloudpilot_ai.agents import (
     RemediationOutput,
@@ -72,10 +71,10 @@ class DiagnosticState(TypedDict, total=False):
     remediation: RemediationOutput | None
     partial_errors: list[str]
     model_used: str | None
-    started: float
 
 
-def build_diagnostic_graph(
+def _diagnose(
+    request: AnalysisRequest,
     *,
     repository: RepositoryGateway,
     llm: LLMGateway | None,
@@ -85,8 +84,8 @@ def build_diagnostic_graph(
     enable_grounding_gate: bool = True,
     enable_remediation_advisor: bool = False,
     enable_cir: bool = True,
-) -> Any:
-    """Build the conditional LangGraph execution graph for comprehensive analysis."""
+) -> DiagnosticState:
+    """Ingest, apply the rules, ask the specialists if needed, verify, advise if asked to."""
 
     def ingest_and_detect(state: DiagnosticState) -> DiagnosticState:
         req = state["request"]
@@ -138,19 +137,17 @@ def build_diagnostic_graph(
         )
         return {"bundle": bundle, "llm_proposals": []}
 
-    def route_uncertainty(state: DiagnosticState) -> str:
+    def rules_are_unsure(state: DiagnosticState) -> bool:
         if llm is None or not llm.available or policy.mode is PolicyMode.DETERMINISTIC_ONLY:
-            return "verify"
+            return False
         facts = state["facts"]
         plan = plan_resolution(facts, policy)
         facts.policy_decisions = [d.as_dict() for d in plan.decisions]
         facts.escalations.update(plan.user_roots)
-        if plan.will_call_llm or state["bundle"].cir.unresolved_indirections:
-            return "specialists"
-        return "verify"
+        return bool(plan.will_call_llm or state["bundle"].cir.unresolved_indirections)
 
     def run_specialists(state: DiagnosticState) -> DiagnosticState:
-        assert llm is not None  # noqa: S101 - guarded by route_uncertainty
+        assert llm is not None  # noqa: S101 - guarded by rules_are_unsure
         facts = state["facts"]
         snap = state["snapshot"]
         bundle = state["bundle"]
@@ -201,16 +198,6 @@ def build_diagnostic_graph(
         )
         return {"verification": ver}
 
-    def route_remediation(state: DiagnosticState) -> str:
-        if (
-            enable_remediation_advisor
-            and llm is not None
-            and llm.available
-            and state["verification"].verified
-        ):
-            return "advise"
-        return "done"
-
     def advise_remediation(state: DiagnosticState) -> DiagnosticState:
         assert llm is not None  # noqa: S101
         errors = list(state.get("partial_errors") or [])
@@ -219,28 +206,20 @@ def build_diagnostic_graph(
             errors.append(f"remediation_advisor:{err}")
         return {"remediation": rem, "partial_errors": errors}
 
-    g = StateGraph(DiagnosticState)
-    g.add_node("ingest_and_detect", ingest_and_detect)
-    g.add_node("build_cir_and_rules", build_cir_and_rules)
-    g.add_node("run_specialists", run_specialists)
-    g.add_node("verify_findings", verify_findings)
-    g.add_node("advise_remediation", advise_remediation)
-
-    g.add_edge(START, "ingest_and_detect")
-    g.add_edge("ingest_and_detect", "build_cir_and_rules")
-    g.add_conditional_edges(
-        "build_cir_and_rules",
-        route_uncertainty,
-        {"specialists": "run_specialists", "verify": "verify_findings"},
-    )
-    g.add_edge("run_specialists", "verify_findings")
-    g.add_conditional_edges(
-        "verify_findings",
-        route_remediation,
-        {"advise": "advise_remediation", "done": END},
-    )
-    g.add_edge("advise_remediation", END)
-    return g.compile()
+    state: DiagnosticState = {"request": request}
+    state.update(ingest_and_detect(state))
+    state.update(build_cir_and_rules(state))
+    if rules_are_unsure(state):
+        state.update(run_specialists(state))
+    state.update(verify_findings(state))
+    if (
+        enable_remediation_advisor
+        and llm is not None
+        and llm.available
+        and state["verification"].verified
+    ):
+        state.update(advise_remediation(state))
+    return state
 
 
 def run_comprehensive_analysis(
@@ -255,11 +234,12 @@ def run_comprehensive_analysis(
     enable_remediation_advisor: bool = False,
     enable_cir: bool = True,
 ) -> ComprehensiveOutcome:
-    """Execute the full conditional LangGraph diagnostic pipeline."""
+    """Analyze a repository with everything there is, and say what each part contributed."""
     started = time.monotonic()
     b = budget or Budget(seconds=120)
     p = policy or PolicyParams()
-    graph = build_diagnostic_graph(
+    final = _diagnose(
+        request,
         repository=repository,
         llm=llm,
         budget=b,
@@ -269,7 +249,6 @@ def run_comprehensive_analysis(
         enable_remediation_advisor=enable_remediation_advisor,
         enable_cir=enable_cir,
     )
-    final: DiagnosticState = graph.invoke({"request": request, "started": started})
     facts = final["facts"]
     bundle = final["bundle"]
     ver = final["verification"]
