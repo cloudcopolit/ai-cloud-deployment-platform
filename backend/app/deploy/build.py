@@ -86,6 +86,14 @@ def ensure_repository(session: Any, name: str, tags: dict[str, str]) -> str:
     return str(created["repositoryUri"])
 
 
+def delete_repository(session: Any, name: str) -> None:
+    try:
+        client(session, "ecr").delete_repository(repositoryName=name, force=True)
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "RepositoryNotFoundException":
+            raise
+
+
 def image_digest(session: Any, repository: str, tag: str) -> str | None:
     """Digest of an image that was already built from the same recipe."""
     try:

@@ -308,6 +308,14 @@ def _site_components(report: AnalysisReport, fit: Eligibility) -> list[Component
     ]
 
 
+def _release_command(image: GeneratedDockerfile | None, service: DetectedService) -> str | None:
+    """It comes with the Dockerfile that CloudPilot wrote, or from the analysis of the author's."""
+    if image is not None:
+        return image.release_command
+    found = service.metadata.get("release_command")
+    return str(found) if found else None
+
+
 def _container_component(
     report: AnalysisReport, fit: Eligibility, container: Container, env_names: list[str]
 ) -> Component:
@@ -336,8 +344,8 @@ def _container_component(
         "service_path": service.path,
         "env_names": env_names[:100],
         # a worker shares its image, and the release command runs once
-        "release_command": image.release_command
-        if image and container.service is container.image_of
+        "release_command": _release_command(image, service)
+        if container.service is container.image_of
         else None,
     }
     kind = service.framework or service.language or "container"

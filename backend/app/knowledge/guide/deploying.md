@@ -23,6 +23,8 @@ CloudPilot asks for the path your code offers, for example `/health`, or for `/`
 
 Database migrations run once with the new image before the new release starts. If the command fails, the release stops and the old one keeps running.
 
+CloudPilot finds the command in the repository: a line `release:` in a `Procfile`, what your own pipeline runs, a script such as `scripts/prestart.sh`, or the tool you use (Alembic, Django, Prisma, Rails). If the Dockerfile is your own and does not prepare the database, the page of the analysis says which command it chose and lets you choose another, or none.
+
 ## Promote
 
 **Promote** moves what runs in one environment to another, for example from staging to production: the same commit, the same design and, where possible, the very same image, with the variables of the other environment. It makes a plan that has to be approved there.

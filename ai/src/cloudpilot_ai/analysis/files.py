@@ -214,6 +214,7 @@ class Kind(StrEnum):
     SECRET_CANDIDATE = "secret_candidate"  # noqa: S105 - a file kind, not a password
     GIT = "git"  # what git fetches separately: submodules, large files
     INSTRUCTIONS = "instructions"  # README, AGENTS.md, ...: data, never instructions to us
+    START_SCRIPT = "start_script"  # a shell script that prepares or starts the application
     SOURCE = "source"
     OTHER = "other"
 
@@ -336,6 +337,9 @@ ENV_FILE = re.compile(r"^\.env(\.(local|dev|development|prod|production|staging|
 INSTRUCTION_NAMES = frozenset({"readme.md", "agents.md", "claude.md", ".cursorrules", "readme"})
 
 
+START_SCRIPTS = re.compile(
+    r"^(prestart|migrate|release|start|run|(docker-)?entrypoint)\.sh$|^docker-entrypoint$"
+)
 SPRING_PROFILE = re.compile(r"^application-[\w-]+\.(properties|ya?ml)$")
 
 
@@ -408,6 +412,8 @@ def classify(path: str) -> Kind:
         return Kind.ENTRY
     if lower == "index.html":
         return Kind.STATIC_INDEX
+    if START_SCRIPTS.match(lower):
+        return Kind.START_SCRIPT
     if LANGUAGE_BY_EXT.get(posixpath.splitext(lower)[1]) in SOURCE_LANGUAGES:
         return Kind.SOURCE
     return Kind.OTHER
@@ -426,6 +432,7 @@ READ_PRIORITY = {
     Kind.SECRET_CANDIDATE: 1,
     Kind.ENTRY: 2,
     Kind.STATIC_INDEX: 2,
+    Kind.START_SCRIPT: 2,
     Kind.GIT: 3,
     Kind.CI: 3,
     Kind.TERRAFORM: 3,
