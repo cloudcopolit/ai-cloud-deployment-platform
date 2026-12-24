@@ -20,7 +20,7 @@ from textwrap import indent
 from typing import Any
 from urllib.parse import quote, urlencode
 
-VERSION = 4
+VERSION = 5  # 5: a build knows an application from a site of pages by more than the name index.html
 ALARMS_SINCE = 3  # the version that lets deployments make topics for alarms
 COSTS_SINCE = 4  # the version that lets us read costs, where the team turned that on
 # Roles of the applications live here; deployments create, change and delete them.

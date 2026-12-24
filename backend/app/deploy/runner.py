@@ -698,7 +698,8 @@ def run(*, once: bool, poll_s: float = 3.0, stop: threading.Event | None = None)
         with SessionLocal() as db:
             jobs.sweep(db)
             on_server.sweep(db)
-            claimed = jobs.claim(db, runner_id, jobs.RUNNER_JOBS)
+            short_only = settings.deploy_short_jobs_only
+            claimed = jobs.claim(db, runner_id, jobs.RUNNER_JOBS, short_only=short_only)
             # new code becomes a deployment; its build is the next job
             steps = (_keep_hours, _start_delivery, _read_costs, _seal_logs)
             if claimed is None and any(step(db) for step in steps):

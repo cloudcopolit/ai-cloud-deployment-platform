@@ -677,6 +677,40 @@ def test_one_team_has_only_some_of_its_deployments_worked_on_at_once(
     assert str(claimed[0]) == second["id"]
 
 
+def test_one_runner_keeps_free_for_what_is_short(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A first deployment and a removal wait for AWS for a quarter of an hour. A new version of
+    something that runs does not stand behind them."""
+    monkeypatch.setattr(settings, "team_deployments_at_once", 1)
+    ids = []
+    for name in ("one", "two", "three", "four"):
+        place = make_environment(world.db, world.project, world.account, name=name)
+        ids.append(uuid.UUID(world.deploy(environment_id=str(place.id))["id"]))
+    creates, removed, release, plan = (world.db.get_one(Deployment, id_) for id_ in ids)
+    creates.status, creates.plan_summary = "APPLY_QUEUED", {"add": 41, "replace": 0, "destroy": 0}
+    removed.status = "DESTROY_QUEUED"
+    release.status, release.plan_summary = "APPLY_QUEUED", {"add": 1, "replace": 1, "destroy": 0}
+    plan.status = "QUEUED"
+    world.db.commit()
+
+    def next_job(**short: bool) -> Any:
+        return jobs.claim(world.db, "me", jobs.RUNNER_JOBS, **short)
+
+    assert next_job() == (creates.id, "apply")
+    assert next_job() is None  # the team has its one
+    assert next_job(short_only=True) == (release.id, "apply")
+    assert next_job(short_only=True) is None  # and one more, not two
+    release.status = "SUCCESS"
+    world.db.commit()
+    assert next_job(short_only=True) == (plan.id, "plan")
+    for done in (creates, plan):
+        done.status = "SUCCESS"
+    world.db.commit()
+    assert next_job(short_only=True) is None  # a removal is never short
+    assert next_job() == (removed.id, "destroy")
+
+
 # ───────────────────────── promotion ─────────────────────────
 def production(world: World, **values: Any) -> str:
     environment = make_environment(

@@ -15,7 +15,7 @@ from typing import Any
 
 from botocore.exceptions import ClientError
 
-from app.deploy.onboarding import render_template
+from app.deploy.onboarding import VERSION, render_template
 
 ACCOUNT = "333888905249"
 REGION = "eu-west-1"
@@ -79,7 +79,7 @@ class FakeAWS:
         self.rollout = "COMPLETED"
         self.enforce_external_id = True
         self.bucket_ok = True
-        self.onboarding_version = "4"
+        self.onboarding_version = str(VERSION)
         self.fail: dict[str, str] = {}  # action -> error code
         self.unhealthy: set[str] = set()  # services whose new version never works
         self.services: dict[str, dict[str, Any]] = {}  # ECS
