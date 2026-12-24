@@ -69,7 +69,9 @@ test('without motion the landing page stands still and is complete', async ({ pa
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await expect(page.getByRole('list', { name: 'Works with' }).first().getByText('Next.js')).toBeVisible()
-  expect(await page.evaluate(() => document.getAnimations().filter((one) => one.playState === 'running').length)).toBe(0)
+  // the rule of globals.css gives everything a hundredth of a millisecond; whatever is longer moves
+  const moves = () => document.getAnimations().filter((one) => Number(one.effect?.getComputedTiming().endTime) > 1).length
+  expect(await page.evaluate(moves)).toBe(0)
   await page.getByRole('button', { name: 'Approve this plan' }).click()
   await expect(page.getByText('Your app is live')).toBeVisible()
 })
