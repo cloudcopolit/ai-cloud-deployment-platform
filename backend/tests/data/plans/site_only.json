@@ -120,7 +120,7 @@
        "ssl_support_method": null
       }
      ],
-     "wait_for_deployment": null,
+     "wait_for_deployment": false,
      "web_acl_id": null
     },
     "before": null
@@ -176,11 +176,17 @@
  ],
  "terraform_version": "1.10.6",
  "variables": {
+  "alarms": {
+   "value": null
+  },
   "allowed_cidrs": {
    "value": []
   },
   "app_secret": {
    "value": null
+  },
+  "buckets": {
+   "value": {}
   },
   "cache": {
    "value": null
@@ -191,6 +197,9 @@
   "domain": {
    "value": null
   },
+  "doors": {
+   "value": 0
+  },
   "egress_ports": {
    "value": []
   },
@@ -200,14 +209,26 @@
   "environment_id": {
    "value": "0b8f7f0e-0000-4000-8000-000000000001"
   },
+  "inside": {
+   "value": null
+  },
+  "keep_folders": {
+   "value": false
+  },
   "log_retention_days": {
    "value": 7
   },
   "name_prefix": {
    "value": "cp-0b8f7f0e"
   },
+  "one_way_out": {
+   "value": false
+  },
   "permissions_boundary_arn": {
    "value": "arn:aws:iam::111122223333:policy/cloudpilot/boundary"
+  },
+  "random_secrets": {
+   "value": []
   },
   "region": {
    "value": "eu-west-1"

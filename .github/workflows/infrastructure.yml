@@ -90,6 +90,10 @@ jobs:
           python3 -m pip install --quiet "$(grep '^pydantic==' backend/requirements.txt)"
           PYTHONPATH=ai/src python3 scripts/ci/check_generated_code.py
 
+      # the backend's rules are tested on plans that were recorded here
+      - name: Compare the recorded plans with the stack
+        run: python3 backend/tests/data/refresh_plans.py --check
+
       # The function every request passes: who may enter, which file or service answers.
       - name: Test the CloudFront function
         run: node --test infrastructure/opentofu/modules/edge/request.test.mjs
