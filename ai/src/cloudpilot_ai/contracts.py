@@ -1,5 +1,9 @@
-"""CloudPilot AI contracts (v1.1) - Pydantic v2, Python 3.12.
+"""CloudPilot AI contracts (v1.2) - Pydantic v2, Python 3.12.
 
+v1.2 (additive, 2026-12-17): ArchitecturePlan.topology (multi-service routing, multi-server
+scaling, Nginx reverse proxy) and ArchitecturePlan.deployment_safety (zero-downtime rolling /
+blue-green / Nginx reload updates, health checks, rollback, DB migration safety), plus EC2 and
+NGINX ComponentTypes. Plans written as v1.0/v1.1 still validate.
 v1.1 (additive, 2026-10-25): AnalysisReport.recommendation, more DataStore engines
 (queues, search, caches), Usage. Reports written as v1.0 still validate.
 
@@ -23,7 +27,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-SCHEMA_VERSION = "1.1"
+SCHEMA_VERSION = "1.2"
 
 
 class Strict(BaseModel):
@@ -99,6 +103,8 @@ class ServiceType(StrEnum):
 
 class ComponentType(StrEnum):
     ECS_SERVICE = "ecs_service"
+    EC2 = "ec2"
+    NGINX = "nginx"
     LAMBDA = "lambda"
     ALB = "alb"
     RDS = "rds"
@@ -112,6 +118,23 @@ class ComponentType(StrEnum):
     CLOUDWATCH = "cloudwatch"
     SQS = "sqs"
     OTHER = "other"
+
+
+class TopologyPattern(StrEnum):
+    SINGLE_SERVER_NGINX = "single_server_nginx"
+    MULTI_INSTANCE_HA = "multi_instance_ha"
+    MULTI_SERVICE_ALB = "multi_service_alb"
+    SERVERLESS = "serverless"
+    STATIC_CDN = "static_cdn"
+
+
+class RolloutStrategy(StrEnum):
+    ROLLING = "rolling"
+    BLUE_GREEN = "blue_green"
+    CANARY = "canary"
+    NGINX_RELOAD = "nginx_reload"
+    IMMUTABLE_STATIC = "immutable_static"
+    RECREATE = "recreate"
 
 
 class Impact(StrEnum):
@@ -441,8 +464,222 @@ class CostEstimate(Strict):
         return self
 
 
+class IngressRoute(Strict):
+    """How external traffic reaches each service (ALB listener rule or Nginx location/server)."""
+
+    priority: int = Field(ge=1, le=50000)
+    match_type: Literal["path", "host", "host_and_path", "default"]
+    host: ShortStr | None = None
+    path_pattern: ShortStr = "/*"
+    target_component_id: str
+    target_port: int = Field(ge=1, le=65535)
+    health_check_path: ShortStr = "/"
+    strip_prefix: bool = False
+
+
+class ServiceLink(Strict):
+    """Internal service-to-service communication & network isolation."""
+
+    source_component_id: str
+    target_component_id: str
+    protocol: Literal["http", "https", "grpc", "tcp", "sqs", "redis", "postgres", "mysql"]
+    port: int | None = Field(default=None, ge=1, le=65535)
+    discovery: Literal[
+        "ecs_service_connect",
+        "cloud_map_dns",
+        "internal_alb",
+        "localhost_upstream",
+        "managed_endpoint",
+        "queue",
+    ]
+    isolation_note: Annotated[str, StringConstraints(max_length=300)]
+
+
+class ScalingSpec(Strict):
+    """Multi-server / horizontal scaling & statelessness contract for a compute component."""
+
+    component_id: str
+    min_instances: int = Field(ge=1, le=1000)
+    desired_instances: int = Field(ge=1, le=1000)
+    max_instances: int = Field(ge=1, le=1000)
+    availability_zones: int = Field(default=2, ge=1, le=6)
+    placement_strategy: Literal[
+        "spread_across_az",
+        "auto_scaling_group",
+        "single_host",
+    ]
+    scaling_metric: Literal[
+        "cpu_utilization",
+        "memory_utilization",
+        "alb_request_count",
+        "sqs_queue_depth",
+        "none",
+    ] = "cpu_utilization"
+    target_value: float | None = Field(default=70.0, gt=0)
+    scale_out_cooldown_sec: int = Field(default=60, ge=0, le=3600)
+    scale_in_cooldown_sec: int = Field(default=300, ge=0, le=3600)
+    stateless_required: bool = True
+    session_state_store: Literal[
+        "none_stateless",
+        "redis_elasticache",
+        "rds",
+        "alb_sticky_sessions",
+    ] = "none_stateless"
+    shared_storage_note: Annotated[str, StringConstraints(max_length=400)] | None = None
+
+    @model_validator(mode="after")
+    def _bounds(self) -> ScalingSpec:
+        if not (self.min_instances <= self.desired_instances <= self.max_instances):
+            raise ValueError("must satisfy min_instances <= desired_instances <= max_instances")
+        return self
+
+
+class NginxUpstream(Strict):
+    """Upstream pool managed by Nginx (local blue/green ports or multiple backend servers)."""
+
+    name: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
+    target_component_id: str
+    backends: Annotated[list[ShortStr], Field(min_length=1, max_length=20)]
+    load_balancing: Literal["round_robin", "least_conn", "ip_hash"] = "least_conn"
+    max_fails: int = Field(default=3, ge=1, le=20)
+    fail_timeout_sec: int = Field(default=30, ge=1, le=300)
+
+
+class NginxProxySpec(Strict):
+    """Reverse-proxy details when an app runs on a server (EC2/VM) or SPA container behind Nginx."""
+
+    mode: Literal[
+        "single_server_reverse_proxy",
+        "multi_backend_load_balancer",
+        "spa_container_proxy",
+    ]
+    listen_ports: Annotated[list[int], Field(min_length=1, max_length=4)] = Field(
+        default_factory=lambda: [80, 443]
+    )
+    tls_termination: Literal["lets_encrypt_certbot", "acm_via_alb", "self_signed_dev", "none"]
+    tls_min_version: Literal["TLSv1.2", "TLSv1.3"] = "TLSv1.2"
+    ssl_ciphers_profile: Literal["modern", "intermediate"] = "intermediate"
+    hsts_enabled: bool = True
+    cert_auto_renew: bool = True
+    http_to_https_redirect: bool = True
+    gzip_enabled: bool = True
+    client_max_body_size: ShortStr = "10m"
+    proxy_read_timeout_sec: int = Field(default=60, ge=5, le=600)
+    static_asset_root: ShortStr | None = None
+    upstreams: Annotated[list[NginxUpstream], Field(min_length=1, max_length=20)]
+    zero_downtime_reload_cmd: ShortStr = "nginx -t && nginx -s reload"
+
+    @model_validator(mode="after")
+    def _tls_invariants(self) -> NginxProxySpec:
+        if self.tls_termination == "none" and (self.http_to_https_redirect or self.hsts_enabled):
+            raise ValueError(
+                "tls_termination='none' cannot enable http_to_https_redirect or hsts_enabled"
+            )
+        return self
+
+
+class TopologyDesign(Strict):
+    """Explicit runtime topology covering multi-service, multi-server, and reverse-proxy setups."""
+
+    pattern: TopologyPattern
+    summary: Annotated[str, StringConstraints(max_length=500)]
+    multi_service: bool
+    multi_server: bool
+    ingress_routes: Annotated[list[IngressRoute], Field(max_length=50)] = Field(
+        default_factory=list
+    )
+    service_links: Annotated[list[ServiceLink], Field(max_length=100)] = Field(default_factory=list)
+    scaling: Annotated[list[ScalingSpec], Field(max_length=50)] = Field(default_factory=list)
+    reverse_proxy: NginxProxySpec | None = None
+
+
+class HealthCheckSpec(Strict):
+    """Readiness/liveness probe gating traffic shift during deployments."""
+
+    component_id: str
+    protocol: Literal["HTTP", "HTTPS", "TCP"] = "HTTP"
+    path: ShortStr | None = "/health"
+    port: int = Field(ge=1, le=65535)
+    interval_sec: int = Field(default=30, ge=5, le=300)
+    timeout_sec: int = Field(default=5, ge=2, le=120)
+    healthy_threshold: int = Field(default=2, ge=2, le=10)
+    unhealthy_threshold: int = Field(default=3, ge=2, le=10)
+    startup_grace_period_sec: int = Field(default=60, ge=0, le=600)
+
+    @model_validator(mode="after")
+    def _timing(self) -> HealthCheckSpec:
+        if self.timeout_sec >= self.interval_sec:
+            raise ValueError("timeout_sec must be strictly less than interval_sec")
+        if self.protocol in {"HTTP", "HTTPS"} and (not self.path or not self.path.startswith("/")):
+            raise ValueError("HTTP/HTTPS health checks require a path starting with '/'")
+        return self
+
+
+class RollbackSpec(Strict):
+    """How a failed update automatically recovers without manual intervention."""
+
+    automatic_rollback: bool = True
+    mechanism: Literal[
+        "ecs_circuit_breaker",
+        "alb_target_group_revert",
+        "nginx_upstream_revert",
+        "lambda_alias_revert",
+        "manual",
+    ]
+    failure_triggers: Annotated[list[ShortStr], Field(min_length=1, max_length=10)]
+    max_rollback_time_sec: int = Field(default=180, ge=10, le=3600)
+
+
+class DeploymentSafetyDesign(Strict):
+    """Zero-downtime rollout, graceful draining, automatic rollback, and DB migration safety."""
+
+    zero_downtime_capable: bool
+    rollout_strategy: RolloutStrategy
+    minimum_healthy_percent: int = Field(default=100, ge=0, le=100)
+    maximum_percent: int = Field(default=200, ge=100, le=400)
+    deregistration_delay_sec: int = Field(default=30, ge=0, le=3600)
+    graceful_shutdown_timeout_sec: int = Field(default=30, ge=5, le=300)
+    health_checks: Annotated[list[HealthCheckSpec], Field(max_length=50)] = Field(
+        default_factory=list
+    )
+    rollback: RollbackSpec
+    db_migration_policy: Literal[
+        "expand_and_contract",
+        "pre_deploy_backward_compatible",
+        "not_applicable",
+    ]
+    pre_deploy_checks: Annotated[list[ShortStr], Field(max_length=15)] = Field(default_factory=list)
+    operational_notes: Annotated[
+        list[Annotated[str, StringConstraints(max_length=400)]], Field(max_length=10)
+    ] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _zero_downtime_invariants(self) -> DeploymentSafetyDesign:
+        if self.zero_downtime_capable:
+            if self.rollout_strategy == RolloutStrategy.RECREATE:
+                raise ValueError(
+                    "zero_downtime_capable=True cannot use rollout_strategy='recreate'"
+                )
+            if self.rollout_strategy == RolloutStrategy.ROLLING and (
+                self.minimum_healthy_percent < 100
+                or self.maximum_percent <= self.minimum_healthy_percent
+            ):
+                raise ValueError(
+                    "zero-downtime rolling updates require minimum_healthy_percent=100 "
+                    "and maximum_percent > minimum_healthy_percent"
+                )
+            if (
+                self.rollout_strategy != RolloutStrategy.IMMUTABLE_STATIC
+                and self.deregistration_delay_sec < 10
+            ):
+                raise ValueError(
+                    "zero-downtime updates require deregistration_delay_sec >= 10 for draining"
+                )
+        return self
+
+
 class ArchitecturePlan(Strict):
-    schema_version: Literal["1.0", "1.1"] = "1.1"
+    schema_version: Literal["1.0", "1.1", "1.2"] = "1.1"
     source_analysis_id: UUID
     # v1.1: which deterministic pattern produced the plan (None: prototype template), and
     # whether CloudPilot can deploy it end to end (only priced, module-backed archetypes can)
@@ -451,6 +688,8 @@ class ArchitecturePlan(Strict):
     region: Region
     workload_profile: WorkloadProfile | None = None
     components: Annotated[list[Component], Field(min_length=1, max_length=100)]
+    topology: TopologyDesign | None = None  # v1.2
+    deployment_safety: DeploymentSafetyDesign | None = None  # v1.2
     assumptions: list[Assumption] = Field(default_factory=list)
     security: SecurityDesign
     cost: CostEstimate
@@ -470,6 +709,36 @@ class ArchitecturePlan(Strict):
         for line in self.cost.lines:
             if line.component_id not in known:
                 raise ValueError(f"cost line for unknown component {line.component_id}")
+        if self.topology is not None:
+            for r in self.topology.ingress_routes:
+                if r.target_component_id not in known:
+                    raise ValueError(
+                        f"ingress route targets unknown component '{r.target_component_id}'"
+                    )
+            for link in self.topology.service_links:
+                if link.source_component_id not in known or link.target_component_id not in known:
+                    raise ValueError(
+                        "service link references unknown component: "
+                        f"{link.source_component_id} -> {link.target_component_id}"
+                    )
+            for spec in self.topology.scaling:
+                if spec.component_id not in known:
+                    raise ValueError(
+                        f"scaling spec references unknown component '{spec.component_id}'"
+                    )
+            if self.topology.reverse_proxy is not None:
+                for upstream in self.topology.reverse_proxy.upstreams:
+                    if upstream.target_component_id not in known:
+                        raise ValueError(
+                            f"nginx upstream '{upstream.name}' targets unknown component "
+                            f"'{upstream.target_component_id}'"
+                        )
+        if self.deployment_safety is not None:
+            for hc in self.deployment_safety.health_checks:
+                if hc.component_id not in known:
+                    raise ValueError(
+                        f"health check references unknown component '{hc.component_id}'"
+                    )
         return self
 
 

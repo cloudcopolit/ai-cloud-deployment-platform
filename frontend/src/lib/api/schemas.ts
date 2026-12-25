@@ -271,6 +271,112 @@ export const WorkloadProfileSchema = z.object({
   avg_requests_per_user_per_day: z.number().default(10)
 })
 
+const IngressRouteSchema = z.object({
+  priority: z.number(),
+  match_type: z.string(),
+  host: z.string().nullable().optional(),
+  path_pattern: z.string(),
+  target_component_id: z.string(),
+  target_port: z.number(),
+  health_check_path: z.string().default('/'),
+  strip_prefix: z.boolean().default(false)
+})
+
+const ServiceLinkSchema = z.object({
+  source_component_id: z.string(),
+  target_component_id: z.string(),
+  protocol: z.string(),
+  port: z.number().nullable().optional(),
+  discovery: z.string(),
+  isolation_note: z.string()
+})
+
+const ScalingSpecSchema = z.object({
+  component_id: z.string(),
+  min_instances: z.number(),
+  desired_instances: z.number(),
+  max_instances: z.number(),
+  availability_zones: z.number().default(2),
+  placement_strategy: z.string(),
+  scaling_metric: z.string().default('cpu_utilization'),
+  target_value: z.number().nullable().optional(),
+  scale_out_cooldown_sec: z.number().default(60),
+  scale_in_cooldown_sec: z.number().default(300),
+  stateless_required: z.boolean().default(true),
+  session_state_store: z.string().default('none_stateless'),
+  shared_storage_note: z.string().nullable().optional()
+})
+
+const NginxUpstreamSchema = z.object({
+  name: z.string(),
+  target_component_id: z.string(),
+  backends: z.array(z.string()),
+  load_balancing: z.string().default('least_conn'),
+  max_fails: z.number().default(3),
+  fail_timeout_sec: z.number().default(30)
+})
+
+const NginxProxySpecSchema = z.object({
+  mode: z.string(),
+  listen_ports: z.array(z.number()).default([80, 443]),
+  tls_termination: z.string(),
+  tls_min_version: z.string().default('TLSv1.2'),
+  ssl_ciphers_profile: z.string().default('intermediate'),
+  hsts_enabled: z.boolean().default(true),
+  cert_auto_renew: z.boolean().default(true),
+  http_to_https_redirect: z.boolean().default(true),
+  gzip_enabled: z.boolean().default(true),
+  client_max_body_size: z.string().default('10m'),
+  proxy_read_timeout_sec: z.number().default(60),
+  static_asset_root: z.string().nullable().optional(),
+  upstreams: z.array(NginxUpstreamSchema).default([]),
+  zero_downtime_reload_cmd: z.string().default('nginx -t && nginx -s reload')
+})
+
+export const TopologyDesignSchema = z.object({
+  pattern: z.string(),
+  summary: z.string(),
+  multi_service: z.boolean(),
+  multi_server: z.boolean(),
+  ingress_routes: z.array(IngressRouteSchema).default([]),
+  service_links: z.array(ServiceLinkSchema).default([]),
+  scaling: z.array(ScalingSpecSchema).default([]),
+  reverse_proxy: NginxProxySpecSchema.nullable().optional()
+})
+
+const HealthCheckSpecSchema = z.object({
+  component_id: z.string(),
+  protocol: z.string().default('HTTP'),
+  path: z.string().nullable().optional(),
+  port: z.number(),
+  interval_sec: z.number().default(30),
+  timeout_sec: z.number().default(5),
+  healthy_threshold: z.number().default(2),
+  unhealthy_threshold: z.number().default(3),
+  startup_grace_period_sec: z.number().default(60)
+})
+
+const RollbackSpecSchema = z.object({
+  automatic_rollback: z.boolean().default(true),
+  mechanism: z.string(),
+  failure_triggers: z.array(z.string()).default([]),
+  max_rollback_time_sec: z.number().default(180)
+})
+
+export const DeploymentSafetyDesignSchema = z.object({
+  zero_downtime_capable: z.boolean(),
+  rollout_strategy: z.string(),
+  minimum_healthy_percent: z.number().default(100),
+  maximum_percent: z.number().default(200),
+  deregistration_delay_sec: z.number().default(30),
+  graceful_shutdown_timeout_sec: z.number().default(30),
+  health_checks: z.array(HealthCheckSpecSchema).default([]),
+  rollback: RollbackSpecSchema,
+  db_migration_policy: z.string(),
+  pre_deploy_checks: z.array(z.string()).default([]),
+  operational_notes: z.array(z.string()).default([])
+})
+
 export const ArchitecturePlanSchema = z.object({
   schema_version: z.string(),
   source_analysis_id: z.string(),
@@ -279,6 +385,8 @@ export const ArchitecturePlanSchema = z.object({
   archetype: z.string().nullable().optional(),
   automated: z.boolean().default(false),
   components: z.array(PlanComponentSchema),
+  topology: TopologyDesignSchema.nullable().optional(),
+  deployment_safety: DeploymentSafetyDesignSchema.nullable().optional(),
   assumptions: z
     .array(z.object({ statement: z.string(), impact: z.string(), confirmed_by_user: z.boolean().default(false) }))
     .default([]),

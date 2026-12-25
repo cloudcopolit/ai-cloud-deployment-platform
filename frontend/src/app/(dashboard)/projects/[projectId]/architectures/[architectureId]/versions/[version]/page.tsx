@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
-import { Lock, Rocket, ShieldCheck } from 'lucide-react'
+import { Lock, Network, RefreshCw, Rocket, ShieldCheck } from 'lucide-react'
 
 import { AgentAvatar } from '@/components/agents/agent-avatar'
 import { ArchitectureStudio } from '@/components/architecture/studio'
@@ -148,6 +148,13 @@ async function VersionContent({ params, searchParams }: { params: Params; search
         <ComponentsTable plan={plan} />
         <CostCard plan={plan} />
       </div>
+
+      {plan.topology || plan.deployment_safety ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          {plan.topology ? <TopologyCard plan={plan} /> : null}
+          {plan.deployment_safety ? <DeploymentSafetyCard plan={plan} /> : null}
+        </div>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section aria-labelledby="assumptions" className="space-y-3 rounded-2xl border p-4 sm:p-5">
@@ -306,6 +313,171 @@ function ComponentsTable({ plan }: { plan: ArchitecturePlan }) {
           </tbody>
         </table>
       </div>
+    </section>
+  )
+}
+
+function TopologyCard({ plan }: { plan: ArchitecturePlan }) {
+  const topology = plan.topology
+  if (!topology) return null
+  return (
+    <section aria-labelledby="topology" className="space-y-4 rounded-2xl border bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="topology" className="flex items-center gap-2 font-semibold">
+          <Network className="size-4 text-primary" aria-hidden /> Runtime topology & scaling
+        </h2>
+        <span className="rounded-full border bg-muted/60 px-2.5 py-0.5 font-mono text-xs">
+          {topology.pattern.replaceAll('_', ' ')}
+        </span>
+      </div>
+      <p className="text-sm text-muted-foreground">{topology.summary}</p>
+      <div className="flex flex-wrap gap-2 text-xs">
+        <span className="rounded-md border px-2 py-0.5 font-medium">
+          {topology.multi_service ? 'Multi-service' : 'Single service'}
+        </span>
+        <span className="rounded-md border px-2 py-0.5 font-medium">
+          {topology.multi_server ? 'Multi-server / HA scaled' : 'Single-task baseline (scalable)'}
+        </span>
+        {topology.reverse_proxy ? (
+          <span className="rounded-md border border-primary/40 bg-primary/5 px-2 py-0.5 font-medium text-primary">
+            Nginx · {topology.reverse_proxy.mode.replaceAll('_', ' ')}
+          </span>
+        ) : null}
+      </div>
+
+      {topology.ingress_routes.length ? (
+        <div className="space-y-1.5">
+          <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Ingress routing</h3>
+          <ul className="space-y-1 text-xs">
+            {topology.ingress_routes.map((r) => (
+              <li
+                key={`${r.priority}-${r.target_component_id}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-2.5 py-1.5 font-mono"
+              >
+                <span>
+                  {r.path_pattern} → {r.target_component_id}:{r.target_port}
+                </span>
+                <span className="text-muted-foreground">health {r.health_check_path}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {topology.scaling.length ? (
+        <div className="space-y-1.5">
+          <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            Scaling & multi-server placement
+          </h3>
+          <ul className="space-y-2 text-xs">
+            {topology.scaling.map((s) => (
+              <li key={s.component_id} className="space-y-1 rounded-lg border bg-muted/30 p-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono font-semibold">{s.component_id}</span>
+                  <span className="font-mono text-muted-foreground">
+                    min {s.min_instances} · desired {s.desired_instances} · max {s.max_instances} ({s.availability_zones}{' '}
+                    AZ)
+                  </span>
+                </div>
+                <p className="text-muted-foreground">
+                  Placement: {s.placement_strategy.replaceAll('_', ' ')} · Metric:{' '}
+                  {s.scaling_metric.replaceAll('_', ' ')}
+                  {s.target_value ? ` (${s.target_value})` : ''} · State: {s.session_state_store.replaceAll('_', ' ')}
+                </p>
+                {s.shared_storage_note ? <p className="text-muted-foreground">{s.shared_storage_note}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {topology.reverse_proxy ? (
+        <div className="space-y-1.5">
+          <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            Nginx reverse proxy & TLS encryption
+          </h3>
+          <div className="space-y-1 rounded-lg border bg-muted/30 p-2.5 text-xs">
+            <p className="font-mono">
+              Ports {topology.reverse_proxy.listen_ports.join(', ')} · TLS{' '}
+              {topology.reverse_proxy.tls_termination.replaceAll('_', ' ')} ({topology.reverse_proxy.tls_min_version}+)
+              {topology.reverse_proxy.http_to_https_redirect ? ' · 301 HTTPS redirect' : ''}
+              {topology.reverse_proxy.hsts_enabled ? ' · HSTS' : ''}
+              {topology.reverse_proxy.cert_auto_renew ? ' · Auto-renew' : ''}
+            </p>
+            <p className="font-mono text-muted-foreground">
+              Reload: {topology.reverse_proxy.zero_downtime_reload_cmd}
+            </p>
+            {topology.reverse_proxy.upstreams.map((u) => (
+              <p key={u.name} className="font-mono text-muted-foreground">
+                upstream {u.name} ({u.load_balancing}): {u.backends.join(', ')}
+              </p>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function DeploymentSafetyCard({ plan }: { plan: ArchitecturePlan }) {
+  const safety = plan.deployment_safety
+  if (!safety) return null
+  return (
+    <section aria-labelledby="deployment-safety" className="space-y-4 rounded-2xl border bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="deployment-safety" className="flex items-center gap-2 font-semibold">
+          <RefreshCw className="size-4 text-success" aria-hidden /> Deployment safety & zero-downtime updates
+        </h2>
+        <span className="rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 font-mono text-xs text-success">
+          {safety.zero_downtime_capable ? 'zero-downtime ready' : 'downtime expected'}
+        </span>
+      </div>
+
+      <dl className="space-y-2 text-sm">
+        <Row label="Rollout">
+          <span className="font-mono text-xs">{safety.rollout_strategy.replaceAll('_', ' ')}</span> · min healthy{' '}
+          {safety.minimum_healthy_percent}% / max {safety.maximum_percent}%
+        </Row>
+        <Row label="Draining">
+          {safety.deregistration_delay_sec}s connection drain · {safety.graceful_shutdown_timeout_sec}s SIGTERM grace
+        </Row>
+        <Row label="Auto rollback">
+          {safety.rollback.automatic_rollback ? 'Enabled' : 'Manual'} ({safety.rollback.mechanism.replaceAll('_', ' ')})
+        </Row>
+        <Row label="DB migrations">{safety.db_migration_policy.replaceAll('_', ' ')}</Row>
+      </dl>
+
+      {safety.health_checks.length ? (
+        <div className="space-y-1.5">
+          <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Health checks</h3>
+          <ul className="space-y-1 text-xs">
+            {safety.health_checks.map((hc) => (
+              <li
+                key={`${hc.component_id}-${hc.port}`}
+                className="flex flex-wrap justify-between gap-2 rounded-lg border bg-muted/30 px-2.5 py-1.5 font-mono"
+              >
+                <span>
+                  {hc.component_id} · {hc.protocol} {hc.path ?? ''}:{hc.port}
+                </span>
+                <span className="text-muted-foreground">
+                  every {hc.interval_sec}s · {hc.healthy_threshold} ok / {hc.unhealthy_threshold} fail
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {safety.operational_notes.length ? (
+        <div className="space-y-1.5">
+          <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Update safeguards</h3>
+          <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+            {safety.operational_notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   )
 }
