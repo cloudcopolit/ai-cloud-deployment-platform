@@ -76,8 +76,8 @@ describe('buildSteps', () => {
     }
     const links = steps.filter((s) => s.kind === 'link').map((s) => s.text)
     expect(links).toEqual([
-      'Routed Users → Application Load Balancer',
-      'Routed Application Load Balancer → ECS on Fargate',
+      'Routed Users → Load balancer',
+      'Routed Load balancer → ECS on Fargate',
       'Linked Secrets Manager → RDS',
       'Linked ECS on Fargate → CloudWatch'
     ])

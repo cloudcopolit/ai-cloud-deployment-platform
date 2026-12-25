@@ -1,10 +1,11 @@
-import type { DeployStep } from '@/lib/api/schemas'
-import { countsText, resourceName } from './changes'
+import type { Plain } from '@/lib/text/say'
+
+/* Every page needs these words. What a step did needs the names of all resources: steps.ts. */
 
 export type Tone = 'info' | 'ok' | 'warn' | 'bad' | 'muted'
 
 /** What a deployment status means, in one sentence a customer understands. */
-export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string; tone: Tone }> = {
+export const DEPLOYMENT_STATUS: Record<string, { label: Plain; sentence: Plain; tone: Tone }> = {
   SOURCE_QUEUED: { label: 'Starting', sentence: 'Waiting to fetch the source.', tone: 'info' },
   FETCHING_SOURCE: { label: 'Fetching source', sentence: 'Fetching this commit from its repository.', tone: 'info' },
   QUEUED: { label: 'Queued', sentence: 'Waiting for the deploy runner.', tone: 'info' },
@@ -47,108 +48,7 @@ export const DEPLOYMENT_STATUS: Record<string, { label: string; sentence: string
   }
 }
 
-export function deploymentStatus(status: string): { label: string; sentence: string; tone: Tone } {
-  return DEPLOYMENT_STATUS[status] ?? { label: status, sentence: '', tone: 'muted' }
-}
-
-type StepCopy = { title: string; icon: `ui-${string}` }
-
-export const STEP_COPY: Record<string, StepCopy> = {
-  SOURCE: { title: 'Fetch the source', icon: 'ui-git-branch' },
-  BUILD: { title: 'Build the application', icon: 'ui-box' },
-  PLAN: { title: 'Plan the changes', icon: 'ui-file-code' },
-  POLICY_CHECK: { title: 'Check the rules and the price', icon: 'ui-shield-check' },
-  APPROVAL: { title: 'Approval of this exact plan', icon: 'ui-user-check' },
-  APPLY: { title: 'Change the infrastructure', icon: 'ui-rocket' },
-  RELEASE: { title: 'Run the release command', icon: 'ui-terminal' },
-  ROLLOUT: { title: 'Replace the running version', icon: 'ui-refresh' },
-  SERVERS: { title: 'Bring it to the other servers', icon: 'ui-server' },
-  HEALTH_CHECK: { title: 'Open the application', icon: 'ui-globe' },
-  DESTROY: { title: 'Destroy', icon: 'ui-trash' },
-  VERIFY_CLEAN: { title: 'Prove that nothing is left', icon: 'ui-search' }
-}
-
-/** What the servers next to the main one said about a step, as the API passes it on. */
-export function serversOf(step: {
-  output_data?: Record<string, unknown> | null
-}): { name: string; status: string; note?: string }[] {
-  const told = step.output_data?.servers
-  if (!told || typeof told !== 'object') return []
-  return Object.entries(told as Record<string, { status?: unknown; note?: unknown }>).map(([name, said]) => ({
-    name,
-    status: String(said.status ?? ''),
-    note: typeof said.note === 'string' ? said.note : undefined
-  }))
-}
-
-/** The containers of a rollout and how far each is; nothing to list for an application of one. */
-export function containersOf(
-  step: Pick<DeployStep, 'step_type' | 'output_data'>
-): { name: string; status: string; note?: string }[] {
-  const { ready, starting, waiting, trying_again } = step.output_data ?? {}
-  const again = (trying_again ?? {}) as Record<string, number>
-  if (step.step_type !== 'ROLLOUT' || !Array.isArray(ready)) return []
-  const all = [
-    ...listOf(starting).map((name) => ({
-      name,
-      status: 'RUNNING',
-      note: again[name]
-        ? `ended ${again[name]} ${again[name] === 1 ? 'time' : 'times'}, starts again; its log says why`
-        : 'starts'
-    })),
-    ...listOf(waiting).map((name) => ({ name, status: 'QUEUED', note: 'waits for the others' })),
-    ...listOf(ready).map((name) => ({ name, status: 'SUCCESS' }))
-  ]
-  return all.length > 1 ? all : []
-}
-
-const DESTROY_STEPS = new Set(['DESTROY', 'VERIFY_CLEAN'])
-
-/** Destroy steps belong to a deployment only once somebody asked for them. */
-export function visibleSteps<T extends { step_type: string; status: string }>(steps: T[]): T[] {
-  const destroying = steps.some((s) => DESTROY_STEPS.has(s.step_type) && s.status !== 'QUEUED' && s.status !== 'SKIPPED')
-  return destroying ? steps : steps.filter((s) => !DESTROY_STEPS.has(s.step_type))
-}
-
-const listOf = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
-
-const words = (phase: string): string => phase.toLowerCase().replaceAll('_', ' ')
-
-/** One short line about what a step produced, next to its title. */
-export function stepSummary(step: Pick<DeployStep, 'step_type' | 'status' | 'output_data'>): string | null {
-  const out = step.output_data ?? {}
-  if (step.step_type === 'BUILD') {
-    const [built, reused] = [listOf(out.built), listOf(out.reused)]
-    if (reused.length && !built.length) return 'this version was built before'
-    if (built.length + reused.length > 1) return [...built, ...reused.map((name) => `${name} (built before)`)].join(', ')
-    if (step.status === 'RUNNING' && typeof out.phase === 'string') {
-      const phases = Object.entries((out.services ?? {}) as Record<string, string>)
-      return phases.length > 1 ? phases.map(([name, phase]) => `${name}: ${words(phase)}`).join(', ') : words(out.phase)
-    }
-  }
-  if (step.step_type === 'SOURCE' && typeof out.files === 'number') {
-    const missing = Object.entries((out.missing_submodules ?? {}) as Record<string, string>)
-    return [`${out.files} files`, ...missing.map(([path, why]) => `without the submodule ${path}: ${why}`)].join(', ')
-  }
-  if (step.status === 'RUNNING' && typeof out.done === 'number') {
-    const far = typeof out.of === 'number' && out.of >= out.done ? `${out.done} of ${out.of} done` : `${out.done} done`
-    const names = [...new Set(listOf(out.working_on).map(resourceName))].slice(0, 2)
-    return names.length ? `${far}, working on: ${names.join(', ')}` : far
-  }
-  if (step.step_type === 'APPROVAL' && typeof out.in_advance === 'string') return out.in_advance
-  if (step.step_type === 'PLAN' && typeof out.add === 'number')
-    return countsText({
-      removed: Number(out.destroy ?? 0),
-      replaced: Number(out.replace ?? 0),
-      changed: Number(out.change ?? 0),
-      added: out.add
-    })
-  if (step.step_type === 'RELEASE' && typeof out.command === 'string') return out.command
-  if (step.step_type === 'ROLLOUT' && step.status === 'RUNNING' && Array.isArray(out.ready)) {
-    const all = out.ready.length + listOf(out.starting).length + listOf(out.waiting).length
-    return all > 1 ? `${out.ready.length} of ${all} ready` : null
-  }
-  if (step.step_type === 'ROLLOUT' && typeof out.running === 'number') return `${out.running} running`
-  if (typeof out.note === 'string') return out.note
-  return step.status === 'SKIPPED' ? 'not needed' : null
+export function deploymentStatus(status: string): { label: Plain; sentence: Plain | null; tone: Tone } {
+  // a status this release does not know yet is shown as it came
+  return DEPLOYMENT_STATUS[status] ?? { label: status as Plain, sentence: null, tone: 'muted' }
 }

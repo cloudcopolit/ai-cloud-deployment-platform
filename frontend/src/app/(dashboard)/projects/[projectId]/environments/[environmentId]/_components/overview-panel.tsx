@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link, { useGo } from '@/components/app/link'
 import { useRouter } from 'next/navigation'
 import { OctagonX, TriangleAlert } from 'lucide-react'
 import { z } from 'zod'
@@ -27,7 +27,7 @@ import {
   type EnvironmentOverview,
   type WaitingPlan
 } from '@/lib/api/schemas'
-import { groupChanges, planSentence } from '@/lib/deployments/changes'
+import { PlanInWords } from '@/components/deployments/lazy-plans'
 import { settingName } from '@/lib/deployments/setting-names'
 import { shortSha } from '@/lib/format'
 import { may } from '@/lib/permissions'
@@ -131,6 +131,7 @@ function State({
 /** Destroy the infrastructure, or remove an environment that has none. */
 function End({ environment: e }: { environment: Environment }) {
   const router = useRouter()
+  const go = useGo()
 
   async function destroy() {
     const result = await apiFetch(`/environments/${e.id}/destroy`, DeploymentSchema, {
@@ -138,18 +139,18 @@ function End({ environment: e }: { environment: Environment }) {
       body: { confirm: e.name }
     })
     if (!result.ok) return result.message
-    router.push(`/projects/${e.project_id}/deployments/${result.data.id}`)
+    go(`/projects/${e.project_id}/deployments/${result.data.id}`)
   }
   async function detach() {
     const result = await apiFetch(`/environments/${e.id}/detach`, DetachedSchema, { method: 'POST', body: { name: e.name } })
     if (!result.ok) return result.message
-    router.push(`/projects/${e.project_id}/environments#detached`)
+    go(`/projects/${e.project_id}/environments#detached`)
     router.refresh()
   }
   async function remove() {
     const result = await apiFetch(`/environments/${e.id}`, z.unknown(), { method: 'DELETE' })
     if (!result.ok) return result.message
-    router.push(`/projects/${e.project_id}/environments`)
+    go(`/projects/${e.project_id}/environments`)
     router.refresh()
   }
 
@@ -270,7 +271,7 @@ export function OverviewPanel({
                 </Button>
               }
             >
-              {planSentence(groupChanges(waiting.plan_summary?.resources ?? [], waiting.access))}
+              <PlanInWords plan={waiting} />
             </Banner>
           ) : null}
           {attention.map((item) => (

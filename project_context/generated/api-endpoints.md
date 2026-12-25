@@ -132,6 +132,7 @@
 | GET | `/teams/{team_id}/billing` |  | The plan, this month until now, the limits the team set, and its invoices. |
 | PUT | `/teams/{team_id}/billing/details` | BillingDetails | Set Details |
 | PUT | `/teams/{team_id}/billing/limits` | SpendingLimits | Set Limits |
+| GET | `/teams/{team_id}/costs` |  | What AWS cost month by month, project by project, in dollars. |
 | PUT | `/teams/{team_id}/plan` | PlanChoice | From today on. It is refused while more runs than the plan holds: nothing that runs is ever stopped by a plan. |
 | POST | `/webhooks/payments/{name}` |  | What came of a payment. Only a message with the provider's signature counts. |
 
@@ -149,6 +150,7 @@
 | GET | `/clients/{client_id}` |  | Read Client |
 | PATCH | `/clients/{client_id}` | ClientUpdate | Change Client |
 | DELETE | `/clients/{client_id}` |  | Archive Client |
+| GET | `/clients/{client_id}/costs` |  | What AWS cost month by month for the projects of this client, in dollars. |
 | GET | `/clients/{client_id}/report` |  | Read Report |
 | GET | `/projects/{project_id}/handover` |  | Read Handover |
 | GET | `/teams/{team_id}/clients` |  | List Clients |

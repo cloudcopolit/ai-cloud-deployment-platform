@@ -128,6 +128,21 @@ class SpendRead(BaseModel):
     expected: Amount
 
 
+class ProjectCost(BaseModel):
+    project_id: UUID
+    project: str
+    client_id: UUID | None
+    client: str | None
+    usd: Amount
+
+
+class CostMonth(BaseModel):
+    """What AWS cost in one month, project by project. The month that goes on: until today."""
+
+    first: date
+    projects: list[ProjectCost]
+
+
 class CostAccount(BaseModel):
     """An AWS account, and whether CloudPilot reads there what its resources really cost."""
 

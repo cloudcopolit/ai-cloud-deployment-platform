@@ -84,7 +84,7 @@ function Add({ path, data, onAdded }: { path: string; data: Pipelines; onAdded: 
 export function PipelinesPanel({ environment }: { environment: Environment }) {
   const path = `/environments/${environment.id}/pipelines`
   const { answer, refresh } = useLoaded(path, PipelinesSchema)
-  const again = () => void refresh(new AbortController().signal)
+  const again = () => void refresh()
   const manages = may(environment, 'environments')
   const used = answer?.ok ? answer.data.repositories.map((one) => one.host) : []
   const hosts: Host[] = used.length ? [...new Set(used)] : ['GITHUB']

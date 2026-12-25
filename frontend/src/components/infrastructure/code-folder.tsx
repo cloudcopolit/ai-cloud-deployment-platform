@@ -13,6 +13,7 @@ import type { ApiResult } from '@/lib/api/result'
 import { InfrastructureCodeSchema, type InfrastructureCode } from '@/lib/api/schemas'
 import { cn } from '@/lib/utils'
 import { folderOf, tokensOf } from './hcl'
+import { useText } from '#text'
 
 type File = InfrastructureCode['files'][number]
 
@@ -35,18 +36,19 @@ function FileButton({ file, open, onOpen }: { file: File; open: boolean; onOpen:
 }
 
 function Folder({ code }: { code: InfrastructureCode }) {
+  const t = useText()
   const { own, blocks } = folderOf(code.files)
   const [path, setPath] = useState(own.find((f) => f.path === 'services.tf')?.path ?? own[0]?.path ?? '')
   const file = code.files.find((f) => f.path === path)
   return (
     <div dir="ltr" className="grid overflow-hidden rounded-xl border md:grid-cols-[13rem_minmax(0,1fr)]">
-      <nav aria-label="Files" className="max-h-60 overflow-y-auto border-b p-2 md:max-h-[36rem] md:border-e md:border-b-0">
+      <nav aria-label={t('Files')} className="max-h-60 overflow-y-auto border-b p-2 md:max-h-[36rem] md:border-e md:border-b-0">
         <ul>
           {own.map((f) => (
             <FileButton key={f.path} file={f} open={f.path === path} onOpen={setPath} />
           ))}
         </ul>
-        <p className="mt-3 mb-1 px-2 text-xs text-muted-foreground">Blocks</p>
+        <p className="mt-3 mb-1 px-2 text-xs text-muted-foreground">{t('Blocks')}</p>
         {blocks.map(([name, files]) => (
           <Disclosure key={name} title={<span className="font-mono text-xs font-normal">{name}</span>}>
             <ul className="ps-4">
@@ -93,6 +95,7 @@ function Folder({ code }: { code: InfrastructureCode }) {
 
 /** The infrastructure as code: to read here, or to take along as an archive. */
 export function InfrastructureCodeFolder({ path, title }: { path: string; title: string }) {
+  const t = useText()
   const [asked, setAsked] = useState(false)
   const [answer, setAnswer] = useState<ApiResult<InfrastructureCode> | null>(null)
 
@@ -107,7 +110,7 @@ export function InfrastructureCodeFolder({ path, title }: { path: string; title:
       <Button asChild variant="outline" size="sm">
         <a href={addressOf(`${path}.zip`)} download>
           <Download className="size-4" aria-hidden />
-          Download
+          {t('Download')}
         </a>
       </Button>
       <Disclosure title={title} onOpen={ask}>

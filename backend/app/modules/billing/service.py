@@ -32,6 +32,7 @@ from app.models import (
     User,
 )
 from app.modules.billing import budget, catalog, clock, invoices, payments, runs, usage
+from app.modules.billing.costs import by_month
 from app.modules.billing.prices import ZERO, Prices, Use, cents, month_lines
 from app.modules.billing.public import limits_of
 from app.modules.billing.schemas import (
@@ -39,6 +40,7 @@ from app.modules.billing.schemas import (
     BillingRead,
     Buyer,
     CostAccount,
+    CostMonth,
     InvoiceRead,
     LineRead,
     MonthRead,
@@ -174,6 +176,11 @@ def read(db: Session, team_id: uuid.UUID, user: User) -> BillingRead:
         invoices=[invoices.summary(invoice) for invoice in listed],
         accounts=[CostAccount.model_validate(one) for one in accounts],
     )
+
+
+def costs(db: Session, team_id: uuid.UUID, user: User, months: int) -> list[CostMonth]:
+    _may_read(db, team_id, user)
+    return by_month(db, team_id, months)
 
 
 def read_invoice(

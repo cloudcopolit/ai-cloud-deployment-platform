@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
+import { followImports } from '@/lib/follow-imports'
 import { DESCRIBED_TYPES, countChanges, countsText, ruleText, groupChanges, planSentence } from './changes'
 
 const one = (type: string, action: string, address = `module.x[0].${type}.this`) => ({ address, type, action })
@@ -81,4 +82,10 @@ describe('texts about a plan', () => {
     const message = 'Would be deleted or replaced: module.database[0].aws_db_instance.this'
     expect(ruleText(message, resources)).toBe('Would be deleted or replaced: Database')
   })
+})
+
+it('comes only with pages that show a plan or a deployment, not with every page', () => {
+  const frame = followImports(['src/app/(dashboard)/layout.tsx', 'src/app/(dashboard)/dashboard/page.tsx'])
+  expect(frame.has('src/app/(dashboard)/_components/go-to.tsx')).toBe(true)
+  expect([...frame].filter((file) => /deployments\/(?:changes|steps)\.ts$/.test(file))).toEqual([])
 })

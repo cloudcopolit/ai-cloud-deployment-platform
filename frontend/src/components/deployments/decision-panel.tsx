@@ -9,11 +9,13 @@ import { CheckboxField } from '@/components/app/field'
 import { MoneyChange } from '@/components/app/money'
 import { Person } from '@/components/app/person'
 import { Time } from '@/components/app/time'
+import { Written } from '@/components/app/written'
 import { ChangeCounts } from '@/components/deployments/plan-changes'
 import { Button } from '@/components/ui/button'
 import type { Deployment } from '@/lib/api/schemas'
 import { countChanges, type Changes } from '@/lib/deployments/changes'
 import { may } from '@/lib/permissions'
+import { useText } from '#text'
 
 export type Decide = (decision: 'APPROVED' | 'REJECTED', reason: string | null) => Promise<string | void>
 
@@ -28,26 +30,27 @@ function Row({ label, children, ...rest }: { label: string; children: React.Reac
 
 /** Who decided, when and in which words. Stands where the buttons stood. */
 function Decided({ approval }: { approval: NonNullable<Deployment['approval']> }) {
+  const t = useText()
   const approved = approval.status === 'APPROVED'
   return (
     <div className="space-y-3">
       <dl className="space-y-2">
-        <Row label="By">
+        <Row label={t('By')}>
           <Person actor={approval.by} />
         </Row>
-        <Row label="On">
+        <Row label={t('On')}>
           <Time at={approval.decided_at} show="exact" />
         </Row>
         {approval.expires_at && approved ? (
-          <Row label="Valid until">
+          <Row label={t('Valid until')}>
             <Time at={approval.expires_at} show="exact" />
           </Row>
         ) : null}
       </dl>
       {approval.reason ? (
         <blockquote className="border-s-2 ps-3 text-sm">
-          <span className="block text-xs text-muted-foreground">Reason</span>
-          {approval.reason}
+          <span className="block text-xs text-muted-foreground">{t('Reason')}</span>
+          <Written text={approval.reason} />
         </blockquote>
       ) : null}
     </div>
@@ -69,6 +72,7 @@ export function DecisionPanel({
   decide: Decide
   start: () => Promise<string | void>
 }) {
+  const t = useText()
   const title = useId()
   const [read, setRead] = useState(false)
   const [loss, setLoss] = useState(false)
@@ -94,7 +98,7 @@ export function DecisionPanel({
     <section aria-labelledby={title} className="overflow-hidden rounded-xl border border-border-strong bg-card">
       {production ? (
         <p className="flex items-center gap-2 bg-foreground px-4 py-2 text-sm font-semibold text-background">
-          <ShieldAlert className="size-4" aria-hidden /> Production
+          <ShieldAlert className="size-4" aria-hidden /> {t('Production')}
         </p>
       ) : null}
       <div className="space-y-4 p-4">
@@ -103,28 +107,28 @@ export function DecisionPanel({
           {decided?.status === 'REJECTED' ? <OctagonX className="size-5 text-destructive" aria-hidden /> : null}
           {decided
             ? decided.status === 'APPROVED'
-              ? 'This plan is approved'
-              : 'This plan was rejected'
-            : `Release to ${d.environment.name}?`}
+              ? t('This plan is approved')
+              : t('This plan was rejected')
+            : t('Release to {environment}?', { environment: d.environment.name })}
         </h2>
         <ChangeCounts counts={counts} />
-        {typeof why === 'string' && !decided ? <p className="text-sm">{why}</p> : null}
+        {typeof why === 'string' && !decided ? <Written as="p" text={t.known(why)} className="text-sm" /> : null}
         <dl className="space-y-2">
-          {changes.exposed.length ? <Row label="Open to the internet">{changes.exposed.length}</Row> : null}
+          {changes.exposed.length ? <Row label={t('Open to the internet')}>{changes.exposed.length}</Row> : null}
           {d.cost_estimate ? (
-            <Row label="Price a month">
+            <Row label={t('Price a month')}>
               <MoneyChange usd={d.cost_estimate.monthly_change} />
             </Row>
           ) : null}
-          <Row label="Requested by">
+          <Row label={t('Requested by')}>
             <Person actor={d.requested_by} />
           </Row>
-          <Row label="Plan">
+          <Row label={t('Plan')}>
             <span className="inline-flex items-center gap-1">
               <code dir="ltr" className="font-mono text-xs">
                 {d.plan_hash?.slice(0, 12)}
               </code>
-              <CopyButton text={d.plan_hash ?? ''} what="the full fingerprint of the plan" />
+              <CopyButton text={d.plan_hash ?? ''} what={t('the full fingerprint of the plan')} />
             </span>
           </Row>
         </dl>
@@ -134,35 +138,41 @@ export function DecisionPanel({
             <Decided approval={decided} />
             {decided.status === 'APPROVED' && may(d, 'deploy') ? (
               <Button className="w-full" size="lg" disabled={busy !== ''} onClick={() => void run('start', start)}>
-                {busy ? 'Starting…' : `Deploy to ${d.environment.name}`}
+                {busy ? t('Starting…') : t('Deploy to {environment}', { environment: d.environment.name })}
               </Button>
             ) : null}
           </div>
         ) : d.your_decision === 'second_person' ? (
           <p className="flex gap-2 border-t pt-4 text-sm">
             <LockKeyhole className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            You asked for this release, and {d.environment.name} needs two people. Somebody else has to approve it.
+            {t('You asked for this release, and {environment} needs two people. Somebody else has to approve it.', {
+              environment: d.environment.name
+            })}
           </p>
         ) : d.your_decision === 'second_factor' ? (
           <p className="flex gap-2 border-t pt-4 text-sm">
             <LockKeyhole className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            {d.environment.name} takes approvals only from people who signed in with a second factor. Turn on two-factor
-            authentication at GitHub or GitLab, then sign out here and in again.
+            {t(
+              '{environment} takes approvals only from people who signed in with a second factor. Turn on two-factor authentication at GitHub or GitLab, then sign out here and in again.',
+              { environment: d.environment.name }
+            )}
           </p>
         ) : d.your_decision !== 'allowed' ? (
           <p className="flex gap-2 border-t pt-4 text-sm">
             <LockKeyhole className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            Your role does not approve plans. An approver, admin or owner of the team can.
+            {t('Your role does not approve plans. An approver, admin or owner of the team can.')}
           </p>
         ) : (
           <div className="space-y-3 border-t pt-4">
             {deletesData.length ? (
               <CheckboxField checked={loss} onChange={(event) => setLoss(event.target.checked)}>
-                I know that data is deleted: {deletesData.map((change) => change.title.toLowerCase()).join(', ')}.
+                {t('I know that data is deleted: {what}.', {
+                  what: t.list(deletesData.map((change) => t.known(change.title).toLowerCase()))
+                })}
               </CheckboxField>
             ) : null}
             <CheckboxField checked={read} onChange={(event) => setRead(event.target.checked)}>
-              I read the changes, the price and the rules.
+              {t('I read the changes, the price and the rules.')}
             </CheckboxField>
             <div className="grid grid-cols-[1fr_auto] gap-2">
               <Button
@@ -170,32 +180,34 @@ export function DecisionPanel({
                 disabled={!read || (deletesData.length > 0 && !loss) || busy !== ''}
                 onClick={() => void run('approve', () => decide('APPROVED', null))}
               >
-                {busy ? 'Approving…' : production ? 'Approve for production' : 'Approve'}
+                {busy ? t('Approving…') : production ? t('Approve for production') : t('Approve')}
               </Button>
               <ConfirmAction
                 strength="reason"
-                title="Reject this plan"
-                consequences={<p>Nothing is changed. The person who asked sees your reason, and it stays in the audit log.</p>}
-                reasonLabel="Why?"
-                confirm="Reject"
-                cancel="Go back"
-                working="Rejecting…"
+                title={t('Reject this plan')}
+                consequences={
+                  <p>{t('Nothing is changed. The person who asked sees your reason, and it stays in the audit log.')}</p>
+                }
+                reasonLabel={t('Why?')}
+                confirm={t('Reject')}
+                cancel={t('Go back')}
+                working={t('Rejecting…')}
                 onConfirm={(reason) => decide('REJECTED', reason)}
               >
                 <Button size="lg" variant="outline" disabled={busy !== ''}>
-                  Reject…
+                  {t('Reject…')}
                 </Button>
               </ConfirmAction>
             </div>
             <p className="text-xs text-muted-foreground">
-              You approve exactly this plan. If anything in it changes, the approval no longer counts.
+              {t('You approve exactly this plan. If anything in it changes, the approval no longer counts.')}
             </p>
           </div>
         )}
         {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
+          <div role="alert">
+            <Written as="p" text={t.known(error)} className="text-sm text-destructive" />
+          </div>
         ) : null}
       </div>
     </section>

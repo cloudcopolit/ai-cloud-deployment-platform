@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 
+import { useMovedRows } from '@/components/motion/use-moved-rows'
 import { cn } from '@/lib/utils'
 
 export type Column<Row> = {
@@ -49,7 +50,8 @@ export function DataTable<Row>({
   rowKey,
   empty,
   sort: first,
-  wide = false
+  wide = false,
+  moves = false
 }: {
   caption: string
   columns: Column<Row>[]
@@ -59,10 +61,11 @@ export function DataTable<Row>({
   sort?: { id: string; down?: boolean }
   /** six columns or more: becomes blocks earlier */
   wide?: boolean
+  /** rows glide to their new place when the order changes. Never where somebody decides */
+  moves?: boolean
 }) {
   const [sort, setSort] = useState(first)
   const stacked = STACKED[wide ? 'wide' : 'normal']
-  if (!rows.length) return <>{empty}</>
   const by = columns.find((column) => column.id === sort?.id)?.by
   const shown = by
     ? [...rows].sort((a, b) => {
@@ -70,6 +73,8 @@ export function DataTable<Row>({
         return (x < y ? -1 : x > y ? 1 : 0) * (sort?.down ? -1 : 1)
       })
     : rows
+  const body = useMovedRows<HTMLTableSectionElement>(moves ? shown.map(rowKey).join() : '')
+  if (!rows.length) return <>{empty}</>
   return (
     <div className="@container overflow-x-auto rounded-xl border">
       <table role="table" className={cn('w-full text-start text-sm', stacked.table)}>
@@ -104,9 +109,9 @@ export function DataTable<Row>({
             })}
           </tr>
         </thead>
-        <tbody role="rowgroup" className={cn('divide-y', stacked.table)}>
+        <tbody ref={body} role="rowgroup" className={cn('divide-y', stacked.table)}>
           {shown.map((row) => (
-            <tr key={rowKey(row)} role="row" className={cn('hover:bg-muted/50', stacked.row)}>
+            <tr key={rowKey(row)} data-row={rowKey(row)} role="row" className={cn('hover:bg-muted/50', stacked.row)}>
               {columns.map((column) => (
                 <td
                   key={column.id}

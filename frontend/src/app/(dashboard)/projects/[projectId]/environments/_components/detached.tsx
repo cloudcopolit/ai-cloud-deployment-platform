@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 
+import { useGo } from '@/components/app/link'
 import { Disclosure } from '@/components/app/disclosure'
 import { Section } from '@/components/app/section'
 import { ErrorState } from '@/components/app/states'
@@ -14,7 +14,7 @@ import { AttachedSchema, type Detached } from '@/lib/api/schemas'
 
 /** Environments that go on without CloudPilot, where their parts are, and the way back. */
 export function DetachedEnvironments({ projectId, detached }: { projectId: string; detached: Detached[] }) {
-  const router = useRouter()
+  const go = useGo()
   const [busy, setBusy] = useState<string | null>(null)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
 
@@ -23,7 +23,7 @@ export function DetachedEnvironments({ projectId, detached }: { projectId: strin
     setFailure(null)
     const answer = await apiFetch(`/environments/${id}/attach`, AttachedSchema, { method: 'POST', body: {} })
     if (answer.ok) {
-      router.push(`/projects/${projectId}/environments/${id}`)
+      go(`/projects/${projectId}/environments/${id}`)
       return
     }
     setBusy(null)

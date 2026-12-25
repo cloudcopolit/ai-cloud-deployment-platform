@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from botocore.exceptions import ClientError
@@ -32,6 +32,9 @@ class RolloutResult:
     running: int
     reason: str
     log: list[str]
+    # who did not make it, and who worked when that happened
+    failed: str | None = None
+    ready: tuple[str, ...] = ()
 
 
 def _network(outputs: dict[str, Any]) -> dict[str, Any]:
@@ -263,7 +266,8 @@ class _Rollout:
         if said := own_words(log):
             reason = f"{reason.rstrip('. ')}. It said: {said}"
         text = f"{name}: {reason}" if len(self.services) > 1 and name in self.services else reason
-        return RolloutResult(False, serving, self.running, text, log)
+        ready = tuple(sorted(self.done - {name}))
+        return RolloutResult(False, serving, self.running, text, log, name or None, ready)
 
 
 def _behind_the_balancer(
@@ -345,8 +349,20 @@ def get_ready(
     if not (missing := (needed - there) & {*services, *jobs}):
         return None, set()
     others = {*services, *jobs} - missing
-    result = roll_out(session, outputs, after=after, skip=others, report=report)
-    return result, missing & jobs
+
+    def told(names: Iterable[str]) -> list[str]:
+        # the others count as done so that nobody waits for them; nobody looked at them either
+        return sorted(missing.intersection(names))
+
+    result = roll_out(
+        session,
+        outputs,
+        after=after,
+        skip=others,
+        report=lambda state: report({**state, "ready": told(state["ready"])}),
+    )
+    ready = told(missing if result.ok else result.ready)
+    return replace(result, ready=tuple(ready)), missing & jobs
 
 
 def _until_it_runs(

@@ -2,7 +2,7 @@ import Link from 'next/link'
 
 import { PageHeader } from '@/components/app/page-header'
 import { ErrorState } from '@/components/app/states'
-import { WorkTable } from '~/components/work-table'
+import { WorkNow } from '~/components/work-now'
 import { get, type Schemas } from '~/lib/api'
 
 export const metadata = { title: 'Work' }
@@ -28,7 +28,8 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const query = new URLSearchParams()
   if (state !== 'all') query.set('state', state)
   if (kind !== 'all') query.set('kind', kind)
-  const found = await get<Schemas['WorkRow'][]>(`/work?${query}`)
+  const path = `/work?${query}`
+  const found = await get<Schemas['WorkRow'][]>(path)
   return (
     <>
       <PageHeader title="Work" description="Analyses, deployments and deliveries of all customers, newest first." />
@@ -36,11 +37,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
         <Choice name="State" options={STATES} chosen={state} href={(key) => `/work?state=${key}&kind=${kind}`} />
         <Choice name="Kind" options={KINDS} chosen={kind} href={(key) => `/work?state=${state}&kind=${key}`} />
       </div>
-      {found.ok ? (
-        <WorkTable rows={found.data} label="Work" empty="Nothing fits." />
-      ) : (
-        <ErrorState failure={found} />
-      )}
+      {found.ok ? <WorkNow key={path} path={path} initial={found.data} /> : <ErrorState failure={found} />}
     </>
   )
 }

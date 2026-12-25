@@ -11,8 +11,11 @@ import type { ArchitecturePlan } from '@/lib/api/schemas'
 import { cn } from '@/lib/utils'
 import { buildSteps, revealAfter, STEP_DELAY, type BuildContext, type BuildStep } from './build'
 import { hasManyContainers } from './catalog'
-import { ArchitectureDiagram } from './diagram'
-import { ServiceMap } from './service-map'
+import { PartDetails } from './part-details'
+import { PartLook } from './part-look'
+import { PartsBoard } from './parts-board'
+import { shapesOf } from './shape'
+import { useText } from '#text'
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -42,6 +45,17 @@ function StepGlyph({ step }: { step: BuildStep }) {
   return (
     <span className={cn(box, step.kind === 'gate' ? 'text-success' : 'text-muted-foreground')}>
       <SpriteIcon name={icon} className="size-3.5" />
+    </span>
+  )
+}
+
+function Legend({ className, dashed, children }: { className: string; dashed?: boolean; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <svg aria-hidden width="28" height="6">
+        <path d="M0 3h28" className={className} strokeWidth="2" strokeDasharray={dashed ? '5 5' : undefined} />
+      </svg>
+      {children}
     </span>
   )
 }
@@ -83,7 +97,8 @@ export function ArchitectureStudio({
     if (list && building) list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' })
   }, [count, building])
 
-  const reveal = building ? revealAfter(steps, count) : null
+  const t = useText()
+  const shapes = useMemo(() => shapesOf(plan, t, building ? revealAfter(steps, count) : null), [plan, t, steps, count, building])
   const shown = steps.slice(0, count)
   const current = shown.at(-1)
 
@@ -94,7 +109,30 @@ export function ArchitectureStudio({
 
   return (
     <div className={cn('grid grid-cols-[minmax(0,1fr)] gap-4', open && 'wide:grid-cols-[minmax(0,1fr)_22rem]')}>
-      {many ? <ServiceMap plan={plan} /> : <ArchitectureDiagram plan={plan} reveal={reveal} />}
+      <figure className="space-y-3">
+        <PartsBoard
+          {...shapes}
+          look={PartLook}
+          label="Drawing of this design, from the visitors to the data. The table below says the same."
+          details={(component) => <PartDetails component={component} plan={plan} />}
+        >
+          {building ? (
+            <p className="absolute start-3 bottom-3 flex items-center gap-2 rounded-lg border bg-popover py-1 ps-1 pe-3 text-xs">
+              <AgentPortrait agent={AGENTS.ARCHITECTURE} size="sm" working />
+              The Architect is drawing…
+            </p>
+          ) : null}
+        </PartsBoard>
+        <figcaption className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
+          <Legend className="stroke-info">A request goes this way</Legend>
+          {many ? null : (
+            <Legend className="stroke-border-strong" dashed>
+              Has to be there first
+            </Legend>
+          )}
+          <span>Open a part to read why it is there. Official AWS Architecture Icons.</span>
+        </figcaption>
+      </figure>
 
       <aside
         aria-label="How the Architect agent made it"

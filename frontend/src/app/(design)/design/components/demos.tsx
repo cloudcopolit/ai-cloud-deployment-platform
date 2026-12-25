@@ -23,7 +23,7 @@ import { Time } from '@/components/app/time'
 import { EnvironmentBadge } from '@/components/deployments/badges'
 import { DecisionPanel } from '@/components/deployments/decision-panel'
 import { DangerousChanges, RoutineChanges } from '@/components/deployments/plan-changes'
-import { LogView } from '@/components/observe/log-view'
+import { LogLines } from '@/components/observe/log-lines'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
@@ -210,8 +210,7 @@ export function SearchDemo() {
         <div className="space-y-3 rounded-xl border p-4">
           <p className="text-sm text-muted-foreground">Filter: narrows what is on the page, at once.</p>
           <SearchField
-            kind="filter"
-            noun="repositories"
+            label="Filter repositories"
             value={filter}
             onChange={setFilter}
             status={`${shown.length} of ${REPOSITORIES.length}`}
@@ -230,8 +229,7 @@ export function SearchDemo() {
             Search: asks the server after a pause; an older question is cancelled. Write “fail” to see it fail.
           </p>
           <SearchField
-            kind="search"
-            noun="the guide"
+            label="Search the guide"
             value={remote.query}
             onChange={remote.change}
             busy={remote.state === 'asking'}
@@ -508,10 +506,24 @@ export function Dangers() {
   )
 }
 
+/** As many as a busy service writes in some minutes. */
+const MANY_LINES = Array.from({ length: 300 }, (_, i) =>
+  logs.map((one, k) => ({ ...one, at: new Date(Date.parse(logs[0].at) + (i * logs.length + k) * 1000).toISOString() }))
+).flat()
+
 export function Logs() {
+  const [wrap, setWrap] = useState(true)
   return (
     <Section id="logs" title="Log lines">
-      <LogView title="Log lines of all services" lines={logs} />
+      <div className="space-y-3">
+        <CheckboxField checked={wrap} onChange={(event) => setWrap(event.target.checked)}>
+          Wrap long lines
+        </CheckboxField>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <LogLines label="Log lines of all services" lines={logs} wrap={wrap} className="h-72" />
+          <LogLines label={`${MANY_LINES.length} log lines`} lines={MANY_LINES} wrap={wrap} className="h-72" />
+        </div>
+      </div>
     </Section>
   )
 }

@@ -527,7 +527,7 @@ def test_what_a_release_command_needs_runs_once_and_first(
     world.approve(created["id"])
     skipped: list[Any] = []
     roll_out = release.roll_out
-    works = release.RolloutResult(True, False, 0, "", [])
+    works = release.RolloutResult(True, False, 0, "", [], ready=("setup",))
     monkeypatch.setattr(release, "get_ready", lambda *_, **__: (works, {"setup"}))
 
     def noted(*args: Any, **more: Any) -> release.RolloutResult:
@@ -537,6 +537,8 @@ def test_what_a_release_command_needs_runs_once_and_first(
     monkeypatch.setattr(release, "roll_out", noted)
     assert world.run("apply") != "FAILED"
     assert skipped == [["setup"]]
+    told = steps(world.get(f"/deployments/{created['id']}"))["RELEASE"]["output_data"]
+    assert (told["ready"], told["exit_code"]) == (["setup"], 0)
 
 
 def test_a_command_whose_database_was_never_made_does_not_run(
@@ -549,12 +551,16 @@ def test_a_command_whose_database_was_never_made_does_not_run(
     world.db.commit()
     world.run("plan")
     world.approve(created["id"])
-    broken = release.RolloutResult(False, False, 0, "setup did not succeed: exit code 2", ["x"])
+    broken = release.RolloutResult(
+        False, False, 0, "setup did not succeed: exit code 2", ["x"], "setup", ("queue",)
+    )
     monkeypatch.setattr(release, "get_ready", lambda *_, **__: (broken, set()))
     assert world.run("apply") == "FAILED"
     failed = world.get(f"/deployments/{created['id']}")
     assert failed["error_code"] == "RELEASE_COMMAND_FAILED"
     assert "did not run, because" in failed["error_message"]
+    told = steps(failed)["RELEASE"]["output_data"]
+    assert (told["failed"], told["ready"]) == ("setup", ["queue"])
     assert not world.aws.called("ecs:RunTask")
 
 
@@ -569,6 +575,12 @@ def test_a_rollout_that_never_gets_healthy_goes_back(world: World) -> None:
     assert failed["error_code"] == "ROLLOUT_FAILED"
     assert "exit code 1" in failed["error_message"]
     assert "previous release is serving again" in failed["error_message"]
+    # whoever draws the application can say which container it was
+    rollout = steps(failed)["ROLLOUT"]["output_data"]
+    names = {service["name"] for service in failed["services"]}
+    assert (rollout["failed"], rollout["rolled_back"]) == (failed["services"][0]["name"], True)
+    # names of containers and nothing that AWS or the application said
+    assert {rollout["failed"], *rollout["ready"]} <= names
     # the first release still answers visitors
     assert world.get(f"/environments/{world.environment.id}")["url"] is not None
 

@@ -4,7 +4,8 @@ need a second person. Nothing here changes what an invoice says."""
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from collections import defaultdict
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -29,8 +30,10 @@ from app.models import (
     UsageDay,
 )
 from app.modules.billing import budget, catalog, clock, invoices, payments, usage
+from app.modules.billing.costs import months_until_now
 from app.modules.billing.prices import ZERO, cents, money
 from app.modules.billing.schemas import BillingDetails, PricesRead
+from app.modules.billing.usage import start_of
 from app.ops import changes
 from app.ops.permissions import require
 from app.ops.record import record
@@ -41,6 +44,7 @@ from app.ops.schemas import (
     CustomerBilling,
     EventRow,
     InvoiceRow,
+    MoneyMonth,
     MoneyRow,
     MoreTime,
     Outcome,
@@ -78,6 +82,33 @@ def _invoice_rows(db: Session, *conditions: Any, limit: int = 100) -> list[Invoi
             team_name=name,
         )
         for invoice, name in rows
+    ]
+
+
+def _months(db: Session, count: int = 6) -> list[MoneyMonth]:
+    firsts = months_until_now(count)
+    day = func.date_trunc("month", UsageDay.day)
+    aws = {
+        at.date(): usd
+        for at, usd in db.execute(
+            select(day, func.sum(UsageDay.quantity))
+            .where(UsageDay.kind == "ENVIRONMENT", UsageDay.day >= firsts[0])
+            .group_by(day)
+        )
+    }
+    # months are those of UTC, whatever the database thinks the time is
+    settled = func.date_trunc("month", func.timezone("UTC", Payment.settled_at))
+    paid: dict[date, list[MoneyRow]] = defaultdict(list)
+    for at, currency, amount in db.execute(
+        select(settled, Payment.currency, func.sum(Payment.amount))
+        .where(Payment.status == "PAID", Payment.settled_at >= start_of(firsts[0]))
+        .group_by(settled, Payment.currency)
+        .order_by(Payment.currency)
+    ):
+        paid[at.date()].append(MoneyRow(currency=currency, amount=amount))
+    return [
+        MoneyMonth(first=first, aws_usd=cents(aws.get(first, ZERO)), paid=paid[first])
+        for first in firsts
     ]
 
 
@@ -119,6 +150,7 @@ def overview(db: Session, staff: StaffUser) -> BillingOverview:
         paying_teams=paying or 0,
         paid_30_days=[MoneyRow(currency=currency, amount=amount) for currency, amount in paid],
         aws_30_days_usd=cents(aws or ZERO),
+        months=_months(db),
         open=_invoice_rows(db, Invoice.status == "OPEN"),
         unmatched=[EventRow.model_validate(event) for event in unmatched],
         refunds=[

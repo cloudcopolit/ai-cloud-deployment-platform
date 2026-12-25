@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { Check, Download, ExternalLink, Loader2, X } from 'lucide-react'
 
 import { CopyButton } from '@/components/app/copy-button'
@@ -15,7 +15,8 @@ import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { AwsAccountSchema, OnboardingSchema, type AwsAccount, type Onboarding } from '@/lib/api/schemas'
 import type { Tone } from '@/lib/deployments/status'
-import { usePoll } from '@/lib/use-poll'
+import { useLive } from '@/lib/query/use-live'
+import { useTurned } from '@/lib/use-turned'
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   ACTIVE: { label: 'Connected', tone: 'ok' },
@@ -65,35 +66,29 @@ export function AwsAccountCard({
   canAdmin: boolean
 }) {
   const router = useRouter()
-  const [account, setAccount] = useState(initial)
   const [onboarding, setOnboarding] = useState<Onboarding | null>(null)
   const [busy, setBusy] = useState<'template' | 'verify' | null>(null)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   // the person went to AWS to create the stack: keep asking until the role answers
   const [waiting, setWaiting] = useState(false)
+  const path = `/aws-accounts/${initial.id}`
+  const { data: account = initial, set: setAccount } = useLive({
+    path,
+    schema: AwsAccountSchema,
+    initial,
+    // reading says what we knew; only trying the role says whether it answers
+    ask: (signal) => apiFetch(`${path}/verify`, AwsAccountSchema, { method: 'POST', signal }),
+    live: (now, failure) => waiting && now?.status !== 'ACTIVE' && failure?.status !== 429,
+    pace: { every: 20_000, slowest: 45_000 }
+  })
+  useTurned(account.status === 'ACTIVE', router.refresh)
   const status = STATUS[account.status] ?? { label: account.status, tone: 'muted' as const }
-
-  const checkAgain = useCallback(
-    async (signal: AbortSignal) => {
-      const res = await apiFetch(`/aws-accounts/${account.id}/verify`, AwsAccountSchema, { method: 'POST', signal })
-      if (!res.ok) return { done: res.status === 429, changed: false }
-      setAccount(res.data)
-      const active = res.data.status === 'ACTIVE'
-      if (active) {
-        setWaiting(false)
-        router.refresh()
-      }
-      return { done: active, changed: false }
-    },
-    [account.id, router]
-  )
-  usePoll(checkAgain, { enabled: waiting, intervalMs: 20_000, maxMs: 45_000 })
 
   async function setup(): Promise<Onboarding | null> {
     if (onboarding) return onboarding
     setBusy('template')
     setFailure(null)
-    const res = await apiFetch(`/aws-accounts/${account.id}/onboarding`, OnboardingSchema)
+    const res = await apiFetch(`${path}/onboarding`, OnboardingSchema)
     setBusy(null)
     if (!res.ok) {
       setFailure(res)
@@ -130,7 +125,7 @@ export function AwsAccountCard({
   async function verify() {
     setBusy('verify')
     setFailure(null)
-    const res = await apiFetch(`/aws-accounts/${account.id}/verify`, AwsAccountSchema, { method: 'POST' })
+    const res = await apiFetch(`${path}/verify`, AwsAccountSchema, { method: 'POST' })
     setBusy(null)
     if (!res.ok) return setFailure(res)
     setAccount(res.data)

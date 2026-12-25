@@ -90,6 +90,8 @@ export const plan = DeploymentSchema.parse({
   }),
   repository_id: id(700),
   architecture_version_id: id(701),
+  architecture_id: '00000000-0000-4000-8000-0000000000a1',
+  architecture_version: 1,
   analysis_id: id(702),
   permissions: EVERYTHING,
   details_hidden: false,

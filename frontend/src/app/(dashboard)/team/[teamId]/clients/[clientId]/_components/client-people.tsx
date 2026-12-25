@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/app/link'
 
 import { Section } from '@/components/app/section'
 import { EmptyState } from '@/components/app/states'

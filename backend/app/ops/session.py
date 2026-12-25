@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import DbSession
 from app.core.errors import Unauthorized
 from app.core.one_time_secrets import digest, new_secret
+from app.core.security import BACKGROUND_HEADER
 from app.models import StaffSession, StaffUser
 from app.ops.github_org import Person, Refused
 from app.ops.record import record
@@ -90,7 +91,8 @@ def current_staff(request: Request, db: DbSession) -> StaffUser:
     if found is None:
         raise Unauthorized("Sign in to the console.")
     session, staff = found
-    if _now() - session.used_at > timedelta(minutes=1):
+    # a page that looks again by itself is not somebody who works
+    if BACKGROUND_HEADER not in request.headers and _now() - session.used_at > timedelta(minutes=1):
         session.used_at = _now()
         db.commit()
     return staff

@@ -4,8 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 
+import { followImports } from '@/lib/follow-imports'
 import { ARABIC } from './arabic'
-import { hasArabic, inLanguage, readAddress } from './language'
+import { OUTSIDE } from './arabic/outside'
+import { hasArabic, inLanguage, opensAsLastRead, readAddress } from './language'
 import { ENGLISH, makeSay, type Dictionary } from './say'
 
 const arabic = makeSay('ar', ARABIC)
@@ -49,13 +51,36 @@ describe('a text in two languages', () => {
     }
   })
 
+  it('gives the pages before the sign-in every sentence they say', () => {
+    // the browser gets the small dictionary there; a text of the product would silently be English
+    const inside = Object.keys(ARABIC).filter((text) => !Object.hasOwn(OUTSIDE, text))
+    const pages = readdirSync('src/app', { recursive: true, encoding: 'utf8' }).filter(
+      (name) => /(?:page|layout)\.tsx$/.test(name) && !name.startsWith('(')
+    )
+    const files = followImports(
+      pages.map((name) => join('src/app', name)),
+      { later: true }
+    )
+    const said = [...files]
+      .filter((file) => !file.includes('lib/text'))
+      .flatMap((file) => {
+        const source = readFileSync(file, 'utf8').replaceAll("\\'", "'")
+        return inside
+          .filter((text) => source.includes(`t('${text}'`) || source.includes(`t.rich('${text}'`))
+          .map((text) => `${file}: ${text}`)
+      })
+    expect(said).toEqual([])
+  })
+
   it('holds no sentence that no page says any more', () => {
     const files = readdirSync('src', { recursive: true, encoding: 'utf8' })
       .filter((name) => /\.tsx?$/.test(name) && !name.includes('text/arabic') && !name.includes('openapi'))
       .map((name) => readFileSync(join('src', name), 'utf8'))
       .join('\n')
       .replaceAll("\\'", "'")
-    const fromApi = readFileSync('src/lib/text/arabic/from-the-api.ts', 'utf8')
+    const fromApi = ['from-the-api', 'from-the-api-inside']
+      .map((name) => readFileSync(`src/lib/text/arabic/${name}.ts`, 'utf8'))
+      .join()
     const unused = Object.keys(ARABIC).filter((text) => !fromApi.includes(text) && !files.includes(text))
     expect(unused).toEqual([])
   })
@@ -75,5 +100,9 @@ describe('an address in two languages', () => {
     expect(inLanguage('ar', '/terms')).toBe('/terms')
     expect(inLanguage('en', '/prices')).toBe('/prices')
     expect(hasArabic('/projects')).toBe(false)
+    const plan = '/projects/f41c117e-88f5-4c58-872c-3d664c4c4ad4/deployments/d8d43bb4-0511-4e87-9728-ad12d4bd232f'
+    expect(inLanguage('ar', plan)).toBe(`/ar${plan}`)
+    expect(hasArabic(`${plan.slice(0, 47)}/deployments/new`)).toBe(false)
+    expect([plan, '/dashboard', '/login', '/prices'].map(opensAsLastRead)).toEqual([true, true, true, false])
   })
 })

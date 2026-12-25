@@ -2,15 +2,36 @@
 
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { ThemeProvider as NextThemes, useTheme } from 'next-themes'
+import { usePathname } from 'next/navigation'
 import { useSyncExternalStore } from 'react'
 
 import type { Plain } from '@/lib/text/say'
 import { useText } from '#text'
 
-/** `nonce` is for pages whose policy allows no other inline script. */
-export function ThemeProvider({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
+/**
+ * The product follows the device until somebody chooses; the choice stays in the browser.
+ * `nonce` is for pages whose policy allows no other inline script; `alwaysDark` names pages that are one
+ * picture, on which nobody works.
+ */
+export function ThemeProvider({
+  children,
+  nonce,
+  alwaysDark = []
+}: {
+  children: React.ReactNode
+  nonce?: string
+  alwaysDark?: string[]
+}) {
+  const dark = alwaysDark.includes(usePathname() ?? '')
   return (
-    <NextThemes attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange nonce={nonce}>
+    <NextThemes
+      attribute="class"
+      defaultTheme="system"
+      enableSystem
+      forcedTheme={dark ? 'dark' : undefined}
+      disableTransitionOnChange
+      nonce={nonce}
+    >
       {children}
     </NextThemes>
   )

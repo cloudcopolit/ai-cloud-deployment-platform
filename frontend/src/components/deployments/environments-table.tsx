@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/app/link'
 import { useState } from 'react'
 
 import { DataTable, type Column } from '@/components/app/data-table'
@@ -11,20 +11,23 @@ import { Section } from '@/components/app/section'
 import { EmptyState } from '@/components/app/states'
 import { StatusBadge } from '@/components/app/status-badge'
 import { Time } from '@/components/app/time'
+import { Written } from '@/components/app/written'
 import { DeploymentBadge, EnvironmentBadge, HealthBadge } from '@/components/deployments/badges'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 import type { EnvironmentOverview } from '@/lib/api/schemas'
 import { shortSha } from '@/lib/format'
+import type { Plain, Say } from '@/lib/text/say'
+import { useText } from '#text'
 
 const WORST = ['failing', 'nothing_runs', 'unwatched', 'asleep', 'healthy']
 const needsLook = (row: EnvironmentOverview) =>
   row.health.state === 'failing' || row.open_alerts > 0 || row.open_deployment_status === 'AWAITING_APPROVAL'
 
-const columns = (oneProject: boolean): Column<EnvironmentOverview>[] => [
+const columns = (t: Say, oneProject: boolean): Column<EnvironmentOverview>[] => [
   {
     id: 'environment',
-    header: 'Environment',
+    header: t('Environment'),
     lead: true,
     by: (row) => `${row.project_name} ${row.environment.name}`,
     cell: (row) => (
@@ -32,32 +35,30 @@ const columns = (oneProject: boolean): Column<EnvironmentOverview>[] => [
         href={`/projects/${row.project_id}/environments/${row.environment.id}`}
         className="group inline-flex min-h-6 items-center gap-2 font-medium"
       >
-        {oneProject ? null : <span className="break-words underline-offset-4 group-hover:underline">{row.project_name}</span>}
+        {oneProject ? null : <bdi className="break-words underline-offset-4 group-hover:underline">{row.project_name}</bdi>}
         <EnvironmentBadge name={row.environment.name} size={row.environment.size} />
       </Link>
     )
   },
   {
     id: 'health',
-    header: 'Health',
+    header: t('Health'),
     by: (row) => WORST.indexOf(row.health.state),
     cell: ({ health }) => (
       <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
         <HealthBadge health={health} />
         {health.state === 'failing' ? (
-          <span className="text-xs text-muted-foreground">
-            since <Time at={health.since} />
-          </span>
+          <span className="text-xs text-muted-foreground">{t.rich('since {time}', { time: <Time at={health.since} /> })}</span>
         ) : null}
         {health.state === 'healthy' && health.result ? (
-          <span className="text-xs text-muted-foreground tabular-nums">{health.result}</span>
+          <Written text={health.result} className="text-xs text-muted-foreground tabular-nums" />
         ) : null}
       </span>
     )
   },
   {
     id: 'release',
-    header: 'Release',
+    header: t('Release'),
     cell: (row) =>
       row.release ? (
         <span className="flex flex-wrap items-center gap-x-2">
@@ -67,18 +68,18 @@ const columns = (oneProject: boolean): Column<EnvironmentOverview>[] => [
           <Person actor={row.release.by} className="text-muted-foreground" />
         </span>
       ) : (
-        <span className="text-muted-foreground">{row.removed_at ? 'Removed' : 'Never released'}</span>
+        <span className="text-muted-foreground">{row.removed_at ? t('Removed') : t('Never released')}</span>
       )
   },
   {
     id: 'changed',
-    header: 'Last change',
+    header: t('Last change'),
     by: (row) => row.release?.at ?? row.removed_at ?? '',
     cell: (row) => <Time at={row.release?.at ?? row.removed_at} />
   },
   {
     id: 'open',
-    header: 'Open',
+    header: t('Open'),
     by: (row) => -(row.open_alerts + (row.open_deployment_status ? 1 : 0)),
     cell: (row) => (
       <span className="flex flex-wrap gap-1.5">
@@ -86,7 +87,10 @@ const columns = (oneProject: boolean): Column<EnvironmentOverview>[] => [
           <DeploymentBadge status={row.open_deployment_status} moving={row.open_deployment_status !== 'AWAITING_APPROVAL'} />
         ) : null}
         {row.open_alerts ? (
-          <StatusBadge tone="bad" label={row.open_alerts === 1 ? '1 alert' : `${row.open_alerts} alerts`} />
+          <StatusBadge
+            tone="bad"
+            label={row.open_alerts === 1 ? t('1 alert') : t('{count} alerts', { count: row.open_alerts })}
+          />
         ) : null}
         {row.open_deployment_status || row.open_alerts ? null : <span className="text-muted-foreground">—</span>}
       </span>
@@ -94,11 +98,11 @@ const columns = (oneProject: boolean): Column<EnvironmentOverview>[] => [
   },
   {
     id: 'price',
-    header: 'Price a month',
+    header: t('Price a month'),
     align: 'end',
     by: (row) => row.monthly_usd ?? 0,
     cell: (row) =>
-      row.on === 'server' ? <span className="text-muted-foreground">your server</span> : <Money usd={row.monthly_usd} />
+      row.on === 'server' ? <span className="text-muted-foreground">{t('your server')}</span> : <Money usd={row.monthly_usd} />
   }
 ]
 
@@ -109,9 +113,10 @@ export function EnvironmentsTable({
   oneProject = false
 }: {
   rows: EnvironmentOverview[]
-  title?: string
+  title?: Plain
   oneProject?: boolean
 }) {
+  const t = useText()
   const [filter, setFilter] = useState('')
   const [only, setOnly] = useState('')
   if (!rows.length) return null
@@ -124,49 +129,43 @@ export function EnvironmentsTable({
   return (
     <Section
       id="environments"
-      title={title}
-      aside={
-        total ? (
-          <>
-            <Money usd={total} per="month" />, paid to AWS
-          </>
-        ) : null
-      }
+      title={t(title)}
+      aside={total ? <>{t.rich('{amount}, paid to AWS', { amount: <Money usd={total} per="month" /> })}</> : null}
     >
       {rows.length > 4 ? (
         <div className="flex flex-wrap items-center gap-2">
           <SearchField
-            kind="filter"
-            noun="environments"
+            label={t('Filter environments')}
             value={filter}
             onChange={setFilter}
-            status={shown.length === rows.length ? undefined : `${shown.length} of ${rows.length}`}
+            status={shown.length === rows.length ? undefined : t('{shown} of {all}', { shown: shown.length, all: rows.length })}
             className="max-sm:w-full"
           />
           <Select
-            aria-label="Show"
+            aria-label={t('Show')}
             value={only}
             onChange={(event) => setOnly(event.target.value)}
             className="w-auto max-sm:w-full"
           >
-            <option value="">All environments</option>
-            <option value="look">Needs a look</option>
-            <option value="production">Production</option>
-            <option value="staging">Staging</option>
-            <option value="development">Development</option>
+            <option value="">{t('All environments')}</option>
+            <option value="look">{t('Needs a look')}</option>
+            <option value="production">{t('Production')}</option>
+            <option value="staging">{t('Staging')}</option>
+            <option value="development">{t('Development')}</option>
           </Select>
         </div>
       ) : null}
       <DataTable
-        caption="Environments"
-        columns={columns(oneProject)}
+        caption={t('Environments')}
+        columns={columns(t, oneProject)}
         rows={shown}
         rowKey={(row) => row.environment.id}
         wide
+        moves
         sort={{ id: 'health' }}
         empty={
           <EmptyState
-            title="No environment matches"
+            title={t('No environment matches')}
             action={
               <Button
                 variant="outline"
@@ -175,11 +174,11 @@ export function EnvironmentsTable({
                   setOnly('')
                 }}
               >
-                Show all
+                {t('Show all')}
               </Button>
             }
           >
-            {rows.length} environments are hidden by the filter.
+            {t('The filter hides {count} environments.', { count: rows.length })}
           </EmptyState>
         }
       />

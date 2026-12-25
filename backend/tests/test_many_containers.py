@@ -498,6 +498,10 @@ def test_a_command_finds_the_databases_that_a_job_makes(aws: FakeAWS, session: F
     # orders needs the job and the queue, and gate waits for its command
     assert started(aws)[:2] == ["arn:td:setup:1", "cp-queue"]
     assert "cp-gate" not in started(aws)
+    # gate does not run yet, and nobody says that it does
+    assert not any("gate" in {*state["ready"], *state["starting"]} for state in seen)
+    assert result is not None
+    assert result.ready == ("orders", "queue", "setup")
     aws.calls.clear()
     # at the next release everything runs, and nobody is replaced before the command has worked
     result, done = release.get_ready(session, outputs, ["gate"], after=ORDER, skip=["setup"])
@@ -506,6 +510,7 @@ def test_a_command_finds_the_databases_that_a_job_makes(aws: FakeAWS, session: F
     aws.command_exit = 3
     result, _ = release.get_ready(session, outputs, ["orders"], after=ORDER)
     assert result is not None
+    assert (result.failed, result.ready) == ("setup", ())
     assert result.reason.startswith("setup did not succeed")
 
 

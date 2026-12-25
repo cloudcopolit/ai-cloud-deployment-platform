@@ -14,7 +14,8 @@ import {
   shortId
 } from './helpers'
 import { memoryFor, serviceChanges, sizeText } from './sizes'
-import { containersOf, DEPLOYMENT_STATUS, deploymentStatus, serversOf, stepSummary, visibleSteps } from './status'
+import { DEPLOYMENT_STATUS, deploymentStatus } from './status'
+import { containersOf, serversOf, stepSummary, visibleSteps } from './steps'
 
 function deployment(overrides: Partial<DeploymentSummary> = {}): DeploymentSummary {
   return DeploymentSummarySchema.parse({

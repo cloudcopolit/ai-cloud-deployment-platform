@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/app/link'
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { z } from 'zod'

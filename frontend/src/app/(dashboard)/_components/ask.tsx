@@ -1,21 +1,23 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { MessageCircleQuestion } from 'lucide-react'
 
+import { usePage } from '@/components/app/link'
 import { Button } from '@/components/ui/button'
 import type { Project, Team } from '@/lib/api/schemas'
 import { subjectOf, takeQuestions } from '@/lib/assistant'
 import { may } from '@/lib/permissions'
+import { useText } from '#text'
 
 // most visits of a page ask nothing
 const AskPanel = dynamic(() => import('./ask-panel').then((all) => all.AskPanel), { ssr: false })
 
 /** The assistant, on every page. Its panel stays open beside the page while somebody walks around. */
 export function Ask({ teams, projects }: { teams: Team[]; projects: Project[] }) {
-  const pathname = usePathname()
+  const t = useText()
+  const page = usePage()
   const [open, setOpen] = useState(false)
   const [wanted, setWanted] = useState<string | null>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -37,13 +39,13 @@ export function Ask({ teams, projects }: { teams: Team[]; projects: Project[] })
     return () => document.documentElement.removeAttribute('data-ask')
   }, [open])
 
-  const subject = subjectOf(pathname, teams, projects)
+  const subject = subjectOf(page, teams, projects, t)
   if (!shown || !subject) return null
   return (
     <>
       <Button ref={button} variant="outline" aria-expanded={open} onClick={() => setOpen((before) => !before)}>
         <MessageCircleQuestion aria-hidden />
-        <span className="max-sm:sr-only">Ask</span>
+        <span className="max-sm:sr-only">{t('Ask')}</span>
       </Button>
       {open ? (
         <AskPanel

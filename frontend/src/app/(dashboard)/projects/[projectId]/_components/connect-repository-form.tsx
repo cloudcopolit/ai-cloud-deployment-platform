@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link, { useGo } from '@/components/app/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Lock } from 'lucide-react'
@@ -41,8 +41,7 @@ function FromGitLab({
   return (
     <div className="space-y-3">
       <SearchField
-        kind="search"
-        noun="your GitLab projects"
+        label="Search your GitLab projects"
         value={typed}
         onChange={setTyped}
         busy={!answer || typed.trim() !== asked}
@@ -98,6 +97,7 @@ export function ConnectRepositoryForm({
   installGitHubApp: string | null
 }) {
   const router = useRouter()
+  const go = useGo()
   const [url, setUrl] = useState('')
   const [error, setError] = useState<string>()
   const [connecting, setConnecting] = useState<string | null>(null)
@@ -113,7 +113,7 @@ export function ConnectRepositoryForm({
       setConnecting(null)
       return setError(made.message)
     }
-    router.push(`/projects/${projectId}/repositories/${made.data.id}`)
+    go(`/projects/${projectId}/repositories/${made.data.id}`)
     router.refresh()
   }
 

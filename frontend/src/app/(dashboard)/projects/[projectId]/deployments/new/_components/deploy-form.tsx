@@ -1,9 +1,11 @@
 'use client'
 
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useId, useState } from 'react'
+import Link, { useGo } from '@/components/app/link'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { Sparkles } from 'lucide-react'
+import { z } from 'zod'
 
 import { Disclosure } from '@/components/app/disclosure'
 import { CheckboxField, Field } from '@/components/app/field'
@@ -16,6 +18,7 @@ import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { DeploymentSchema, VariablesSchema, type Environment } from '@/lib/api/schemas'
 import { hasReason, knownValues, type NewValue } from '@/lib/deployments/helpers'
+import { pinnedImage } from '@/lib/deployments/rules'
 import { cn } from '@/lib/utils'
 import type { Places } from '@/lib/places'
 
@@ -25,6 +28,8 @@ const FIX: Record<string, { tab: string; label: string }> = {
   NO_ALLOWED_ADDRESSES: { tab: 'settings', label: 'Choose who can open it' },
   NO_PLACE: { tab: 'settings', label: 'Choose where it runs' }
 }
+
+const Rules = z.object({ environmentId: z.string().min(1), image: pinnedImage, allowMissing: z.boolean() })
 
 function Reasons({ failure, environmentHref }: { failure: ApiFailure; environmentHref: string }) {
   if (!failure.details) return <ErrorState failure={failure} />
@@ -66,13 +71,18 @@ export function DeployForm({
   /** the environment somebody came from */
   chosen?: string
 }) {
-  const router = useRouter()
-  const id = useId()
+  const go = useGo()
   const [environments, setEnvironments] = useState(known)
-  const [environmentId, setEnvironmentId] = useState((known.find((one) => one.id === chosen) ?? known[0])?.id ?? '')
+  const form = useForm({
+    resolver: zodResolver(Rules),
+    defaultValues: {
+      environmentId: (known.find((one) => one.id === chosen) ?? known[0])?.id ?? '',
+      image: '',
+      allowMissing: false
+    }
+  })
+  const [environmentId, allowMissing] = useWatch({ control: form.control, name: ['environmentId', 'allowMissing'] })
   const [creating, setCreating] = useState(false)
-  const [image, setImage] = useState('')
-  const [allowMissing, setAllowMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   // of the missing variables, those CloudPilot can fill in by itself
@@ -81,8 +91,8 @@ export function DeployForm({
   const onServer = Boolean(environments.find((e) => e.id === environmentId)?.server_id)
 
   function choose(environment: string) {
-    setEnvironmentId(environment)
-    setAllowMissing(false)
+    form.setValue('environmentId', environment)
+    form.setValue('allowMissing', false)
     setFailure(null)
     setFillable([])
   }
@@ -99,7 +109,7 @@ export function DeployForm({
     await start()
   }
 
-  async function start() {
+  const start = form.handleSubmit(async ({ image }) => {
     setBusy(true)
     setFailure(null)
     const result = await apiFetch(`/projects/${projectId}/deployments`, DeploymentSchema, {
@@ -107,7 +117,7 @@ export function DeployForm({
       body: {
         environment_id: environmentId,
         architecture_version_id: versionId,
-        source: image.trim() && !onServer ? { type: 'image', image_uri: image.trim() } : { type: 'repository' },
+        source: image && !onServer ? { type: 'image', image_uri: image } : { type: 'repository' },
         allow_missing_variables: allowMissing
       }
     })
@@ -120,8 +130,8 @@ export function DeployForm({
       }
       return
     }
-    router.push(`/projects/${projectId}/deployments/${result.data.id}`)
-  }
+    go(`/projects/${projectId}/deployments/${result.data.id}`)
+  })
 
   if (!environments.length || creating) {
     return (
@@ -147,13 +157,7 @@ export function DeployForm({
   }
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        void start()
-      }}
-      className="space-y-5"
-    >
+    <form noValidate onSubmit={(event) => void start(event)} className="space-y-5">
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Environment</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -162,16 +166,15 @@ export function DeployForm({
               key={e.id}
               className={cn(
                 'cursor-pointer rounded-xl border p-3 text-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
-                environmentId === e.id ? 'border-primary bg-secondary' : 'hover:bg-muted'
+                environmentId === e.id ? 'border-info bg-secondary' : 'hover:bg-muted'
               )}
             >
               <span className="flex items-center gap-2 font-medium">
                 <input
                   type="radio"
-                  className="size-4 accent-primary"
-                  name={`${id}-environment`}
-                  checked={environmentId === e.id}
-                  onChange={() => choose(e.id)}
+                  className="size-4 accent-info"
+                  value={e.id}
+                  {...form.register('environmentId', { onChange: () => choose(e.id) })}
                 />
                 <EnvironmentBadge name={e.name} size={e.size} />
               </span>
@@ -192,17 +195,15 @@ export function DeployForm({
         <Disclosure title="Use an image I built myself">
           <Field
             label="Image, pinned by digest"
+            error={form.formState.errors.image?.message}
             hint="It has to be in the registry of this environment's AWS account. Leave this empty to let CloudPilot build the analyzed commit there."
           >
             {(control) => (
               <Input
                 {...control}
                 placeholder="123456789012.dkr.ecr.eu-west-1.amazonaws.com/app@sha256:…"
-                pattern=".+@sha256:[0-9a-f]{64}"
-                title="An image reference that ends in @sha256: and 64 hex characters"
                 className="font-mono text-xs"
-                value={image}
-                onChange={(event) => setImage(event.target.value)}
+                {...form.register('image')}
               />
             )}
           </Field>
@@ -216,7 +217,7 @@ export function DeployForm({
         </Button>
       ) : null}
       {hasReason(failure, 'MISSING_VARIABLES') || allowMissing ? (
-        <CheckboxField checked={allowMissing} onChange={(event) => setAllowMissing(event.target.checked)}>
+        <CheckboxField {...form.register('allowMissing')}>
           Deploy without these variables; the application does not need them.
         </CheckboxField>
       ) : null}

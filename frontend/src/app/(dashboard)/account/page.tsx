@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/app/link'
 import { Suspense } from 'react'
 
 import { PageHeader } from '@/components/app/page-header'
@@ -41,7 +41,7 @@ async function Account() {
         description={
           <>
             From GitHub, GitLab or Google, read again each time you sign in. Everything else we keep, and for how long, is in the{' '}
-            <Link href="/privacy" className="text-primary underline underline-offset-4">
+            <Link href="/privacy" className="text-info underline underline-offset-4">
               privacy policy
             </Link>
             .

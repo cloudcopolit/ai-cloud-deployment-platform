@@ -1,11 +1,18 @@
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
-import Link from 'next/link'
 
-import { PublicFrame } from '@/components/public/frame'
-import { PlanSheet } from '@/components/public/plan-sheet'
-import { Control, HowItWorks, Places, Understood } from '@/components/public/sections'
-import { buttonVariants } from '@/components/ui/button'
+import { Moves } from '@/components/motion/moves'
+import { Title } from '@/components/motion/parts'
+import { Footer } from '@/components/public/footer'
+import { LandingHeader } from '@/components/public/landing/header'
+import { Hero } from '@/components/public/landing/hero'
+import { Band, BuiltOnAws, Control, Places, Skipped, Start } from '@/components/public/landing/parts'
+import { Route } from '@/components/public/landing/route'
+import { StackRows } from '@/components/public/landing/stack-rows'
+import { StackLogo } from '@/components/public/landing/logos'
+import { Talk } from '@/components/public/landing/talk'
+import { Times } from '@/components/public/landing/times'
+import { BRAND_FONT } from '@/lib/brand-font'
 import { SITE, SITE_URL } from '@/lib/site'
 import { inBothLanguages } from '@/lib/text/metadata'
 import type { Say } from '@/lib/text/say'
@@ -38,63 +45,71 @@ const structuredData = (t: Say) =>
     operatingSystem: 'Web'
   })
 
-const LARGE = 'h-12 px-5 text-base'
-
+/** The start page. It is black for everybody (components/app/theme.tsx); the class says so once more
+ *  for a browser without script. */
 export default async function LandingPage() {
   const nonce = (await headers()).get('x-nonce') ?? undefined
   const t = await getText()
   return (
-    <PublicFrame>
+    <div className={cn(BRAND_FONT, 'dark flex min-h-svh flex-col bg-background text-foreground')}>
       <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData(t) }} />
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-md bg-foreground text-sm text-background focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:px-3 focus:py-2"
+      >
+        {t('Skip to the content')}
+      </a>
+      <LandingHeader />
       <main id="main" className="flex-1">
-        <section aria-labelledby="top" className="relative overflow-hidden">
-          <div aria-hidden className="bg-grid absolute inset-0 mask-b-from-20% mask-b-to-95% opacity-70" />
-          <div className="relative mx-auto grid max-w-6xl items-center gap-x-14 gap-y-12 px-4 pt-14 pb-20 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] lg:pt-20 lg:pb-24">
+        <Hero />
+        <BuiltOnAws />
+        <Band
+          id="stack"
+          title="Bring the stack you already have"
+          intro="With a Dockerfile, it runs as you wrote it. Without one, CloudPilot writes it for you."
+          wide
+        >
+          <StackRows />
+        </Band>
+        <Skipped />
+        <Route />
+        <section aria-labelledby="ask" className="border-t bg-card py-20 sm:py-24">
+          <div className="mx-auto grid max-w-6xl items-center gap-x-16 gap-y-10 px-4 sm:px-6 md:grid-cols-2">
             <div>
-              <h1
-                id="top"
-                className="font-brand text-5xl leading-[0.95] font-semibold tracking-tight text-balance sm:text-6xl xl:text-7xl"
-              >
-                {t('Know what changes in your cloud before it changes')}
-              </h1>
-              <p className="mt-6 max-w-xl text-lg text-muted-foreground">
-                {t(
-                  'CloudPilot reads your GitHub repository, works out what it needs to run, and writes the plan: every change, every risk, the monthly price. After you approve, it deploys to your own AWS account or your own server.'
-                )}
-              </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Link href={t.to('/login')} className={cn(buttonVariants({ size: 'lg' }), LARGE)}>
-                  {t('Start with GitHub')}
-                </Link>
-                <Link href={t.to('/guide/start')} className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), LARGE)}>
-                  {t('Read the first steps')}
-                </Link>
-              </div>
-              <p className="mt-4 text-sm text-muted-foreground">
-                {t('Signing in reads your name, picture and e-mail address, nothing else.')}
+              <StackLogo name="mcp" className="size-10" />
+              <Title id="ask" className="mt-5 text-4xl leading-none sm:text-6xl rtl:leading-snug rtl:sm:text-5xl">
+                {t('Ask from your editor. Approve on CloudPilot.')}
+              </Title>
+              <p className="mt-5 max-w-md text-lg text-muted-foreground">
+                {t('Connect an AI assistant over MCP. It can look at your apps and prepare a plan. It can never approve one.')}
               </p>
             </div>
-            <PlanSheet />
+            <Talk />
           </div>
         </section>
-        <HowItWorks />
+        <Band
+          id="times"
+          title="Timed on a real AWS account"
+          intro="First deployment of three public repositories, from build to a checked address. The price is what AWS charges a month."
+        >
+          <Times />
+          <p className="mt-4 text-sm text-muted-foreground">
+            {t('Measured on 24 December 2026, smallest sizes, Ireland region.')}
+          </p>
+        </Band>
         <Places />
         <Control />
-        <Understood />
-        <section aria-labelledby="start" className="border-t bg-foreground text-background">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-8 px-4 py-14 sm:px-6">
-            <h2 id="start" className="max-w-xl font-brand text-4xl leading-none font-semibold text-balance sm:text-5xl">
-              {t('See the plan for your own repository')}
-            </h2>
-            <Link
-              href={t.to('/login')}
-              className="inline-flex h-12 items-center rounded-lg bg-background px-5 font-medium text-foreground hover:bg-secondary focus-visible:outline-background"
-            >
-              {t('Start with GitHub')}
-            </Link>
-          </div>
-        </section>
+        <Start />
       </main>
-    </PublicFrame>
+      <Footer
+        theme={false}
+        note={t('Logos belong to their owners and show what CloudPilot works with. They do not mean a partnership.')}
+      />
+      <Moves />
+      {/* what would follow the scroll stands in the text */}
+      <noscript>
+        <style>{'[data-inline]{display:block!important}[data-pinned]{display:none!important}'}</style>
+      </noscript>
+    </div>
   )
 }

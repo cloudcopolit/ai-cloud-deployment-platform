@@ -640,6 +640,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AiDay */
+        AiDay: {
+            /** Calls */
+            calls: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Provider */
+            provider: string;
+            /** Usd */
+            usd: number | null;
+        };
         /** AiFailure */
         AiFailure: {
             /** Calls */
@@ -656,6 +670,8 @@ export interface components {
         };
         /** AiRead */
         AiRead: {
+            /** By Day */
+            by_day: components["schemas"]["AiDay"][];
             /** By Model */
             by_model: components["schemas"]["AiUse"][];
             /** By Task */
@@ -770,6 +786,8 @@ export interface components {
             aws_30_days_usd: number;
             /** Enabled */
             enabled: boolean;
+            /** Months */
+            months: components["schemas"]["MoneyMonth"][];
             /** Open */
             open: components["schemas"]["InvoiceRow"][];
             /** Paid 30 Days */
@@ -1104,6 +1122,18 @@ export interface components {
             permissions: string[];
             /** Role */
             role: string;
+        };
+        /** MoneyMonth */
+        MoneyMonth: {
+            /** Aws Usd */
+            aws_usd: number;
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /** Paid */
+            paid: components["schemas"]["MoneyRow"][];
         };
         /** MoneyRow */
         MoneyRow: {

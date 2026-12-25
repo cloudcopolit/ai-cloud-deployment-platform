@@ -4,6 +4,7 @@ import { ErrorState } from '@/components/app/states'
 import { ThemeToggle } from '@/components/app/theme'
 import { ClockProvider } from '@/components/app/time'
 import { Logo } from '@/components/brand/logo'
+import { QueryProvider } from '@/lib/query/provider'
 import { Nav, SignOut } from '~/components/nav'
 import { get, getMe, type Schemas } from '~/lib/api'
 import { words } from '~/lib/text'
@@ -49,7 +50,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
             tabIndex={-1}
             className="mx-auto w-full max-w-[84rem] flex-1 space-y-8 px-4 py-6 outline-none sm:px-6 lg:px-8"
           >
-            {children}
+            <QueryProvider>{children}</QueryProvider>
           </main>
         </div>
       </div>

@@ -38,9 +38,10 @@ export function PublicFrame({ children, here }: { children: React.ReactNode; her
             {LINKS.map(({ href, label }) => (
               <Link
                 key={href}
+                data-section={href.startsWith('/#') || undefined}
                 href={t.to(href)}
                 aria-current={here === href ? 'page' : undefined}
-                className="inline-flex min-h-9 items-center text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+                className="inline-flex min-h-9 items-center whitespace-nowrap text-muted-foreground hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground max-lg:data-section:hidden"
               >
                 {t(label)}
               </Link>

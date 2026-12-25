@@ -99,6 +99,26 @@
 | 090 | The orchestrator is a function, not a graph of a library | Accepted |
 | 091 | A variable may name what only the stack knows, and people are asked only for what the code cannot do without | Accepted |
 | 092 | Environments of an account share a foundation unless they ask for their own | **Proposed** |
+| 093 | A large application is read from the file its author runs it with | Accepted |
+| 094 | Containers of one environment find each other by the names they already use | Accepted |
+| 095 | CloudPilot connects its own webhook | Accepted |
+| 096 | CloudPilot writes the infrastructure of each design as code, and applies its own stack | Accepted |
+| 097 | Changes that make the code ready are written by rules, and sent as a pull request | Accepted |
+| 098 | PHP, .NET and Rust get their Dockerfile from the same writer | Accepted |
+| 099 | A release leaves alone what it does not change | Accepted |
+| 100 | Each public container has an entrance that says "HTTPS" | Accepted |
+| 101 | A release command finds what it needs | Accepted |
+| 102 | After a release somebody looks at the page | Accepted |
+| 103 | Black dark theme, the device decides at the first visit | Accepted |
+| 104 | Motion says that something changed, and is fetched after the page is there | Accepted |
+| 105 | Drawings are React Flow, with a still picture of the same in front | Accepted |
+| 106 | Live data goes through TanStack Query | Accepted |
+| 107 | Recharts for bars and stacks, our own chart for metrics | Accepted |
+| 108 | Numbers that a person changes roll, long logs are drawn in part | Accepted |
+| 109 | A start page that shows a real run | Accepted |
+| 110 | A deployment says which of its parts are there | Accepted |
+| 111 | Costs over time come from the days that are noted anyway | Accepted |
+| 112 | The signed-in product speaks Arabic page by page | Accepted |
 
 ---
 
@@ -908,6 +928,82 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 **Decision.** When every address has answered, the worker opens the first page as a browser does: it follows it on the same host, reads which scripts and styles it wants, and asks for the first eight of them. Files over `http://` on an `https://` page, files that are not there or are a page themselves, and a page that sends its visitors in a circle become one sentence at the step "Open the application". It is advice: the release stays, because an application may be right about itself.
 **Alternatives.** A real browser in the worker (hundreds of megabytes, and it runs code of strangers beside our own); failing the release (a page behind a sign-in or with a broken style sheet would stop a repair); asking for a page with data (needs a person who names one; the next step).
 **Consequences.** Would have found koel, not Petclinic. No other host is asked, nothing of the page is run, and the addresses of customers' servers go through the same door as the health check.
+
+## ADR-103 · Black dark theme, the device decides at the first visit — Accepted (2026-12-24)
+**Context.** The dark theme was a dark blue-grey. The owner chose a neutral black for the product, saw it on a prototype, and wanted the start page to look the same for everybody. The decision of 23 December to begin with light was his to change (34, §8).
+**Decision.** Only `.dark` in `globals.css` changes: black page, cards a step lighter and always with a border, neutral greys. The main button is near white; blue marks what is chosen or going on, teal what is alive, and both are never decoration. Light stays as it is. At the first visit the product follows the device; a choice that somebody made stays. The start page is black for everybody, also without script. Scroll bars take the colour of the text, in CSS only.
+**Alternatives.** Keeping the blue-grey (softer lines, and what the owner turned down); light first (reading plans is a little easier, and people who set their device to dark got a white page); a start page in both themes (every picture of it twice, for a page nobody works on).
+**Consequences.** What was blue because it was "primary" had to be named by what it means: links, running work and the chosen thing use `info`. `scripts/contrast.mjs` checks all 94 pairs.
+
+## ADR-104 · Motion says that something changed, and is fetched after the page is there — Accepted (2026-12-24)
+**Context.** The new start page moves a lot; the product should move a little. Motion (the library) is 22 KB for the parts we use and 35 KB with everything, and the start page may grow by 30 KB at most.
+**Decision.** Rules first: nothing moves around a decision (plan, `DecisionPanel`, `ConfirmAction`), a number or a state is never invented for an animation, only `transform` and `opacity` change, in the product it takes less than 200 ms, and whoever asked the device for less motion gets none.
+- *The start page is finished without script.* Parts only carry a mark (`data-motion`). When the browser is idle, `components/motion/follow.ts` is fetched, once, and moves them with Motion's functions. The first load grew by 9 KB, and the largest thing painted is the headline.
+- *What moves before any script is CSS*: the words of the headline, the radar, the panel beside the route.
+- *In the product* a state changes by a CSS transition, and rows that change places glide with a hook of 30 lines on the browser's own animations.
+**Alternatives.** Motion's React parts with `LazyMotion` (what the first draft did: 75 KB more, because every spring and every scroll position is part of the first load; the same look); GSAP (licence of its own, larger); React's View Transitions (not in the stable release of React we use); no motion (the owner saw both).
+**Consequences.** A part that is added later by React is not moved by `follow.ts`; on the start page there is none. Tests ask that nothing runs with reduced motion and that the page is complete without script.
+
+## ADR-105 · Drawings are React Flow, with a still picture of the same in front — Accepted (2026-12-24)
+**Context.** The design of an application was an SVG of our own: no zoom, no way to get sixty containers onto a screen, and nothing to show a deployment on. In December we had said no to React Flow because reviewing needs no canvas. The owner wants to see a deployment happen, and large applications (ADR-094) need zoom.
+**Decision.** One board (`components/board`) for the design, the live deployment and the start page. A drawing is a *shape*: places, frames and links, without a word about how it is drawn. The server draws it as a still SVG; when it comes near the screen React Flow takes its place at the same size. Zoom by buttons and pinch, never by the wheel, so the page scrolls on. A part opens with a click or with Enter. From right to left the shape is mirrored. The table with the same facts always stands beside it.
+- *Where the parts stand stays our own code* (`service-map-layout.ts`): a design is read from the visitors to the data, and a general layout engine does not know that.
+**Alternatives.** Our own SVG with zoom (we would write what React Flow is: 86 KB of pointer, touch and keyboard); D3 (a tool to build one); Mermaid (a picture, no states); ELK or dagre for the places (more code than our 60 lines, worse to read).
+**Consequences.** 86 KB on two kinds of page, after the page can be read. React Flow measures parts on the screen, which is wrong while a board leans in space; so the ends of the lines are counted from the sizes we gave.
+
+## ADR-106 · Live data goes through TanStack Query — Accepted (2026-12-24)
+**Context.** Nine places asked the API again and again with a hook of our own, and kept their own copy of the answer. Two parts of a page could disagree, and a failed question looked like news that did not come.
+**Decision.** `useLive` (`lib/query`) is the one way to show something that changes. It is TanStack Query with what the old hook did and Query does not: slower while nothing changes, at once when somebody comes back to the tab, silent in a hidden tab, ends when the work is done, and marked as a question of the page, so that it does not keep a session alive (ADR-065). The server's answer is the first one, so nothing is drawn twice.
+- The store lives as long as the page. Nothing of a customer is written into the browser.
+- What somebody does (approve, restart) stays a plain request; its answer goes into the store.
+**Alternatives.** Keeping our hook (works, and every new live part would copy its state again); SWR (4 KB less, no answer to put in after a change); server-sent events (one more connection for each open tab, and a proxy that has to let them through; worth it when seconds matter).
+**Consequences.** 11 KB on every signed-in page.
+- *The operations console uses the same store.* Its overview, work and servers look again by themselves. Such a question says that nobody asked it (`X-Background`), and the console's API no longer takes it for work: a page left open does not keep a staff session alive.
+
+## ADR-107 · Recharts for bars and stacks, our own chart for metrics — Accepted (2026-12-24)
+**Context.** Cost by month, client and project was a table, and stacks were not drawn anywhere.
+**Decision.** Recharts, fetched when a chart comes near the screen, with a place of the same size. It draws bars and stacks of money and use, and the times on the start page. Metrics keep `LineChart`: it has gaps, thresholds and releases, and is 4 KB. Every chart has its numbers beside it as text, so the picture itself is hidden from people who hear the page. Printed reports stay without script and light.
+**Alternatives.** Recharts for metrics as well (127 KB on the page that is open all day, for what works); visx (parts to build a chart library with); our own bars (fine for one, not for stacks with a legend and a tip).
+**Consequences.** Colours of a series follow what it is, not its place in the list.
+
+## ADR-108 · Numbers that a person changes roll, long logs are drawn in part — Accepted (2026-12-24)
+**Context.** While somebody chooses sizes, the price changes and nobody sees by how much. And a log of ten thousand lines made the page slow.
+**Decision.** NumberFlow on estimates that change under the hand of a person, never on the price of a plan that waits for approval. TanStack Virtual from 500 lines of log on; copying and searching still see every line.
+**Alternatives.** The number alone (one looks for what changed); drawing fewer lines (the line that matters is the one that is missing).
+**Consequences.** The browser's own search in the page does not find lines that are not drawn, so the log has a search field, and Ctrl F goes there.
+
+## ADR-109 · A start page that shows a real run — Accepted (2026-12-24)
+**Context.** The page explained the product in four steps and an invented plan. The owner chose another one on a prototype: a board with an approval, the stack, a route, a conversation, measured times.
+**Decision.** Everything on it is true or marked as an example. Price and times are one deployment and two more of 24 December 2026, in one file (`components/public/landing/measured.ts`), with a test that the parts add up. The board shows that run faster than it was, with its own clock. Logos say what CloudPilot works with, and the footer says that they mean no partnership. No customers, no quotes, no numbers of users: there are none.
+**Alternatives.** The page before (honest, and it showed nothing); a film (nobody can press it, and it weighs megabytes); a live demo (needs an account at AWS that everybody can use).
+**Consequences.** When the times are measured again, one file changes. GitLab and a server of one's own are on the page and were never tried outside of tests: the owner decides whether they stay (Q in 13).
+
+## ADR-110 · A deployment says which of its parts are there — Accepted (2026-12-24)
+**Context.** The board should show each part of the application planned, being made, there or failed. The API knew the count of finished resources and the names of five that were worked on. A picture made from that would have been a guess.
+**Decision.** While AWS works, the step says every address that is finished, every one that is worked on, and those that AWS refused (OpenTofu names them under an error). A failed rollout says which container it was and which ones worked. The design of a deployment can be found from it (`architecture_id`, `architecture_version`). `lib/deployments/parts.ts` puts the two together: addresses belong to parts by the names of our own stack.
+- A release command waits for some containers (ADR-101). The step names those that started, are ready or failed, and not the others: nobody looked at them.
+- These fields hold addresses of resources and names of containers, never a value, a secret or the words of AWS, which stay in the log. Whoever may not see the details of an environment gets none of them. Which design a deployment is made of is no detail: whoever sees the project sees its designs.
+- *What was not reported is not drawn*: a deployment from before this says nothing about its containers when it failed, and the board says nothing either.
+- The board is shown from the approval on. While a plan waits, the page stays as it was.
+**Alternatives.** Working it out in the backend (one more shape of the same facts to keep; nobody else asks for it yet); reading the log lines in the browser (only the newest twenty are there); a clock (what others do, and not true).
+**Consequences.** The answer of a running deployment grows by about 6 KB for fifty resources. A new block of the stack has to be named in `parts.ts`, or its part says nothing.
+
+## ADR-111 · Costs over time come from the days that are noted anyway — Accepted (2026-12-24)
+**Context.** The billing tab, the page of a client and the operations console showed one month and not where it was going. A chart needs a history, and time series do not belong into PostgreSQL (`AGENTS.md`).
+**Decision.** Nothing new is stored. `usage_days` has a row for each environment and day, because invoices are made of them. `GET /teams/{id}/costs` and `GET /clients/{id}/costs` add them up by month and project; the console gets the same by month, and the calls of the language models by day. The rights are those of the page around them. A stack has at most four parts with a colour and one grey part for the rest; the colours follow the names, and none is amber, red or green, which stay with states.
+**Alternatives.** Cost Explorer for the history (exact, but every question costs money, and it knows no projects from before the tags); a table of months (a second truth beside the days); AWS and our invoices in one picture with two scales (where the lines cross would mean nothing).
+**Consequences.** The history begins with the first day that was noted. Where a team lets CloudPilot read the real costs, the days have them, and the picture follows.
+
+## ADR-112 · The signed-in product speaks Arabic page by page — Accepted (2026-12-24)
+**Context.** ADR-086 left the product in English: 2,500 texts, and a page in two languages at once is worse than one in the wrong one. The owner decided to go on, whole pages only: the overview first, then the plan and its deployment, because that is where people decide.
+**Decision.** `/ar/dashboard` and `/ar/projects/…/deployments/…` exist, with the frame around them, the window "Go to" and the assistant. Everything else stays at its one address in English.
+- *These pages open in the language somebody read last*, like the sign-in: people come to them from an e-mail or after signing in, not from a search. The switch in the bar changes it. The public pages still follow their address.
+- *A link knows whether it changes the language* (`components/app/link.tsx`). Such a page is loaded and not changed in place, because the direction and the language stand on the document. Where a page is English only, the way back leads to the Arabic one.
+- *Two dictionaries.* The browser gets that of the public pages before the sign-in and the whole one inside. A test follows the imports of the public pages and fails when one of them says a text of the product.
+- *What the API writes* stays English in the API. The rules of a plan, the steps, the states and the names of resources are translated in the page, because somebody decides on them. Messages about a failure, alerts and the basis of a price are shown as they came, marked as English.
+- In a drawing, names of services keep their Latin direction and the order of the parts turns around.
+**Alternatives.** The cookie alone, without an address (a link would show each reader something else, and nobody could send the Arabic page); the API in two languages (every message of AWS and of an application goes through it, and those are English); waiting until all pages are done (the two pages where a customer decides would wait for the thirty where they do not).
+**Consequences.** Next in the same order: environment, project, the rest. Who changes a sentence of these pages changes its key, and the compiler asks for the Arabic.
 
 ---
 

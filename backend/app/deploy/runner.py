@@ -376,8 +376,9 @@ def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
                 {"actual_hash": actual},
             )
             return False
+        progress = _shown(job, "APPLY", total=_pieces(d.plan_summary))
         try:
-            result = ws.apply(local, _shown(job, "APPLY", total=_pieces(d.plan_summary)))
+            result = ws.apply(local, progress)
         except TofuError as exc:
             found = _record_resources(job, ws, "FAILED")
             job.fail(
@@ -386,7 +387,7 @@ def _apply_infrastructure(job: Job, creds: aws.JobAccess, session: Any) -> bool:
                 f"AWS refused one of the changes, so the release stopped halfway. The environment "
                 f"now has {counted(len(found), 'resource')}. Deploy again to go on from there, or "
                 "destroy the environment.",
-                {**_tail(exc), "resources_created": len(found)},
+                {**progress.state(), **_tail(exc), "resources_created": len(found)},
             )
             return False
         d.outputs = ws.outputs()
@@ -431,13 +432,19 @@ def _run_release_command(job: Job, session: Any) -> set[str] | None:
             "RELEASE_COMMAND_FAILED",
             f"'{first['command']}' did not run, because something it needs did not work. "
             f"{ready.reason.rstrip('.')}. {nobody_notices}",
-            {"command": first["command"], "log_tail": ready.log},
+            {
+                "command": first["command"],
+                "log_tail": ready.log,
+                "failed": ready.failed,
+                "ready": list(ready.ready),
+            },
         )
         return None
+    there = {"ready": list(ready.ready)} if ready else {}
     log: list[str] = []
     for item in commands:
         service, command = item["service"], item["command"]
-        job.step("RELEASE", "RUNNING", output={"command": command, "service": service})
+        job.step("RELEASE", "RUNNING", output={**there, "command": command, "service": service})
         result = release.run_command(session, outputs, service, command)
         log = [*log, *result.log][-60:]
         if not result.ok:
@@ -448,11 +455,17 @@ def _run_release_command(job: Job, session: Any) -> set[str] | None:
                 f"'{command}' did not succeed. "
                 + (f"It said: {said.rstrip('.')}. " if said else f"{result.reason} ")
                 + nobody_notices,
-                {"command": command, "exit_code": result.exit_code, "log_tail": result.log},
+                {
+                    **there,
+                    "command": command,
+                    "exit_code": result.exit_code,
+                    "log_tail": result.log,
+                },
             )
             return None
     all_of_them = "; ".join(item["command"] for item in commands)
-    job.step("RELEASE", "SUCCESS", output={"command": all_of_them, "exit_code": 0, "log_tail": log})
+    output = {**there, "command": all_of_them, "exit_code": 0, "log_tail": log}
+    job.step("RELEASE", "SUCCESS", output=output)
     return done
 
 
@@ -488,7 +501,7 @@ def _roll_out(job: Job, session: Any, done: Collection[str]) -> bool:
                 if result.rolled_back
                 else "No release is running."
             ),
-            output,
+            output | {"failed": result.failed, "ready": list(result.ready)},
         )
         return False
     if follows:

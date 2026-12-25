@@ -20,7 +20,7 @@ function Words({ inlines, t }: { inlines: Inline[]; t: Say }) {
       )
     if (inline.kind === 'link')
       return (
-        <Link key={index} href={t.to(inline.href)} className="text-primary underline underline-offset-4">
+        <Link key={index} href={t.to(inline.href)} className="text-info underline underline-offset-4">
           {inline.text}
         </Link>
       )

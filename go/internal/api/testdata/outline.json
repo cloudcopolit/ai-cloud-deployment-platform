@@ -40,6 +40,7 @@
   "GET /auth/ways",
   "GET /aws-accounts/{account_id}/onboarding",
   "GET /clients/{client_id}",
+  "GET /clients/{client_id}/costs",
   "GET /clients/{client_id}/report",
   "GET /deliveries/{delivery_id}",
   "GET /deployments/{deployment_id}",
@@ -97,6 +98,7 @@
   "GET /teams/{team_id}/channels",
   "GET /teams/{team_id}/clients",
   "GET /teams/{team_id}/closing",
+  "GET /teams/{team_id}/costs",
   "GET /teams/{team_id}/exceptions",
   "GET /teams/{team_id}/gitlab",
   "GET /teams/{team_id}/gitlab/projects",
@@ -714,6 +716,10 @@
    "id": false,
    "reads_costs": false
   },
+  "CostMonth": {
+   "first": false,
+   "projects": false
+  },
   "CrewMember": {
    "done": false,
    "key": false,
@@ -810,6 +816,8 @@
    "allowed_cidrs": false,
    "analysis_id": false,
    "approval": true,
+   "architecture_id": false,
+   "architecture_version": false,
    "architecture_version_id": false,
    "aws_account_id": true,
    "cancel_requested": false,
@@ -1527,6 +1535,13 @@
   "Program": {
    "folder": false,
    "version": false
+  },
+  "ProjectCost": {
+   "client": true,
+   "client_id": true,
+   "project": false,
+   "project_id": false,
+   "usd": false
   },
   "ProjectCreate": {
    "client_id": true,

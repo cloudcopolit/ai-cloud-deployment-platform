@@ -54,9 +54,7 @@ async function GuideArticle({ params }: { params: Params }) {
         <ScrollToHash />
         {page.data.language === t.language ? null : (
           <div lang={t.language} dir={LANGUAGES[t.language].direction}>
-            <Notice title={t('This page is in English')}>
-              {t('We have not translated it yet. The names on the buttons are the same in both languages.')}
-            </Notice>
+            <Notice title={t('This page is in English')}>{t('We have not translated it yet.')}</Notice>
           </div>
         )}
       </Article>

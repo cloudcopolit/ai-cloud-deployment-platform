@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/app/link'
 
 import { EmptyState } from '@/components/app/states'
 import { Button } from '@/components/ui/button'

@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Link from '@/components/app/link'
 import { usePathname } from 'next/navigation'
 
 import { cn } from '@/lib/utils'
@@ -23,7 +23,7 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
           aria-current={tab.active ? 'page' : undefined}
           className={cn(
             'inline-flex min-h-9 shrink-0 items-center border-b-2 px-3 text-sm font-medium transition-colors pointer-coarse:min-h-11',
-            tab.active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+            tab.active ? 'border-info text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
           )}
         >
           {tab.label}

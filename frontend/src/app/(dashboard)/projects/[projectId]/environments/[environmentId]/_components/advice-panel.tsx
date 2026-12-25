@@ -1,7 +1,7 @@
-import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { ArrowDownRight, ArrowUpRight, Moon } from 'lucide-react'
 
+import { useGo } from '@/components/app/link'
 import { Disclosure } from '@/components/app/disclosure'
 import { ErrorState } from '@/components/app/states'
 import { Panel } from '@/components/deployments/panel'
@@ -75,7 +75,7 @@ function Found({ environment, path, found }: { environment: Environment; path: s
 }
 
 function Item({ environment, path, advice }: { environment: Environment; path: string; advice: Advice }) {
-  const router = useRouter()
+  const go = useGo()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<ApiFailure | null>(null)
   const Icon = ICON[advice.kind]
@@ -86,7 +86,7 @@ function Item({ environment, path, advice }: { environment: Environment; path: s
     const made = await apiFetch(`${path}/use`, AdviceUsedSchema, { method: 'POST', body: { changes: advice.wanted } })
     setBusy(false)
     if (!made.ok) return setFailure(made)
-    router.push(`/projects/${environment.project_id}/deployments/${made.data.deployment_id}`)
+    go(`/projects/${environment.project_id}/deployments/${made.data.deployment_id}`)
   }
 
   return (

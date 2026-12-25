@@ -1,4 +1,4 @@
 /* The look of the customers' application; only where its classes are used differs. */
 @import '../../src/app/globals.css';
 @source '../**/*.{ts,tsx}';
-@source '../../src/components/{ui,app,brand}/**/*.tsx';
+@source '../../src/components/{ui,app,brand,charts}/**/*.tsx';

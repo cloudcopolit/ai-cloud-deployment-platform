@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/app/page-header'
 import { ErrorState, Notice } from '@/components/app/states'
 import { formatMoney } from '@/lib/billing'
 import { Invoices } from '~/components/billing'
+import { MoneyByMonth } from '~/components/charts'
 import { Cell, Figure, Figures, Section, Table } from '~/components/table'
 import { Time } from '~/components/time'
 import { get, type Schemas } from '~/lib/api'
@@ -47,6 +48,9 @@ export default async function BillingPage() {
           note={`of ${b.open.length} open ones`}
         />
       </Figures>
+      <Section title="Month by month">
+        <MoneyByMonth months={b.months} />
+      </Section>
       <Section title="Open invoices">
         <Invoices rows={b.open} empty="Every invoice is paid." />
       </Section>

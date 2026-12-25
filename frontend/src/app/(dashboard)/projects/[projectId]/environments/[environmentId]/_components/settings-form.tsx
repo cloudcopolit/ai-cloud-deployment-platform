@@ -1,10 +1,14 @@
 'use client'
 
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
+import { z } from 'zod'
 
 import { ConfirmAction } from '@/components/app/confirm-action'
 import { Field, NumberField, Option } from '@/components/app/field'
+import { Rolling } from '@/components/app/rolling'
 import { SaveBar } from '@/components/app/save-bar'
 import { ErrorState } from '@/components/app/states'
 import { Panel } from '@/components/deployments/panel'
@@ -16,6 +20,7 @@ import { apiFetch } from '@/lib/api/client'
 import type { ApiFailure } from '@/lib/api/result'
 import { EnvironmentSchema, type Environment, type EnvironmentSettings, type Estimate } from '@/lib/api/schemas'
 import { parseCidrs } from '@/lib/deployments/helpers'
+import { addressList, portList, portsOf } from '@/lib/deployments/rules'
 import { changedNames } from '@/lib/deployments/setting-names'
 import { LOG_DAYS, serviceChanges } from '@/lib/deployments/sizes'
 import { formatMemory, formatUsd } from '@/lib/format'
@@ -44,7 +49,7 @@ function AwsPrice({ estimate, children }: { estimate: Estimate | null; children:
   return (
     <>
       <p aria-live="polite" className="text-2xl font-semibold tabular-nums">
-        {estimate ? formatUsd(estimate.monthly_usd) : '—'}
+        {estimate ? <Rolling value={estimate.monthly_usd} format={{ style: 'currency', currency: 'USD' }} /> : '—'}
         <span className="text-sm font-normal text-muted-foreground"> a month to AWS</span>
       </p>
       {estimate ? (
@@ -61,6 +66,15 @@ function AwsPrice({ estimate, children }: { estimate: Estimate | null; children:
     </>
   )
 }
+
+/** The settings, and what is typed as a list. Numbers have their limits from the browser. */
+const Rules = z.object({ s: z.custom<EnvironmentSettings>(), cidrs: addressList, ports: portList })
+type Values = z.infer<typeof Rules>
+const valuesOf = (s: EnvironmentSettings): Values => ({
+  s,
+  cidrs: s.allowed_cidrs.join(', '),
+  ports: s.egress_ports.join(', ')
+})
 
 export function SettingsForm({
   environment: e,
@@ -79,9 +93,8 @@ export function SettingsForm({
   const router = useRouter()
   // what is saved, as far as this page knows; a form that began anew would lose what somebody typed
   const [base, setBase] = useState<EnvironmentSettings>(e.settings)
-  const [s, setS] = useState<EnvironmentSettings>(e.settings)
-  const [cidrs, setCidrs] = useState(e.settings.allowed_cidrs.join(', '))
-  const [ports, setPorts] = useState(e.settings.egress_ports.join(', '))
+  const form = useForm<Values>({ resolver: zodResolver(Rules), defaultValues: valuesOf(e.settings), mode: 'onTouched' })
+  const [s, cidrs, ports] = useWatch({ control: form.control, name: ['s', 'cidrs', 'ports'] })
   const [busy, setBusy] = useState(false)
   const [state, setState] = useState<'editing' | 'saving' | 'saved' | 'failed'>('editing')
   const [failure, setFailure] = useState<ApiFailure | null>(null)
@@ -89,41 +102,30 @@ export function SettingsForm({
     ...s,
     services: serviceChanges(base.services, s.services),
     allowed_cidrs: parseCidrs(cidrs),
-    egress_ports: ports
-      .split(/[\s,]+/)
-      .filter(Boolean)
-      .map(Number)
+    egress_ports: portsOf(ports)
   }
   const onServer = e.server_id !== null
   const estimate = useEstimate(e.id, saved, settings)
   const disabled = !canAdmin || busy
   const runsCode = !estimate?.site || estimate.services.length > 0
-  const set = (change: Partial<EnvironmentSettings>) => setS((old) => ({ ...old, ...change }))
-  const setDatabase = (change: Partial<EnvironmentSettings['database']>) =>
-    setS((old) => ({ ...old, database: { ...old.database, ...change } }))
-  const setCache = (change: Partial<EnvironmentSettings['cache']>) =>
-    setS((old) => ({ ...old, cache: { ...old.cache, ...change } }))
+  const now = () => form.getValues('s')
+  const set = (change: Partial<EnvironmentSettings>) => form.setValue('s', { ...now(), ...change })
+  const setDatabase = (change: Partial<EnvironmentSettings['database']>) => set({ database: { ...now().database, ...change } })
+  const setCache = (change: Partial<EnvironmentSettings['cache']>) => set({ cache: { ...now().cache, ...change } })
 
   const changed = changedNames(base, { ...settings, services: s.services })
 
-  function show(all: EnvironmentSettings) {
-    setS(all)
-    setCidrs(all.allowed_cidrs.join(', '))
-    setPorts(all.egress_ports.join(', '))
-  }
-
   function discard() {
-    show(base)
+    form.reset(valuesOf(base))
     setFailure(null)
   }
 
-  async function save(event: React.FormEvent) {
-    event.preventDefault()
+  const save = form.handleSubmit(async () => {
     setState('saving')
-    const now = await patch({ settings })
-    if (now) show(now)
-    setState(now ? 'saved' : 'failed')
-  }
+    const saved = await patch({ settings })
+    if (saved) form.reset(valuesOf(saved))
+    setState(saved ? 'saved' : 'failed')
+  })
 
   /** The settings as they are afterwards; null when it did not work. */
   async function patch(body: unknown): Promise<EnvironmentSettings | null> {
@@ -136,14 +138,14 @@ export function SettingsForm({
       return null
     }
     // another place can change a setting with it; what somebody changed here and did not save stays
-    const now = result.data.settings
-    const moved = Object.entries(now).filter(
+    const latest = result.data.settings
+    const moved = Object.entries(latest).filter(
       ([name, value]) => JSON.stringify(value) !== JSON.stringify(base[name as keyof EnvironmentSettings])
     )
-    setBase(now)
+    setBase(latest)
     set(Object.fromEntries(moved))
     router.refresh()
-    return now
+    return latest
   }
 
   return (
@@ -183,7 +185,7 @@ export function SettingsForm({
                 <input
                   type="radio"
                   name="access"
-                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                  className="mt-0.5 size-4 shrink-0 accent-info"
                   checked={s.access === value}
                   disabled={disabled}
                   onChange={() => set({ access: value })}
@@ -195,6 +197,7 @@ export function SettingsForm({
           {s.access === 'private' ? (
             <Field
               label="Addresses"
+              error={form.formState.errors.cidrs?.message}
               hint="IPv4 addresses or ranges, separated by commas. Search the web for “my IP” to find yours."
             >
               {(control) => (
@@ -202,9 +205,9 @@ export function SettingsForm({
                   {...control}
                   className="font-mono"
                   placeholder="203.0.113.7, 198.51.100.0/24"
-                  value={cidrs}
-                  disabled={disabled}
-                  onChange={(event) => setCidrs(event.target.value)}
+                  {...form.register('cidrs')}
+                  disabled={!canAdmin}
+                  readOnly={busy}
                 />
               )}
             </Field>
@@ -264,16 +267,13 @@ export function SettingsForm({
                   </Select>
                 )}
               </Field>
-              <Field label="Extra outgoing ports" hint="HTTPS (443) is always open. For example 587 for mail.">
+              <Field
+                label="Extra outgoing ports"
+                error={form.formState.errors.ports?.message}
+                hint="HTTPS (443) is always open. For example 587 for mail."
+              >
                 {(control) => (
-                  <Input
-                    {...control}
-                    className="font-mono"
-                    inputMode="numeric"
-                    value={ports}
-                    disabled={disabled}
-                    onChange={(event) => setPorts(event.target.value)}
-                  />
+                  <Input {...control} className="font-mono" inputMode="numeric" {...form.register('ports')} readOnly={disabled} />
                 )}
               </Field>
             </div>

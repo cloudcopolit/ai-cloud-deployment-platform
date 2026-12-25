@@ -1,12 +1,15 @@
-import Link from 'next/link'
+import Link from '@/components/app/link'
 
 import { Cell, Cells } from '@/components/app/cells'
 import { DataTable } from '@/components/app/data-table'
 import { Section } from '@/components/app/section'
 import { EmptyState, Notice } from '@/components/app/states'
+import { CostsByMonth } from '@/components/charts/costs-by-month'
+import { StackedBars } from '@/components/charts/stacked-bars'
 import { Button } from '@/components/ui/button'
 import type { Billing, Team } from '@/lib/api/schemas'
 import { dayName, formatMoney, monthName } from '@/lib/billing'
+import { stackOf } from '@/lib/charts/stack'
 import { may } from '@/lib/permissions'
 import { BillingDetailsForm, RealCosts, SpendingLimitsForm } from './billing-forms'
 import { BillingPlans } from './billing-plans'
@@ -16,6 +19,11 @@ import { InvoiceStatus } from './invoice-status'
 export function BillingPanel({ team, billing }: { team: Team; billing: Billing }) {
   const open = billing.invoices.filter((invoice) => invoice.status === 'OPEN')
   const { month, runs, spend } = billing
+  // oldest first, in one currency, and without those that were taken back
+  const invoiced = billing.invoices
+    .filter((one) => one.status !== 'VOID' && one.currency === billing.invoices[0].currency)
+    .slice(0, 12)
+    .reverse()
   const plan = billing.plans.find((offer) => offer.current)
   return (
     <div className="space-y-8">
@@ -46,6 +54,8 @@ export function BillingPanel({ team, billing }: { team: Team; billing: Billing }
           </Cell>
         ) : null}
       </Cells>
+
+      <CostsByMonth path={`/teams/${team.id}`} />
 
       {month ? (
         <Section
@@ -88,6 +98,23 @@ export function BillingPanel({ team, billing }: { team: Team; billing: Billing }
           title="Invoices"
           aside={open.length ? `${open.length} to pay` : 'Written on the third day of the next month'}
         >
+          {invoiced.length > 2 ? (
+            <StackedBars
+              label="Invoices month by month"
+              of="Month"
+              className="h-40"
+              format={(amount) => formatMoney(amount, invoiced[0].currency)}
+              stack={stackOf(
+                invoiced.map((one) => ({
+                  id: one.id,
+                  label: monthName(one.period_start).slice(0, 3),
+                  full: monthName(one.period_start)
+                })),
+                invoiced.map((one) => ({ bar: one.id, id: 'total', name: 'Total', value: one.total })),
+                'Others'
+              )}
+            />
+          ) : null}
           <DataTable
             caption="Invoices of this team"
             rows={billing.invoices}

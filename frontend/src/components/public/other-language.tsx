@@ -1,7 +1,7 @@
 import { headers } from 'next/headers'
 import { use } from 'react'
 
-import { hasArabic, inLanguage, LANGUAGES } from '@/lib/text/language'
+import { hasArabic, inLanguage, LANGUAGES, opensAsLastRead } from '@/lib/text/language'
 import { useText } from '#text'
 
 /** The same page in the other language, where there is one; else its start page. A plain link: the
@@ -13,9 +13,7 @@ export function OtherLanguage({ className }: { className?: string }) {
   const other = t.language === 'ar' ? 'en' : 'ar'
   // the choice of English has to be said where nobody chose a page (src/proxy.ts)
   const href =
-    other === 'en'
-      ? `${path}${path === '/login' || path === '/invite' ? '?language=en' : ''}`
-      : inLanguage('ar', hasArabic(path) ? path : '/')
+    other === 'en' ? `${path}${opensAsLastRead(path) ? '?language=en' : ''}` : inLanguage('ar', hasArabic(path) ? path : '/')
   return (
     <a
       href={href}

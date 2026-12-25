@@ -1,4 +1,5 @@
 import type { Language } from '@/lib/text/language'
+import { ENGLISH, type Say } from '@/lib/text/say'
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 24 * 3600],
@@ -40,13 +41,13 @@ export function commitTitle(message: string, max = 90): string {
   return first.length > max ? `${first.slice(0, max - 1)}…` : first
 }
 
-export function formatDuration(ms: number | null | undefined): string {
+export function formatDuration(ms: number | null | undefined, t: Say = ENGLISH): string {
   if (ms === null || ms === undefined || ms < 0) return '—'
-  if (ms < 1000) return `${ms} ms`
+  if (ms < 1000) return t('{ms} ms', { ms })
   const s = ms / 1000
-  if (s < 60) return `${s.toFixed(1)} s`
+  if (s < 60) return t('{s} s', { s: s.toFixed(1) })
   const m = Math.floor(s / 60)
-  return `${m} min ${Math.round(s % 60)} s`
+  return t('{m} min {s} s', { m, s: Math.round(s % 60) })
 }
 
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 })

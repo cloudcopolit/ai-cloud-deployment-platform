@@ -52,7 +52,7 @@ export function Field({
 export function CheckboxField({ children, className, ...props }: React.ComponentProps<'input'>) {
   return (
     <label className={cn('flex min-h-6 items-start gap-2.5 text-sm', className)}>
-      <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" {...props} />
+      <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-info" {...props} />
       <span>{children}</span>
     </label>
   )

@@ -8,9 +8,11 @@ import { Time } from '@/components/app/time'
 import { Button } from '@/components/ui/button'
 import { apiFetch } from '@/lib/api/client'
 import { loadPage } from '@/lib/load-page'
+import { useText } from '#text'
 
 /** On every page while somebody of CloudPilot looks at a customer's team. */
-export function VisitLine({ team, until }: { team: string; until: string }) {
+export function VisitLine({ team, until }: { team?: string; until: string }) {
+  const t = useText()
   const [busy, setBusy] = useState(false)
 
   async function leave() {
@@ -26,10 +28,15 @@ export function VisitLine({ team, until }: { team: string; until: string }) {
     >
       <span className="inline-flex items-center gap-2">
         <Eye className="size-4 shrink-0" aria-hidden />
-        You look at {team} as CloudPilot’s support, until <Time at={until} show="exact" />. You cannot change anything.
+        <span>
+          {t.rich('You look at {team} as CloudPilot’s support, until {time}. You cannot change anything.', {
+            team: <bdi>{team ?? t('a team')}</bdi>,
+            time: <Time at={until} show="exact" />
+          })}
+        </span>
       </span>
       <Button size="sm" variant="secondary" disabled={busy} onClick={() => void leave()}>
-        End the visit
+        {t('End the visit')}
       </Button>
     </div>
   )

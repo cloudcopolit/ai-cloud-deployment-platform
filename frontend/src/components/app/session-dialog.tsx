@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { answerAll, CHANNEL, takeDialog } from '@/lib/session-gate'
 import { UserSchema } from '@/lib/validations/auth'
 import { loadPage } from '@/lib/load-page'
+import { useText } from '#text'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
@@ -28,8 +29,9 @@ async function whoIsHere(): Promise<string | null> {
  * and the requests that failed go on after the same person has signed in again.
  */
 export function SessionDialog({ userId }: { userId: string }) {
+  const t = useText()
   const [open, setOpen] = useState(false)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState<'' | 'You are not signed in yet.'>('')
 
   useEffect(() => takeDialog({ show: () => setOpen(true), hide: () => setOpen(false) }), [])
 
@@ -59,18 +61,19 @@ export function SessionDialog({ userId }: { userId: string }) {
         <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
         <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border bg-popover p-5 text-sm shadow-xl">
           <div className="space-y-2">
-            <AlertDialog.Title className="text-base font-semibold">Your session has ended</AlertDialog.Title>
+            <AlertDialog.Title className="text-base font-semibold">{t('Your session has ended')}</AlertDialog.Title>
             <AlertDialog.Description className="text-muted-foreground">
-              It ends after an hour without activity, and after twelve hours in any case. What you wrote stays on this page, and
-              what you just did is done after you sign in again.
+              {t(
+                'It ends after an hour without activity, and after twelve hours in any case. What you wrote stays on this page, and what you just did is done after you sign in again.'
+              )}
             </AlertDialog.Description>
           </div>
           <p role="status" className="empty:hidden">
-            {note}
+            {note ? t(note) : null}
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => void goOn()}>
-              I signed in already
+              {t('I signed in already')}
             </Button>
             <AlertDialog.Action asChild>
               <Button
@@ -80,7 +83,7 @@ export function SessionDialog({ userId }: { userId: string }) {
                   signIn()
                 }}
               >
-                Sign in again
+                {t('Sign in again')}
               </Button>
             </AlertDialog.Action>
           </div>

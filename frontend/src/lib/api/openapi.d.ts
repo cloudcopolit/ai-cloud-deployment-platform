@@ -876,6 +876,26 @@ export interface paths {
         patch: operations["change_client_clients__client_id__patch"];
         trace?: never;
     };
+    "/clients/{client_id}/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Costs
+         * @description What AWS cost month by month for the projects of this client, in dollars.
+         */
+        get: operations["read_costs_clients__client_id__costs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/clients/{client_id}/report": {
         parameters: {
             query?: never;
@@ -2626,6 +2646,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Costs By Month
+         * @description What AWS cost month by month, project by project, in dollars.
+         */
+        get: operations["read_costs_by_month_teams__team_id__costs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/exceptions": {
         parameters: {
             query?: never;
@@ -4331,6 +4371,19 @@ export interface components {
             reads_costs: boolean;
         };
         /**
+         * CostMonth
+         * @description What AWS cost in one month, project by project. The month that goes on: until today.
+         */
+        CostMonth: {
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /** Projects */
+            projects: components["schemas"]["ProjectCost"][];
+        };
+        /**
          * CrewMember
          * @description What a part of CloudPilot did in the last 30 days.
          */
@@ -4598,6 +4651,13 @@ export interface components {
              */
             analysis_id: string;
             approval?: components["schemas"]["ApprovalRead"] | null;
+            /**
+             * Architecture Id
+             * Format: uuid
+             */
+            architecture_id: string;
+            /** Architecture Version */
+            architecture_version: number;
             /**
              * Architecture Version Id
              * Format: uuid
@@ -6381,6 +6441,22 @@ export interface components {
             folder: string;
             /** Version */
             version: string;
+        };
+        /** ProjectCost */
+        ProjectCost: {
+            /** Client */
+            client: string | null;
+            /** Client Id */
+            client_id: string | null;
+            /** Project */
+            project: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Usd */
+            usd: number;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -9607,6 +9683,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_costs_clients__client_id__costs_get: {
+        parameters: {
+            query?: {
+                months?: number;
+            };
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostMonth"][];
                 };
             };
             /** @description Validation Error */
@@ -13279,6 +13388,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClosingRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_costs_by_month_teams__team_id__costs_get: {
+        parameters: {
+            query?: {
+                months?: number;
+            };
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostMonth"][];
                 };
             };
             /** @description Validation Error */

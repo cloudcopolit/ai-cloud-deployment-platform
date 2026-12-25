@@ -2,7 +2,7 @@
 
 **Status: in force.** The product owner agreed to all eight questions of §8 on 23 December 2026, and every page of both applications follows this text since. What was measured on the prototype is in §6; what was measured on the product is in the [report](batch-reports/batch-3-redesign.md).
 
-Contents: [1 Direction](#1-direction) · [2 Theme, colour, type](#2-theme-colour-type) · [3 Libraries](#3-libraries) · [4 Component contracts](#4-component-contracts) · [5 The three pages](#5-the-three-pages) · [6 Evidence](#6-evidence) · [7 Rules for the change](#7-rules-for-the-change) · [8 Decisions of the product owner](#8-decisions-of-the-product-owner)
+Contents: [1 Direction](#1-direction) · [2 Theme, colour, type](#2-theme-colour-type) · [3 Libraries](#3-libraries) · [4 Component contracts](#4-component-contracts) · [5 The three pages](#5-the-three-pages) · [6 Evidence](#6-evidence-of-the-prototype) · [7 Rules for the change](#7-rules-for-the-change) · [8 Decisions of the product owner](#8-decisions-of-the-product-owner)
 
 ## 1. Direction
 
@@ -27,15 +27,11 @@ Not taken: the map as main navigation (empty for one service, crowded for twenty
 
 ## 2. Theme, colour, type
 
-### Light is the default, dark is equal
+### Two themes, and the device decides at first
 
-Both themes stay, and so does "follow the device". Light stays the default for a first visit:
+Both themes are equal, and so is "follow the device", which is what a first visit gets. Dark is black ([ADR-103](12-decisions-adr.md)). The start page is black for everybody. Until 24 December 2026 light was the default and dark a blue-grey; the owner changed both.
 
-- The decisions here are made by reading: plans, prices, rules. Laboratory studies found reading and proofreading to be better with dark text on light, more so at small sizes ([summary by Nielsen Norman Group](https://www.nngroup.com/articles/dark-mode/), [dissertation of Piepenbrock](https://docserv.uni-duesseldorf.de/servlets/DerivateServlet/Derivate-31413)). A later study with charts found no general advantage of either ([While and Sarvghad](https://arxiv.org/abs/2409.10841)), so this is a reason for a default, not against dark.
-- Approvers are not always engineers. A plan that is printed or shown on a projector is light.
-- It is today's default; changing it would surprise people without a gain we can show.
-
-People who work in the dark choose it once; the choice is kept in the browser. *Alternative:* follow the device at the first visit. It is one word in `theme.tsx` and a question for the product owner (§8).
+What was said for light still holds for a plan: laboratory studies found reading to be a little better with dark text on light, more so at small sizes ([summary by Nielsen Norman Group](https://www.nngroup.com/articles/dark-mode/)); a later study with charts found no advantage of either ([While and Sarvghad](https://arxiv.org/abs/2409.10841)). Printed reports are always light.
 
 ### Tokens
 
@@ -43,16 +39,19 @@ The values are in `src/app/globals.css`; the operations console reads the same f
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| background / foreground | `#ffffff` / `#11161d` | `#0c0f14` / `#e7ebf1` | page |
-| muted / muted-foreground | `#f3f5f8` / `#4a5566` | `#151a22` / `#9eabbc` | heads of tables, second line |
-| border / border-strong | `#dde2e9` / `#6b7687` | `#27303c` / `#77859a` | lines / the one block that asks for a decision |
-| input | `#7a8595` | `#6d7a8d` | edge of a control, at least 3 : 1 |
-| primary = info = ring | `#1f5ae6` | `#7ca2ff` | action, work that goes on, focus |
+| background / foreground | `#ffffff` / `#11161d` | `#000000` / `#ededed` | page |
+| card, popover | `#ffffff` | `#0a0a0a`, `#111111` | a block, always with a border |
+| muted / muted-foreground | `#f3f5f8` / `#4a5566` | `#111111` / `#a1a1a1` | heads of tables, second line |
+| border / border-strong | `#dde2e9` / `#6b7687` | `#2e2e2e` / `#8a8a8a` | lines / the one block that asks for a decision |
+| input | `#7a8595` | `#707070` | edge of a control, at least 3 : 1 |
+| primary | `#1f5ae6` | `#ededed` | the main button |
+| info = ring | `#1f5ae6` | `#7ca2ff` | links, what is chosen, work that goes on, focus |
 | destructive | `#b42318` | `#ff8078` | deletes data, failed |
 | warning | `#8a5300` | `#f5b84a` | interrupts, waits |
 | success | `#0f7a3d` | `#4ade80` | healthy, done; never "new" |
+| series-1 to -4, series-rest | `#1f5ae6` `#0b9c8f` `#6a3fd6` `#d6569f`, grey | `#4f86f7` `#12b3a2` `#9a6cf0` `#e86aa8`, grey | parts of a stack, in this order, never a fifth colour ([ADR-111](12-decisions-adr.md)) |
 
-Dark changes from pure black to a very dark blue-grey. Lines become easier to see (1.4 : 1 instead of 1.3 : 1) and text glares a little less (16 : 1 instead of 18 : 1). Both are small; this is mostly a matter of taste and a question for the product owner (§8). All text pairs are at least 4.9 : 1 in both themes, edges of controls at least 3.7 : 1.
+`frontend/scripts/contrast.mjs` checks every pair in both themes. The colours of the series were also checked for the three common kinds of colour blindness.
 
 Red, amber and green mean a state or a risk and nothing else. Money has no colour: dearer is not wrong.
 
@@ -62,7 +61,7 @@ Red, amber and green mean a state or a risk and nothing else. Money has no colou
 |---|---|---|
 | Interface | **IBM Plex Sans**, variable, 400 to 600 | 46 KB. `I`, `l` and `1` differ (0.28, 0.16 and 0.50 em wide), digits have one width without a setting |
 | Code, commits, addresses, log lines | **IBM Plex Mono** 400, 500 | 15 KB each |
-| Arabic, later | **IBM Plex Sans Arabic** | about 45 KB for each weight, fetched only where Arabic letters are |
+| Arabic | **IBM Plex Sans Arabic** | about 45 KB for each weight, fetched only where Arabic letters are |
 | Logo and public pages | Rajdhani | 61 KB, and only there |
 
 Geist is smaller (29 KB) and also good. It has no Arabic, `I` is a plain bar (0.09 em), and digits need a setting to line up. In this product people compare commits, addresses and prices, and Arabic is planned: that decided for Plex. All three are under the Open Font License 1.1 and are served by us.
@@ -73,6 +72,20 @@ Sizes: 12 (labels, second lines), 14 (interface), 16 (what is decided on), 18 (s
 Radii: 6 for controls, 8 for blocks, full for badges. Space in steps of 4.
 
 ## 3. Libraries
+
+**Changed on 24 December 2026** by the owner: four libraries that stood here as "no" or "later" are in use. The table below keeps the reasoning of the day before.
+
+| Library | For what | How it is kept small | Decision |
+|---|---|---|---|
+| TanStack Query 5 | everything that changes while somebody looks (`lib/query/use-live.ts`); the hook `usePoll` is gone | 11 KB on signed-in pages | [ADR-106](12-decisions-adr.md) |
+| React Flow 13 | designs, running deployments, the board of the start page (`components/board`) | 86 KB, fetched when a drawing comes near the screen; until then a still SVG of the same size | [ADR-105](12-decisions-adr.md) |
+| Recharts 3 | bars and stacks (`components/charts`); metrics keep our own chart | 127 KB, fetched when a chart comes near the screen | [ADR-107](12-decisions-adr.md) |
+| Motion 15 | the start page | only its functions, fetched when the browser is idle; the product uses CSS | [ADR-104](12-decisions-adr.md) |
+| NumberFlow | estimates that change under somebody's hand; never the price of a plan | fetched after the page; at rest the number is plain text | [ADR-108](12-decisions-adr.md) |
+| TanStack Virtual 3 | logs from 500 lines on | 5 KB on the pages with logs | [ADR-108](12-decisions-adr.md) |
+| React Hook Form with zod | an environment, its settings, a deployment | on those pages | §4 |
+
+Not taken, and not to be added without a new decision: MUI, Ant Design, Chakra, Aceternity, React Bits, Three.js, Lenis.
 
 Sizes are measured: the parts named, bundled and compressed (gzip), without React and zod. Versions and licences are from the npm registry on 23 December 2026.
 
@@ -117,8 +130,9 @@ One component for each job. `/design/components` shows every state with invented
 | Error | what happened, what goes on working, one next step. Our code, never a provider's raw message |
 | Words | sentence case, no exclamation marks, buttons say what happens ("Destroy it", not "OK"). `…` on a button means: asks first |
 | Right to left | `start`/`end` instead of `left`/`right`; code, addresses and commits stay left to right |
+| Links | Signed-in pages use `components/app/link.tsx` and `useGo`, which know when a page is in the other language ([ADR-112](12-decisions-adr.md)) |
 | Two languages | Texts of pages that exist in Arabic go through `t('…')` (`src/lib/text`, [ADR-086](12-decisions-adr.md)). Names that people gave stand in `<bdi>`; words that people wrote stand in `<Written>`. Arabic headings use IBM Plex Sans Arabic: Rajdhani has no Arabic letters |
-| Motion | under 200 ms, only where a state changes, off with `prefers-reduced-motion` |
+| Motion | under 200 ms, only where a state changes, off with `prefers-reduced-motion`. Nothing moves around a decision: plan, `DecisionPanel`, `ConfirmAction` ([ADR-104](12-decisions-adr.md)) |
 
 ### Components
 
@@ -127,7 +141,8 @@ One component for each job. `/design/components` shows every state with invented
 | `Button` | `ui/button` | variants default (one per page), outline, ghost, destructive; sizes from tokens | — |
 | `Select` | `ui/select` | the browser's own list; up to 11 options | — |
 | `Combobox` | `app/combobox` | from 12 options on; search by "contains"; impossible choices last, with their reason; the focus returns to the field | — |
-| `SearchField` | `app/search-field` | `kind="filter"` narrows what is here at once and says "3 of 14"; `kind="search"` asks the server, shows that it works and can fail | own searches in guide and logs |
+| `SearchField` | `app/search-field` | says in its label whether it filters what is here (and says "3 of 14") or searches (asks the server, shows that it works, can fail) | own searches in guide and logs |
+| `useLive` | `lib/query/use-live` | the one way to show something that changes: first answer from the server, slower while nothing changes, silent in a hidden tab, ends with the work, keeps no session alive | `usePoll` and nine copies of state |
 | `useRemoteSearch` | `lib/use-remote-search` | waits 250 ms, from two letters on, cancels the older question; old results stay visible | — |
 | `Field`, `CheckboxField` | `app/field` | label, hint and error connected by id; an error has a sign and words; "(optional)" instead of a star | nine hand-written ticks |
 | `SaveBar` | `app/save-bar` | names what is not saved, stays in view, asks before the tab closes, says "Saved" | four ways of feedback |
@@ -140,11 +155,15 @@ One component for each job. `/design/components` shows every state with invented
 | `Money`, `MoneyChange` | `app/money` | two decimals, one width of digits, sign and words for a change, no colour | — |
 | `Cells`, `Cell` | `app/cells` | the title block | — |
 | `StepProgress` | `app/step-progress` | steps that are done of steps that exist. Without known steps: that it works, and since when. Never an invented percentage | bar in the deployment's header |
-| `DataTable` | `app/data-table` | caption, sorting by keyboard, `aria-sort`; becomes labelled blocks by its *own* width | nine tables in four styles |
+| `DataTable` | `app/data-table` | `moves` lets rows glide when their order changes; caption, sorting by keyboard, `aria-sort`; becomes labelled blocks by its *own* width | nine tables in four styles |
 | `Disclosure` | `app/disclosure` | the browser's `details` | thirteen copies |
 | `CodeBlock`, `CopyButton` | `app/code-block` | numbered, copy, coloured on the server, can be scrolled by keyboard | four black boxes |
 | `DiffView` | `app/diff-view` | two numbers per line, sign and hidden word, equal parts folded | — |
-| `LogView` | `observe/log-view` | filter, service, errors only, wrap, copy; JSON opens as fields; zone in the heading | parts of the logs tab |
+| `LogLines` | `observe/log-lines` | wrap, copy, JSON opens as fields, zone in the heading; from 500 lines on only the lines in sight are drawn | two lists of lines |
+| `Board` | `components/board` | a shape (places, frames, links) as a still picture and then as React Flow; zoom by buttons, never by the wheel; opens a part with Enter; mirrored from right to left; the same as a list always beside it | our own SVG |
+| `LiveDrawing` | `architecture/live-drawing` | a deployment on the board, only from what the steps report ([ADR-110](12-decisions-adr.md)) | — |
+| `StackedBars` | `charts/stacked-bars` | names above, numbers as a table below; at most four parts with a colour | — |
+| `Rolling` | `app/rolling` | see §3 | — |
 | `DangerousChanges`, `ChangeList`, `ChangeCounts` | `deployments/plan-changes` | see §5 | table of changes |
 | `DecisionPanel` | `deployments/decision-panel` | see §5 | approval panel |
 | "Go to" | `ui/command` | goes to places and never changes anything | — |
@@ -163,7 +182,7 @@ The operations console draws its tables on the server and lets them scroll sidew
 - What every release replaces (the task definition) stands apart as "nothing to decide". Alarms about routine teach people to look away.
 - The panel repeats the counts, the price, who asked and the fingerprint. Deleting data needs a second tick that names the data. A rejection needs a reason in the person's own words.
 - Afterwards the same place says who decided, when, until when it counts, and why.
-- On a phone the order is danger, decision, details, and a bar leads to the decision.
+- On a phone the order is danger, decision, details, and a bar leads to the decision. While the decision is in sight the bar is gone: it would lie over what somebody decides with.
 
 The rules stay with the API: hash, second person, roles, expiry. The panel only explains them.
 
@@ -180,7 +199,9 @@ All of it is there since ([ADR-066](12-decisions-adr.md)).
 | For each resource of a plan: exposed or not, names of the settings that force a replacement (never values) | plan summary |
 | Replacements counted as such | today a replacement counts as "new" and "changed", never as "removed" |
 
-## 6. Evidence
+## 6. Evidence of the prototype
+
+Measured on 23 December 2026, before the change of libraries and themes. The numbers of today are in the [report of the change](batch-reports/ui-upgrade.md).
 
 Local production build of the branch, Chrome, zone Africa/Cairo. The branch also changes existing pages in three small ways: one badge for all states, production filled, and `/aws-icons` no longer sent to the sign-in (the check for `/aws` matched it too). Everything else in them looks as before, because the new values count only on pages that ask for them.
 
@@ -220,13 +241,13 @@ A change is done when no old copy is left, the page passes the visits of §6, an
 
 ## 8. Decisions of the product owner
 
-All eight were taken as recommended.
+All eight were taken as recommended on 23 December 2026. On 24 December the owner changed 2 (the device decides) and 3 (pure black), and decided for the libraries of §3 and a new start page.
 
 | | Question | Decided |
 |---|---|---|
 | 1 | The mix of control room and document, as in the prototype? | yes |
-| 2 | Default theme at the first visit: light, or what the device says? | light |
-| 3 | Dark as very dark grey instead of pure black? | yes |
+| 2 | Default theme at the first visit: light, or what the device says? | light; **since 24 December the device** |
+| 3 | Dark as very dark grey instead of pure black? | yes; **since 24 December black** |
 | 4 | Rajdhani only in the logo and on public pages? | yes |
 | 5 | A second tick when a plan deletes data, a reason for every rejection? | yes, both |
 | 6 | May every member of a team see who approved, also in restricted environments? | yes: name and time; the reason only with the right to see details |

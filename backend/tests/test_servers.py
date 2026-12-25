@@ -159,6 +159,8 @@ def test_from_a_plan_to_an_application_on_the_server(vps: OnServer) -> None:
         "vps",
         None,
     )
+    design = f"/architectures/{d['architecture_id']}/versions/{d['architecture_version']}"
+    assert world.get(design)["id"] == d["architecture_version_id"]
     changes = {r["address"]: r["action"] for r in d["plan_summary"]["resources"]}
     assert changes["Docker Engine, from Docker's own packages"] == "create"
     assert changes["Database files"] == "create"

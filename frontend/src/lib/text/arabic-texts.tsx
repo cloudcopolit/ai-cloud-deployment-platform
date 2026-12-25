@@ -2,5 +2,6 @@
 
 import dynamic from 'next/dynamic'
 
-/** A chunk of its own: only Arabic pages load the dictionary (10 KB). */
+/** Chunks of their own: only Arabic pages load a dictionary (10 KB outside, more inside). */
 export const ArabicTexts = dynamic(() => import('./arabic-provider').then((file) => file.ArabicProvider))
+export const ArabicProductTexts = dynamic(() => import('./arabic-product').then((file) => file.ArabicProduct))

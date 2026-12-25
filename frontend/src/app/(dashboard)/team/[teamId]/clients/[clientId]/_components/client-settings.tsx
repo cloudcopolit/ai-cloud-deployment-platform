@@ -1,9 +1,9 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { z } from 'zod'
 
+import { useGo } from '@/components/app/link'
 import { ConfirmAction } from '@/components/app/confirm-action'
 import { Field } from '@/components/app/field'
 import { ErrorState } from '@/components/app/states'
@@ -16,7 +16,7 @@ import { LANGUAGES, type Language } from '@/lib/text/language'
 import { useChange } from '../../../_components/use-change'
 
 export function ClientSettings({ client }: { client: Client }) {
-  const router = useRouter()
+  const go = useGo()
   const [name, setName] = useState(client.name)
   const [language, setLanguage] = useState<Language>(client.report_language)
   const { busy, failure, change } = useChange()
@@ -69,7 +69,7 @@ export function ClientSettings({ client }: { client: Client }) {
           onConfirm={async () => {
             const gone = await change('DELETE', path, z.unknown())
             if (gone === null) return 'Something still belongs to this client. The page says what to do.'
-            router.push(`/team/${client.team_id}?tab=clients`)
+            go(`/team/${client.team_id}?tab=clients`)
           }}
         >
           <Button variant="outline" disabled={busy}>

@@ -117,10 +117,11 @@ export function ChangeList({ changes, label }: { changes: Change[]; label: strin
 }
 
 export function RoutineChanges({ changes }: { changes: Changes['routine'] }) {
+  const t = useText()
   if (!changes.length) return null
   return (
-    <Disclosure title="Replaced with every release" count={`${changes.length}, nothing to decide`}>
-      <ChangeList changes={changes} label="Replaced with every release" />
+    <Disclosure title={t('Replaced with every release')} count={t.list([String(changes.length), t('nothing to decide')])}>
+      <ChangeList changes={changes} label={t('Replaced with every release')} />
     </Disclosure>
   )
 }

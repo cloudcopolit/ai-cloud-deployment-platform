@@ -191,6 +191,9 @@ class DeploymentRead(DeploymentSummary):
     repository_id: UUID
     commit_id: UUID
     architecture_version_id: UUID
+    # where that design is read
+    architecture_id: UUID
+    architecture_version: int
     # the analysis of the deployed commit; its design may come from an older one
     analysis_id: UUID
     # one of the two

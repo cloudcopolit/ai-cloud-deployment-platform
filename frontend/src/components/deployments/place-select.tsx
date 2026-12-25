@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/app/link'
 
 import { Select } from '@/components/ui/select'
 import type { Places } from '@/lib/places'

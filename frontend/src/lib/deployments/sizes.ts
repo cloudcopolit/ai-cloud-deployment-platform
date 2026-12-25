@@ -1,9 +1,9 @@
 import type { ServiceSize } from '@/lib/api/schemas'
+import { ENGLISH, type Say } from '@/lib/text/say'
 
 /* What AWS offers. The API checks the same combinations again before anything is saved. */
 
-const range = (from: number, to: number) =>
-  Array.from({ length: (to - from) / 1024 + 1 }, (_, i) => from + i * 1024)
+const range = (from: number, to: number) => Array.from({ length: (to - from) / 1024 + 1 }, (_, i) => from + i * 1024)
 
 /** Fargate accepts only these pairs: CPU units → memory in MiB. */
 export const FARGATE: Record<number, number[]> = {
@@ -37,10 +37,15 @@ export function memoryFor(cpu: number, wanted: number): number {
 }
 
 /** "0.25 vCPU, 0.5 GB, 1 to 3 copies" */
-export function sizeText(size: ServiceSize): string {
+export function sizeText(size: ServiceSize, t: Say = ENGLISH): string {
   const { min_tasks: least, max_tasks: most } = size
-  const copies = least === most ? `${least} ${least === 1 ? 'copy' : 'copies'}` : `${least} to ${most} copies`
-  return `${size.cpu / 1024} vCPU, ${size.memory / 1024} GB, ${copies}`
+  const copies =
+    least !== most
+      ? t('{least} to {most} copies', { least, most })
+      : least === 1
+        ? t('1 copy')
+        : t('{count} copies', { count: least })
+  return t.list([`${size.cpu / 1024} vCPU`, `${size.memory / 1024} GB`, copies])
 }
 
 /** The change to send: an own size that was given up has to be named, or the API keeps it. */

@@ -4,9 +4,11 @@ import { useState } from 'react'
 import { AlertDialog } from 'radix-ui'
 
 import { Field } from '@/components/app/field'
+import { Written } from '@/components/app/written'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { useText } from '#text'
 
 type Strength =
   /** can be undone with some work */
@@ -33,7 +35,8 @@ type Props = Strength & {
 
 /** The only way to ask before something that hurts. The first focus is on the way back. */
 export function ConfirmAction(props: Props) {
-  const { title, consequences, confirm, cancel = 'Keep it', working, onConfirm, children } = props
+  const t = useText()
+  const { title, consequences, confirm, cancel = t('Keep it'), working, onConfirm, children } = props
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,9 +45,9 @@ export function ConfirmAction(props: Props) {
 
   const missing =
     props.strength === 'type' && text.trim() !== props.phrase
-      ? `Type ${props.phrase} exactly as it is written.`
+      ? t('Type {phrase} exactly as it is written.', { phrase: props.phrase })
       : props.strength === 'reason' && text.trim().length < 3
-        ? 'Write a reason. It is stored with your name.'
+        ? t('Write a reason. It is stored with your name.')
         : undefined
 
   function change(next: boolean) {
@@ -80,7 +83,7 @@ export function ConfirmAction(props: Props) {
           </div>
           {props.strength === 'ask' ? null : (
             <Field
-              label={props.strength === 'type' ? `Type ${props.phrase} to go on` : props.reasonLabel}
+              label={props.strength === 'type' ? t('Type {phrase} to go on', { phrase: props.phrase }) : props.reasonLabel}
               error={tried ? missing : undefined}
             >
               {(control) =>
@@ -100,9 +103,9 @@ export function ConfirmAction(props: Props) {
             </Field>
           )}
           {error ? (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
+            <div role="alert">
+              <Written as="p" text={t.known(error)} className="text-destructive" />
+            </div>
           ) : null}
           <div className="flex flex-wrap justify-end gap-2">
             <AlertDialog.Cancel asChild>

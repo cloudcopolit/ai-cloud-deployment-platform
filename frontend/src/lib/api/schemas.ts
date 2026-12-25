@@ -909,6 +909,8 @@ export const YourDecisionSchema = z.enum(['allowed', 'second_person', 'second_fa
 export const DeploymentSchema = DeploymentSummarySchema.extend({
   repository_id: z.string(),
   architecture_version_id: z.string(),
+  architecture_id: z.string(),
+  architecture_version: z.number(),
   /** the analysis of the deployed commit; its design may come from an older one */
   analysis_id: z.string(),
   /** what will stop this commit from working, although it starts */
@@ -1506,6 +1508,21 @@ export const InvoiceSchema = InvoiceSummarySchema.extend({
 export type Invoice = z.infer<typeof InvoiceSchema>
 
 export const PaymentPageSchema = z.object({ url: z.string() })
+
+/** What AWS cost in one month, project by project; the month that goes on, until today. */
+export const CostMonthSchema = z.object({
+  first: z.string(),
+  projects: z.array(
+    z.object({
+      project_id: z.string(),
+      project: z.string(),
+      client_id: z.string().nullable(),
+      client: z.string().nullable(),
+      usd: z.number()
+    })
+  )
+})
+export type CostMonth = z.infer<typeof CostMonthSchema>
 
 export const BillingSchema = z.object({
   enabled: z.boolean(),

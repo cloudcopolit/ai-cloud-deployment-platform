@@ -92,7 +92,7 @@ describe('proxy and the two languages', () => {
     expect(proxy(req).headers.get('x-middleware-request-x-language')).toBe('en')
   })
 
-  it.each(['/terms', '/dashboard', '/projects/42'])('has one address for %s', (path) => {
+  it.each(['/terms', '/projects/42', '/team/7'])('has one address for %s', (path) => {
     expect(redirectTarget(proxy(request(`/ar${path}`, 'token')))?.pathname).toBe(path)
   })
 
@@ -109,6 +109,24 @@ describe('proxy and the two languages', () => {
 
     expect(redirectTarget(res)).toBeNull()
     expect(res.cookies.get('language')?.value).toBe('en')
+  })
+
+  it('opens the overview and a plan as somebody read last, and a public page as its address says', () => {
+    const plan = '/projects/f41c117e-88f5-4c58-872c-3d664c4c4ad4/deployments/d8d43bb4-0511-4e87-9728-ad12d4bd232f'
+    expect(redirectTarget(proxy(inArabic('/dashboard', 'token')))?.pathname).toBe('/ar/dashboard')
+    expect(redirectTarget(proxy(inArabic(plan, 'token')))?.pathname).toBe(`/ar${plan}`)
+    expect(redirectTarget(proxy(inArabic('/prices', 'token')))).toBeNull()
+    expect(redirectTarget(proxy(inArabic('/dashboard?language=en', 'token')))).toBeNull()
+    // without a session the Arabic address is as closed as the other
+    expect(redirectTarget(proxy(request('/ar/dashboard')))?.pathname).toBe('/login')
+  })
+
+  it('does not change the language under a page that is open', () => {
+    const part = inArabic('/dashboard', 'token')
+    part.headers.set('sec-fetch-mode', 'cors')
+    const res = proxy(part)
+    expect(redirectTarget(res)).toBeNull()
+    expect(res.cookies.get('language')).toBeUndefined()
   })
 
   it('sends signed-in users away from the Arabic sign-in too', () => {

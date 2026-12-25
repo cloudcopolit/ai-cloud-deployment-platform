@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { expectAccessible } from './helpers'
+import { expectAccessible, signInAsNew } from './helpers'
 
 /** Sentences in English that stand in the Arabic part of the page. Names, code and texts that are
  *  marked as English do not count. */
@@ -73,5 +73,39 @@ test('somebody who reads Arabic signs in in Arabic, and can change to English', 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in to CloudPilot')
   await page.goto('/login')
   await expect(page).toHaveURL(/\/login$/)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+})
+
+test('the overview is in Arabic, leads to pages that are not, and back', async ({ page }) => {
+  await signInAsNew(page, 'Salma Arabic')
+  await page.getByRole('banner').getByRole('link', { name: 'العربية' }).click()
+  await expect(page).toHaveURL(/\/ar\/dashboard$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('نظرة عامة')
+  await expect(page.getByRole('button', { name: 'مشروع جديد' })).toBeVisible()
+  await open(page, '/ar/dashboard')
+
+  // the window that finds a page speaks Arabic too, and finds English names
+  await page.keyboard.press('Control+k')
+  await page.getByPlaceholder('انتقل إلى صفحة أو مشروع أو عملية نشر أو إلى الدليل').fill('الخوادم')
+  await expect(page.getByRole('option', { name: 'الخوادم' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // a page that is not translated is English as a whole, its frame included
+  await page.getByRole('button', { name: 'مشروع جديد' }).click()
+  await page.getByLabel('اسم المشروع').fill('Maktaba')
+  await page.getByRole('button', { name: 'أنشئ المشروع' }).click()
+  await expect(page.getByRole('heading', { name: 'Maktaba', level: 1 })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
+
+  // and the way back leads to what somebody reads
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Overview' }).click()
+  await expect(page).toHaveURL(/\/ar\/dashboard$/)
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(page.getByRole('heading', { name: 'لا يعمل في أي مكان بعد' })).toBeVisible()
+
+  await page.getByRole('banner').getByRole('link', { name: 'English' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Overview')
+  await page.goto('/dashboard')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
 })

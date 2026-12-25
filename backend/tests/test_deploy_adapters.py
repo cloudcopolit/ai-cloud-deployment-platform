@@ -185,6 +185,31 @@ def test_how_far_a_change_is() -> None:
     assert len(shown) == 3  # nothing new to say
 
 
+def test_which_parts_are_there_and_which_was_refused() -> None:
+    progress = Progress(lambda _: None)
+    for line in (
+        "module.network[0].aws_vpc.this: Creating...",
+        "module.network[0].aws_vpc.this: Creation complete after 2s [id=vpc-1]",
+        "module.database[0].aws_db_instance.this: Creating...",
+        'module.services[0].aws_ecs_service.this["web"]: Creating...',
+        "Error: creating RDS DB Instance (cp-x): InvalidParameterCombination hunter2",
+        "",
+        "  with module.database[0].aws_db_instance.this,",
+        '  on ../../modules/database/main.tf line 60, in resource "aws_db_instance" "this":',
+        '│   with module.services[0].aws_ecs_service.this["web"],',
+        "start again with care, please,",
+    ):
+        progress(line)
+    state = progress.state()
+    assert state["finished"] == ["module.network[0].aws_vpc.this"]
+    assert state["refused"] == [
+        "module.database[0].aws_db_instance.this",
+        'module.services[0].aws_ecs_service.this["web"]',
+    ]
+    # addresses only: what AWS said stays in the log, which has its own rules
+    assert "hunter2" not in str({**state, "log_tail": []})
+
+
 def test_showing_never_stops_the_work() -> None:
     def broken(_: dict[str, Any]) -> None:
         raise RuntimeError("the database is away")

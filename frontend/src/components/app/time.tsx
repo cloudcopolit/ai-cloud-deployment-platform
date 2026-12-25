@@ -18,6 +18,9 @@ export function ClockProvider({ at, fixed = false, children }: { at: string; fix
   return <Clock value={{ at: Date.parse(at), fixed }}>{children}</Clock>
 }
 
+/** That moment, for whatever counts from it. */
+export const useDrawnAt = (): number | null => useContext(Clock)?.at ?? null
+
 const TICK = 15_000
 const subscribe = (tell: () => void) => {
   const id = setInterval(tell, TICK)

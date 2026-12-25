@@ -1,6 +1,6 @@
 import type { AWS_ICONS } from '@/lib/aws-icons/manifest'
 import type { Deployment, PlanSummary } from '@/lib/api/schemas'
-import { ENGLISH, type Say } from '@/lib/text/say'
+import { ENGLISH, type Plain, type Say } from '@/lib/text/say'
 
 /** An older plan says less about its resources. */
 type Resource = Pick<PlanSummary['resources'][number], 'address' | 'type' | 'action'> & Partial<PlanSummary['resources'][number]>
@@ -12,18 +12,18 @@ export type Action = 'delete' | 'replace' | 'update' | 'create'
  */
 export type Impact = 'data' | 'outage' | 'access' | 'routine'
 
-type Loss = { impact: Impact; text: string }
+type Loss = { impact: Impact; text: Plain }
 type Kind = {
-  title: string
+  title: Plain
   icon?: keyof typeof AWS_ICONS
   gone: Loss
   replaced: Loss
 }
 
-const routine = (text: string): Loss => ({ impact: 'routine', text })
-const outage = (text: string): Loss => ({ impact: 'outage', text })
-const data = (text: string): Loss => ({ impact: 'data', text })
-const access = (text: string): Loss => ({ impact: 'access', text })
+const routine = (text: Plain): Loss => ({ impact: 'routine', text })
+const outage = (text: Plain): Loss => ({ impact: 'outage', text })
+const data = (text: Plain): Loss => ({ impact: 'data', text })
+const access = (text: Plain): Loss => ({ impact: 'access', text })
 
 const NETWORK = outage('Parts of the application cannot reach each other until this is back.')
 const SCALING = outage('The number of copies no longer follows the load.')
@@ -335,33 +335,53 @@ export function countChanges(changes: Changes): Counts {
 }
 
 /** "1 removed, 4 changed": only what there is. */
-export function countsText(counts: { removed: number; replaced: number; changed: number; added: number }): string {
+export function countsText(
+  counts: { removed: number; replaced: number; changed: number; added: number },
+  t: Say = ENGLISH
+): string {
   const parts = [
-    [counts.removed, 'removed'],
-    [counts.replaced, 'replaced'],
-    [counts.changed, 'changed'],
-    [counts.added, 'new']
+    [counts.removed, '{count} removed'],
+    [counts.replaced, '{count} replaced'],
+    [counts.changed, '{count} changed'],
+    [counts.added, '{count} new']
   ] as const
-  const there = parts.filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`)
-  return there.join(', ') || 'no change'
+  const there = parts.filter(([count]) => count > 0).map(([count, text]) => t(text, { count }))
+  return t.list(there) || t('no change')
 }
 
 /** The name people get for an address of the infrastructure: "Service api" for aws_ecs_service.this["api"]. */
-export function resourceName(address: string): string {
+export function resourceName(address: string, t: Say = ENGLISH): string {
   const kind = KINDS[/\b(aws_\w+|random_\w+)\./.exec(address)?.[1] ?? ''] ?? UNKNOWN
   const name = /\["([^"]+)"\]$/.exec(address)?.[1]
-  return name ? `${kind.title} ${name}` : kind.title
+  return name ? `${t(kind.title)} ${name}` : t(kind.title)
 }
 
+/** What the rules of a plan say (backend/app/deploy/policy.py) where the sentence holds a value. */
+const RULES: [RegExp, (found: string[], t: Say) => string][] = [
+  [/^Everything is created in ([\w-]+)\.$/, ([region], t) => t('Everything is created in {region}.', { region })],
+  [
+    /^About (\$[\d.,]+) a month; the budget is (\$[\d.,]+)\.$/,
+    ([price, budget], t) => t('About {price} a month; the budget is {budget}.', { price, budget })
+  ],
+  [
+    /^(\d+) of (\d+) networks are in use in ([\w-]+)\.$/,
+    ([used, most, region], t) => t('{used} of {most} networks are in use in {region}.', { used, most, region })
+  ],
+  [/^([A-Z][^:]+): (.+)$/, ([what, where], t) => `${t.known(what)}: ${where}`]
+]
+
 /** The message of a rule names resources by their address; people get the name the plan uses. */
-export function ruleText(message: string, resources: Resource[]): string {
+export function ruleText(message: string, resources: Resource[], t: Say = ENGLISH): string {
+  if (t.known(message) !== message) return t.known(message)
+  const [form, say] = RULES.find(([pattern]) => pattern.test(message)) ?? []
+  const said = form && say ? say(form.exec(message)?.slice(1) ?? [], t) : message
   return resources
     .filter((resource) => message.includes(resource.address))
     .toSorted((a, b) => b.address.length - a.address.length)
     .reduce((text, resource) => {
       const { title, name } = describe(resource, 'private')
-      return text.replaceAll(resource.address, `${title}${name ? ` ${name}` : ''}`)
-    }, message)
+      return text.replaceAll(resource.address, `${t.known(title)}${name ? ` ${name}` : ''}`)
+    }, said)
 }
 
 /** The plan in one sentence, danger first. */

@@ -12,7 +12,7 @@ export function OwnAddresses({ addresses }: { addresses: Record<string, string> 
           href={url}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex min-h-6 items-center gap-1.5 text-sm text-primary underline-offset-4 hover:underline"
+          className="inline-flex min-h-6 items-center gap-1.5 text-sm text-info underline-offset-4 hover:underline"
         >
           <span className="text-foreground">{name}</span>
           <span dir="ltr" className="font-mono break-all">

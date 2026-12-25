@@ -107,6 +107,13 @@
   --chart-3: #8a5300;
   --chart-4: #6b46c1;
   --chart-5: #b42318;
+  /* parts of a stack, in this order and never cycled: told apart with colour blindness too, and
+     none of them is a state (project_context/34-frontend-design.md) */
+  --series-1: #1f5ae6;
+  --series-2: #0b9c8f;
+  --series-3: #6a3fd6;
+  --series-4: #d6569f;
+  --series-rest: #8a94a3;
 
   --sidebar: #f7f8fa;
   --sidebar-foreground: #11161d;
@@ -131,29 +138,31 @@
   --shiki-token-link: var(--info);
 }
 
+/* Black, with neutral greys. A card is told from the page by its border. Blue and teal mark what is
+   alive or chosen, and nothing else. */
 .dark {
-  --background: #0c0f14;
-  --foreground: #e7ebf1;
-  --card: #0c0f14;
-  --card-foreground: #e7ebf1;
-  --popover: #161b23;
-  --popover-foreground: #e7ebf1;
-  --primary: #7ca2ff;
-  --primary-foreground: #0a0f1c;
-  --secondary: #1b222c;
-  --secondary-foreground: #e7ebf1;
-  --muted: #151a22;
-  --muted-foreground: #9eabbc;
-  --accent: #1b222c;
-  --accent-foreground: #e7ebf1;
+  --background: #000000;
+  --foreground: #ededed;
+  --card: #0a0a0a;
+  --card-foreground: #ededed;
+  --popover: #111111;
+  --popover-foreground: #ededed;
+  --primary: #ededed;
+  --primary-foreground: #000000;
+  --secondary: #1a1a1a;
+  --secondary-foreground: #ededed;
+  --muted: #111111;
+  --muted-foreground: #a1a1a1;
+  --accent: #1a1a1a;
+  --accent-foreground: #ededed;
   --accent-strong: #19d3c5;
   --destructive: #ff8078;
   --warning: #f5b84a;
   --success: #4ade80;
   --info: #7ca2ff;
-  --border: #27303c;
-  --border-strong: #77859a;
-  --input: #6d7a8d;
+  --border: #2e2e2e;
+  --border-strong: #8a8a8a;
+  --input: #707070;
   --ring: #7ca2ff;
   --icon-surface: #f5f5f5;
   --chart-1: #7ca2ff;
@@ -161,13 +170,18 @@
   --chart-3: #f5b84a;
   --chart-4: #b794f4;
   --chart-5: #ff8a80;
-  --sidebar: #090c10;
-  --sidebar-foreground: #e7ebf1;
-  --sidebar-primary: #7ca2ff;
-  --sidebar-primary-foreground: #0a0f1c;
-  --sidebar-accent: #1b222c;
-  --sidebar-accent-foreground: #e7ebf1;
-  --sidebar-border: #27303c;
+  --series-1: #4f86f7;
+  --series-2: #12b3a2;
+  --series-3: #9a6cf0;
+  --series-4: #e86aa8;
+  --series-rest: #6f6f6f;
+  --sidebar: #000000;
+  --sidebar-foreground: #ededed;
+  --sidebar-primary: #ededed;
+  --sidebar-primary-foreground: #000000;
+  --sidebar-accent: #1a1a1a;
+  --sidebar-accent-foreground: #ededed;
+  --sidebar-border: #2e2e2e;
   --sidebar-ring: #7ca2ff;
 }
 
@@ -196,13 +210,36 @@
     *,
     *::before,
     *::after {
+      animation-delay: 0s !important;
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
+      transition-delay: 0s !important;
       transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
     }
   }
   html {
     @apply font-primary scroll-pt-16 scroll-smooth!;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 32%, transparent) transparent;
+  }
+  /* the bar at the bottom that leads to a decision must not cover what the keyboard is on */
+  html:has(a[href='#decision']) {
+    @apply scroll-pb-16;
+  }
+  * {
+    scrollbar-width: thin;
+  }
+  /* browsers that do not know the two lines above */
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    ::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 5px;
+      background: color-mix(in oklab, var(--foreground) 32%, transparent) content-box;
+    }
   }
 }
 
@@ -216,17 +253,49 @@
 }
 
 @layer components {
-  /* Faint grid behind hero and diagram canvases. */
-  .bg-grid {
-    background-image:
-      linear-gradient(to right, color-mix(in oklab, var(--border) 80%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in oklab, var(--border) 80%, transparent) 1px, transparent 1px);
-    background-size: 32px 32px;
+  /* React Flow brings a grey of its own for each theme; our boards stand on the page. */
+  .react-flow {
+    --xy-background-color: transparent;
+    --xy-attribution-background-color: transparent;
   }
-  /* Moving dashes on diagram links; switched off by prefers-reduced-motion above. */
-  .link-flow {
-    stroke-dasharray: 6 6;
-    animation: link-flow 1.2s linear infinite;
+  .react-flow__attribution a {
+    display: inline-flex;
+    min-height: 24px;
+    align-items: center;
+    padding-inline: 4px;
+    color: var(--muted-foreground);
+  }
+  /* The beam of the radar on the landing page: light where it is, dark behind it. */
+  .radar-sweep {
+    mask-image: repeating-conic-gradient(transparent 0 8%, #000 49.6%, transparent 50%);
+  }
+  @keyframes radar-answers {
+    from {
+      transform: scale(0.3);
+      opacity: 1;
+    }
+    to {
+      transform: scale(1.25);
+      opacity: 0;
+    }
+  }
+  /* Springs, written down as curves: for what moves before any script, or instead of one. */
+  .word-stands-up {
+    animation: word-stands-up 0.7s linear(0, 0.32 14%, 0.86 33%, 1.05 46%, 1.03 60%, 0.995 80%, 1) backwards;
+  }
+  @keyframes word-stands-up {
+    from {
+      transform: translateY(45%) rotateX(-50deg);
+    }
+  }
+  .panel-turns-up {
+    animation: panel-turns-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes panel-turns-up {
+    from {
+      opacity: 0;
+      transform: perspective(1100px) translateY(40px) rotateX(-18deg);
+    }
   }
   /* A link drawing itself on the board (paths use pathLength=1). */
   .link-draw {
@@ -242,13 +311,8 @@
   /* A component just placed on the board. */
   .node-glow {
     box-shadow:
-      0 0 0 6px color-mix(in oklab, var(--primary) 25%, transparent),
-      0 0 32px color-mix(in oklab, var(--primary) 45%, transparent);
-  }
-  @keyframes link-flow {
-    to {
-      stroke-dashoffset: -24;
-    }
+      0 0 0 6px color-mix(in oklab, var(--info) 25%, transparent),
+      0 0 32px color-mix(in oklab, var(--info) 45%, transparent);
   }
 }
 
