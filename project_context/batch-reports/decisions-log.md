@@ -93,3 +93,14 @@ One row per decision across all batches (see README.md in this folder).
 | DL.12 | Large | A small nginx beside each public container says that visitors use HTTPS, because CloudFront does not deliver the header | Other headers; a load balancer with a certificate; a setting for each framework | Not visible until it is wrong | ADR-100 | Accepted, not released |
 | DL.14 | Large | After a release the worker reads the first page and asks for its scripts and styles; what a browser would refuse becomes a sentence | A real browser in the worker; failing the release | Ahead of a field that stops at the health check | ADR-102 | Accepted, not released |
 | DL.13 | Large | Before a release command runs what it needs: the job that makes its database, a store in a container | Commands as a part of the order of containers | Not visible to customers | ADR-101 | Accepted, not released |
+| DU.1 | UI | Black dark theme; the device decides at the first visit; the start page is black for everybody | Blue-grey; light first; a start page in both themes | Neutral | ADR-103 | Accepted, not released |
+| DU.2 | UI | Motion only where something changed, fetched after the page is there; nothing moves around a decision | Motion's React parts; GSAP; no motion | Neutral | ADR-104 | Accepted, not released |
+| DU.3 | UI | React Flow for designs, deployments and the start page, after a still picture of the same | Our SVG with zoom; D3; Mermaid; ELK or dagre | Ahead | ADR-105 | Accepted, not released |
+| DU.4 | UI | One store for live data (TanStack Query), our hook deleted | Keeping the hook; SWR; server-sent events | Neutral | ADR-106 | Accepted, not released |
+| DU.5 | UI | Recharts for bars and stacks, our own chart for metrics | Recharts everywhere; visx; our own bars | Neutral | ADR-107 | Accepted, not released |
+| DU.6 | UI | Estimates roll under the hand, never the price of a waiting plan; logs from 500 lines on are drawn in part | The number alone; fewer lines | Neutral | ADR-108 | Accepted, not released |
+| DU.7 | UI | A start page that shows a measured run; no customers, no quotes | The page before; a film; a live demo | Ahead while the numbers are kept | ADR-109 | Accepted, not released |
+| DU.8 | UI | The steps of a deployment name what is finished, worked on, refused or failed | Working it out in the backend; reading the log; a clock | Ahead | ADR-110 | Accepted, not released |
+| DU.9 | UI | The history of costs is added up from the days noted for invoices | Cost Explorer; a table of months | Neutral | ADR-111 | Accepted, not released |
+| DU.10 | UI | Arabic page by page at `/ar/…`: overview, plan, deployment | A cookie alone; the API in two languages; waiting for all pages | Differentiator in the region | ADR-112 | Accepted, not released |
+| DU.11 | UI | Names of all resources and the board are fetched only by pages that show them | Shorter descriptions; the sentence from the API | Not visible | – | Accepted, not released |

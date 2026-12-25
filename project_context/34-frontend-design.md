@@ -77,9 +77,9 @@ Radii: 6 for controls, 8 for blocks, full for badges. Space in steps of 4.
 
 | Library | For what | How it is kept small | Decision |
 |---|---|---|---|
-| TanStack Query 5 | everything that changes while somebody looks (`lib/query/use-live.ts`); the hook `usePoll` is gone | 10 KB on signed-in pages | [ADR-106](12-decisions-adr.md) |
+| TanStack Query 5 | everything that changes while somebody looks (`lib/query/use-live.ts`); the hook `usePoll` is gone | 11 KB on signed-in pages | [ADR-106](12-decisions-adr.md) |
 | React Flow 13 | designs, running deployments, the board of the start page (`components/board`) | 86 KB, fetched when a drawing comes near the screen; until then a still SVG of the same size | [ADR-105](12-decisions-adr.md) |
-| Recharts 3 | bars and stacks (`components/charts`); metrics keep our own chart | 134 KB, fetched when a chart comes near the screen | [ADR-107](12-decisions-adr.md) |
+| Recharts 3 | bars and stacks (`components/charts`); metrics keep our own chart | 127 KB, fetched when a chart comes near the screen | [ADR-107](12-decisions-adr.md) |
 | Motion 15 | the start page | only its functions, fetched when the browser is idle; the product uses CSS | [ADR-104](12-decisions-adr.md) |
 | NumberFlow | estimates that change under somebody's hand; never the price of a plan | fetched after the page; at rest the number is plain text | [ADR-108](12-decisions-adr.md) |
 | TanStack Virtual 3 | logs from 500 lines on | 5 KB on the pages with logs | [ADR-108](12-decisions-adr.md) |
@@ -182,7 +182,7 @@ The operations console draws its tables on the server and lets them scroll sidew
 - What every release replaces (the task definition) stands apart as "nothing to decide". Alarms about routine teach people to look away.
 - The panel repeats the counts, the price, who asked and the fingerprint. Deleting data needs a second tick that names the data. A rejection needs a reason in the person's own words.
 - Afterwards the same place says who decided, when, until when it counts, and why.
-- On a phone the order is danger, decision, details, and a bar leads to the decision.
+- On a phone the order is danger, decision, details, and a bar leads to the decision. While the decision is in sight the bar is gone: it would lie over what somebody decides with.
 
 The rules stay with the API: hash, second person, roles, expiry. The panel only explains them.
 

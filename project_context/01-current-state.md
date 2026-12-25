@@ -1,6 +1,6 @@
 # 01 · Current State
 
-> What the code does after batch 4 and two runs on a real AWS account ([small applications](batch-reports/real-aws-1.md), [large ones](batch-reports/real-aws-2.md)). When this page and the code disagree, the code is right: fix this page in the same change.
+> What the code does after batch 4 and two runs on a real AWS account ([small applications](batch-reports/real-aws-1.md), [large ones](batch-reports/real-aws-2.md)), with the [new interface](batch-reports/ui-upgrade.md). When this page and the code disagree, the code is right: fix this page in the same change.
 > Lists that change with every commit are generated: [endpoints](generated/api-endpoints.md), [tables](generated/database-schema.md). Coverage of the whole product: [21](21-coverage-map.md).
 
 ## 1. The parts

@@ -957,13 +957,13 @@ States: `SOURCE_QUEUED → FETCHING_SOURCE → QUEUED → BUILDING → PLANNING 
 - The store lives as long as the page. Nothing of a customer is written into the browser.
 - What somebody does (approve, restart) stays a plain request; its answer goes into the store.
 **Alternatives.** Keeping our hook (works, and every new live part would copy its state again); SWR (4 KB less, no answer to put in after a change); server-sent events (one more connection for each open tab, and a proxy that has to let them through; worth it when seconds matter).
-**Consequences.** 10 KB on every signed-in page.
+**Consequences.** 11 KB on every signed-in page.
 - *The operations console uses the same store.* Its overview, work and servers look again by themselves. Such a question says that nobody asked it (`X-Background`), and the console's API no longer takes it for work: a page left open does not keep a staff session alive.
 
 ## ADR-107 · Recharts for bars and stacks, our own chart for metrics — Accepted (2026-12-24)
 **Context.** Cost by month, client and project was a table, and stacks were not drawn anywhere.
 **Decision.** Recharts, fetched when a chart comes near the screen, with a place of the same size. It draws bars and stacks of money and use, and the times on the start page. Metrics keep `LineChart`: it has gaps, thresholds and releases, and is 4 KB. Every chart has its numbers beside it as text, so the picture itself is hidden from people who hear the page. Printed reports stay without script and light.
-**Alternatives.** Recharts for metrics as well (134 KB on the page that is open all day, for what works); visx (parts to build a chart library with); our own bars (fine for one, not for stacks with a legend and a tip).
+**Alternatives.** Recharts for metrics as well (127 KB on the page that is open all day, for what works); visx (parts to build a chart library with); our own bars (fine for one, not for stacks with a legend and a tip).
 **Consequences.** Colours of a series follow what it is, not its place in the list.
 
 ## ADR-108 · Numbers that a person changes roll, long logs are drawn in part — Accepted (2026-12-24)
