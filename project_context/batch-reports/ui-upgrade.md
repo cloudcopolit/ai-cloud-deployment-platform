@@ -18,7 +18,7 @@ The product is black in the dark, with a light theme that works on every page. T
 | Colour | Blue for the main button and for what is going on | The main button is near white in the dark; blue is what is chosen or runs, teal what lives | A colour says one thing |
 | Start page | Four steps and an invented plan | A board that asks for an approval and builds a real application, the technologies, the route, a conversation, measured times | It shows the product, and every number on it is measured or marked as an example |
 | Live data | Nine places with a hook of our own, each with its copy of the answer | One store (TanStack Query) with the same good manners: slower when quiet, silent in a hidden tab, does not keep a session alive | Two parts of a page cannot disagree any more |
-| Drawing | Our own SVG, too small for thirteen containers | React Flow after a still picture of the same; zoom by button, pinch and keyboard; the table with the same facts beside it | Large applications |
+| Drawing | Our own SVG: no zoom, and the parts around the containers only as a line of text | React Flow after a still picture of the same; every part of the design is on it; zoom by button, pinch and keyboard; the table with the same facts beside it | Applications of up to sixty containers, and a place to show a deployment on |
 | A running deployment | A list of steps | The same list, and the board above it with the state of each part | One sees where it stands, and which part broke |
 | API of a deployment | A count of finished resources, five names | Every address that is finished, worked on or refused; which container failed and which work; which design it is | A picture made from the count would have been a guess |
 | Costs | One month | The last months as bars, by project or client, for the team, for a client and in the console | Where it is going |
@@ -131,6 +131,7 @@ Each has its context, consequences and alternatives in [12](../12-decisions-adr.
 - **The Arabic was written by a model and read by nobody else.**
 - No test with a screen reader by a person.
 - The console got the black theme and live lists, no new design; its wide tables scroll sideways on a phone.
+- **A large design is smaller at first sight than before**: with thirteen services the names are about 9 px high until somebody zooms, because CloudFront, the balancer and the shared parts stand on the board now. The table below it says the same in full size.
 - The board draws a part it cannot place as "not reported". That is honest, and for deployments from before this change it means a board without news.
 - The team page breaks long addresses in the middle on a tablet.
 
